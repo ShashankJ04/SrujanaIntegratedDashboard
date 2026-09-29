@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Weighing</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
+    <meta name="theme-color" content="#ffffff" />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <link
+      rel="stylesheet"
+      href="{{ url_for('static', filename='css/styles.css', v='corp-v7') }}"
+    />
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/mobile-shell.css') }}" />
+  </head>
+  <body class="machine-dpr-body">
+    <header class="mdpr-topbar">
+      <span class="mdpr-brand">Weighing</span>
+      <a class="mdpr-logout" href="/logout">Log out</a>
+    </header>
+
+    <main class="mdpr-scroll">
+      <div class="mdpr-date-bar">
+        <label class="mdpr-date-label" for="weigh-date">Production date</label>
+        <input id="weigh-date" class="mdpr-date-input" type="date" />
+        <button type="button" id="weigh-all" class="mdpr-linkish">Show every pending card</button>
+      </div>
+      <p id="weigh-status" class="mdpr-status" aria-live="polite"></p>
+      <div id="weigh-list" class="mdpr-stack"></div>
+      <div id="weigh-form" class="mdpr-stack"></div>
+    </main>
+
+    <script src="{{ url_for('static', filename='js/api.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/weighing.js') }}"></script>
+  </body>
+</html>

@@ -115,6 +115,48 @@ const ApiClient = (() => {
     return handleResponse(res);
   }
 
+  async function getMachineBinCards(token, date) {
+    const qs = buildQuery(date ? { date } : {});
+    const suffix = qs ? `?${qs}` : "";
+    const res = await fetch(`${BASE}/dpr/machine/${encodeURIComponent(token)}/bin-cards${suffix}`);
+    return handleResponse(res);
+  }
+
+  async function getDprOptions() {
+    const res = await fetch(`${BASE}/dpr/options`);
+    return handleResponse(res);
+  }
+
+  async function postMachineBinCard(token, payload) {
+    const res = await fetch(`${BASE}/dpr/machine/${encodeURIComponent(token)}/bin-cards`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    return handleResponse(res);
+  }
+
+  async function getPendingBinCards(date) {
+    const qs = buildQuery(date ? { date } : {});
+    const suffix = qs ? `?${qs}` : "";
+    const res = await fetch(`${BASE}/dpr/bin-cards${suffix}`);
+    return handleResponse(res);
+  }
+
+  async function getBinCardForm(cardId) {
+    const res = await fetch(`${BASE}/dpr/bin-cards/${encodeURIComponent(cardId)}`);
+    return handleResponse(res);
+  }
+
+  async function postBinCard(cardId, payload) {
+    const res = await fetch(`${BASE}/dpr/bin-cards/${encodeURIComponent(cardId)}/post`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    return handleResponse(res);
+  }
+
   return {
     getDashboardRows,
     updateBufferConfig,
@@ -129,5 +171,11 @@ const ApiClient = (() => {
     getDprVersion,
     getMachineDprToday,
     putMachineProduced,
+    getMachineBinCards,
+    getDprOptions,
+    postMachineBinCard,
+    getPendingBinCards,
+    getBinCardForm,
+    postBinCard,
   };
 })();

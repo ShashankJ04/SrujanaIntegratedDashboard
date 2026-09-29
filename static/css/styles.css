@@ -1694,3 +1694,177 @@ body.machine-dpr-body {
 .mdpr-save:active {
   transform: scale(0.99);
 }
+
+.mdpr-top-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+}
+
+.mdpr-bin-section .mdpr-save {
+  margin-top: 0;
+  margin-bottom: 8px;
+}
+
+.mdpr-bin-note {
+  margin: 8px 0 0;
+  font-size: 0.88rem;
+  line-height: 1.4;
+  color: #64748b;
+}
+
+.mdpr-bin-card {
+  margin-top: 10px;
+  padding: 12px;
+  border-radius: 12px;
+  background: #f8fafc;
+  border: 1px solid #dbe3ee;
+}
+
+.mdpr-bin-card--new {
+  background: #eff6ff;
+  border-color: #93c5fd;
+}
+
+.mdpr-card-number {
+  margin: 0;
+  font-size: clamp(2.4rem, 12vw, 3.4rem);
+  font-weight: 900;
+  line-height: 0.95;
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+  color: #0f172a;
+}
+
+.mdpr-bin-meta {
+  margin: 6px 0 0;
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: #334155;
+}
+
+.mdpr-bin-form,
+.mdpr-weigh-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.mdpr-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #64748b;
+}
+
+.mdpr-field input,
+.mdpr-field select,
+.mdpr-part-pick,
+.mdpr-bin-open {
+  min-height: 44px;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 8px 12px;
+  font-size: 16px;
+  font-weight: 700;
+  font-family: inherit;
+  letter-spacing: 0;
+  text-transform: none;
+  color: #0f172a;
+  background: #fff;
+  border: 2px solid #cbd5e1;
+  border-radius: 10px;
+}
+
+.mdpr-field input:focus,
+.mdpr-field select:focus,
+.mdpr-part-pick:focus,
+.mdpr-bin-open:focus {
+  outline: none;
+  border-color: #2563eb;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.2);
+}
+
+.mdpr-part-picks {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.mdpr-part-pick,
+.mdpr-bin-open {
+  text-align: left;
+  cursor: pointer;
+}
+
+.mdpr-bin-open {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  height: auto;
+  gap: 4px;
+}
+
+.mdpr-part-chosen {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 800;
+  letter-spacing: 0;
+  text-transform: none;
+  color: #0f172a;
+}
+
+.mdpr-reason-row {
+  display: grid;
+  grid-template-columns: 1fr 110px;
+  gap: 8px;
+}
+
+.mdpr-reason-row select,
+.mdpr-reason-row input {
+  min-height: 44px;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 8px 12px;
+  font-size: 16px;
+  font-weight: 700;
+  font-family: inherit;
+  color: #0f172a;
+  background: #fff;
+  border: 2px solid #cbd5e1;
+  border-radius: 10px;
+}
+
+.mdpr-linkish {
+  align-self: flex-start;
+  min-height: 44px;
+  padding: 8px 0;
+  font-size: 0.92rem;
+  font-weight: 800;
+  font-family: inherit;
+  color: #1d4ed8;
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+
+.mdpr-lot {
+  margin: 8px 0 0;
+  font-size: clamp(1.2rem, 5vw, 1.6rem);
+  font-weight: 900;
+  letter-spacing: -0.03em;
+  color: #14532d;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mdpr-save:active {
+    transform: none;
+  }
+}

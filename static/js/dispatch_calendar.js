@@ -21,7 +21,26 @@
   let _dcWeekFilter = 'full';
   let _dcLegendFilter = '';
   let _dcVisibleRows = [];
-  let _dcLoadFn = null;
+  function phoneTips() {
+    return window.matchMedia('(max-width: 768px)').matches;
+  }
+
+  function attachTipClose(tip) {
+    if (!phoneTips() || !tip) return;
+    let btn = tip.querySelector('.m-tip-close');
+    if (!btn) {
+      btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'm-tip-close';
+      btn.setAttribute('aria-label', 'Close details');
+      btn.textContent = 'Close';
+      btn.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        tip.hidden = true;
+      });
+    }
+    tip.appendChild(btn);
+  }
 
   function normalizePartKey(partNo) {
     return String(partNo || '')
@@ -418,13 +437,16 @@
     return out;
   }
 
+  let gridObserver = null;
+
   function ensureGridEnhancements(root) {
     if (!root || root.dataset.dcGridEnhanceBound === '1') return;
     root.dataset.dcGridEnhanceBound = '1';
-    const observer = new MutationObserver(() => {
+    if (gridObserver) gridObserver.disconnect();
+    gridObserver = new MutationObserver(() => {
       decorateGrandTotalRow(root);
     });
-    observer.observe(root, { childList: true, subtree: true });
+    gridObserver.observe(root, { childList: true, subtree: true });
   }
 
   function setLoading(root, loading) {
@@ -691,6 +713,7 @@
     root.addEventListener(
       'mouseover',
       (e) => {
+        if (phoneTips()) return;
         const cell = e.target.closest && e.target.closest('.ti-dc-day-cell');
         if (!cell || !root.contains(cell)) return;
         if (hoverCell === cell) return;
@@ -719,6 +742,7 @@
     root.addEventListener(
       'mouseout',
       (e) => {
+        if (phoneTips()) return;
         const from = e.target.closest && e.target.closest('.ti-dc-day-cell');
         if (!from || !root.contains(from)) return;
         const to = e.relatedTarget;
@@ -732,12 +756,41 @@
     root.addEventListener(
       'mousemove',
       (e) => {
+        if (phoneTips()) return;
         const cell = e.target.closest && e.target.closest('.ti-dc-day-cell');
         if (!cell || tip.hidden) return;
         requestAnimationFrame(() => positionDcTip(cell, tip));
       },
       false
     );
+
+    root.addEventListener('click', (e) => {
+      if (!phoneTips()) return;
+      const cell = e.target.closest && e.target.closest('.ti-dc-day-cell');
+      if (!cell || !root.contains(cell)) return;
+      e.stopPropagation();
+      if (hoverCell === cell && !tip.hidden) {
+        tip.hidden = true;
+        hoverCell = null;
+        return;
+      }
+      hoverCell = null;
+      const dayStr = cell.dataset.dcDay;
+      const payload = _lastPayload;
+      if (!payload || dayStr == null) return;
+      if (cell.dataset.dcGrandTotal === '1') {
+        tip.innerHTML = buildGrandTotalDayDispatchTipHtml(dayStr, payload);
+      } else {
+        const pk = cell.dataset.dcPart;
+        if (pk == null || pk === '') return;
+        tip.innerHTML = buildDayDispatchTipHtml(pk, dayStr, payload);
+      }
+      hoverCell = cell;
+      tip.hidden = false;
+      const stockTip = getDcTipEl();
+      if (stockTip) stockTip.hidden = true;
+      positionDcTip(cell, tip);
+    });
   }
 
   /**
@@ -834,6 +887,7 @@
     root.addEventListener(
       'mouseover',
       (e) => {
+        if (phoneTips()) return;
         const pill = e.target.closest && e.target.closest('.ti-dc-total-pill, .ti-dc-remaining-pill, .ti-dc-part-pill');
         if (!pill || !root.contains(pill)) return;
         showTipForPill(pill);
@@ -844,6 +898,7 @@
     root.addEventListener(
       'mouseout',
       (e) => {
+        if (phoneTips()) return;
         const from = e.target.closest && e.target.closest('.ti-dc-total-pill, .ti-dc-remaining-pill, .ti-dc-part-pill');
         if (!from || !root.contains(from)) return;
         const to = e.relatedTarget;
@@ -857,12 +912,27 @@
     root.addEventListener(
       'mousemove',
       (e) => {
+        if (phoneTips()) return;
         const pill = e.target.closest && e.target.closest('.ti-dc-total-pill, .ti-dc-remaining-pill, .ti-dc-part-pill');
         if (!pill || tip.hidden) return;
         requestAnimationFrame(() => positionDcTip(pill, tip));
       },
       false
     );
+
+    root.addEventListener('click', (e) => {
+      if (!phoneTips()) return;
+      const pill = e.target.closest && e.target.closest('.ti-dc-total-pill, .ti-dc-remaining-pill, .ti-dc-part-pill');
+      if (!pill || !root.contains(pill)) return;
+      e.stopPropagation();
+      if (hoverPill === pill && !tip.hidden) {
+        tip.hidden = true;
+        hoverPill = null;
+        return;
+      }
+      hoverPill = null;
+      showTipForPill(pill);
+    });
   }
 
   function getDcTipEl() {
@@ -877,6 +947,11 @@
   }
 
   function positionDcTip(anchor, tip) {
+    if (phoneTips()) {
+      tip.hidden = false;
+      attachTipClose(tip);
+      return;
+    }
     const pad = 10;
     const gap = 10;
     tip.hidden = false;
@@ -1039,6 +1114,13 @@
     },
     refresh() {
       if (typeof _dcLoadFn === 'function') _dcLoadFn();
+    },
+    unmount() {
+      if (gridObserver) {
+        gridObserver.disconnect();
+        gridObserver = null;
+      }
+      _dcLoadFn = null;
     },
   };
 

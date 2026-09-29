@@ -32,7 +32,6 @@ from .models import (
     fetch_dpr_machine_qr_row,
     fetch_dpr_machine_by_qr_token,
     get_dpr_qr_storage_dir,
-    write_dpr_machine_qr_png,
     get_dpr_part_options,
     list_dpr_rows,
     get_machine_dpr_payload,
@@ -54,6 +53,7 @@ def _require_auth():
     path = request.path or ""
     if request.method == "GET" and (
         (path.startswith("/api/dpr/machine/") and path.endswith("/today"))
+        or (path.startswith("/api/dpr/machine/") and path.endswith("/bin-cards"))
         or path.startswith("/api/dpr/version")
     ):
         return None
@@ -371,6 +371,23 @@ def dpr_options() -> Any:
 @api_bp.get("/dpr/qr-list")
 def dpr_qr_list() -> Any:
     """DPR machine QR: `dpr_machine_qr` table + `qr-codes/` files. Scan URL = http://MACHINE_IP:PORT/machine/<qr_token>."""
+    # #region agent log
+    try:
+        import json as _json
+        import time as _time
+        with open(r"d:\SRUJANA Projects\Data Dashboard\debug-595054.log", "a", encoding="utf-8") as _df:
+            _df.write(_json.dumps({
+                "sessionId": "595054",
+                "runId": "post-fix-dpr",
+                "hypothesisId": "F",
+                "location": "api.py:dpr_qr_list",
+                "message": "qr-list start",
+                "timestamp": int(_time.time() * 1000),
+                "data": {},
+            }) + "\n")
+    except Exception:
+        pass
+    # #endregion
     from .dpr_qr_util import build_dpr_machine_scan_url
 
     cfg = current_app.config
@@ -390,16 +407,6 @@ def dpr_qr_list() -> Any:
         scan_url = build_dpr_machine_scan_url(cfg, token)
         safe_name = os.path.basename(png_fn) if png_fn else f"{token}.png"
         fp = qr_dir / safe_name
-        if not fp.is_file():
-            try:
-                write_dpr_machine_qr_png(fp, scan_url, label)
-                if not png_fn:
-                    execute(
-                        "UPDATE dpr_machine_qr SET png_filename = %s WHERE machine_id = %s",
-                        (safe_name, mid),
-                    )
-            except Exception:
-                continue
         if not fp.is_file():
             continue
         # Same-origin URL so the Hub modal img loads regardless of MACHINE_IP / how the user opened the app.
@@ -697,6 +704,133 @@ def dpr_machine_produced(token: str) -> Any:
     rows = list_dpr_rows(review_date)
     saved = next((r for r in rows if r["id"] == row_id), None)
     return jsonify({"row": saved, "ok": True})
+
+
+def _dpr_editor_or_403():
+    if not is_dpr_editor(g.current_user):
+        return jsonify({"error": "You are not allowed to edit Daily Production Review"}), 403
+    return None
+
+
+@api_bp.get("/dpr/machine/<path:token>/bin-cards")
+def dpr_machine_bin_cards(token: str) -> Any:
+    """Pending and posted bin cards for the scanned machine. Public read, like today's DPR."""
+    from .bin_cards import list_machine_bin_cards
+
+    tok = str(token or "").strip()
+    qr_row = fetch_dpr_machine_by_qr_token(tok)
+    if not qr_row:
+        return jsonify({"error": "Unknown machine token"}), 404
+    try:
+        d = _parse_iso_date("date")
+    except ValueError:
+        return jsonify({"error": "Invalid or missing date (use YYYY-MM-DD)"}), 400
+    mid = str(qr_row.get("machine_id") or "").strip()
+    try:
+        cards = list_machine_bin_cards(mid, d)
+    except Exception:
+        current_app.logger.exception("bin card list failed")
+        return jsonify({"error": "Could not load bin cards"}), 500
+    return jsonify({"date": d, "machineId": mid, "cards": cards})
+
+
+@api_bp.post("/dpr/machine/<path:token>/bin-cards")
+def dpr_machine_bin_card_create(token: str) -> Any:
+    from .bin_cards import create_bin_card
+
+    denied = _dpr_editor_or_403()
+    if denied:
+        return denied
+    tok = str(token or "").strip()
+    qr_row = fetch_dpr_machine_by_qr_token(tok)
+    if not qr_row:
+        return jsonify({"error": "Unknown machine token"}), 404
+    payload = request.get_json(silent=True) or {}
+    user_id = int(g.current_user.get("userId") or 0)
+    if user_id <= 0:
+        return jsonify({"error": "Sign in again before starting a bin card"}), 401
+    try:
+        operator_id = int(payload.get("operatorId"))
+    except (TypeError, ValueError):
+        return jsonify({"error": "Select an operator"}), 400
+    try:
+        card = create_bin_card(
+            machine_id=str(qr_row.get("machine_id") or ""),
+            production_date=str(payload.get("productionDate") or "").strip(),
+            operator_id=operator_id,
+            part_no=str(payload.get("partNo") or ""),
+            created_by=user_id,
+        )
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
+    except Exception:
+        current_app.logger.exception("bin card create failed")
+        return jsonify({"error": "Could not start the bin card"}), 500
+    return jsonify({"card": card, "ok": True})
+
+
+@api_bp.get("/dpr/bin-cards")
+def dpr_bin_cards_pending() -> Any:
+    from .bin_cards import list_pending_bin_cards
+
+    denied = _dpr_editor_or_403()
+    if denied:
+        return denied
+    raw_date = (request.args.get("date") or "").strip()
+    if raw_date:
+        try:
+            date.fromisoformat(raw_date)
+        except ValueError:
+            return jsonify({"error": "Invalid date (use YYYY-MM-DD)"}), 400
+    try:
+        cards = list_pending_bin_cards(raw_date or None)
+    except Exception:
+        current_app.logger.exception("pending bin card list failed")
+        return jsonify({"error": "Could not load bin cards"}), 500
+    return jsonify({"cards": cards})
+
+
+@api_bp.get("/dpr/bin-cards/<int:card_id>")
+def dpr_bin_card_form(card_id: int) -> Any:
+    from .bin_cards import get_bin_card_form
+
+    denied = _dpr_editor_or_403()
+    if denied:
+        return denied
+    try:
+        payload = get_bin_card_form(card_id)
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
+    except Exception:
+        current_app.logger.exception("bin card form failed")
+        return jsonify({"error": "Could not open this bin card"}), 500
+    return jsonify(payload)
+
+
+@api_bp.post("/dpr/bin-cards/<int:card_id>/post")
+def dpr_bin_card_post(card_id: int) -> Any:
+    from .bin_cards import post_bin_card
+
+    denied = _dpr_editor_or_403()
+    if denied:
+        return denied
+    payload = request.get_json(silent=True) or {}
+    user_id = int(g.current_user.get("userId") or 0)
+    if user_id <= 0:
+        return jsonify({"error": "Sign in again before posting"}), 401
+    try:
+        result = post_bin_card(
+            card_id,
+            payload,
+            user_id=user_id,
+            updated_by=str(g.current_user.get("login") or ""),
+        )
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
+    except Exception:
+        current_app.logger.exception("production entry post failed")
+        return jsonify({"error": "Could not post the production entry"}), 500
+    return jsonify(result)
 
 
 @api_bp.get("/dispatch-calendar")

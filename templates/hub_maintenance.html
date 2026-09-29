@@ -548,12 +548,16 @@ function openBreakdownModal(id) { document.getElementById(id).classList.add('ope
   document.getElementById('futureBackBtn').addEventListener('click',()=>{if(futureOffset>1){futureOffset--;loadTools();}});
   document.getElementById('futureNextBtn').addEventListener('click',()=>{futureOffset++;loadTools();});
   document.getElementById('todayReverseBtn').addEventListener('click',function(){this.textContent=this.textContent==='▲'?'▼':'▲';});
-  todayBody.addEventListener('mouseenter', () => { todayScrollState.paused = true; });
-  todayBody.addEventListener('mouseleave', () => { todayScrollState.paused = false; });
-  futureBody.addEventListener('mouseenter', () => { futureScrollState.paused = true; });
-  futureBody.addEventListener('mouseleave', () => { futureScrollState.paused = false; });
-  maintBody.addEventListener('mouseenter', () => { maintScrollState.paused = true; });
-  maintBody.addEventListener('mouseleave', () => { maintScrollState.paused = false; });
+  function bindScrollPause(body, state) {
+    if (!body) return;
+    body.addEventListener('mouseenter', () => { state.paused = true; });
+    body.addEventListener('mouseleave', () => { state.paused = false; });
+    body.addEventListener('touchstart', () => { state.paused = true; }, { passive: true });
+    body.addEventListener('touchend', () => { state.paused = false; });
+  }
+  bindScrollPause(todayBody, todayScrollState);
+  bindScrollPause(futureBody, futureScrollState);
+  bindScrollPause(maintBody, maintScrollState);
 
   loadTools();
 })();

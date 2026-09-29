@@ -80,14 +80,183 @@ window.MachineDprPage = (() => {
     return d.innerHTML;
   }
 
+  let binCards = [];
+  let highlightedCardId = null;
+
+  function renderBinSection(parent, res) {
+    const canStart = !!window.DPR_EDIT_ALLOWED && isToday(res.date);
+    const section = document.createElement("section");
+    section.className = "mdpr-card mdpr-bin-section";
+
+    const tag = document.createElement("div");
+    tag.className = "mdpr-card-tag";
+    tag.textContent = "Bin cards";
+    section.appendChild(tag);
+
+    if (canStart) {
+      const start = document.createElement("button");
+      start.type = "button";
+      start.className = "mdpr-save";
+      start.textContent = "New bin card";
+      start.addEventListener("click", () => openBinForm(section, res.date));
+      section.appendChild(start);
+    } else if (!window.DPR_EDIT_ALLOWED) {
+      const note = document.createElement("p");
+      note.className = "mdpr-bin-note";
+      note.textContent = "Log in to start a bin card. Produced qty is posted from the weighing station.";
+      section.appendChild(note);
+    }
+
+    const pending = binCards.filter((c) => c.status === "pending");
+    const posted = binCards.filter((c) => c.status === "posted");
+    if (!binCards.length) {
+      const empty = document.createElement("p");
+      empty.className = "mdpr-bin-note";
+      empty.textContent = canStart
+        ? "No bin cards for this date yet."
+        : "No bin cards for this date.";
+      section.appendChild(empty);
+    }
+    pending.forEach((card) => section.appendChild(binCardArticle(card, true)));
+    posted.forEach((card) => section.appendChild(binCardArticle(card, false)));
+    parent.appendChild(section);
+  }
+
+  function binCardArticle(card, pending) {
+    const el = document.createElement("article");
+    el.className = "mdpr-bin-card" + (card.id === highlightedCardId ? " mdpr-bin-card--new" : "");
+    const num = document.createElement("p");
+    num.className = "mdpr-card-number";
+    num.textContent = String(card.id);
+    const meta = document.createElement("p");
+    meta.className = "mdpr-bin-meta";
+    const who = card.operatorLabel || "Operator";
+    const part = card.partNo || "Part";
+    meta.textContent = pending
+      ? `${who} · ${part} · waiting at the scale`
+      : `${who} · ${part} · ${card.lotNo || "posted"}`;
+    el.appendChild(num);
+    el.appendChild(meta);
+    if (card.id === highlightedCardId) {
+      const hint = document.createElement("p");
+      hint.className = "mdpr-bin-note";
+      hint.textContent = "Write this number on the bin.";
+      el.appendChild(hint);
+    }
+    return el;
+  }
+
+  async function openBinForm(section, productionDate) {
+    const existing = section.querySelector(".mdpr-bin-form");
+    if (existing) {
+      existing.remove();
+      return;
+    }
+    setStatus("Loading operators and parts…");
+    let options;
+    try {
+      options = await ApiClient.getDprOptions();
+    } catch (e) {
+      setStatus(e.message || "Could not load operators and parts", true);
+      return;
+    }
+    setStatus("");
+    const form = document.createElement("form");
+    form.className = "mdpr-bin-form";
+    form.innerHTML = `
+      <label class="mdpr-field">
+        <span>Operator</span>
+        <select name="operatorId" required></select>
+      </label>
+      <label class="mdpr-field">
+        <span>Part</span>
+        <input name="partQuery" type="search" placeholder="Type part no or name" autocomplete="off" />
+      </label>
+      <div class="mdpr-part-picks" hidden></div>
+      <input type="hidden" name="partNo" />
+      <p class="mdpr-part-chosen" hidden></p>
+      <button type="submit" class="mdpr-save">Start card</button>
+    `;
+    const opSel = form.querySelector("select[name=operatorId]");
+    const blank = document.createElement("option");
+    blank.value = "";
+    blank.textContent = "Select operator";
+    opSel.appendChild(blank);
+    (options.operators || []).forEach((op) => {
+      const opt = document.createElement("option");
+      opt.value = String(op.id);
+      opt.textContent = op.label || String(op.id);
+      opSel.appendChild(opt);
+    });
+    const parts = options.parts || [];
+    const query = form.querySelector("input[name=partQuery]");
+    const picks = form.querySelector(".mdpr-part-picks");
+    const partNo = form.querySelector("input[name=partNo]");
+    const chosen = form.querySelector(".mdpr-part-chosen");
+    query.addEventListener("input", () => {
+      partNo.value = "";
+      chosen.hidden = true;
+      const q = query.value.trim().toLowerCase();
+      picks.innerHTML = "";
+      if (q.length < 1) {
+        picks.hidden = true;
+        return;
+      }
+      const matches = parts
+        .filter((p) => {
+          const no = String(p.part_no || "").toLowerCase();
+          const name = String(p.part_name || "").toLowerCase();
+          return no.includes(q) || name.includes(q);
+        })
+        .slice(0, 12);
+      picks.hidden = matches.length === 0;
+      matches.forEach((p) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "mdpr-part-pick";
+        btn.textContent = `${p.part_no} · ${p.part_name || ""}`.trim();
+        btn.addEventListener("click", () => {
+          partNo.value = p.part_no;
+          query.value = p.part_no;
+          chosen.hidden = false;
+          chosen.textContent = p.part_name || p.part_no;
+          picks.hidden = true;
+        });
+        picks.appendChild(btn);
+      });
+    });
+    form.addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      if (!partNo.value) {
+        setStatus("Select a part from the list", true);
+        return;
+      }
+      setStatus("Saving bin card…");
+      try {
+        const saved = await ApiClient.postMachineBinCard(token, {
+          productionDate,
+          operatorId: Number(opSel.value),
+          partNo: partNo.value,
+        });
+        highlightedCardId = saved.card && saved.card.id;
+        await load();
+        setStatus(`Card ${highlightedCardId} started. Write it on the bin.`);
+      } catch (e) {
+        setStatus(e.message || "Could not start the bin card", true);
+      }
+    });
+    const startBtn = section.querySelector(".mdpr-save");
+    if (startBtn && startBtn.nextSibling) section.insertBefore(form, startBtn.nextSibling);
+    else section.appendChild(form);
+  }
+
   function render(res) {
     const cards = document.getElementById("machine-dpr-cards");
     if (!cards) return;
 
-    const canEdit = !!window.DPR_EDIT_ALLOWED && isToday(res.date);
-
     cards.innerHTML = "";
     cards.appendChild(renderShiftCard(res));
+    renderBinSection(cards, res);
 
     const rows = res.rows || [];
     if (!rows.length) {
@@ -140,13 +309,7 @@ window.MachineDprPage = (() => {
       top.appendChild(badgeRow);
 
       function syncBadge() {
-        let v = null;
-        if (canEdit && prodInp) {
-          const raw = prodInp.value.trim();
-          v = raw === "" ? null : Number(raw);
-        } else {
-          v = row.producedQty;
-        }
+        const v = row.producedQty;
         const pct = formatPct(row.plannedQty, v);
         badge.textContent =
           pct.text === "—"
@@ -178,28 +341,14 @@ window.MachineDprPage = (() => {
       cap.className = "mdpr-stat-label";
       cap.textContent = "Produced";
       producedBox.appendChild(cap);
-
-      let prodInp = null;
-      if (canEdit) {
-        prodInp = document.createElement("input");
-        prodInp.type = "number";
-        prodInp.inputMode = "decimal";
-        prodInp.step = "any";
-        prodInp.className = "mdpr-input";
-        prodInp.value =
-          row.producedQty === null || row.producedQty === undefined ? "" : String(row.producedQty);
-        prodInp.addEventListener("input", syncBadge);
-        producedBox.appendChild(prodInp);
-        const note = document.createElement("span");
-        note.className = "mdpr-stat-note";
-        note.textContent = "Enter actual produced units";
-        producedBox.appendChild(note);
-      } else {
-        const num = document.createElement("span");
-        num.className = "mdpr-stat-value";
-        num.textContent = formatNum(row.producedQty);
-        producedBox.appendChild(num);
-      }
+      const num = document.createElement("span");
+      num.className = "mdpr-stat-value";
+      num.textContent = formatNum(row.producedQty);
+      producedBox.appendChild(num);
+      const note = document.createElement("span");
+      note.className = "mdpr-stat-note";
+      note.textContent = "From posted bin cards";
+      producedBox.appendChild(note);
 
       primaryMetrics.appendChild(plannedBox);
       primaryMetrics.appendChild(producedBox);
@@ -225,64 +374,17 @@ window.MachineDprPage = (() => {
       remWrap.className = "mdpr-remarks-box";
       const remHead = document.createElement("div");
       remHead.className = "mdpr-remarks-head";
-      remHead.innerHTML = `<span>Remarks</span><span class="mdpr-pencil" title="Edit">&#9998;</span>`;
+      remHead.textContent = "Remarks";
       remWrap.appendChild(remHead);
-
-      let remField;
-      if (canEdit) {
-        remField = document.createElement("textarea");
-        remField.className = "mdpr-textarea";
-        remField.rows = 2;
-        remField.placeholder = "Notes…";
-        remField.value = row.remarks ? String(row.remarks) : "";
-      } else {
-        remField = document.createElement("div");
-        remField.className = "mdpr-remarks-read";
-        remField.textContent = row.remarks ? String(row.remarks) : "—";
-      }
+      const remField = document.createElement("div");
+      remField.className = "mdpr-remarks-read";
+      remField.textContent = row.remarks ? String(row.remarks) : "—";
       remWrap.appendChild(remField);
 
       card.appendChild(top);
       card.appendChild(primaryMetrics);
       card.appendChild(auxMetrics);
       card.appendChild(remWrap);
-
-      if (canEdit) {
-        const persistRow = async (opts = {}) => {
-          const { reloadAfter = false, saveLabel = "Saved." } = opts;
-          setStatus("Saving…");
-          let producedQty = null;
-          if (prodInp) {
-            const t = prodInp.value.trim();
-            if (t !== "") {
-              const n = Number(t);
-              producedQty = Number.isFinite(n) ? n : null;
-            }
-          }
-          try {
-            await ApiClient.putMachineProduced(token, {
-              reviewDate: res.date,
-              rowId: row.id,
-              producedQty,
-              remarks: remField.value,
-            });
-            row.producedQty = producedQty;
-            row.remarks = remField.value || "";
-            setStatus(saveLabel);
-            if (reloadAfter) await load();
-          } catch (e) {
-            console.error(e);
-            setStatus(e.message || "Save failed", true);
-          }
-        };
-
-        const saveBtn = document.createElement("button");
-        saveBtn.type = "button";
-        saveBtn.className = "mdpr-save";
-        saveBtn.textContent = "Save";
-        saveBtn.addEventListener("click", async () => persistRow({ reloadAfter: true, saveLabel: "Saved." }));
-        card.appendChild(saveBtn);
-      }
 
       syncBadge();
       cards.appendChild(card);
@@ -295,7 +397,7 @@ window.MachineDprPage = (() => {
       return;
     }
     if (!isToday(res.date)) {
-      setStatus("View only — select today’s date to edit production.");
+      setStatus("View only — select today’s date to start a bin card.");
     } else {
       setStatus("");
     }
@@ -306,6 +408,13 @@ window.MachineDprPage = (() => {
     const dateVal = getSelectedDate();
     try {
       const res = await ApiClient.getMachineDprToday(token, dateVal);
+      try {
+        const bins = await ApiClient.getMachineBinCards(token, dateVal);
+        binCards = (bins && bins.cards) || [];
+      } catch (binErr) {
+        console.error(binErr);
+        binCards = [];
+      }
       render(res);
       applyViewOnlyStatus(res);
     } catch (e) {

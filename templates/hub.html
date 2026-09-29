@@ -2,18 +2,27 @@
 <html lang="en">
 <head>
   <meta charset="utf-8"/>
-  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content"/>
   <title>Operations Hub</title>
   <meta name="description" content="Central Operations Hub — Production, Inventory, Maintenance & Reporting"/>
   <link rel="preconnect" href="https://fonts.googleapis.com"/>
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet"/>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/titanium.css') }}"/>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/mobile-shell.css', v='tools-tabs-4') }}"/>
+  <script>
+    (function () {
+      var mq = window.matchMedia('(max-width: 768px)');
+      function apply() { document.documentElement.toggleAttribute('data-phone', mq.matches); }
+      if (mq.addEventListener) mq.addEventListener('change', apply);
+      apply();
+    })();
+  </script>
 </head>
 <body>
   <div class="ti-shell">
     <!-- ═══ SIDEBAR ═══ -->
-    <aside class="ti-sidebar" id="sidebar">
+    <aside class="ti-sidebar" id="sidebar" data-open="false">
       <div class="ti-pulse-bar" id="pulse-bar"></div>
 
       <div class="ti-sidebar-header">
@@ -112,15 +121,20 @@
 
         <li class="ti-nav-section">
           {% if has_rept %}
-          <li class="ti-nav-item ti-nav-expandable" id="ti-nav-reports-wrap">
+          <li class="ti-nav-item ti-nav-expandable t-acc" id="ti-nav-reports-wrap" data-open="false">
             <div class="ti-nav-row">
               <a class="ti-nav-link ti-nav-link--grow" data-section="reports" href="/app?section=reports">
                 <span class="ti-nav-icon">📋</span>
                 <span class="ti-nav-label">Reports</span>
               </a>
-              <button type="button" class="ti-nav-chevron" id="ti-nav-reports-chevron" aria-expanded="false" aria-label="Expand report list">▸</button>
+              <button type="button" class="ti-nav-chevron t-acc-head" id="ti-nav-reports-chevron" aria-expanded="false" aria-label="Expand report list">
+                <span class="ti-nav-chevron-glyph" aria-hidden="true">▸</span>
+                <span class="t-acc-chevron" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M4 6.5L8 10.5L12 6.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+              </button>
             </div>
-            <ul class="ti-nav-tree" id="ti-nav-reports-tree" hidden></ul>
+            <div class="t-acc-panel"><div class="t-acc-panel-inner">
+              <ul class="ti-nav-tree" id="ti-nav-reports-tree" hidden></ul>
+            </div></div>
           </li>
           {% endif %}
           {% if has_rept_plus %}
@@ -149,6 +163,14 @@
         </li>
       </ul>
 
+      <div class="m-skin-row" id="m-skin-row">
+        <span class="m-skin-row__label">Look</span>
+        <div class="m-skin-row__opts" role="group" aria-label="Phone look">
+          <button type="button" data-skin="floorboard">Floorboard</button>
+          <button type="button" data-skin="night">Night</button>
+        </div>
+      </div>
+
       <div class="ti-sidebar-footer">
         <button class="ti-collapse-btn" title="Toggle sidebar">
           <span class="icon">◀</span>
@@ -171,7 +193,6 @@
     <div class="ti-main">
       <!-- Mobile: menu control + section title (desktop top bar is hidden) -->
       <header class="ti-mobile-app-bar">
-        <button type="button" class="ti-sidebar-mobile-toggle" title="Menu" aria-label="Open navigation menu">☰</button>
         <h1 class="ti-section-title">Overview</h1>
       </header>
 
@@ -213,16 +234,38 @@
     </div>
   </div>
 
+  <nav class="m-tabbar" aria-label="Sections">
+    <a class="ti-nav-link m-tabbar__link" data-section="overview" href="/app">
+      <svg class="m-tabbar__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+      <span class="m-tabbar__label">Overview</span>
+    </a>
+    <a class="ti-nav-link m-tabbar__link" data-section="production" href="/app?section=production">
+      <svg class="m-tabbar__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 20h18"/><path d="M5 20V10l5 3V8l5 3V6l4 2v12"/></svg>
+      <span class="m-tabbar__label">Production</span>
+    </a>
+    <a class="ti-nav-link m-tabbar__link" data-section="inventory" href="/app?section=inventory">
+      <svg class="m-tabbar__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 8l-9-5-9 5 9 5 9-5z"/><path d="M3 8v8l9 5 9-5V8"/><path d="M12 13v8"/></svg>
+      <span class="m-tabbar__label">Inventory</span>
+    </a>
+    <a class="ti-nav-link m-tabbar__link" data-section="maintenance" href="/app?section=maintenance">
+      <svg class="m-tabbar__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a4 4 0 0 0-5.6 5.6L3 18l3 3 6.1-6.1a4 4 0 0 0 5.6-5.6l-2.2 2.2-2.8-2.8 2-2.4z"/></svg>
+      <span class="m-tabbar__label">Tools</span>
+    </a>
+    <button type="button" class="m-tabbar__link m-tabbar__more" id="m-tabbar-more" aria-label="More sections">
+      <svg class="m-tabbar__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+      <span class="m-tabbar__label">More</span>
+    </button>
+  </nav>
+
   <!-- ═══ COMMAND PALETTE ═══ -->
   <div class="ti-cmdpal-overlay" id="cmdpal-overlay">
-    <div class="ti-cmdpal">
+    <div class="ti-cmdpal" data-open="false">
       <input class="ti-cmdpal-input" type="text" placeholder="Search sections, tools, parts…" autocomplete="off"/>
       <div class="ti-cmdpal-results"></div>
     </div>
   </div>
 
   <!-- ═══ SCRIPTS ═══ -->
-  <script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
   <script>
     window.BUFFER_EDIT_ALLOWED = {{ buffer_edit_allowed|default(false)|tojson }};
     window.DPR_EDIT_ALLOWED = {{ dpr_edit_allowed|default(false)|tojson }};
@@ -230,21 +273,25 @@
     window.DPR_POLL_INTERVAL_MS = {{ dpr_poll_interval_ms|tojson }};
     window.CURRENT_USER = {{ user|tojson }};
     window.CURRENT_PERMISSIONS = {{ effective_permissions|tojson }};
+    window.HUB_LAZY_SRC = {
+      "production-scheduler": "{{ url_for('static', filename='js/production_scheduler.js') }}",
+      "laser-welding": "{{ url_for('static', filename='js/laser_welding.js') }}"
+    };
   </script>
   <script src="{{ url_for('static', filename='js/supergrid.js') }}"></script>
   <script src="{{ url_for('static', filename='js/excel_display.js') }}"></script>
   <script src="{{ url_for('static', filename='js/datagrid.js') }}"></script>
-  <script src="{{ url_for('static', filename='js/hub.js') }}"></script>
-  <script src="{{ url_for('static', filename='js/hub_charts.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/hub.js', v='inv-tools-1') }}"></script>
+  <script src="{{ url_for('static', filename='js/hub-sections.js', v='shell-v1') }}"></script>
+  <script src="{{ url_for('static', filename='js/sections/overview.js', v='shell-v3') }}"></script>
+  <script src="{{ url_for('static', filename='js/hub_charts.js', v='shell-v2') }}"></script>
   <script src="{{ url_for('static', filename='js/table.js') }}"></script>
   <script src="{{ url_for('static', filename='js/pagination.js') }}"></script>
-  <script src="{{ url_for('static', filename='js/dpr.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/dpr.js', v='shell-v1') }}"></script>
   <script src="{{ url_for('static', filename='js/dispatch_calendar.js') }}"></script>
   <script src="{{ url_for('static', filename='js/component_stock.js') }}"></script>
   <script src="{{ url_for('static', filename='js/nr_dc_stock.js') }}"></script>
   <script src="{{ url_for('static', filename='js/production_calendar.js') }}"></script>
   <script src="{{ url_for('static', filename='js/machine_planning.js') }}"></script>
-  <script src="{{ url_for('static', filename='js/production_scheduler.js') }}"></script>
-  <script src="{{ url_for('static', filename='js/laser_welding.js') }}"></script>
 </body>
 </html>

@@ -393,7 +393,8 @@ body {
   max-height: none;
 }
 
-@media (max-width: 768px) {
+/* Phone shell lives in mobile-shell.css. This query is intentionally empty at phone widths. */
+@media (max-width: 768px) and (min-width: 769px) {
   html,
   body {
     height: 100%;
@@ -903,7 +904,7 @@ body {
   white-space: nowrap;
 }
 
-@media (max-width: 768px) {
+@media (max-width: 768px) and (min-width: 769px) {
   .ti-mobile-app-bar {
     display: flex;
     position: relative;
@@ -2571,7 +2572,7 @@ body.dpr-fullscreen-mode .ti-dpr-summary {
   padding: 4px 8px;
 }
 
-@media (max-width: 768px) {
+@media (max-width: 768px) and (min-width: 769px) {
   .ti-sidebar {
     position: fixed;
     z-index: 1000;
@@ -2877,7 +2878,7 @@ body.dpr-fullscreen-mode .ti-dpr-summary {
   margin-top: 4px;
 }
 
-@media (max-width: 900px) {
+@media (min-width: 769px) and (max-width: 900px) {
   .ti-ytd-strip .ti-monitor-metric-cell {
     min-width: 88px;
     flex: 0 0 auto;
@@ -2899,7 +2900,7 @@ body.dpr-fullscreen-mode .ti-dpr-summary {
   }
 }
 
-@media (max-width: 768px) {
+@media (max-width: 768px) and (min-width: 769px) {
   .ti-monitor {
     padding: 16px 18px 14px;
   }
@@ -3642,7 +3643,7 @@ a.ti-monitor-metric-stack-link:focus-visible {
   }
 }
 
-@media (max-width: 900px) {
+@media (min-width: 769px) and (max-width: 900px) {
   .ti-dpr-kpi-grid {
     grid-template-columns: 1fr;
   }
@@ -4610,7 +4611,7 @@ body.dpr-col-resizing {
   }
 }
 
-@media (max-width: 768px) {
+@media (max-width: 768px) and (min-width: 769px) {
   .ti-sidebar {
     position: fixed;
     z-index: 1000;
@@ -8086,7 +8087,7 @@ body.dpr-col-resizing {
   padding: 4px;
 }
 
-@media (max-width: 900px) {
+@media (min-width: 769px) and (max-width: 900px) {
   .ti-laser-welding .lw-qa-form-wrap,
   .ti-laser-welding .lw-rework-form-wrap {
     grid-template-columns: 1fr;
@@ -9534,7 +9535,7 @@ body.sg-resizing {
 }
 
 /* ── Mobile responsiveness hardening (Hub sections) ─────────────────── */
-@media (max-width: 768px) {
+@media (max-width: 768px) and (min-width: 769px) {
   .ti-hub-section-fill {
     overflow: auto;
     -webkit-overflow-scrolling: touch;
@@ -9907,7 +9908,7 @@ body.sg-resizing {
    MOBILE OVERHAUL (APP-LIKE)
    Large-screen styles remain unchanged; these apply only on phones/tablets.
    ========================================================================== */
-@media (max-width: 900px) {
+@media (min-width: 769px) and (max-width: 900px) {
   :root {
     --ti-mobile-pad: 10px;
     --ti-mobile-radius: 14px;
@@ -12158,7 +12159,7 @@ body.lw-track-drawer-open .lw-track-drawer {
   }
 }
 
-@media (max-width: 900px) {
+@media (min-width: 769px) and (max-width: 900px) {
   .ti-laser-welding .lw-track-lane-cols {
     grid-template-columns: repeat(2, minmax(140px, 1fr));
   }
@@ -12449,7 +12450,7 @@ body.lw-track-drawer-open .lw-track-drawer {
   max-height: 400px;
 }
 
-@media (max-width: 900px) {
+@media (min-width: 769px) and (max-width: 900px) {
   .ti-nrdc-panels {
     grid-template-columns: 1fr;
   }

@@ -8,15 +8,39 @@ const Hub = (() => {
   let currentSection = 'overview';
   let sidebarCollapsed = localStorage.getItem('hub_sidebar') === 'collapsed';
   let currentTheme = localStorage.getItem('hub_theme') || 'light';
+  let navGen = 0;
+  let sectionAbort = null;
 
   // ── API Client ─────────────────────────────────────────────────────────
   const api = {
     async fetch(path, options = {}) {
-      const res = await fetch(path, {
-        headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
-        credentials: 'same-origin',
-        ...options,
-      });
+      const timeoutMs = options.timeoutMs == null ? 45000 : options.timeoutMs;
+      const { timeoutMs: _timeoutMs, headers: extraHeaders, ...rest } = options;
+      const headers = { ...(extraHeaders || {}) };
+      const method = String(rest.method || 'GET').toUpperCase();
+      if (rest.body != null && method !== 'GET' && method !== 'HEAD') {
+        if (!headers['Content-Type'] && !headers['content-type']) {
+          headers['Content-Type'] = 'application/json';
+        }
+      }
+      const ctrl = new AbortController();
+      const timer = timeoutMs > 0 ? setTimeout(() => ctrl.abort(), timeoutMs) : null;
+      let res;
+      try {
+        res = await fetch(path, {
+          credentials: 'same-origin',
+          ...rest,
+          headers,
+          signal: rest.signal || ctrl.signal,
+        });
+      } catch (err) {
+        if (err && err.name === 'AbortError') {
+          throw new Error('Request timed out');
+        }
+        throw err;
+      } finally {
+        if (timer) clearTimeout(timer);
+      }
       if (res.status === 401) {
         window.location.href = '/login';
         throw new Error('Session expired');
@@ -38,7 +62,9 @@ const Hub = (() => {
         throw new Error(msg || `Error ${res.status}`);
       }
       const ct = res.headers.get('content-type') || '';
-      return ct.includes('json') ? res.json() : res;
+      if (!ct.includes('json')) return res;
+      const text = await res.text();
+      return JSON.parse(text);
     },
     get(path)         { return this.fetch(path); },
     post(path, body)  { return this.fetch(path, { method: 'POST', body: JSON.stringify(body) }); },
@@ -146,9 +172,10 @@ const Hub = (() => {
         document.body.appendChild(el);
       }
       el.textContent = msg;
-      el.className = 'ti-snackbar show' + (type ? ` ti-snackbar--${type}` : '');
+      el.className = 'ti-snackbar t-toast show' + (type ? ` ti-snackbar--${type}` : '');
+      el.classList.add('is-open');
       clearTimeout(el._t);
-      el._t = setTimeout(() => el.classList.remove('show'), dur);
+      el._t = setTimeout(() => el.classList.remove('show', 'is-open'), dur);
     },
     varianceChip(val, opts = {}) {
       const r = Math.round(val * 100) / 100;
@@ -250,10 +277,14 @@ const Hub = (() => {
     const rid = String(reportId);
     document.querySelectorAll('.ti-nav-report').forEach(el => {
       if (el.dataset.reportId !== rid) return;
+      const group = el.closest('.ti-nav-tree-group');
       const ul = el.closest('.ti-nav-tree-reports');
       if (!ul) return;
       ul.hidden = false;
-      const head = ul.previousElementSibling;
+      if (group) group.setAttribute('data-open', 'true');
+      const head = group
+        ? group.querySelector('.ti-nav-tree-group-head')
+        : ul.previousElementSibling;
       if (head && head.classList.contains('ti-nav-tree-group-head')) {
         head.setAttribute('aria-expanded', 'true');
         const chev = head.querySelector('.ti-nav-tree-group-chev');
@@ -341,16 +372,21 @@ const Hub = (() => {
 
   function buildReportGroupElement(g, reports) {
     const groupLi = document.createElement('li');
-    groupLi.className = 'ti-nav-tree-group';
+    groupLi.className = 'ti-nav-tree-group t-acc';
+    groupLi.setAttribute('data-open', 'false');
 
     const head = document.createElement('button');
     head.type = 'button';
-    head.className = 'ti-nav-tree-group-head';
+    head.className = 'ti-nav-tree-group-head t-acc-head';
     head.setAttribute('aria-expanded', 'false');
     const chev = document.createElement('span');
     chev.className = 'ti-nav-tree-group-chev';
     chev.setAttribute('aria-hidden', 'true');
     chev.textContent = '▸';
+    const flip = document.createElement('span');
+    flip.className = 't-acc-chevron';
+    flip.setAttribute('aria-hidden', 'true');
+    flip.innerHTML = '<svg viewBox="0 0 16 16"><path d="M4 6.5L8 10.5L12 6.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
     const title = document.createElement('span');
     title.className = 'ti-nav-tree-group-title';
     title.textContent = g.name;
@@ -358,6 +394,7 @@ const Hub = (() => {
     countEl.className = 'ti-nav-tree-group-count';
     countEl.textContent = String(reports.length);
     head.appendChild(chev);
+    head.appendChild(flip);
     head.appendChild(title);
     head.appendChild(countEl);
 
@@ -366,9 +403,10 @@ const Hub = (() => {
     ul.hidden = true;
 
     head.addEventListener('click', () => {
-      const open = ul.hidden;
-      ul.hidden = !open;
+      const open = head.getAttribute('aria-expanded') !== 'true';
       head.setAttribute('aria-expanded', open ? 'true' : 'false');
+      groupLi.setAttribute('data-open', open ? 'true' : 'false');
+      ul.hidden = !open;
       chev.textContent = open ? '▾' : '▸';
     });
 
@@ -390,19 +428,29 @@ const Hub = (() => {
       ul.appendChild(rli);
     });
 
+    const panel = document.createElement('div');
+    panel.className = 't-acc-panel';
+    const inner = document.createElement('div');
+    inner.className = 't-acc-panel-inner';
+    inner.appendChild(ul);
+    panel.appendChild(inner);
     groupLi.appendChild(head);
-    groupLi.appendChild(ul);
+    groupLi.appendChild(panel);
     return groupLi;
   }
 
   function expandReportsNav(open) {
     const tree = document.getElementById('ti-nav-reports-tree');
     const chev = document.getElementById('ti-nav-reports-chevron');
+    const wrap = document.getElementById('ti-nav-reports-wrap');
     if (!tree) return;
+    if (wrap) wrap.setAttribute('data-open', open ? 'true' : 'false');
     tree.hidden = !open;
     if (chev) {
       chev.setAttribute('aria-expanded', open ? 'true' : 'false');
-      chev.textContent = open ? '▾' : '▸';
+      const glyph = chev.querySelector('.ti-nav-chevron-glyph');
+      if (glyph) glyph.textContent = open ? '▾' : '▸';
+      else chev.textContent = open ? '▾' : '▸';
     }
   }
 
@@ -410,11 +458,18 @@ const Hub = (() => {
     utils.$$('.ti-nav-link[data-section]').forEach(link => {
       link.classList.toggle('active', link.dataset.section === section);
     });
+    const more = document.getElementById('m-tabbar-more');
+    if (more) {
+      const primary = section === 'overview' || section === 'production' || section === 'inventory' || section === 'maintenance';
+      const drawerOpen = !!utils.$('.ti-sidebar')?.classList.contains('mobile-open');
+      more.classList.toggle('active', drawerOpen || !primary);
+    }
     if (section !== 'reports') {
       highlightReportInTree(null);
     }
   }
 
+  let reportsTreeStarted = false;
   async function loadReportsSidebarTree() {
     const tree = document.getElementById('ti-nav-reports-tree');
     const flyoutInner = document.getElementById('ti-reports-flyout-inner');
@@ -422,9 +477,9 @@ const Hub = (() => {
     try {
       const groups = await api.get('/api/reports/groups');
       const bundles = [];
-      for (const g of groups) {
+      for (const g of (groups || [])) {
         const reports = await api.get(`/api/reports/reports?groupId=${encodeURIComponent(g.id)}&pinnedOnly=1`);
-        if (reports.length) bundles.push({ g, reports });
+        if (reports && reports.length) bundles.push({ g, reports });
       }
       const fill = (container) => {
         if (!container) return;
@@ -474,6 +529,27 @@ const Hub = (() => {
     return { month: period.month, year: period.year };
   }
 
+  function unmountSection(name) {
+    const reg = window.HubSectionRegistry && window.HubSectionRegistry[name];
+    if (reg && typeof reg.unmount === 'function') {
+      try { reg.unmount(); } catch (err) { console.error(err); }
+    }
+  }
+
+  function ensureLazyScript(section) {
+    const src = window.HUB_LAZY_SRC && window.HUB_LAZY_SRC[section];
+    if (!src) return Promise.resolve();
+    if (document.querySelector(`script[data-hub-lazy="${section}"]`)) return Promise.resolve();
+    return new Promise((resolve, reject) => {
+      const s = document.createElement('script');
+      s.src = src;
+      s.dataset.hubLazy = section;
+      s.onload = () => resolve();
+      s.onerror = () => reject(new Error(`Failed to load ${section}`));
+      document.body.appendChild(s);
+    });
+  }
+
   async function navigate(section, opts = {}) {
     if (!SECTIONS[section]) section = 'overview';
     if (section === 'component-stock') section = 'overview';
@@ -521,10 +597,11 @@ const Hub = (() => {
       expandReportGroupForReportId(reportId);
       expandReportsNav(true);
       setSectionTitle(SECTIONS[section].title);
-      if (window.innerWidth <= 768) closeMobileSidebar();
+      if (isMobileViewport()) setDrawer('');
       return;
     }
 
+    if (currentSection !== section) unmountSection(currentSection);
     currentSection = section;
 
     if (!skipHistory) {
@@ -555,22 +632,24 @@ const Hub = (() => {
 
     updateNavActive(section);
     setSectionTitle(SECTIONS[section].title);
+    if (isMobileViewport()) setDrawer('');
 
     if (section === 'reports') expandReportsNav(true);
 
     const content = utils.$('#hub-content');
     if (!content) return;
-    content.innerHTML = '<div class="ti-loading"><div class="ti-spinner"></div></div>';
+    const myGen = ++navGen;
+    content.innerHTML = sectionLoadingHtml();
 
     try {
-      const res = await fetch(`/app/section/${section}`, { credentials: 'same-origin' });
+      await ensureLazyScript(section);
+      const res = await fetchSectionHtml(section);
+      if (myGen !== navGen) return;
       if (res.status === 401) { window.location.href = '/login'; return; }
       if (!res.ok) throw new Error(`Failed to load section: ${res.status}`);
       const html = await res.text();
+      if (myGen !== navGen) return;
       content.innerHTML = html;
-      content.classList.remove('ti-section-enter');
-      void content.offsetWidth; // reflow
-      content.classList.add('ti-section-enter');
 
       content.querySelectorAll('script').forEach(oldScript => {
         const newScript = document.createElement('script');
@@ -579,24 +658,19 @@ const Hub = (() => {
         oldScript.replaceWith(newScript);
       });
 
-      if (section === 'dispatch-calendar' && typeof window.DispatchCalendarPage?.init === 'function') {
-        window.DispatchCalendarPage.init();
-      }
-
-      if (section === 'production-calendar' && typeof window.ProductionCalendarPage?.init === 'function') {
-        window.ProductionCalendarPage.init();
-      }
-
-      if (section === 'machine-planning' && typeof window.MachinePlanningPage?.init === 'function') {
-        window.MachinePlanningPage.init();
-      }
-
-      if (section === 'production-scheduler' && typeof window.ProductionSchedulerPage?.init === 'function') {
-        window.ProductionSchedulerPage.init();
-      }
-
-      if (section === 'laser-welding' && typeof window.LaserWeldingPage?.init === 'function') {
-        window.LaserWeldingPage.init();
+      const reg = window.HubSectionRegistry && window.HubSectionRegistry[section];
+      if (reg && typeof reg.mount === 'function') {
+        await reg.mount(content);
+      } else {
+        if (section === 'machine-planning' && typeof window.MachinePlanningPage?.init === 'function') {
+          window.MachinePlanningPage.init();
+        }
+        if (section === 'production-scheduler' && typeof window.ProductionSchedulerPage?.init === 'function') {
+          window.ProductionSchedulerPage.init();
+        }
+        if (section === 'laser-welding' && typeof window.LaserWeldingPage?.init === 'function') {
+          window.LaserWeldingPage.init();
+        }
       }
 
       if (section === 'reports') {
@@ -604,12 +678,17 @@ const Hub = (() => {
         highlightReportInTree(rid);
         expandReportGroupForReportId(rid);
       }
+      document.body.dispatchEvent(new Event('hub:section-ready'));
     } catch (err) {
+      if (myGen !== navGen) return;
       console.error(err);
-      content.innerHTML = `<div class="ti-empty"><div class="ti-empty-icon">⚠️</div><div class="ti-empty-text">Failed to load ${SECTIONS[section]?.title || section}</div></div>`;
+      const raw = err && err.message ? err.message : `Failed to load ${SECTIONS[section]?.title || section}`;
+      const detail = String(raw).replace(/[&<>"']/g, (ch) => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+      }[ch]));
+      content.innerHTML = `<div class="ti-empty"><div class="ti-empty-icon">⚠️</div><div class="ti-empty-text">${detail}</div></div>`;
     }
 
-    if (window.innerWidth <= 768) closeMobileSidebar();
   }
 
   // ── Sidebar ────────────────────────────────────────────────────────
@@ -622,24 +701,69 @@ const Hub = (() => {
     if (!sidebarCollapsed) hideReportsFlyoutImmediate();
   }
 
-  function closeMobileSidebar() {
-    const sb = utils.$('.ti-sidebar');
-    if (sb) {
-      sb.classList.remove('mobile-open');
-      if (window.innerWidth > 768 && localStorage.getItem('hub_sidebar') === 'collapsed') {
-        sb.classList.add('collapsed');
-      }
-    }
-    utils.$('.ti-mobile-overlay')?.classList.remove('open');
+  function isMobileViewport() {
+    return document.documentElement.hasAttribute('data-phone');
   }
 
-  function openMobileSidebar() {
+  function setDrawer(name) {
+    const next = name || '';
+    if (next) document.body.dataset.drawer = next;
+    else delete document.body.dataset.drawer;
     const sb = utils.$('.ti-sidebar');
-    if (sb) {
-      sb.classList.add('mobile-open');
-      sb.classList.remove('collapsed');
+    const overlay = utils.$('.ti-mobile-overlay');
+    if (next === 'nav') {
+      sb?.classList.add('mobile-open');
+      sb?.classList.remove('collapsed');
+      sb?.removeAttribute('inert');
+      overlay?.classList.add('open');
+      if (!reportsTreeStarted) {
+        reportsTreeStarted = true;
+        loadReportsSidebarTree();
+      }
+    } else {
+      sb?.classList.remove('mobile-open');
+      overlay?.classList.remove('open');
+      if (isMobileViewport()) sb?.setAttribute('inert', '');
+      else sb?.removeAttribute('inert');
+      if (!isMobileViewport() && localStorage.getItem('hub_sidebar') === 'collapsed') {
+        sb?.classList.add('collapsed');
+      }
     }
-    utils.$('.ti-mobile-overlay')?.classList.add('open');
+    if (next !== 'search') utils.$('.ti-cmdpal-overlay')?.classList.remove('open');
+    updateNavActive(currentSection);
+  }
+
+  function closeMobileSidebar() { setDrawer(''); }
+  function openMobileSidebar() { setDrawer('nav'); }
+
+  const SECTION_FETCH_TIMEOUT_MS = 20000;
+
+  function sectionLoadingHtml() {
+    return '<div class="ti-loading"><div class="ti-spinner"></div></div>';
+  }
+
+  async function fetchSectionHtml(section) {
+    if (sectionAbort) {
+      try { sectionAbort.abort(); } catch (e) { /* ignore */ }
+    }
+    const ctrl = new AbortController();
+    sectionAbort = ctrl;
+    const timer = setTimeout(() => ctrl.abort(), SECTION_FETCH_TIMEOUT_MS);
+    try {
+      return await fetch(`/app/section/${section}`, {
+        credentials: 'same-origin',
+        signal: ctrl.signal,
+      });
+    } catch (err) {
+      if (err && err.name === 'AbortError') {
+        throw new Error(
+          `Section took too long to load (${Math.round(SECTION_FETCH_TIMEOUT_MS / 1000)}s timeout)`
+        );
+      }
+      throw err;
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   // ── Sidebar status LED (PM tool health) ───────────────────────────
@@ -665,7 +789,10 @@ const Hub = (() => {
         e.preventDefault();
         toggleCmdPal();
       }
-      if (e.key === 'Escape') closeCmdPal();
+      if (e.key === 'Escape') {
+        closeCmdPal();
+        if (window.matchMedia('(max-width: 768px)').matches) closeMobileSidebar();
+      }
     });
 
     const overlay = utils.$('.ti-cmdpal-overlay');
@@ -686,13 +813,16 @@ const Hub = (() => {
     const overlay = utils.$('.ti-cmdpal-overlay');
     if (!overlay) return;
     overlay.classList.add('open');
+    if (isMobileViewport()) setDrawer('search');
     const input = utils.$('.ti-cmdpal-input');
     if (input) { input.value = ''; input.focus(); }
     renderCmdPalItems('');
   }
 
   function closeCmdPal() {
-    utils.$('.ti-cmdpal-overlay')?.classList.remove('open');
+    const overlay = utils.$('.ti-cmdpal-overlay');
+    overlay?.classList.remove('open');
+    if (document.body.dataset.drawer === 'search') setDrawer('');
   }
 
 
@@ -795,6 +925,31 @@ const Hub = (() => {
     }
   }
 
+  const PHONE_SKINS = [
+    { id: 'floorboard', label: 'Floorboard' },
+    { id: 'night', label: 'Night' },
+  ];
+
+  function applyPhoneSkin(id) {
+    const skin = PHONE_SKINS.find((item) => item.id === id) || PHONE_SKINS[0];
+    document.documentElement.dataset.mSkin = skin.id;
+    localStorage.setItem('hub_phone_skin', skin.id);
+    document.querySelectorAll('#m-skin-row [data-skin]').forEach((btn) => {
+      btn.classList.toggle('is-active', btn.dataset.skin === skin.id);
+    });
+  }
+
+  function initPhoneSkins() {
+    const saved = localStorage.getItem('hub_phone_skin');
+    applyPhoneSkin(saved || 'floorboard');
+    document.getElementById('m-skin-row')?.addEventListener('click', (event) => {
+      const btn = event.target.closest('[data-skin]');
+      if (!btn) return;
+      event.preventDefault();
+      applyPhoneSkin(btn.dataset.skin);
+    });
+  }
+
   // ── Init ────────────────────────────────────────────────────────────
   function init() {
     // Sidebar collapse state
@@ -802,6 +957,7 @@ const Hub = (() => {
     if (sidebar && sidebarCollapsed) sidebar.classList.add('collapsed');
 
     applyNavVisibility();
+    initPhoneSkins();
 
     // Nav click handlers
     utils.$$('.ti-nav-link[data-section]').forEach(link => {
@@ -817,18 +973,37 @@ const Hub = (() => {
       chev.addEventListener('click', e => {
         e.preventDefault();
         e.stopPropagation();
-        expandReportsNav(tree.hidden);
+        const wrap = document.getElementById('ti-nav-reports-wrap');
+        const open = wrap?.getAttribute('data-open') === 'true';
+        expandReportsNav(!open);
       });
     }
     initReportsFlyoutHover();
-    loadReportsSidebarTree();
+    if (!isMobileViewport()) {
+      reportsTreeStarted = true;
+      loadReportsSidebarTree();
+    }
 
-    // Collapse button
     utils.$('.ti-collapse-btn')?.addEventListener('click', toggleSidebar);
 
-    // Mobile toggle
-    utils.$('.ti-sidebar-mobile-toggle')?.addEventListener('click', openMobileSidebar);
-    utils.$('.ti-mobile-overlay')?.addEventListener('click', closeMobileSidebar);
+    if (isMobileViewport()) utils.$('.ti-sidebar')?.setAttribute('inert', '');
+
+    utils.$('.ti-sidebar-mobile-toggle')?.addEventListener('click', () => {
+      if (document.body.dataset.drawer === 'nav') setDrawer('');
+      else setDrawer('nav');
+    });
+    utils.$('.ti-mobile-overlay')?.addEventListener('click', () => setDrawer(''));
+    document.getElementById('m-tabbar-more')?.addEventListener('click', () => {
+      if (document.body.dataset.drawer === 'nav') setDrawer('');
+      else setDrawer('nav');
+    });
+
+    window.addEventListener('resize', () => {
+      if (!isMobileViewport()) setDrawer('');
+      else if (document.body.dataset.drawer !== 'nav') {
+        utils.$('.ti-sidebar')?.setAttribute('inert', '');
+      }
+    });
 
     // Search trigger
     utils.$('.ti-search-trigger')?.addEventListener('click', openCmdPal);
@@ -920,6 +1095,7 @@ window.HubRefreshReportsNav = Hub.refreshReportsNav;
 // These globals ensure existing table.js, pagination.js, etc. work unchanged
 const ApiClient = Hub.api;
 const apiFetch  = (p, o) => Hub.api.fetch(p, o);
+window.apiFetch = apiFetch;
 const apiPost   = (p, b) => Hub.api.post(p, b);
 const apiPatch  = (p, b) => Hub.api.patch(p, b);
 const apiPut    = (p, b) => Hub.api.put(p, b);

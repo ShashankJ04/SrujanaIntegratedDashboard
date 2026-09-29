@@ -974,3 +974,43 @@
   border-color: var(--ps-primary);
   color: var(--ps-primary);
 }
+
+/* Phone only. Desktop layout above is unchanged. */
+@media (max-width: 768px) {
+  #section-production-scheduler .ps-workspace,
+  #section-production-scheduler .ps-main-canvas {
+    height: auto;
+    min-height: 0;
+    overflow: visible;
+  }
+
+  #section-production-scheduler .ps-gantt-scroll {
+    max-height: 46dvh;
+    min-height: 180px;
+  }
+
+  #section-production-scheduler .ps-bottom-panel {
+    max-height: 40dvh;
+    overflow: auto;
+  }
+
+  #section-production-scheduler .ps-drawer,
+  #section-production-scheduler .ps-drawer-left,
+  #section-production-scheduler .ps-drawer-right {
+    left: 0;
+    right: 0;
+    top: auto;
+    bottom: 0;
+    width: 100%;
+    height: auto;
+    max-height: 88dvh;
+    border-radius: 18px 18px 0 0;
+    transform: translate3d(0, 110%, 0);
+  }
+
+  #section-production-scheduler .ps-drawer.open,
+  #section-production-scheduler .ps-drawer-left.open,
+  #section-production-scheduler .ps-drawer-right.open {
+    transform: none;
+  }
+}

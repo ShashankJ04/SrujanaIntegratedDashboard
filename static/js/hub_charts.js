@@ -36,6 +36,52 @@ const HubCharts = (() => {
   }
   function el(id) { const e = document.getElementById(id); return e && window.Plotly ? e : null; }
 
+  function isPhoneChart() {
+    return window.matchMedia('(max-width: 768px)').matches;
+  }
+
+  function compactTrace(trace) {
+    if (!trace || trace.type === 'pie' || trace.type === 'treemap' || trace.type === 'scatter') return trace;
+    const catKey = trace.orientation === 'h' ? 'y' : 'x';
+    const cats = trace[catKey];
+    if (!Array.isArray(cats) || !cats.some((v) => typeof v === 'string') || cats.length <= 8) {
+      if (!Array.isArray(cats)) return trace;
+      const next = { ...trace };
+      if (Array.isArray(next[catKey])) {
+        next[catKey] = next[catKey].map((v) => (typeof v === 'string' ? trunc(v, 12) : v));
+      }
+      return next;
+    }
+    const n = 8;
+    const next = { ...trace };
+    ['x', 'y', 'text', 'hovertext'].forEach((key) => {
+      if (Array.isArray(next[key]) && next[key].length === cats.length) next[key] = next[key].slice(0, n);
+    });
+    next[catKey] = next[catKey].map((v) => (typeof v === 'string' ? trunc(v, 12) : v));
+    return next;
+  }
+
+  function plot(gd, data, layout) {
+    let traces = data;
+    let lay = layout;
+    if (isPhoneChart()) {
+      traces = (data || []).map(compactTrace);
+      const m = (layout && layout.margin) || {};
+      lay = {
+        ...layout,
+        height: 260,
+        font: { ...(layout && layout.font), size: 10 },
+        margin: {
+          l: Math.min(m.l || 48, 72),
+          r: 10,
+          t: Math.min(m.t || 16, 28),
+          b: Math.min(m.b || 32, 48),
+        },
+      };
+    }
+    return Plotly.newPlot(gd, traces, lay, CFG);
+  }
+
   const BLUE = 'rgba(59,130,246,0.85)';
   const GREEN = 'rgba(16,185,129,0.82)';
   const RED = 'rgba(239,68,68,0.82)';
@@ -244,7 +290,7 @@ const HubCharts = (() => {
       if (useWeekStack) {
         const traces = buildRmShortageWeekStackTraces(limited, labels, true, hovers);
         addRmShortageTotalLabelTrace(traces, labels, displayVals, true);
-        Plotly.newPlot(e, traces, base({
+        plot(e, traces, base({
           ...hoverLayout,
           margin: { l: 148, r: 48, t: 52, b: 24 },
           barmode: 'stack',
@@ -255,7 +301,7 @@ const HubCharts = (() => {
           legend: { orientation: 'h', y: 1.08, x: 0, font: { size: 10 } },
         }), CFG);
       } else {
-        Plotly.newPlot(e, [{
+        plot(e, [{
           type: 'bar',
           orientation: 'h',
           y: labels,
@@ -285,7 +331,7 @@ const HubCharts = (() => {
       if (useWeekStack) {
         const traces = buildRmShortageWeekStackTraces(limited, labels, false, hovers);
         addRmShortageTotalLabelTrace(traces, labels, displayVals, false);
-        Plotly.newPlot(e, traces, base({
+        plot(e, traces, base({
           ...hoverLayout,
           margin: { l: 56, r: 24, t: 36, b: 88 },
           barmode: 'stack',
@@ -300,7 +346,7 @@ const HubCharts = (() => {
           legend: { orientation: 'h', y: 1.12, x: 0, font: { size: 10 } },
         }), CFG);
       } else {
-        Plotly.newPlot(e, [{
+        plot(e, [{
           type: 'bar',
           x: labels,
           y: displayVals,
@@ -335,7 +381,7 @@ const HubCharts = (() => {
     const e = el('chart-top-rm-requirement'); if (!e) return;
     const parts = (data.top_rm_parts||[]).filter(r=>r.rm_requirement!==0).sort((a,b)=>a.rm_requirement-b.rm_requirement);
     if (!parts.length) { e.innerHTML = '<div class="ti-placeholder">No RM data</div>'; return; }
-    Plotly.newPlot(e, [{ type:'bar', orientation:'h', y:parts.map(r=>r.part_no), x:parts.map(r=>r.rm_requirement), marker:{color:BLUE,cornerradius:4}, hoverinfo:'text', hovertext:parts.map(r=>`<b>${r.part_no}</b><br>RM Req: ${fmtQty(r.rm_requirement)}<br>RM: ${r.rm_rawmt_part_no||'–'}`) }],
+    plot(e, [{ type:'bar', orientation:'h', y:parts.map(r=>r.part_no), x:parts.map(r=>r.rm_requirement), marker:{color:BLUE,cornerradius:4}, hoverinfo:'text', hovertext:parts.map(r=>`<b>${r.part_no}</b><br>RM Req: ${fmtQty(r.rm_requirement)}<br>RM: ${r.rm_rawmt_part_no||'–'}`) }],
       base({ margin:{l:100,r:20,t:10,b:34}, xaxis:{title:'RM Requirement',gridcolor:'rgba(148,163,184,0.08)'}, yaxis:{automargin:true}, height:Math.max(250,parts.length*26) }), CFG);
   }
 
@@ -344,7 +390,7 @@ const HubCharts = (() => {
     const parts = (data.top_rm_parts||[]).filter(r=>r.rm_requirement!==0||r.rm_inward_accepted_qty>0).sort((a,b)=>Math.max(Math.abs(b.rm_requirement),b.rm_inward_accepted_qty||0)-Math.max(Math.abs(a.rm_requirement),a.rm_inward_accepted_qty||0)).slice(0,12);
     if (!parts.length) { e.innerHTML = '<div class="ti-placeholder">No RM data</div>'; return; }
     const labels = parts.map(r=>trunc(r.part_no,18));
-    Plotly.newPlot(e, [
+    plot(e, [
       { type:'bar', name:'RM Requirement', x:labels, y:parts.map(r=>r.rm_requirement), marker:{color:BLUE,cornerradius:4} },
       { type:'bar', name:'RM Inward', x:labels, y:parts.map(r=>r.rm_inward_accepted_qty), marker:{color:GREEN,cornerradius:4} }
     ], base({ barmode:'group', xaxis:{tickangle:-35,automargin:true,tickfont:{size:10}}, yaxis:{title:'Quantity',gridcolor:'rgba(148,163,184,0.08)'}, legend:{orientation:'h',y:1.12,x:0.5,xanchor:'center',font:{color:'#94a3b8'}}, margin:{l:56,r:16,t:36,b:120} }), CFG);
@@ -357,7 +403,7 @@ const HubCharts = (() => {
     const pairs = labels.map((l,i)=>({label:String(l||''),value:Math.abs(Number(values[i])||0)})).filter(p=>p.value>0&&p.label).sort((a,b)=>b.value-a.value);
     let rows = pairs.slice(0,12); const rest = pairs.slice(12);
     if (rest.length) { const s = rest.reduce((a,p)=>a+p.value,0); if (s>0) rows.push({label:`Other (${rest.length})`,value:s}); }
-    Plotly.newPlot(e, [{ type:'bar', orientation:'h', y:rows.map(r=>trunc(r.label,22)), x:rows.map(r=>r.value), marker:{color:BLUE,cornerradius:3}, hovertemplate:'<b>%{y}</b><br>RM Req: %{x:,.0f}<extra></extra>' }],
+    plot(e, [{ type:'bar', orientation:'h', y:rows.map(r=>trunc(r.label,22)), x:rows.map(r=>r.value), marker:{color:BLUE,cornerradius:3}, hovertemplate:'<b>%{y}</b><br>RM Req: %{x:,.0f}<extra></extra>' }],
       base({ margin:{l:160,r:24,t:8,b:48}, xaxis:{title:'RM requirement',gridcolor:'rgba(148,163,184,0.08)'}, yaxis:{automargin:true,tickfont:{size:10},autorange:'reversed'}, height:Math.min(480,Math.max(250,rows.length*30)) }), CFG);
   }
 
@@ -366,7 +412,7 @@ const HubCharts = (() => {
     const items = data.material_stock_vs_req||[];
     if (!items.length) { e.innerHTML = '<div class="ti-placeholder">No data</div>'; return; }
     const labels = items.map(r=>trunc(r.rm_code,18));
-    Plotly.newPlot(e, [
+    plot(e, [
       { type:'bar', name:'Current Stock', x:labels, y:items.map(r=>Number(r.current_stock)||0), marker:{color:GREEN,cornerradius:3} },
       { type:'bar', name:'Production Req.', x:labels, y:items.map(r=>Number(r.total_production_req)||0), marker:{color:BLUE,cornerradius:3} }
     ], base({ barmode:'group', xaxis:{tickangle:-35,automargin:true,tickfont:{size:10}}, yaxis:{title:'Qty (kgs)',gridcolor:'rgba(148,163,184,0.08)'}, legend:{orientation:'h',y:1.1,x:0.5,xanchor:'center',font:{color:'#94a3b8'}}, margin:{l:52,r:16,t:40,b:120} }), CFG);
@@ -376,7 +422,7 @@ const HubCharts = (() => {
     const e = el('chart-material-rm-utilized'); if (!e) return;
     const mu = data.material_utilized||{}; const labels = (mu.labels||[]).map(l=>trunc(l,22)); const values = mu.values||[];
     if (!labels.length) { e.innerHTML = '<div class="ti-placeholder">No utilization data</div>'; return; }
-    Plotly.newPlot(e, [{ type:'bar', orientation:'h', y:labels, x:values, marker:{color:AMBER,cornerradius:3}, hovertemplate:'<b>%{y}</b><br>Utilized: %{x:,.2f}<extra></extra>' }],
+    plot(e, [{ type:'bar', orientation:'h', y:labels, x:values, marker:{color:AMBER,cornerradius:3}, hovertemplate:'<b>%{y}</b><br>Utilized: %{x:,.2f}<extra></extra>' }],
       base({ margin:{l:150,r:20,t:10,b:40}, xaxis:{title:'RM utilized (kgs)',gridcolor:'rgba(148,163,184,0.08)'}, yaxis:{automargin:true,tickfont:{size:10},autorange:'reversed'}, height:Math.min(450,Math.max(250,labels.length*28)) }), CFG);
   }
 
@@ -387,7 +433,7 @@ const HubCharts = (() => {
     const sorted = [...parts].sort((a,b)=>Math.abs(Number(b.rm_shortage_actual)||0)-Math.abs(Number(a.rm_shortage_actual)||0)).slice(0,15);
     const vals = sorted.map(r=>Number(r.rm_shortage_actual)||0);
     const colors = vals.map(v=>v<0?RED:v>0?GREEN:DIM);
-    Plotly.newPlot(e, [{ type:'bar', orientation:'h', y:sorted.map(r=>trunc(r.part_no,16)), x:vals, marker:{color:colors,cornerradius:3}, hoverinfo:'text', hovertext:sorted.map(r=>`<b>${r.part_no}</b><br>RM: ${r.rm_rawmt_part_no||'–'}<br>Shortage: ${fmtQty(r.rm_shortage_actual)}`) }],
+    plot(e, [{ type:'bar', orientation:'h', y:sorted.map(r=>trunc(r.part_no,16)), x:vals, marker:{color:colors,cornerradius:3}, hoverinfo:'text', hovertext:sorted.map(r=>`<b>${r.part_no}</b><br>RM: ${r.rm_rawmt_part_no||'–'}<br>Shortage: ${fmtQty(r.rm_shortage_actual)}`) }],
       base({ margin:{l:100,r:20,t:10,b:40}, xaxis:{title:'Shortage By Parts (kgs)',gridcolor:'rgba(148,163,184,0.08)',zeroline:true,zerolinecolor:'rgba(148,163,184,0.15)'}, yaxis:{automargin:true,tickfont:{size:10},autorange:'reversed'}, height:Math.min(480,Math.max(250,sorted.length*28)) }), CFG);
   }
 
@@ -396,7 +442,7 @@ const HubCharts = (() => {
     const parts = data.top_rm_balance_parts||[];
     if (!parts.length) { e.innerHTML = '<div class="ti-placeholder">No balance data</div>'; return; }
     const sorted = [...parts].sort((a,b)=>Math.abs(b.rm_balance_kgs)-Math.abs(a.rm_balance_kgs)).slice(0,15);
-    Plotly.newPlot(e, [{ type:'bar', orientation:'h', y:sorted.map(r=>trunc(r.part_no,16)), x:sorted.map(r=>r.rm_balance_kgs||0), marker:{color:BLUE,cornerradius:3}, hoverinfo:'text', hovertext:sorted.map(r=>`<b>${r.part_no}</b><br>Balance: ${fmtQty(r.rm_balance_kgs)} kgs`) }],
+    plot(e, [{ type:'bar', orientation:'h', y:sorted.map(r=>trunc(r.part_no,16)), x:sorted.map(r=>r.rm_balance_kgs||0), marker:{color:BLUE,cornerradius:3}, hoverinfo:'text', hovertext:sorted.map(r=>`<b>${r.part_no}</b><br>Balance: ${fmtQty(r.rm_balance_kgs)} kgs`) }],
       base({ margin:{l:100,r:20,t:10,b:40}, xaxis:{title:'RM Balance (kgs)',gridcolor:'rgba(148,163,184,0.08)',zeroline:true,zerolinecolor:'rgba(148,163,184,0.15)'}, yaxis:{automargin:true,tickfont:{size:10},autorange:'reversed'}, height:Math.min(480,Math.max(250,sorted.length*28)) }), CFG);
   }
 
@@ -406,7 +452,7 @@ const HubCharts = (() => {
     const items = data.items || [];
     if (!items.length) { e.innerHTML = '<div class="ti-placeholder">No production data</div>'; return; }
     const labels = items.map(r => trunc(r.part_no, 16));
-    Plotly.newPlot(e, [
+    plot(e, [
       { type:'bar', name:'Pending', y:labels, x:items.map(r=>r.pending_qty), orientation:'h', marker:{color:RED,cornerradius:3} },
       { type:'bar', name:'Excess', y:labels, x:items.map(r=>r.excess_qty), orientation:'h', marker:{color:GREEN,cornerradius:3} }
     ], base({ barmode:'group', margin:{l:100,r:20,t:10,b:40}, xaxis:{title:'Qty',gridcolor:'rgba(148,163,184,0.08)'}, yaxis:{automargin:true,tickfont:{size:10},autorange:'reversed'}, legend:{orientation:'h',y:1.1,x:0.5,xanchor:'center',font:{color:'#94a3b8'}}, height:Math.min(500,Math.max(300,items.length*24)) }), CFG);
@@ -419,7 +465,7 @@ const HubCharts = (() => {
     const labels = buckets.map(b => b.label);
     const values = buckets.map(b => b.count);
     const colors = ['#ef4444', '#f59e0b', '#3b82f6', '#10b981', '#6366f1'];
-    Plotly.newPlot(e, [{ type:'pie', labels, values, marker:{colors:colors.slice(0, labels.length)}, hole:0.45, textfont:{color:'#e2e8f0',size:11}, hovertemplate:'<b>%{label}</b><br>Count: %{value}<br>%{percent}<extra></extra>' }],
+    plot(e, [{ type:'pie', labels, values, marker:{colors:colors.slice(0, labels.length)}, hole:0.45, textfont:{color:'#e2e8f0',size:11}, hovertemplate:'<b>%{label}</b><br>Count: %{value}<br>%{percent}<extra></extra>' }],
       base({ margin:{l:20,r:20,t:10,b:10}, legend:{font:{color:'#94a3b8',size:11}}, height:320 }), CFG);
   }
 
@@ -427,7 +473,7 @@ const HubCharts = (() => {
     const e = el('chart-pending-treemap'); if (!e) return;
     const items = data.items || [];
     if (!items.length) { e.innerHTML = '<div class="ti-placeholder">No pending data</div>'; return; }
-    Plotly.newPlot(e, [{ type:'treemap', labels:items.map(i=>i.part_no), parents:items.map(()=>''), values:items.map(i=>Math.abs(i.pending_qty||0)), textfont:{color:'#fff',size:11}, marker:{colorscale:[[0,'#1e40af'],[0.5,'#3b82f6'],[1,'#93c5fd']], line:{width:1, color:'#0f172a'}} }],
+    plot(e, [{ type:'treemap', labels:items.map(i=>i.part_no), parents:items.map(()=>''), values:items.map(i=>Math.abs(i.pending_qty||0)), textfont:{color:'#fff',size:11}, marker:{colorscale:[[0,'#1e40af'],[0.5,'#3b82f6'],[1,'#93c5fd']], line:{width:1, color:'#0f172a'}} }],
       base({ margin:{l:4,r:4,t:4,b:4}, height:340 }), CFG);
   }
 
@@ -436,7 +482,7 @@ const HubCharts = (() => {
     const pending = Number(summary.total_pending_qty || 0);
     const excess = Number(summary.total_excess_qty || 0);
     if (pending === 0 && excess === 0) { e.innerHTML = '<div class="ti-placeholder">No balance data</div>'; return; }
-    Plotly.newPlot(e, [{ 
+    plot(e, [{ 
       type:'pie', 
       labels:['Pending', 'Excess'], 
       values:[pending, excess], 
@@ -452,7 +498,7 @@ const HubCharts = (() => {
     const items = (data.items || []).slice(0, 8);
     if (!items.length) { e.innerHTML = '<div class="ti-placeholder">No data</div>'; return; }
     const topMax = Math.max(...items.map(i => i.pending_qty), 1);
-    Plotly.newPlot(e, [{ 
+    plot(e, [{ 
       type:'bar', 
       orientation:'h', 
       y:items.map(i => trunc(i.part_no, 14)), 
@@ -477,7 +523,7 @@ const HubCharts = (() => {
     const safe = data.filter(d => d.pmPercentage < 80).length;
     const warn = data.filter(d => d.pmPercentage >= 80 && d.pmPercentage < 100).length;
     const crit = data.filter(d => d.pmPercentage >= 100).length;
-    Plotly.newPlot(e, [{ type:'pie', labels:['Safe','Warning','Critical'], values:[safe,warn,crit], marker:{colors:[GREEN,AMBER,RED]}, hole:0.55, textfont:{color:'#e2e8f0',size:12}, hovertemplate:'<b>%{label}</b>: %{value} tools<extra></extra>' }],
+    plot(e, [{ type:'pie', labels:['Safe','Warning','Critical'], values:[safe,warn,crit], marker:{colors:[GREEN,AMBER,RED]}, hole:0.55, textfont:{color:'#e2e8f0',size:12}, hovertemplate:'<b>%{label}</b>: %{value} tools<extra></extra>' }],
       base({ margin:{l:10,r:10,t:10,b:10}, legend:{font:{color:'#94a3b8',size:11},orientation:'h',y:-0.05,x:0.5,xanchor:'center'}, height:280 }), CFG);
   }
 
@@ -568,7 +614,7 @@ const HubCharts = (() => {
       });
     }
 
-    Plotly.newPlot(e, traces, base({
+    plot(e, traces, base({
       margin: { l: 52, r: 28, t: 20, b: 56 },
       legend: {
         orientation: 'h',
@@ -622,10 +668,27 @@ const HubCharts = (() => {
   }
 
   // ── Load all overview charts ───────────────────────────────────────
+  function resizeOverviewCharts() {
+    if (!window.Plotly || !Plotly.Plots) return;
+    document.querySelectorAll('#hub-content .js-plotly-plot').forEach((node) => {
+      try { Plotly.Plots.resize(node); } catch (err) { /* chart not ready */ }
+    });
+  }
+
   async function loadOverview() {
+    if (!window.Plotly) {
+      await new Promise((resolve, reject) => {
+        const s = document.createElement('script');
+        s.src = 'https://cdn.plot.ly/plotly-2.35.2.min.js';
+        s.onload = () => resolve();
+        s.onerror = () => reject(new Error('Plotly failed to load'));
+        document.head.appendChild(s);
+      });
+    }
     if (!window.Plotly) return;
+    const phone = isPhoneChart();
     try {
-      const rmData = await Hub.api.getRmChartData(20);
+      const rmData = await Hub.api.getRmChartData(phone ? 8 : 20);
       renderRmShortageByMaterial(rmData);
       renderTopRmRequirement(rmData);
       renderRmReqVsInward(rmData);
@@ -642,7 +705,7 @@ const HubCharts = (() => {
     } catch (err) { console.error('Daily prod vs target chart error:', err); }
 
     try {
-      const pvr = await Hub.api.getProductionVsReq(15);
+      const pvr = await Hub.api.getProductionVsReq(phone ? 8 : 15);
       renderProductionVsReq(pvr);
       renderTopPending(pvr); // Restored
     } catch (err) { console.error('PvR chart error:', err); }
@@ -658,7 +721,7 @@ const HubCharts = (() => {
     } catch (err) { console.error('Buckets chart error:', err); }
 
     try {
-      const tm = await Hub.api.getPendingTreemap(30);
+      const tm = await Hub.api.getPendingTreemap(phone ? 8 : 30);
       renderPendingTreemap(tm);
     } catch (err) { console.error('Treemap error:', err); }
 
@@ -666,6 +729,7 @@ const HubCharts = (() => {
       const pm = await Hub.api.get('/api/pm/status?mode=all');
       renderPmDonut(pm);
     } catch (err) { console.error('PM donut error:', err); }
+    requestAnimationFrame(() => resizeOverviewCharts());
   }
 
   // Resize handler

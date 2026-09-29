@@ -87,6 +87,17 @@ def create_app() -> Flask:
             "DPR tool_no column migration skipped: %s", exc
         )
 
+    try:
+        from .bin_cards import ensure_dpr_bin_cards_table
+
+        ensure_dpr_bin_cards_table()
+    except Exception as exc:
+        import logging
+
+        logging.getLogger(__name__).warning(
+            "DPR bin card table migration skipped: %s", exc
+        )
+
     from .api import api_bp
 
     app.register_blueprint(api_bp, url_prefix="/api")
@@ -289,6 +300,20 @@ def create_app() -> Flask:
             extra["has_rept"] = "rept" in perms["access"]
         return render_template(template_name, **extra)
 
+    @app.route("/__debug_hub", methods=["POST"])
+    def debug_hub_log():
+        import json
+        from pathlib import Path
+
+        path = Path(app.root_path).resolve().parent / "debug-595054.log"
+        payload = request.get_json(force=True, silent=True) or {}
+        try:
+            with path.open("a", encoding="utf-8") as handle:
+                handle.write(json.dumps(payload, ensure_ascii=False) + "\n")
+        except OSError:
+            pass
+        return ("", 204)
+
     @app.route("/machine/<path:token>")
     def machine_dpr_landing(token: str) -> Any:
         """Shop-floor landing from printed DPR QR: http://MACHINE_IP:PORT/machine/<qr_token>."""
@@ -311,6 +336,18 @@ def create_app() -> Flask:
                 "DPR_POLL_INTERVAL_MS", DPR_POLL_INTERVAL_MS_DEFAULT
             ),
         )
+
+    @app.route("/weighing")
+    def weighing_station() -> Any:
+        """Shop-floor weighing: open a pending bin card and post the ERP production entry."""
+        from .auth import get_current_user, is_dpr_editor
+
+        user = get_current_user()
+        if not user:
+            return redirect(url_for("login", next="/weighing"))
+        if not is_dpr_editor(user):
+            return "You are not allowed to post production entries.", 403
+        return render_template("weighing.html", user=user)
 
     @app.route("/qr-codes/<path:filename>")
     def qr_codes_file(filename: str) -> Any:
@@ -338,4 +375,4 @@ if __name__ == "__main__":
     flask_app = create_app()
     host = os.environ.get("APP_HOST", "0.0.0.0")
     port = int(os.environ.get("APP_PORT", os.environ.get("PORT", "5000")))
-    flask_app.run(debug=True, host=host, port=port)
+    flask_app.run(debug=True, host=host, port=port, threaded=True)

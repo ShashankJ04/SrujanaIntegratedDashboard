@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <title>Machine DPR</title>
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
     <meta name="theme-color" content="#ffffff" />
     <link
       href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap"
@@ -11,13 +11,23 @@
     />
     <link
       rel="stylesheet"
-      href="{{ url_for('static', filename='css/styles.css', v='corp-v6') }}"
+      href="{{ url_for('static', filename='css/styles.css', v='corp-v7') }}"
     />
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/mobile-shell.css') }}" />
   </head>
   <body class="machine-dpr-body">
     <header class="mdpr-topbar">
       <span class="mdpr-brand">Machine DPR</span>
-      <a class="mdpr-logout" href="/logout">Log out</a>
+      <span class="mdpr-top-actions">
+        {% if dpr_edit_allowed %}
+        <a class="mdpr-logout" href="/weighing">Weighing</a>
+        <a class="mdpr-logout" href="/logout">Log out</a>
+        {% elif user and user.get('userId') %}
+        <a class="mdpr-logout" href="/logout">Log out</a>
+        {% else %}
+        <a class="mdpr-logout" href="{{ url_for('login', next=request.path) }}">Log in</a>
+        {% endif %}
+      </span>
     </header>
 
     <main class="mdpr-scroll">

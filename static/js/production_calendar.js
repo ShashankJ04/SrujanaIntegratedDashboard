@@ -252,10 +252,14 @@
     }
   }
 
+  let gridObserver = null;
+
   function ensureGridEnhancements(root) {
     if (!root || root.dataset.pcGridEnhanceBound === '1') return;
     root.dataset.pcGridEnhanceBound = '1';
-    new MutationObserver(() => decorateGrandTotal(root)).observe(root, { childList: true, subtree: true });
+    if (gridObserver) gridObserver.disconnect();
+    gridObserver = new MutationObserver(() => decorateGrandTotal(root));
+    gridObserver.observe(root, { childList: true, subtree: true });
   }
 
   // ── Day non-zero counts (for Grand Total label) ─────────────────────
@@ -433,7 +437,33 @@
     return _dayTipEl;
   }
 
+  function phoneTips() {
+    return window.matchMedia('(max-width: 768px)').matches;
+  }
+
+  function attachTipClose(tip) {
+    if (!phoneTips() || !tip) return;
+    let btn = tip.querySelector('.m-tip-close');
+    if (!btn) {
+      btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'm-tip-close';
+      btn.setAttribute('aria-label', 'Close details');
+      btn.textContent = 'Close';
+      btn.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        tip.hidden = true;
+      });
+    }
+    tip.appendChild(btn);
+  }
+
   function positionTip(anchor, tip) {
+    if (phoneTips()) {
+      tip.hidden = false;
+      attachTipClose(tip);
+      return;
+    }
     const pad = 10, gap = 10;
     tip.hidden = false;
     tip.style.visibility = 'hidden';
@@ -591,6 +621,7 @@
     }
 
     root.addEventListener('mouseover', (e) => {
+      if (phoneTips()) return;
       const cell = e.target.closest && e.target.closest('.ti-dc-day-cell');
       if (!cell || !root.contains(cell) || hoverCell === cell) return;
       hoverCell = cell;
@@ -612,6 +643,7 @@
     }, false);
 
     root.addEventListener('mouseout', (e) => {
+      if (phoneTips()) return;
       const from = e.target.closest && e.target.closest('.ti-dc-day-cell');
       if (!from || !root.contains(from)) return;
       if (e.relatedTarget && from.contains(e.relatedTarget)) return;
@@ -620,10 +652,35 @@
     }, false);
 
     root.addEventListener('mousemove', (e) => {
+      if (phoneTips()) return;
       const cell = e.target.closest && e.target.closest('.ti-dc-day-cell');
       if (!cell || tip.hidden) return;
       requestAnimationFrame(() => positionTip(cell, tip));
     }, false);
+
+    root.addEventListener('click', (e) => {
+      if (!phoneTips()) return;
+      const cell = e.target.closest && e.target.closest('.ti-dc-day-cell');
+      if (!cell || !root.contains(cell)) return;
+      e.stopPropagation();
+      if (hoverCell === cell && !tip.hidden) {
+        tip.hidden = true;
+        hoverCell = null;
+        return;
+      }
+      hoverCell = null;
+      const dayStr = cell.dataset.pcDay;
+      const payload = _lastPayload;
+      if (!payload || dayStr == null || cell.dataset.pcGrandTotal === '1') return;
+      const pk = cell.dataset.pcPart;
+      if (!pk) return;
+      tip.innerHTML = buildDayTipHtml(pk, dayStr, payload);
+      hoverCell = cell;
+      tip.hidden = false;
+      const stockTip = getTipEl();
+      if (stockTip) stockTip.hidden = true;
+      positionTip(cell, tip);
+    });
   }
 
   function ensureStockTooltip(root) {
@@ -660,10 +717,12 @@
     }
 
     root.addEventListener('mouseover', (e) => {
+      if (phoneTips()) return;
       const pill = e.target.closest && e.target.closest('.ti-pc-part-pill');
       if (pill && root.contains(pill)) showTip(pill);
     }, false);
     root.addEventListener('mouseout', (e) => {
+      if (phoneTips()) return;
       const from = e.target.closest && e.target.closest('.ti-pc-part-pill');
       if (!from || !root.contains(from)) return;
       if (e.relatedTarget && from.contains(e.relatedTarget)) return;
@@ -671,9 +730,23 @@
       hideSoon();
     }, false);
     root.addEventListener('mousemove', (e) => {
+      if (phoneTips()) return;
       const pill = e.target.closest && e.target.closest('.ti-pc-part-pill');
       if (pill && !tip.hidden) requestAnimationFrame(() => positionTip(pill, tip));
     }, false);
+    root.addEventListener('click', (e) => {
+      if (!phoneTips()) return;
+      const pill = e.target.closest && e.target.closest('.ti-pc-part-pill');
+      if (!pill || !root.contains(pill)) return;
+      e.stopPropagation();
+      if (hoverPill === pill && !tip.hidden) {
+        tip.hidden = true;
+        hoverPill = null;
+        return;
+      }
+      hoverPill = null;
+      showTip(pill);
+    });
   }
 
   // ── Grid render ─────────────────────────────────────────────────────
@@ -838,6 +911,13 @@
     },
     refresh() {
       if (typeof _loadFn === 'function') _loadFn();
+    },
+    unmount() {
+      if (gridObserver) {
+        gridObserver.disconnect();
+        gridObserver = null;
+      }
+      _loadFn = null;
     },
   };
 

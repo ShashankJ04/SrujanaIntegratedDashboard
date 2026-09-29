@@ -96,6 +96,9 @@ window.DprPage = (() => {
   }
 
   async function apiFetch(url, opts) {
+    if (typeof window.apiFetch === "function") {
+      return window.apiFetch(url, opts);
+    }
     const r = await fetch(url, opts);
     if (r.status === 401) {
       window.location.href = "/login";
@@ -1783,11 +1786,19 @@ window.DprPage = (() => {
     }
   }
 
+  let dprMountGen = 0;
+
   function stopDprPolling() {
     if (dprPollTimer) {
       clearInterval(dprPollTimer);
       dprPollTimer = null;
     }
+  }
+
+  function unmount() {
+    dprMountGen += 1;
+    stopDprPolling();
+    document.body.classList.remove("dpr-fullscreen-mode");
   }
 
   function startDprPollingFallback(dateVal) {
@@ -1849,6 +1860,8 @@ window.DprPage = (() => {
   }
 
   async function init() {
+    const gen = ++dprMountGen;
+    stopDprPolling();
     loadDprLayout();
     attachDprResizeGlobals();
     window.DPR_EDIT_ALLOWED = typeof window.DPR_EDIT_ALLOWED === "boolean" ? window.DPR_EDIT_ALLOWED : false;
@@ -1868,9 +1881,6 @@ window.DprPage = (() => {
     } catch (e) {
       console.error(e);
       setStatus("Could not load picklists.", true);
-    }
-    if (breakdownAccess) {
-      await loadBreakdownOperators();
     }
 
     dateInput.addEventListener("change", () => {
@@ -1919,51 +1929,18 @@ window.DprPage = (() => {
       });
     }
 
-    await refreshQrMap();
     await loadRows(dateInput.value);
-    startDprPollingFallback(dateInput.value);
-
-    const qrClose = document.getElementById("dpr-qr-modal-close");
-    const qrBackdrop = document.getElementById("dpr-qr-modal-backdrop");
-    if (qrClose) qrClose.addEventListener("click", closeQrModal);
-    if (qrBackdrop) qrBackdrop.addEventListener("click", closeQrModal);
-
-    const warnClose = document.getElementById("dpr-warning-modal-close");
-    const warnBackdrop = document.getElementById("dpr-warning-modal-backdrop");
-    if (warnClose) warnClose.addEventListener("click", closeDprWarningModal);
-    if (warnBackdrop) warnBackdrop.addEventListener("click", closeDprWarningModal);
-
+    if (gen !== dprMountGen) return;
     if (breakdownAccess) {
-      const brCancel = document.getElementById("dpr-breakdown-cancel");
-      if (brCancel) brCancel.addEventListener("click", closeBreakdownModal);
-      const brSubmit = document.getElementById("dpr-breakdown-submit");
-      if (brSubmit) {
-        brSubmit.addEventListener("click", async () => {
-          if (!breakdownModalState) return;
-          const liveRow =
-            pendingRows.find((r) => r.id && r.id === breakdownModalState.dprRowId) ||
-            breakdownModalState.row;
-          if (!hasDprProducedQty(liveRow)) {
-            notify("Enter Produced Qty on this line before raising a tooldown (0 is allowed).", true);
-            return;
-          }
-          const issueInput = document.getElementById("dpr-breakdown-issue");
-          const priorityInput = document.getElementById("dpr-breakdown-priority");
-          const toolDownInput = document.getElementById("dpr-breakdown-tooldown");
-          const operatorInput = document.getElementById("dpr-breakdown-operator");
-          const issue = String(issueInput?.value || "").trim();
-          if (!issue) {
-            notify("Please enter the issue/problem.", true);
-            return;
-          }
-          const priority = String(priorityInput?.value || "Immediate").trim();
-          const toolDown = String(toolDownInput?.value || "Breakdown").trim() || "Breakdown";
-          const operatorLabel = String(operatorInput?.value || "").trim();
-          const operator = breakdownOperatorByLabel.get(operatorLabel);
-          if (!operator) {
-            notify("Please select a valid operator.", true);
-            return;
-          }
+      loadBreakdownOperators().catch(() => {});
+    }
+    setTimeout(() => {
+      if (gen !== dprMountGen) return;
+      refreshQrMap().then(() => {
+        if (gen === dprMountGen) render();
+      }).catch(() => {});
+    }, 2500);
+    if (gen !== dprMountGen) return;
           brSubmit.disabled = true;
           try {
             const dateVal = document.getElementById("dpr-date")?.value || "";

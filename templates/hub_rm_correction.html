@@ -344,12 +344,16 @@
     document.getElementById('rmcEditScrapRemarks').value = '';
     document.getElementById('rmcEditActualRm').disabled = (Number(entry.rmRemaining) === 0);
     document.getElementById('rmcEditRmRemarks').disabled = (Number(entry.rmRemaining) === 0);
-    document.getElementById('rmcEditOverlay').style.display = 'flex';
+    const overlay = document.getElementById('rmcEditOverlay');
+    overlay.style.display = 'flex';
+    overlay.classList.add('open');
   }
 
   function closeEdit() {
     _editEntry = null;
-    document.getElementById('rmcEditOverlay').style.display = 'none';
+    const overlay = document.getElementById('rmcEditOverlay');
+    overlay.style.display = 'none';
+    overlay.classList.remove('open');
   }
 
   async function submitEdit() {

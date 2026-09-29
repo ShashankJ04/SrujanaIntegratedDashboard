@@ -2,9 +2,10 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>Machine QR not found</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/titanium.css') }}" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/mobile-shell.css') }}" />
   <style>
     body { margin:0; min-height:100dvh; display:flex; align-items:center; justify-content:center;
       background:var(--ti-bg,#0b1220); color:var(--ti-text,#e2e8f0); font-family:var(--ti-font,Inter,sans-serif);
@@ -14,7 +15,7 @@
     a { color:#60a5fa; }
   </style>
 </head>
-<body>
+<body class="m-not-found">
   <div>
     <h1>Unknown machine QR</h1>
     <p>This link is not registered in <code>dpr_machine_qr</code>. Ask an admin to assign a token for this machine.</p>

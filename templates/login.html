@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <title>Login - Data Dashboard</title>
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -14,6 +14,7 @@
       rel="stylesheet"
       href="{{ url_for('static', filename='css/styles.css', v='corp-v2') }}"
     />
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/mobile-shell.css') }}" />
   </head>
   <body class="login-body">
     <div class="login-container">
@@ -28,7 +29,7 @@
           <p class="login-subtitle">Sign in to continue</p>
         </div>
         {% if error %}
-        <div class="login-error">{{ error }}</div>
+        <div class="login-error t-error-msg">{{ error }}</div>
         {% endif %}
         <form class="login-form" method="POST" action="{{ url_for('login') }}">
           {% if next_url %}
@@ -46,20 +47,37 @@
               autofocus
             />
           </div>
-          <div class="form-group">
+          <div class="form-group t-input-wrap" id="login-pass-wrap">
             <label for="password" class="form-label">Password</label>
-            <input
-              type="password"
-              id="password"
-              name="password"
-              class="form-input"
-              placeholder="Enter your password"
-              required
-            />
+            <div class="t-input">
+              <input
+                type="password"
+                id="password"
+                name="password"
+                class="form-input"
+                placeholder="Enter your password"
+                required
+              />
+            </div>
           </div>
           <button type="submit" class="login-btn">Sign In</button>
         </form>
       </div>
     </div>
+    {% if error %}
+    <script>
+      (function () {
+        if (!window.matchMedia('(max-width: 768px)').matches) return;
+        var wrap = document.getElementById('login-pass-wrap');
+        var field = wrap && wrap.querySelector('.t-input');
+        if (!wrap || !field) return;
+        wrap.classList.add('is-error');
+        field.classList.add('is-error');
+        field.classList.remove('is-shaking');
+        void field.offsetWidth;
+        field.classList.add('is-shaking');
+      })();
+    </script>
+    {% endif %}
   </body>
 </html>
