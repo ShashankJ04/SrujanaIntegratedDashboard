@@ -1,6 +1,11 @@
 <!-- Production Calendar — toolbar layout matches Dispatch Calendar (shared JS selectors) -->
 <section class="ti-section ti-hub-section-fill" data-section="production-calendar" id="section-production-calendar">
   <div class="ti-dc-toolbar ti-dc-toolbar--all-in-one">
+    <div class="m-cal-week m-phone-only" role="group" aria-label="Visible days">
+      <button type="button" data-cal-week="this_week" aria-pressed="false">This week</button>
+      <button type="button" data-cal-week="next_week" aria-pressed="false">Next week</button>
+      <button type="button" data-cal-week="full" aria-pressed="false">Month</button>
+    </div>
     <div class="ti-dc-toolbar-left">
       <span class="ti-dc-icon">⏱️</span>
       <div class="ti-dc-title-block">
@@ -53,4 +58,19 @@
   <div id="dispatch-calendar-root" class="ti-dc-scroll-wrap">
     <div class="ti-dc-loading"><div class="ti-spinner"></div><span>Loading…</span></div>
   </div>
+  <div id="calPhoneList" class="m-cal-list" hidden></div>
 </section>
+
+<div id="calDaySheet" class="m-sheet dpr-hidden" hidden>
+  <button type="button" class="m-sheet__backdrop" id="calDaySheetBackdrop" aria-label="Close details"></button>
+  <div class="m-sheet__panel" role="dialog" aria-modal="true" aria-labelledby="calDaySheetTitle">
+    <div class="m-sheet__grab" aria-hidden="true"></div>
+    <div class="m-sheet__head">
+      <h3 id="calDaySheetTitle">Day</h3>
+      <button type="button" class="m-sheet-x" id="calDaySheetClose" aria-label="Close">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+    </div>
+    <div class="m-sheet__body" id="calDaySheetBody"></div>
+  </div>
+</div>

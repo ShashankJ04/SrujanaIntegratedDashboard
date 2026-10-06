@@ -1278,6 +1278,40 @@ body.dpr-fullscreen-mode .ti-dpr-summary {
   text-align: center;
 }
 
+/* PM maintenance history modal — keep header/cell columns aligned */
+.pm-history-wrap {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.pm-history-table {
+  width: 100%;
+  table-layout: fixed;
+}
+
+.pm-history-table th,
+.pm-history-table td {
+  padding: 10px 12px;
+  box-sizing: border-box;
+}
+
+.pm-history-table .pm-h-date {
+  width: 34%;
+  text-align: left;
+}
+
+.pm-history-table .pm-h-num {
+  width: 25%;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.pm-history-table .pm-h-file {
+  width: 16%;
+  text-align: left;
+}
+
 .ti-table .fw-600 {
   font-weight: 600;
 }
@@ -3610,6 +3644,66 @@ a.ti-monitor-metric-stack-link:focus-visible {
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 4px 10px;
   align-items: end;
+}
+
+.ti-dpr-kpi-row--pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px 16px;
+  align-items: end;
+}
+
+.m-dpr-res-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: 1;
+  justify-content: center;
+}
+
+.m-dpr-res {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+}
+
+.m-dpr-res__label {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--ti-text-dim);
+}
+
+.m-dpr-res__value {
+  font-size: 16px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--ti-text-bright);
+  line-height: 1.1;
+}
+
+.m-dpr-res__edit {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.m-dpr-res__field {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+}
+
+.m-dpr-res__field span {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ti-text-dim);
 }
 
 .ti-dpr-kpi-row--monthly .ti-dpr-kpi-stat {

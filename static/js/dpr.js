@@ -550,6 +550,25 @@ window.DprPage = (() => {
     });
   }
 
+  function formatKpiQtyPhone(value) {
+    if (value === null || value === undefined || Number.isNaN(Number(value))) return "—";
+    const n = Number(value);
+    const abs = Math.abs(n);
+    if (abs >= 1e7) {
+      return `${(n / 1e7).toLocaleString("en-IN", {
+        minimumFractionDigits: 0,
+        maximumFractionDigits: 2,
+      })} Cr`;
+    }
+    if (abs >= 1e5) {
+      return `${(n / 1e5).toLocaleString("en-IN", {
+        minimumFractionDigits: 0,
+        maximumFractionDigits: 2,
+      })} L`;
+    }
+    return formatKpiQty(value);
+  }
+
   function formatProducedPercent(planned, produced) {
     const p = Number(planned);
     if (!Number.isFinite(p) || p <= 0) return "—";
@@ -586,7 +605,7 @@ window.DprPage = (() => {
     if (lines.length === 0) {
       const empty = document.createElement("div");
       empty.className = "ti-dpr-bottleneck-empty";
-      empty.textContent = "—";
+      empty.textContent = "No bottlenecks noted.";
       grid.appendChild(empty);
       return;
     }
@@ -595,7 +614,7 @@ window.DprPage = (() => {
       cell.className = "ti-dpr-bottleneck-chip";
       const num = document.createElement("span");
       num.className = "ti-dpr-bottleneck-num";
-      num.textContent = `${i + 1}.`;
+      num.textContent = String(i + 1);
       const tx = document.createElement("span");
       tx.className = "ti-dpr-bottleneck-text";
       tx.textContent = line;
@@ -616,7 +635,7 @@ window.DprPage = (() => {
     const bottleneckInput = document.getElementById("dpr-board-bottleneck-input");
     if (canEdit) {
       if (readOperators) readOperators.style.display = "none";
-      if (editOperators) editOperators.style.display = "inline-flex";
+      if (editOperators) editOperators.style.display = "flex";
       if (bottleneckReadWrap) bottleneckReadWrap.style.display = "none";
       if (bottleneckInput) bottleneckInput.style.display = "block";
     } else {
@@ -691,11 +710,24 @@ window.DprPage = (() => {
     setKpiProducedPctEl("dpr-kpi-daily-produced-pct", dailyProducedPct);
 
     if (monthlyKpi && typeof monthlyKpi === "object") {
-      setText("dpr-kpi-monthly-planned", formatKpiQty(monthlyKpi.monthlyPlanned));
-      setText("dpr-kpi-monthly-produced", formatKpiQty(monthlyKpi.monthlyProduced));
-      setText("dpr-kpi-monthly-actual-produced", formatKpiQty(monthlyKpi.monthlyActualProduced));
-      setText("dpr-kpi-monthly-excess", formatKpiQty(monthlyKpi.monthlyExcessProduction));
+      const qtyFmt = hubPhone() ? formatKpiQtyPhone : formatKpiQty;
+      setText("dpr-kpi-monthly-planned", qtyFmt(monthlyKpi.monthlyPlanned));
+      setText("dpr-kpi-monthly-produced", qtyFmt(monthlyKpi.monthlyProduced));
+      setText("dpr-kpi-monthly-actual-produced", qtyFmt(monthlyKpi.monthlyActualProduced));
+      setText("dpr-kpi-monthly-excess", qtyFmt(monthlyKpi.monthlyExcessProduction));
       setKpiProducedPctEl("dpr-kpi-monthly-produced-pct", monthlyKpi.monthlyProducedPct, { round: true });
+      if (hubPhone()) {
+        const monthlyEls = [
+          ["dpr-kpi-monthly-planned", monthlyKpi.monthlyPlanned],
+          ["dpr-kpi-monthly-produced", monthlyKpi.monthlyProduced],
+          ["dpr-kpi-monthly-actual-produced", monthlyKpi.monthlyActualProduced],
+          ["dpr-kpi-monthly-excess", monthlyKpi.monthlyExcessProduction],
+        ];
+        monthlyEls.forEach(([id, raw]) => {
+          const el = document.getElementById(id);
+          if (el) el.title = formatKpiQty(raw);
+        });
+      }
       const opPlannedText = formatCellNumber(monthlyKpi.operatorPlanned);
       const opActualText = formatCellNumber(monthlyKpi.operatorActual);
       setSnapshotValue("dpr-operators-read", `${opPlannedText} / ${opActualText}`);
@@ -1379,7 +1411,719 @@ window.DprPage = (() => {
     }, 200);
   }
 
+  function hubPhone() {
+    return window.matchMedia("(max-width: 768px)").matches;
+  }
+
+  const DPR_PHONE_SORTS = [
+    { key: "machine", label: "Machine" },
+    { key: "part", label: "Part" },
+    { key: "planned", label: "Planned" },
+    { key: "produced", label: "Produced" },
+  ];
+  let dprPhoneSort = { key: "machine", dir: 1 };
+
+  function producedPctNumber(planned, produced) {
+    const p = Number(planned);
+    if (!Number.isFinite(p) || p <= 0) return null;
+    if (produced === null || produced === undefined || produced === "") return null;
+    const q = Number(produced);
+    if (!Number.isFinite(q)) return null;
+    return (100 * q) / p;
+  }
+
+  function dprPctTone(pct) {
+    if (pct == null) return "neutral";
+    if (pct >= 70) return "good";
+    if (pct >= 40) return "warn";
+    return "bad";
+  }
+
+  function phoneSortValue(row, key) {
+    if (key === "part") return String(row.partNo || "");
+    if (key === "planned") return Number(row.plannedQty) || 0;
+    if (key === "produced") return Number(row.producedQty) || 0;
+    return String(row.machineLabel || row.machineId || "");
+  }
+
+  function paintDprPhoneSort() {
+    const btn = document.getElementById("dprSortBtn");
+    const menu = document.getElementById("dprSortMenu");
+    if (!btn || !menu) return;
+    menu.innerHTML = DPR_PHONE_SORTS.map((f) => {
+      const on = f.key === dprPhoneSort.key;
+      const arrow = on ? (dprPhoneSort.dir < 0 ? " ↓" : " ↑") : "";
+      return `<button type="button" class="${on ? "is-on" : ""}" data-sort-key="${f.key}">${f.label}${arrow}</button>`;
+    }).join("");
+    const active = DPR_PHONE_SORTS.find((f) => f.key === dprPhoneSort.key);
+    btn.setAttribute("aria-label", active ? `Sort by ${active.label}` : "Sort");
+  }
+
+  function detailPair(label, value) {
+    const wrap = document.createElement("div");
+    const dt = document.createElement("dt");
+    dt.textContent = label;
+    const dd = document.createElement("dd");
+    dd.textContent = value == null || value === "" ? "—" : String(value);
+    wrap.appendChild(dt);
+    wrap.appendChild(dd);
+    return { wrap, dd };
+  }
+
+  const DPR_ICO = {
+    edit: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4 12.5-12.5z"/></svg>',
+    qr: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4z"/><path d="M14 14h2v2h-2zM18 14h2v2h-2zM14 18h2v2h-2zM18 18h2v2h-2z"/></svg>',
+    tool: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L4 17v3h3l5.3-5.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.5-2.5 2.5-2.5z"/></svg>',
+    trash: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/></svg>',
+    plus: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
+    minus: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14"/></svg>',
+  };
+
+  let phoneLineEditIdx = null;
+  let phoneDeletePending = null;
+  let phoneLineTools = [];
+  let phoneLinePartFetchGen = 0;
+
+  function openSheet(el) {
+    if (!el) return;
+    el.hidden = false;
+    el.classList.remove("dpr-hidden");
+    document.body.classList.add("m-sheet-open");
+  }
+
+  function closeSheet(el) {
+    if (!el) return;
+    el.hidden = true;
+    el.classList.add("dpr-hidden");
+    if (!document.querySelector(".m-sheet:not([hidden]):not(.dpr-hidden)")) {
+      document.body.classList.remove("m-sheet-open");
+    }
+  }
+
+  function closeDprLineSheet() {
+    phoneLineEditIdx = null;
+    phoneLineTools = [];
+    phoneLinePartFetchGen += 1;
+    closeSheet(document.getElementById("dprLineSheet"));
+  }
+
+  function closeDprDeleteSheet() {
+    phoneDeletePending = null;
+    closeSheet(document.getElementById("dprDeleteSheet"));
+  }
+
+  function fillSelectOptions(sel, items, blankLabel, valueKey, labelKey, current) {
+    if (!sel) return;
+    sel.innerHTML = "";
+    const blank = document.createElement("option");
+    blank.value = "";
+    blank.textContent = blankLabel;
+    sel.appendChild(blank);
+    items.forEach((item) => {
+      const o = document.createElement("option");
+      o.value = String(item[valueKey] ?? "");
+      o.textContent = item[labelKey] || String(item[valueKey] ?? "");
+      sel.appendChild(o);
+    });
+    sel.value = current == null || current === "" ? "" : String(current);
+  }
+
+  function setLineSheetHint(el, text, isError) {
+    if (!el) return;
+    if (!text) {
+      el.hidden = true;
+      el.textContent = "";
+      el.classList.remove("is-error");
+      return;
+    }
+    el.hidden = false;
+    el.textContent = text;
+    el.classList.toggle("is-error", !!isError);
+  }
+
+  function paintDprLineToolSelect(tools, selectedTool) {
+    const toolSel = document.getElementById("dprLineTool");
+    if (!toolSel) return;
+    const list = Array.isArray(tools)
+      ? tools.map((t) => String(t || "").trim()).filter(Boolean)
+      : [];
+    phoneLineTools = list;
+    toolSel.innerHTML = "";
+    if (!list.length) {
+      const o = document.createElement("option");
+      o.value = "";
+      o.textContent = "No tools";
+      toolSel.appendChild(o);
+      toolSel.value = "";
+      toolSel.disabled = true;
+      return;
+    }
+    if (list.length > 1) {
+      const blank = document.createElement("option");
+      blank.value = "";
+      blank.textContent = "Select tool";
+      toolSel.appendChild(blank);
+    }
+    list.forEach((t) => {
+      const o = document.createElement("option");
+      o.value = t;
+      o.textContent = t;
+      toolSel.appendChild(o);
+    });
+    const want = String(selectedTool || "").trim();
+    if (want && list.some((t) => t === want)) toolSel.value = want;
+    else if (list.length === 1) toolSel.value = list[0];
+    else toolSel.value = want && list.includes(want) ? want : "";
+    toolSel.disabled = list.length <= 1;
+  }
+
+  async function pickFirstAvailableTool(tools) {
+    const list = Array.isArray(tools)
+      ? tools.map((t) => String(t || "").trim()).filter(Boolean)
+      : [];
+    for (const toolNo of list) {
+      if (!(await toolHasActiveBreakdown(toolNo))) return toolNo;
+    }
+    return "";
+  }
+
+  async function onDprLinePartChange() {
+    const idx = phoneLineEditIdx;
+    const partInput = document.getElementById("dprLinePart");
+    const nameEl = document.getElementById("dprLinePartName");
+    const hint = document.getElementById("dprLineToolHint");
+    if (idx == null || !partInput) return;
+    const partNo = String(partInput.value || "").trim();
+    const gen = ++phoneLinePartFetchGen;
+    if (!partNo) {
+      paintDprLineToolSelect([], null);
+      setLineSheetHint(nameEl, "");
+      setLineSheetHint(hint, "Choose a part to load tools.");
+      return;
+    }
+    const partName = partNameFor(partNo);
+    setLineSheetHint(nameEl, partName || "");
+    setLineSheetHint(hint, "Loading tools…");
+    paintDprLineToolSelect([], null);
+    try {
+      const dateVal = document.getElementById("dpr-date")?.value || "";
+      const pq = pendingRows[idx]?.plannedQty;
+      const planned = pq === null || pq === undefined ? 0 : pq;
+      const res = await Api.derived(partNo, planned, dateVal);
+      if (gen !== phoneLinePartFetchGen || phoneLineEditIdx !== idx) return;
+      const tools = Array.isArray(res.tools)
+        ? res.tools.map((t) => String(t || "").trim()).filter(Boolean)
+        : [];
+      const available = await pickFirstAvailableTool(tools);
+      if (gen !== phoneLinePartFetchGen || phoneLineEditIdx !== idx) return;
+      if (!tools.length) {
+        paintDprLineToolSelect([], null);
+        setLineSheetHint(hint, "No active tools for this part.", true);
+        return;
+      }
+      if (!available) {
+        paintDprLineToolSelect(tools, null);
+        setLineSheetHint(
+          hint,
+          "All tools for this part are in an open tooldown. Pick another part.",
+          true
+        );
+        return;
+      }
+      paintDprLineToolSelect(tools, available);
+      setLineSheetHint(
+        hint,
+        tools.length > 1 ? `${tools.length} tools — pick one, then save.` : "Tool loaded."
+      );
+    } catch (e) {
+      if (gen !== phoneLinePartFetchGen) return;
+      console.error(e);
+      paintDprLineToolSelect([], null);
+      setLineSheetHint(hint, e.message || "Could not load tools.", true);
+    }
+  }
+
+  function openDprLineSheet(idx) {
+    const sheet = document.getElementById("dprLineSheet");
+    const row = pendingRows[idx];
+    if (!sheet || !row) return;
+    phoneLineEditIdx = idx;
+    phoneLinePartFetchGen += 1;
+    const title = document.getElementById("dprLineSheetTitle");
+    if (title) title.textContent = row.machineLabel || row.machineId || "Edit line";
+    fillSelectOptions(
+      document.getElementById("dprLineMachine"),
+      machines,
+      machines.length ? "Select machine" : "No machines found",
+      "id",
+      "label",
+      row.machineId
+    );
+    fillSelectOptions(
+      document.getElementById("dprLineOperator"),
+      operators.map((o) => ({ id: o.id, label: o.label || String(o.id) })),
+      operators.length ? "Select operator" : "No operators found",
+      "id",
+      "label",
+      row.operatorId
+    );
+    const partInput = document.getElementById("dprLinePart");
+    if (partInput) partInput.value = row.partNo || "";
+    const partName = row.partName || partNameFor(row.partNo);
+    setLineSheetHint(document.getElementById("dprLinePartName"), partName || "");
+    const remarks = document.getElementById("dprLineRemarks");
+    if (remarks) remarks.value = row.remarks || "";
+    const tools = Array.isArray(row.tools)
+      ? row.tools.map((t) => String(t || "").trim()).filter(Boolean)
+      : [];
+    paintDprLineToolSelect(tools, row.toolNo);
+    const hint = document.getElementById("dprLineToolHint");
+    if (!row.partNo) setLineSheetHint(hint, "Choose a part to load tools.");
+    else if (!tools.length) setLineSheetHint(hint, "Loading tools…");
+    else if (tools.length > 1) setLineSheetHint(hint, `${tools.length} tools — pick one.`);
+    else setLineSheetHint(hint, "Tool loaded.");
+    openSheet(sheet);
+    if (row.partNo && !tools.length) {
+      onDprLinePartChange().catch((e) => console.error(e));
+    }
+  }
+
+  async function saveDprLineSheet() {
+    const idx = phoneLineEditIdx;
+    if (idx == null || !pendingRows[idx]) {
+      closeDprLineSheet();
+      return;
+    }
+    const dateVal = document.getElementById("dpr-date")?.value || "";
+    const machineSel = document.getElementById("dprLineMachine");
+    const opSel = document.getElementById("dprLineOperator");
+    const partInput = document.getElementById("dprLinePart");
+    const toolSel = document.getElementById("dprLineTool");
+    const remarks = document.getElementById("dprLineRemarks");
+    const prevPart = String(pendingRows[idx].partNo || "").trim();
+    const nextPart = String(partInput?.value || "").trim();
+    const toolNo = String(toolSel?.value || "").trim();
+
+    if (machineSel) {
+      pendingRows[idx].machineId = machineSel.value;
+      const hit = machines.find((m) => String(m.id) === String(machineSel.value));
+      pendingRows[idx].machineLabel = hit ? hit.label || hit.id : "";
+    }
+    if (opSel) {
+      const raw = opSel.value.trim();
+      pendingRows[idx].operatorId = raw === "" ? null : Number(raw);
+      pendingRows[idx].operatorLabel = raw === "" ? "" : labelByOperatorId(raw);
+    }
+    if (remarks) pendingRows[idx].remarks = remarks.value;
+
+    if (nextPart !== prevPart) {
+      if (!nextPart) {
+        closeDprLineSheet();
+        await applyPhonePart(idx, "", dateVal);
+        return;
+      }
+      pendingRows[idx].partNo = nextPart;
+      pendingRows[idx].partName = partNameFor(nextPart);
+      await refreshDerived(idx, { selectedToolNo: toolNo || undefined });
+      const tools = Array.isArray(pendingRows[idx].tools) ? pendingRows[idx].tools : [];
+      const available = await pickAvailableTool(pendingRows[idx]);
+      if (!available) {
+        const blockedTool = String(pendingRows[idx].toolNo || "").trim();
+        pendingRows[idx].partNo = prevPart;
+        pendingRows[idx].partName = partNameFor(prevPart);
+        await refreshDerived(idx);
+        openDprWarningModal(
+          blockedTool || tools.length
+            ? `All active tools for this part are in an open tooldown. Please choose a different part number.`
+            : "No active tools found for this part."
+        );
+        return;
+      }
+      const chosen =
+        toolNo && tools.some((t) => String(t).trim() === toolNo) && !(await toolHasActiveBreakdown(toolNo))
+          ? toolNo
+          : available;
+      if (chosen !== String(pendingRows[idx].toolNo || "").trim()) {
+        pendingRows[idx].toolNo = chosen;
+        await refreshDerived(idx, { selectedToolNo: chosen });
+      }
+      closeDprLineSheet();
+      await autoSaveReadyRow(idx, dateVal);
+      render();
+      return;
+    }
+
+    if (toolNo && toolNo !== String(pendingRows[idx].toolNo || "").trim()) {
+      if (await toolHasActiveBreakdown(toolNo)) {
+        openDprWarningModal(
+          `Tool ${toolNo} is in an active tooldown and has not been closed yet. Please choose a different tool.`
+        );
+        return;
+      }
+      pendingRows[idx].toolNo = toolNo;
+      await refreshDerived(idx, { selectedToolNo: toolNo });
+    }
+
+    closeDprLineSheet();
+    await autoSaveReadyRow(idx, dateVal);
+    render();
+  }
+
+  function openDprDeleteSheet(index, id, label) {
+    phoneDeletePending = { index, id };
+    const msg = document.getElementById("dprDeleteSheetMsg");
+    if (msg) {
+      msg.textContent = label
+        ? `Remove ${label} from today’s list? This can’t be undone.`
+        : "This removes the production line for today.";
+    }
+    openSheet(document.getElementById("dprDeleteSheet"));
+  }
+
+  async function confirmDprDeleteSheet() {
+    const pending = phoneDeletePending;
+    closeDprDeleteSheet();
+    if (!pending) return;
+    await deleteRow(pending.index, pending.id, { skipConfirm: true });
+  }
+
+  function makeIconBtn(cls, label, svg, onClick) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = cls;
+    btn.setAttribute("aria-label", label);
+    btn.innerHTML = `${svg}<span>${label}</span>`;
+    btn.addEventListener("click", onClick);
+    return btn;
+  }
+
+  function makeStepper(input, onBump) {
+    const wrap = document.createElement("div");
+    wrap.className = "m-stepper";
+    const minus = document.createElement("button");
+    minus.type = "button";
+    minus.className = "m-stepper__btn";
+    minus.setAttribute("aria-label", "Decrease");
+    minus.innerHTML = DPR_ICO.minus;
+    const plus = document.createElement("button");
+    plus.type = "button";
+    plus.className = "m-stepper__btn";
+    plus.setAttribute("aria-label", "Increase");
+    plus.innerHTML = DPR_ICO.plus;
+    minus.addEventListener("click", () => onBump(-1));
+    plus.addEventListener("click", () => onBump(1));
+    wrap.appendChild(minus);
+    wrap.appendChild(input);
+    wrap.appendChild(plus);
+    return wrap;
+  }
+
+  async function applyPhonePart(idx, partNo, dateVal) {
+    if (!partNo) {
+      pendingRows[idx].partNo = "";
+      pendingRows[idx].partName = "";
+      pendingRows[idx].toolNo = null;
+      pendingRows[idx].tools = [];
+      pendingRows[idx].rmIssued = null;
+      pendingRows[idx].rmAvailable = null;
+      pendingRows[idx].rmCode = null;
+      pendingRows[idx].rmCoverageNos = null;
+      pendingRows[idx].rmAllocated = null;
+      pendingRows[idx].strokesConsumed = null;
+      pendingRows[idx].pmDue = null;
+      await autoSaveReadyRow(idx, dateVal);
+      render();
+      return;
+    }
+    pendingRows[idx].partNo = partNo;
+    pendingRows[idx].partName = partNameFor(partNo);
+    await refreshDerived(idx);
+    const availableTool = await pickAvailableTool(pendingRows[idx]);
+    if (!availableTool) {
+      const blockedTool = String(pendingRows[idx].toolNo || "").trim();
+      pendingRows[idx].partNo = "";
+      pendingRows[idx].partName = "";
+      pendingRows[idx].toolNo = null;
+      pendingRows[idx].tools = [];
+      pendingRows[idx].rmIssued = null;
+      pendingRows[idx].rmAvailable = null;
+      pendingRows[idx].rmCode = null;
+      pendingRows[idx].rmCoverageNos = null;
+      pendingRows[idx].rmAllocated = null;
+      pendingRows[idx].strokesConsumed = null;
+      pendingRows[idx].pmDue = null;
+      openDprWarningModal(
+        blockedTool
+          ? `All active tools for this part are in an open tooldown (including ${blockedTool}). Please choose a different part number.`
+          : "No active tools found for this part."
+      );
+      render();
+      return;
+    }
+    if (availableTool !== String(pendingRows[idx].toolNo || "").trim()) {
+      pendingRows[idx].toolNo = availableTool;
+      await refreshDerived(idx, { selectedToolNo: availableTool });
+    }
+    await autoSaveReadyRow(idx, dateVal);
+    render();
+  }
+
+  function buildDprPhoneCard(row, idx, editable, dateVal) {
+    const article = document.createElement("article");
+    article.className = "m-tool-row m-dpr-card";
+    const pct = producedPctNumber(row.plannedQty, row.producedQty);
+    const tone = dprPctTone(pct);
+    const machineText = row.machineLabel || row.machineId || "New line";
+    const partBits = [row.partNo, row.partName || partNameFor(row.partNo)].filter(Boolean);
+    const operatorText = row.operatorLabel || labelByOperatorId(row.operatorId) || "";
+    const toolText = row.toolNo ? `Tool ${row.toolNo}` : "";
+    const subText = [partBits.join(" · "), operatorText].filter(Boolean).join(" · ");
+    const qinfo = qrByMachine.get(String(row.machineId || ""));
+
+    const top = document.createElement("div");
+    top.className = "m-tool-row__top";
+    const id = document.createElement("div");
+    id.className = "m-tool-row__id";
+    id.textContent = machineText;
+    const chip = document.createElement("span");
+    chip.className = `m-status m-status--${tone}`;
+    chip.textContent = formatProducedPercent(row.plannedQty, row.producedQty);
+    chip.hidden = pct == null;
+    top.appendChild(id);
+    top.appendChild(chip);
+
+    const sub = document.createElement("div");
+    sub.className = "m-tool-row__sub";
+    if (subText) sub.textContent = subText;
+    else sub.hidden = true;
+
+    const meta = document.createElement("div");
+    meta.className = "m-dpr-meta";
+    if (toolText) {
+      const toolChip = document.createElement("span");
+      toolChip.className = "m-dpr-meta__chip";
+      toolChip.textContent = toolText;
+      meta.appendChild(toolChip);
+    } else {
+      meta.hidden = true;
+    }
+
+    const meter = document.createElement("div");
+    meter.className = "m-dpr-meter";
+    meter.setAttribute("role", "progressbar");
+    meter.setAttribute("aria-valuemin", "0");
+    meter.setAttribute("aria-valuemax", "100");
+    const fill = document.createElement("div");
+    fill.className = `m-dpr-meter__fill m-dpr-meter__fill--${tone}`;
+    const clampPct = pct == null ? 0 : Math.max(0, Math.min(100, pct));
+    fill.style.width = `${clampPct}%`;
+    meter.setAttribute("aria-valuenow", pct == null ? "0" : String(Math.round(clampPct)));
+    meter.appendChild(fill);
+
+    const metrics = document.createElement("div");
+    metrics.className = "m-metrics m-dpr-qtys";
+    const plannedWrap = document.createElement("div");
+    const producedWrap = document.createElement("div");
+    plannedWrap.innerHTML = "<span>Planned</span>";
+    producedWrap.innerHTML = "<span>Produced</span>";
+    let plannedInput = null;
+    let producedInput = null;
+
+    function bumpQty(field, delta) {
+      const cur = pendingRows[idx][field];
+      const n = Number(cur);
+      const base = Number.isFinite(n) ? n : 0;
+      const next = Math.max(0, base + delta);
+      pendingRows[idx][field] = next;
+      if (field === "plannedQty" && plannedInput) plannedInput.value = String(next);
+      if (field === "producedQty" && producedInput) producedInput.value = String(next);
+      refreshMeter();
+      updateKpiStrip();
+      if (field === "plannedQty") scheduleRefreshDerived(idx);
+      if (field === "producedQty") syncBreakdownButton(article, pendingRows[idx]);
+      scheduleRowAutoSave(pendingRows[idx], dateVal, 180);
+    }
+
+    if (editable) {
+      plannedInput = document.createElement("input");
+      plannedInput.type = "number";
+      plannedInput.inputMode = "decimal";
+      plannedInput.step = "any";
+      plannedInput.min = "0";
+      plannedInput.className = "ti-input m-dpr-qty";
+      plannedInput.setAttribute("aria-label", "Planned quantity");
+      plannedInput.placeholder = "0";
+      plannedInput.value = row.plannedQty == null ? "" : String(row.plannedQty);
+      producedInput = document.createElement("input");
+      producedInput.type = "number";
+      producedInput.inputMode = "decimal";
+      producedInput.step = "any";
+      producedInput.min = "0";
+      producedInput.className = "ti-input m-dpr-qty";
+      producedInput.setAttribute("aria-label", "Produced quantity");
+      producedInput.placeholder = "0";
+      producedInput.value = row.producedQty == null ? "" : String(row.producedQty);
+      plannedWrap.appendChild(makeStepper(plannedInput, (d) => bumpQty("plannedQty", d)));
+      producedWrap.appendChild(makeStepper(producedInput, (d) => bumpQty("producedQty", d)));
+    } else {
+      const pb = document.createElement("b");
+      pb.textContent = formatCellNumber(row.plannedQty);
+      const qb = document.createElement("b");
+      qb.className = "is-accent";
+      qb.textContent = formatCellNumber(row.producedQty);
+      plannedWrap.appendChild(pb);
+      producedWrap.appendChild(qb);
+    }
+    metrics.appendChild(plannedWrap);
+    metrics.appendChild(producedWrap);
+
+    const actions = document.createElement("div");
+    actions.className = "m-dpr-actions";
+    if (editable) {
+      actions.appendChild(
+        makeIconBtn("m-dpr-action", "Edit", DPR_ICO.edit, () => openDprLineSheet(idx))
+      );
+    }
+    if (qinfo) {
+      actions.appendChild(
+        makeIconBtn("m-dpr-action", "QR", DPR_ICO.qr, () => openQrModal(qinfo))
+      );
+    }
+    if (editable && breakdownAccess) {
+      const brBtn = makeIconBtn("m-dpr-action m-dpr-action--warn dpr-breakdown-btn", "Tooldown", DPR_ICO.tool, () =>
+        openBreakdownModal(pendingRows[idx])
+      );
+      actions.appendChild(brBtn);
+    }
+    if (editable) {
+      actions.appendChild(
+        makeIconBtn("m-dpr-action m-dpr-action--danger", "Delete", DPR_ICO.trash, () =>
+          openDprDeleteSheet(idx, row.id, machineText)
+        )
+      );
+    }
+
+    const moreBtn = document.createElement("button");
+    moreBtn.type = "button";
+    moreBtn.className = "m-more-btn";
+    moreBtn.setAttribute("data-more", "");
+    moreBtn.setAttribute("aria-expanded", "false");
+    moreBtn.innerHTML =
+      '<span>RM & tool</span><svg class="m-more-chev" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>';
+    const moreWrap = document.createElement("div");
+    moreWrap.className = "m-tool-more-wrap";
+    const more = document.createElement("dl");
+    more.className = "m-tool-more";
+
+    const derived = [
+      ["RM issued", formatCellNumber(row.rmIssued)],
+      ["RM available", formatCellNumber(row.rmAvailable)],
+      ["RM code", formatCellNumber(row.rmCode)],
+      ["RM coverage", formatCellNumber(row.rmCoverageNos)],
+      ["RM allocated", formatCellNumber(row.rmAllocated)],
+      ["Tool", formatCellNumber(row.toolNo)],
+      ["Strokes", formatCellNumber(row.strokesConsumed)],
+      ["PM due", formatCellNumber(row.pmDue)],
+      ["Remarks", row.remarks || "—"],
+    ];
+    derived.forEach(([label, value]) => {
+      const pair = detailPair(label, value);
+      if (label === "Tool") pair.dd.dataset.colName = "tool_no";
+      if (label === "Strokes") pair.dd.dataset.colName = "strokes_consumed";
+      if (label === "PM due") pair.dd.dataset.colName = "pm_due";
+      more.appendChild(pair.wrap);
+    });
+    moreWrap.appendChild(more);
+
+    function refreshMeter() {
+      const next = producedPctNumber(pendingRows[idx].plannedQty, pendingRows[idx].producedQty);
+      const nextTone = dprPctTone(next);
+      chip.className = `m-status m-status--${nextTone}`;
+      chip.textContent = formatProducedPercent(pendingRows[idx].plannedQty, pendingRows[idx].producedQty);
+      chip.hidden = next == null;
+      const w = next == null ? 0 : Math.max(0, Math.min(100, next));
+      fill.className = `m-dpr-meter__fill m-dpr-meter__fill--${nextTone}`;
+      fill.style.width = `${w}%`;
+      meter.setAttribute("aria-valuenow", next == null ? "0" : String(Math.round(w)));
+    }
+
+    if (plannedInput) {
+      plannedInput.addEventListener("input", () => {
+        pendingRows[idx].plannedQty = plannedInput.value === "" ? null : Number(plannedInput.value);
+        refreshMeter();
+        updateKpiStrip();
+        scheduleRefreshDerived(idx);
+      });
+      plannedInput.addEventListener("change", async () => {
+        pendingRows[idx].plannedQty = plannedInput.value === "" ? null : Number(plannedInput.value);
+        await autoSaveReadyRow(idx, dateVal);
+      });
+    }
+    if (producedInput) {
+      producedInput.addEventListener("input", () => {
+        pendingRows[idx].producedQty = producedInput.value === "" ? null : Number(producedInput.value);
+        refreshMeter();
+        syncBreakdownButton(article, pendingRows[idx]);
+        updateKpiStrip();
+      });
+      producedInput.addEventListener("change", () => scheduleRowAutoSave(pendingRows[idx], dateVal, 120));
+    }
+    moreBtn.addEventListener("click", () => {
+      const open = !article.classList.contains("is-open");
+      article.classList.toggle("is-open", open);
+      moreBtn.setAttribute("aria-expanded", open ? "true" : "false");
+    });
+
+    article.appendChild(top);
+    article.appendChild(sub);
+    article.appendChild(meta);
+    article.appendChild(meter);
+    article.appendChild(metrics);
+    if (actions.childNodes.length) article.appendChild(actions);
+    article.appendChild(moreBtn);
+    article.appendChild(moreWrap);
+    if (editable && breakdownAccess) syncBreakdownButton(article, row);
+    return article;
+  }
+
+  function renderDprPhone() {
+    const list = document.getElementById("dprPhoneList");
+    if (!list) return;
+    list.hidden = false;
+    const dateVal = document.getElementById("dpr-date")?.value || "";
+    const editable = applyEditabilityForDate(dateVal);
+    applyPendingSort();
+    const indexed = pendingRows.map((row, idx) => ({ row, idx }));
+    const dir = dprPhoneSort.dir < 0 ? -1 : 1;
+    indexed.sort((a, b) => {
+      const va = phoneSortValue(a.row, dprPhoneSort.key);
+      const vb = phoneSortValue(b.row, dprPhoneSort.key);
+      if (typeof va === "number" && typeof vb === "number") return (va - vb) * dir;
+      return String(va).localeCompare(String(vb), undefined, { numeric: true, sensitivity: "base" }) * dir;
+    });
+    paintDprPhoneSort();
+    const scroll = list.scrollTop;
+    list.innerHTML = "";
+    if (!indexed.length) {
+      list.innerHTML = '<div class="m-list-empty">No lines for this date. Add a line or pick another day.</div>';
+      updateKpiStrip();
+      return;
+    }
+    indexed.forEach(({ row, idx }) => list.appendChild(buildDprPhoneCard(row, idx, editable, dateVal)));
+    list.scrollTop = scroll;
+    updateKpiStrip();
+  }
+
   function render() {
+    if (hubPhone()) {
+      renderDprPhone();
+      return;
+    }
+    const phoneList = document.getElementById("dprPhoneList");
+    if (phoneList) {
+      phoneList.hidden = true;
+      phoneList.innerHTML = "";
+    }
     const tbody = document.getElementById("dpr-tbody");
     if (!tbody) return;
 
@@ -1767,14 +2511,21 @@ window.DprPage = (() => {
     rowAutoSaveTimers.set(rowRef, timer);
   }
 
-  async function deleteRow(index, id) {
+  async function deleteRow(index, id, opts = {}) {
     const dateVal = document.getElementById("dpr-date")?.value || "";
     if (!id) {
       pendingRows.splice(index, 1);
       render();
       return;
     }
-    if (!window.confirm("Delete this line?")) return;
+    if (!opts.skipConfirm) {
+      if (hubPhone()) {
+        const row = pendingRows[index];
+        openDprDeleteSheet(index, id, row?.machineLabel || row?.machineId || "");
+        return;
+      }
+      if (!window.confirm("Delete this line?")) return;
+    }
     setStatus("");
     try {
       await Api.del(id);
@@ -1890,12 +2641,93 @@ window.DprPage = (() => {
       startDprPollingFallback(dateInput.value);
     });
 
+    document.getElementById("dpr-qr-modal-close")?.addEventListener("click", closeQrModal);
+    document.getElementById("dpr-qr-modal-backdrop")?.addEventListener("click", closeQrModal);
+    document.getElementById("dpr-warning-modal-close")?.addEventListener("click", closeDprWarningModal);
+    document.getElementById("dpr-warning-modal-backdrop")?.addEventListener("click", closeDprWarningModal);
+    document.getElementById("dpr-warning-modal-ok")?.addEventListener("click", closeDprWarningModal);
+
+    const lineSheetClose = () => closeDprLineSheet();
+    document.getElementById("dprLineSheetClose")?.addEventListener("click", lineSheetClose);
+    document.getElementById("dprLineSheetBackdrop")?.addEventListener("click", lineSheetClose);
+    document.getElementById("dprLineSheetSave")?.addEventListener("click", () => {
+      saveDprLineSheet().catch((e) => {
+        console.error(e);
+        setStatus(e.message || "Could not save line", true);
+      });
+    });
+
+    const partInput = document.getElementById("dprLinePart");
+    if (partInput && partInput.dataset.toolBound !== "1") {
+      partInput.dataset.toolBound = "1";
+      partInput.addEventListener("change", () => {
+        onDprLinePartChange().catch((e) => console.error(e));
+      });
+    }
+
+    const delClose = () => closeDprDeleteSheet();
+    document.getElementById("dprDeleteSheetCancel")?.addEventListener("click", delClose);
+    document.getElementById("dprDeleteSheetBackdrop")?.addEventListener("click", delClose);
+    document.getElementById("dprDeleteSheetConfirm")?.addEventListener("click", () => {
+      confirmDprDeleteSheet().catch((e) => {
+        console.error(e);
+        setStatus(e.message || "Delete failed", true);
+      });
+    });
+
     const addBtn = document.getElementById("dpr-add-row");
     if (addBtn) {
       addBtn.addEventListener("click", () => {
         pendingRows.push(blankEditorRow());
         render();
       });
+    }
+
+    const moreBtn = document.getElementById("dprMoreMetricsBtn");
+    const moreBox = document.getElementById("dprMoreMetrics");
+    if (moreBtn && moreBox && moreBtn.dataset.bound !== "1") {
+      moreBtn.dataset.bound = "1";
+      moreBtn.addEventListener("click", () => {
+        const open = !moreBox.classList.contains("is-open");
+        moreBox.classList.toggle("is-open", open);
+        moreBtn.setAttribute("aria-expanded", open ? "true" : "false");
+        const label = moreBtn.querySelector(".m-dpr-more__label");
+        if (label) label.textContent = open ? "Hide details" : "Shift details";
+        else moreBtn.textContent = open ? "Hide details" : "Shift details";
+      });
+    }
+
+    const sortBtn = document.getElementById("dprSortBtn");
+    const sortMenu = document.getElementById("dprSortMenu");
+    if (sortBtn && sortMenu && sortBtn.dataset.sortBound !== "1") {
+      sortBtn.dataset.sortBound = "1";
+      sortBtn.addEventListener("click", () => {
+        sortMenu.hidden = !sortMenu.hidden;
+        sortBtn.setAttribute("aria-expanded", sortMenu.hidden ? "false" : "true");
+      });
+      sortMenu.addEventListener("click", (e) => {
+        const opt = e.target.closest("[data-sort-key]");
+        if (!opt) return;
+        const key = opt.getAttribute("data-sort-key");
+        if (dprPhoneSort.key === key) dprPhoneSort.dir = dprPhoneSort.dir < 0 ? 1 : -1;
+        else {
+          dprPhoneSort.key = key;
+          dprPhoneSort.dir = 1;
+        }
+        sortMenu.hidden = true;
+        sortBtn.setAttribute("aria-expanded", "false");
+        render();
+      });
+    }
+
+    if (window.matchMedia && !window.__dprPhoneMq) {
+      window.__dprPhoneMq = true;
+      const mq = window.matchMedia("(max-width: 768px)");
+      const onMq = () => {
+        if (document.getElementById("section-dpr")) render();
+      };
+      if (mq.addEventListener) mq.addEventListener("change", onMq);
+      else if (mq.addListener) mq.addListener(onMq);
     }
 
     const resetColsBtn = document.getElementById("dpr-reset-columns");
@@ -1921,7 +2753,28 @@ window.DprPage = (() => {
     if (!dprFullscreenKeyHandlerBound) {
       dprFullscreenKeyHandlerBound = true;
       document.addEventListener("keydown", (e) => {
-        if (e.key === "Escape" && dprFullscreenMode) {
+        if (e.key !== "Escape") return;
+        const lineSheet = document.getElementById("dprLineSheet");
+        if (lineSheet && !lineSheet.hidden) {
+          closeDprLineSheet();
+          return;
+        }
+        const delSheet = document.getElementById("dprDeleteSheet");
+        if (delSheet && !delSheet.hidden) {
+          closeDprDeleteSheet();
+          return;
+        }
+        const qrModal = document.getElementById("dpr-qr-modal");
+        const warnModal = document.getElementById("dpr-warning-modal");
+        if (qrModal && !qrModal.classList.contains("dpr-hidden")) {
+          closeQrModal();
+          return;
+        }
+        if (warnModal && !warnModal.classList.contains("dpr-hidden")) {
+          closeDprWarningModal();
+          return;
+        }
+        if (dprFullscreenMode) {
           dprFullscreenMode = false;
           applyDprFullscreenState();
           render();
@@ -1940,7 +2793,28 @@ window.DprPage = (() => {
         if (gen === dprMountGen) render();
       }).catch(() => {});
     }, 2500);
-    if (gen !== dprMountGen) return;
+
+    if (breakdownAccess) {
+      const brSubmit = document.getElementById("dpr-breakdown-submit");
+      const brCancel = document.getElementById("dpr-breakdown-cancel");
+      if (brCancel) brCancel.addEventListener("click", closeBreakdownModal);
+      if (brSubmit) {
+        brSubmit.addEventListener("click", async () => {
+          if (!breakdownModalState) return;
+          const issue = (document.getElementById("dpr-breakdown-issue")?.value || "").trim();
+          const priority = document.getElementById("dpr-breakdown-priority")?.value || "Immediate";
+          const toolDown = document.getElementById("dpr-breakdown-tooldown")?.value || "Breakdown";
+          const operatorLabel = (document.getElementById("dpr-breakdown-operator")?.value || "").trim();
+          const operator = breakdownOperatorByLabel.get(operatorLabel);
+          const liveRow = breakdownModalState.row || {};
+          if (!issue) {
+            setBreakdownWarning("Describe the issue.");
+            return;
+          }
+          if (!operator) {
+            setBreakdownWarning("Choose an operator.");
+            return;
+          }
           brSubmit.disabled = true;
           try {
             const dateVal = document.getElementById("dpr-date")?.value || "";

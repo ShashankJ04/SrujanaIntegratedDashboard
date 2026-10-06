@@ -62,7 +62,13 @@
       </div>
       <span id="inventory-archive-hint" class="ti-inventory-pending-hint" hidden>Archived snapshot — read only</span>
       <input id="global-search" class="ti-input sg-search ti-dc-toolbar-search" type="search" placeholder="Search all columns…" autocomplete="off" aria-label="Search all columns">
-      <button id="export-btn" class="ti-btn ti-btn-success ti-btn-sm">Export to Excel</button>
+      <button id="export-btn" class="ti-btn ti-btn-success ti-btn-sm"><span class="m-export-long">Export to Excel</span><span class="m-export-short">Export</span></button>
+      <div class="m-phone-only" id="invSortWrap">
+        <button type="button" class="m-sort-btn" id="invSortBtn" aria-expanded="false" aria-controls="invSortMenu" aria-label="Sort">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4v16"/><path d="M3 8l4-4 4 4"/><path d="M17 20V4"/><path d="M13 16l4 4 4-4"/></svg>
+        </button>
+        <div class="m-sort-menu" id="invSortMenu" hidden role="group" aria-label="Sort inventory"></div>
+      </div>
     </div>
   </div>
 
@@ -71,6 +77,7 @@
       <div class="ti-placeholder">Loading data…</div>
     </div>
   </div>
+  <div id="invPhoneList" class="m-tool-list" hidden></div>
 </div>
 
 
@@ -224,11 +231,15 @@
       hardRefreshBtn.style.display = readonly ? 'none' : '';
     }
     if (readonly && meta && meta.snapshotAvailable === false) {
+      const p = getInventoryPeriod();
+      const label = p ? `${p.year}-${String(p.month).padStart(2, '0')}` : 'this period';
+      const msg = `No archived inventory snapshot for ${label}. Snapshots are saved automatically at 11:59 PM on the last day of each month.`;
       const c = document.getElementById('table-container');
-      if (c) {
-        const p = getInventoryPeriod();
-        const label = p ? `${p.year}-${String(p.month).padStart(2, '0')}` : 'this period';
-        c.innerHTML = `<div class="ti-placeholder">No archived inventory snapshot for ${label}. Snapshots are saved automatically at 11:59 PM on the last day of each month.</div>`;
+      if (c) c.innerHTML = `<div class="ti-placeholder">${msg}</div>`;
+      const list = document.getElementById('invPhoneList');
+      if (list && hubPhone()) {
+        list.hidden = false;
+        list.innerHTML = `<div class="m-list-empty">${msg}</div>`;
       }
     }
   }
@@ -236,6 +247,193 @@
   function inventoryRowFilter() {
     const v = new URLSearchParams(window.location.search).get('rowFilter');
     return v && String(v).trim() ? String(v).trim() : undefined;
+  }
+
+  function hubPhone() {
+    return window.matchMedia('(max-width: 768px)').matches;
+  }
+
+  function invEscape(value) {
+    return String(value == null ? '' : value)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function invDetailValue(value, col) {
+    if (value == null || value === '') return '—';
+    if (col && col.is_numeric) {
+      const n = Number(value);
+      if (Number.isFinite(n)) {
+        const maxFrac = col.name === 'rm_conval' ? 10 : 2;
+        return n.toLocaleString('en-IN', { maximumFractionDigits: maxFrac });
+      }
+    }
+    return invEscape(value);
+  }
+
+  function invStatus(row) {
+    const pp = Number(row.production_pending);
+    const bp = Number(row.balance_production_qty);
+    if (!isNaN(pp) && !isNaN(bp) && pp <= 0 && bp <= 0) return { tone: 'good', label: 'Ready' };
+    return { tone: 'warn', label: 'Open' };
+  }
+
+  const INV_FACE = new Set(['part_no', 'part_name', 'balance_production_qty', 'production_pending', 'produced_qty']);
+  const INV_SORT_PREFS = [
+    { key: 'part_no', label: 'Part' },
+    { key: 'balance_production_qty', label: 'Balance' },
+    { key: 'production_pending', label: 'Pending' },
+    { key: 'produced_qty', label: 'Produced' },
+  ];
+
+  function invSortFields(columns) {
+    const names = new Set((columns || []).map((c) => c.name));
+    return INV_SORT_PREFS.filter((f) => names.has(f.key));
+  }
+
+  function paintInvSort(columns) {
+    const btn = document.getElementById('invSortBtn');
+    const menu = document.getElementById('invSortMenu');
+    if (!btn || !menu || typeof DataTable === 'undefined') return;
+    const fields = invSortFields(columns);
+    const state = DataTable.getState();
+    menu.innerHTML = fields.map((f) => {
+      const on = state.sortBy === f.key;
+      const arrow = on ? (state.sortDir === 'desc' ? ' ↓' : ' ↑') : '';
+      return `<button type="button" class="${on ? 'is-on' : ''}" data-sort-key="${f.key}">${f.label}${arrow}</button>`;
+    }).join('');
+    const active = fields.find((f) => f.key === state.sortBy);
+    btn.setAttribute('aria-label', active ? `Sort by ${active.label}` : 'Sort');
+  }
+
+  function renderInvPhone(rows, columns) {
+    const list = document.getElementById('invPhoneList');
+    if (!list) return;
+    list.hidden = false;
+    const cols = Array.isArray(columns) ? columns : [];
+    const names = new Set(cols.map((c) => c.name));
+    paintInvSort(cols);
+    if (!rows || !rows.length) {
+      list.innerHTML = '<div class="m-list-empty">No parts for this month. Change period or clear search.</div>';
+      return;
+    }
+    const moreIcon = '<svg class="m-more-chev" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>';
+    list.innerHTML = rows.map((row) => {
+      const st = invStatus(row);
+      const metrics = [
+        ['balance_production_qty', 'Balance', true],
+        ['production_pending', 'Pending', false],
+        ['produced_qty', 'Produced', false],
+      ].filter(([name]) => names.has(name)).map(([name, label, accent]) => {
+        const col = cols.find((c) => c.name === name);
+        return `<div><span>${label}</span><b class="${accent ? 'is-accent' : ''}">${invDetailValue(row[name], col)}</b></div>`;
+      }).join('');
+      const details = cols.filter((c) => !INV_FACE.has(c.name)).map((c) => {
+        if (c.name === 'buffer_qty' && window.BUFFER_EDIT_ALLOWED && !inventoryIsReadOnly()) {
+          const raw = row.buffer_qty;
+          const val = raw == null || raw === '' ? '' : String(Number(raw));
+          return `<div class="is-wide"><dt>${invEscape(c.label)}</dt><dd><div class="m-buffer-row"><input type="number" step="1" class="ti-input m-buffer-input" value="${invEscape(val)}" aria-label="${invEscape(c.label)}"><button type="button" class="ti-btn ti-btn-sm m-buffer-apply" data-part="${invEscape(row.part_no)}">Apply</button></div></dd></div>`;
+        }
+        return `<div><dt>${invEscape(c.label)}</dt><dd>${invDetailValue(row[c.name], c)}</dd></div>`;
+      }).join('');
+      const sub = (names.has('part_name') || row.part_name)
+        ? `<div class="m-tool-row__sub">${invEscape(row.part_name || '—')}</div>`
+        : '';
+      const more = details
+        ? `<button type="button" class="m-more-btn" data-more aria-expanded="false"><span>Details</span>${moreIcon}</button><div class="m-tool-more-wrap"><dl class="m-tool-more">${details}</dl></div>`
+        : '';
+      return `<article class="m-tool-row">
+        <div class="m-tool-row__top">
+          <div class="m-tool-row__id">${invEscape(row.part_no || '—')}</div>
+          <span class="m-status m-status--${st.tone}">${st.label}</span>
+        </div>
+        ${sub}
+        ${metrics ? `<div class="m-metrics">${metrics}</div>` : ''}
+        ${more}
+      </article>`;
+    }).join('');
+  }
+
+  function showInvPhoneMessage(text) {
+    const list = document.getElementById('invPhoneList');
+    if (!list) return;
+    list.hidden = false;
+    list.innerHTML = `<div class="m-list-empty">${invEscape(text)}</div>`;
+  }
+
+  function bindInvSort() {
+    const btn = document.getElementById('invSortBtn');
+    const menu = document.getElementById('invSortMenu');
+    if (!btn || !menu || btn.dataset.sortBound === '1') return;
+    btn.dataset.sortBound = '1';
+    btn.addEventListener('click', () => {
+      menu.hidden = !menu.hidden;
+      btn.setAttribute('aria-expanded', menu.hidden ? 'false' : 'true');
+    });
+    menu.addEventListener('click', (e) => {
+      const opt = e.target.closest('[data-sort-key]');
+      if (!opt || typeof DataTable === 'undefined') return;
+      const key = opt.getAttribute('data-sort-key');
+      const state = DataTable.getState();
+      const dir = state.sortBy === key && state.sortDir !== 'desc' ? 'desc' : 'asc';
+      DataTable.setExternalState({ sortBy: key, sortDir: dir, page: 1 });
+      menu.hidden = true;
+      btn.setAttribute('aria-expanded', 'false');
+      reload();
+    });
+  }
+
+  function bindInvPhoneList() {
+    const list = document.getElementById('invPhoneList');
+    if (!list || list.dataset.bound === '1') return;
+    list.dataset.bound = '1';
+    list.addEventListener('click', async (e) => {
+      const more = e.target.closest('[data-more]');
+      if (more && list.contains(more)) {
+        const row = more.closest('.m-tool-row');
+        if (!row) return;
+        const open = !row.classList.contains('is-open');
+        row.classList.toggle('is-open', open);
+        more.setAttribute('aria-expanded', open ? 'true' : 'false');
+        return;
+      }
+      const apply = e.target.closest('.m-buffer-apply');
+      if (!apply) return;
+      const part = apply.getAttribute('data-part');
+      const input = apply.parentElement && apply.parentElement.querySelector('.m-buffer-input');
+      if (!part || !input) return;
+      if (input.value.trim() === '') input.value = '0';
+      const qty = Number(input.value);
+      if (isNaN(qty)) return;
+      apply.disabled = true;
+      try {
+        await ApiClient.updateBufferConfig(part, qty);
+        reload();
+      } catch (err) {
+        console.error(err);
+        apply.disabled = false;
+      }
+    });
+  }
+
+  function bindInvPhoneResize() {
+    if (!window.matchMedia) return;
+    const mq = window.matchMedia('(max-width: 768px)');
+    const onChange = () => {
+      if (typeof DataTable === 'undefined' || !DataTable.getState) return;
+      const state = DataTable.getState();
+      if (!state.columns || !state.columns.length) return;
+      if (hubPhone()) renderInvPhone(state.rows || [], state.columns);
+      else {
+        const list = document.getElementById('invPhoneList');
+        if (list) { list.hidden = true; list.innerHTML = ''; }
+        DataTable.renderTable();
+      }
+    };
+    if (mq.addEventListener) mq.addEventListener('change', onChange);
+    else if (mq.addListener) mq.addListener(onChange);
   }
 
   function updatePendingHint() {
@@ -282,6 +480,9 @@
     DataTable.attachGlobalHandlers();
 
     wireControls();
+    bindInvSort();
+    bindInvPhoneList();
+    bindInvPhoneResize();
     updatePendingHint();
     loadInitial();
   }
@@ -323,6 +524,7 @@
     } catch (err) {
       console.error(err);
       document.getElementById('table-container').innerHTML = '<div class="ti-placeholder">Failed to load table metadata.</div>';
+      if (hubPhone()) showInvPhoneMessage('Could not load inventory. Try refresh.');
     }
   }
 
@@ -330,7 +532,7 @@
     const c = document.getElementById('table-container');
     if (c) c.classList.add('loading');
     try { await ApiClient.refreshDashboard(); await reload(); }
-    catch (err) { console.error(err); if (c) c.innerHTML = '<div class="ti-placeholder">Error loading data.</div>'; }
+    catch (err) { console.error(err); if (c) c.innerHTML = '<div class="ti-placeholder">Error loading data.</div>'; if (hubPhone()) showInvPhoneMessage('Could not load inventory. Try refresh.'); }
     finally { if (c) c.classList.remove('loading'); }
   }
 
@@ -338,6 +540,7 @@
     const state = DataTable.getState();
     const c = document.getElementById('table-container');
     if (c) c.classList.add('loading');
+    if (hubPhone()) showInvPhoneMessage('Loading data…');
     try {
       const rf = inventoryRowFilter();
       const period = getInventoryPeriod();
@@ -356,8 +559,17 @@
         return;
       }
       DataTable.setExternalState({ columns: result.columns, rows: result.rows, page: 1, pageSize: -1, totalCount: result.totalCount, totalPages: 1 });
-      DataTable.renderTable();
-    } catch (err) { console.error(err); if (c) c.innerHTML = '<div class="ti-placeholder">Error loading data.</div>'; }
+      if (hubPhone()) renderInvPhone(result.rows || [], result.columns || []);
+      else {
+        const list = document.getElementById('invPhoneList');
+        if (list) { list.hidden = true; list.innerHTML = ''; }
+        DataTable.renderTable();
+      }
+    } catch (err) {
+      console.error(err);
+      if (c) c.innerHTML = '<div class="ti-placeholder">Error loading data.</div>';
+      if (hubPhone()) showInvPhoneMessage('Could not load inventory. Try refresh.');
+    }
     finally { if (c) c.classList.remove('loading'); }
   }
 

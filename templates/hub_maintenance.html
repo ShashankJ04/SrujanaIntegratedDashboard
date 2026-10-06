@@ -4,96 +4,119 @@
 <!-- Tabs row: tab buttons (left), PM/Life controls (right) -->
 <div class="ti-tabs ti-tabs--maint" id="maint-tabs">
   <div class="ti-tabs__nav">
-    <button class="ti-tab active" data-tab="tools">🔧 Tools Today</button>
-    <button class="ti-tab" data-tab="pm">🛠️ Preventive Maintenance</button>
-    <button class="ti-tab" data-tab="life">📊 Life Report</button>
-    <button class="ti-tab" data-tab="breakdown">🧯 Tooldown</button>
+    <button class="ti-tab active" data-tab="tools" aria-label="Tools Today"><span class="ti-tab__ico" aria-hidden="true">🔧</span><span class="ti-tab__txt">Tools Today</span><span class="ti-tab__short">Today</span></button>
+    <button class="ti-tab" data-tab="pm" aria-label="Preventive Maintenance"><span class="ti-tab__ico" aria-hidden="true">🛠️</span><span class="ti-tab__txt">Preventive Maintenance</span><span class="ti-tab__short">PM</span></button>
+    <button class="ti-tab" data-tab="life" aria-label="Life Report"><span class="ti-tab__ico" aria-hidden="true">📊</span><span class="ti-tab__txt">Life Report</span><span class="ti-tab__short">Life</span></button>
+    <button class="ti-tab" data-tab="breakdown" aria-label="Tooldown"><span class="ti-tab__ico" aria-hidden="true">🧯</span><span class="ti-tab__txt">Tooldown</span><span class="ti-tab__short">Down</span></button>
   </div>
   <div class="ti-tabs__inline ti-tabs__inline--pm" id="maint-inline-pm" hidden>
     <span id="pmStatusCount" style="font-size:11px;font-weight:800;color:var(--ti-text-muted);border:1px solid var(--ti-border);border-radius:4px;padding:4px 8px;letter-spacing:0.05em"></span>
     <input type="text" class="ti-input" id="pmSearch" placeholder="Search tool / part no…" style="width:min(240px,36vw)">
     <button class="ti-btn ti-btn-outline ti-btn-sm" id="pmExportBtn">⬇ Export</button>
-    <button class="ti-filter-btn safe" id="pmSafeBtn">Safe <span id="pmSafeCount">0</span></button>
-    <button class="ti-filter-btn warning" id="pmWarnBtn">Warning <span id="pmWarnCount">0</span></button>
-    <button class="ti-filter-btn critical" id="pmCritBtn">Critical <span id="pmCritCount">0</span></button>
+    <div class="m-pm-chips" id="pmChipRow">
+      <button class="ti-filter-btn safe" id="pmSafeBtn">Safe <span id="pmSafeCount">0</span></button>
+      <button class="ti-filter-btn warning" id="pmWarnBtn">Warning <span id="pmWarnCount">0</span></button>
+      <button class="ti-filter-btn critical" id="pmCritBtn">Critical <span id="pmCritCount">0</span></button>
+    </div>
+    <div class="m-phone-only" id="pmSortWrap">
+      <button type="button" class="m-sort-btn" id="pmSortBtn" aria-expanded="false" aria-controls="pmSortMenu" aria-label="Sort">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4v16"/><path d="M3 8l4-4 4 4"/><path d="M17 20V4"/><path d="M13 16l4 4 4-4"/></svg>
+      </button>
+      <div class="m-sort-menu" id="pmSortMenu" hidden role="group" aria-label="Sort preventive maintenance"></div>
+    </div>
   </div>
   <div class="ti-tabs__inline ti-tabs__inline--life" id="maint-inline-life" hidden>
     <div id="lifeSummary" class="ti-maint-life-kpis ti-maint-life-kpis--inline"></div>
     <span id="lifeStatusCount" style="font-size:11px;font-weight:800;color:var(--ti-text-muted);border:1px solid var(--ti-border);border-radius:4px;padding:4px 8px;letter-spacing:0.05em"></span>
     <input type="text" class="ti-input" id="lifeSearch" placeholder="Filter tool no…" style="width:min(200px,32vw)" autocomplete="off"/>
+    <div class="m-phone-only" id="lifeSortWrap">
+      <button type="button" class="m-sort-btn" id="lifeSortBtn" aria-expanded="false" aria-controls="lifeSortMenu" aria-label="Sort">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4v16"/><path d="M3 8l4-4 4 4"/><path d="M17 20V4"/><path d="M13 16l4 4 4-4"/></svg>
+      </button>
+      <div class="m-sort-menu" id="lifeSortMenu" hidden role="group" aria-label="Sort life report"></div>
+    </div>
   </div>
   <div class="ti-tabs__inline ti-tabs__inline--breakdown" id="maint-inline-breakdown" hidden>
     <div class="ti-breakdown-status-tabs" id="breakdown-tabs" role="tablist" aria-label="Tooldown status">
       <button type="button" class="ti-breakdown-tab active" data-breakdown-tab="active" role="tab" aria-selected="true">Active</button>
       <button type="button" class="ti-breakdown-tab" data-breakdown-tab="closed" role="tab" aria-selected="false">Closed</button>
     </div>
-    <div class="ti-dc-week-filter" role="group" aria-label="Tool down filter">
-      <span class="ti-dc-week-filter-label" id="breakdown-tool-down-lbl">Tool Down</span>
-      <div class="ti-period-select">
-        <button type="button" class="ti-period-select__btn" aria-haspopup="listbox" aria-expanded="false" aria-labelledby="breakdown-tool-down-lbl">
-          <span class="ti-period-select__value">All</span>
-          <span class="ti-period-select__chev" aria-hidden="true">▾</span>
-        </button>
-        <ul class="ti-period-select__menu" role="listbox" aria-labelledby="breakdown-tool-down-lbl">
-          <li class="ti-period-select__option is-selected" role="option" data-value="">All</li>
-          <li class="ti-period-select__option" role="option" data-value="Breakdown">Breakdown</li>
-          <li class="ti-period-select__option" role="option" data-value="Schedule Complete">Schedule Complete</li>
-          <li class="ti-period-select__option" role="option" data-value="RM Complete">RM Complete</li>
-        </ul>
-        <input type="hidden" id="breakdown-tool-down" value="">
+    <div class="m-bd-filters" id="bdFilterRow">
+      <div class="ti-dc-week-filter" role="group" aria-label="Tool down filter">
+        <span class="ti-dc-week-filter-label" id="breakdown-tool-down-lbl">Tool Down</span>
+        <div class="ti-period-select">
+          <button type="button" class="ti-period-select__btn" aria-haspopup="listbox" aria-expanded="false" aria-labelledby="breakdown-tool-down-lbl">
+            <span class="ti-period-select__value">All</span>
+            <span class="ti-period-select__chev" aria-hidden="true">▾</span>
+          </button>
+          <ul class="ti-period-select__menu" role="listbox" aria-labelledby="breakdown-tool-down-lbl">
+            <li class="ti-period-select__option is-selected" role="option" data-value="">All</li>
+            <li class="ti-period-select__option" role="option" data-value="Breakdown">Breakdown</li>
+            <li class="ti-period-select__option" role="option" data-value="Schedule Complete">Schedule Complete</li>
+            <li class="ti-period-select__option" role="option" data-value="RM Complete">RM Complete</li>
+          </ul>
+          <input type="hidden" id="breakdown-tool-down" value="">
+        </div>
+      </div>
+      <div class="ti-dc-week-filter" role="group" aria-label="Breakdown month">
+        <span class="ti-dc-week-filter-label" id="breakdown-month-lbl">Month</span>
+        <div class="ti-period-select">
+          <button type="button" class="ti-period-select__btn" aria-haspopup="listbox" aria-expanded="false" aria-labelledby="breakdown-month-lbl">
+            <span class="ti-period-select__value">Jun</span>
+            <span class="ti-period-select__chev" aria-hidden="true">▾</span>
+          </button>
+          <ul class="ti-period-select__menu" role="listbox" aria-labelledby="breakdown-month-lbl">
+            <li class="ti-period-select__option" role="option" data-value="1">Jan</li>
+            <li class="ti-period-select__option" role="option" data-value="2">Feb</li>
+            <li class="ti-period-select__option" role="option" data-value="3">Mar</li>
+            <li class="ti-period-select__option" role="option" data-value="4">Apr</li>
+            <li class="ti-period-select__option" role="option" data-value="5">May</li>
+            <li class="ti-period-select__option" role="option" data-value="6">Jun</li>
+            <li class="ti-period-select__option" role="option" data-value="7">Jul</li>
+            <li class="ti-period-select__option" role="option" data-value="8">Aug</li>
+            <li class="ti-period-select__option" role="option" data-value="9">Sep</li>
+            <li class="ti-period-select__option" role="option" data-value="10">Oct</li>
+            <li class="ti-period-select__option" role="option" data-value="11">Nov</li>
+            <li class="ti-period-select__option" role="option" data-value="12">Dec</li>
+          </ul>
+          <input type="hidden" id="breakdown-month" value="6">
+        </div>
+      </div>
+      <div class="ti-dc-week-filter" role="group" aria-label="Breakdown year">
+        <span class="ti-dc-week-filter-label" id="breakdown-year-lbl">Year</span>
+        <div class="ti-period-select">
+          <button type="button" class="ti-period-select__btn" aria-haspopup="listbox" aria-expanded="false" aria-labelledby="breakdown-year-lbl">
+            <span class="ti-period-select__value">2026</span>
+            <span class="ti-period-select__chev" aria-hidden="true">▾</span>
+          </button>
+          <ul class="ti-period-select__menu" role="listbox" aria-labelledby="breakdown-year-lbl">
+            <li class="ti-period-select__option" role="option" data-value="2020">2020</li>
+            <li class="ti-period-select__option" role="option" data-value="2021">2021</li>
+            <li class="ti-period-select__option" role="option" data-value="2022">2022</li>
+            <li class="ti-period-select__option" role="option" data-value="2023">2023</li>
+            <li class="ti-period-select__option" role="option" data-value="2024">2024</li>
+            <li class="ti-period-select__option" role="option" data-value="2025">2025</li>
+            <li class="ti-period-select__option" role="option" data-value="2026">2026</li>
+            <li class="ti-period-select__option" role="option" data-value="2027">2027</li>
+            <li class="ti-period-select__option" role="option" data-value="2028">2028</li>
+            <li class="ti-period-select__option" role="option" data-value="2029">2029</li>
+            <li class="ti-period-select__option" role="option" data-value="2030">2030</li>
+            <li class="ti-period-select__option" role="option" data-value="2031">2031</li>
+            <li class="ti-period-select__option" role="option" data-value="2032">2032</li>
+          </ul>
+          <input type="hidden" id="breakdown-year" value="2026">
+        </div>
       </div>
     </div>
-    <div class="ti-dc-week-filter" role="group" aria-label="Breakdown month">
-      <span class="ti-dc-week-filter-label" id="breakdown-month-lbl">Month</span>
-      <div class="ti-period-select">
-        <button type="button" class="ti-period-select__btn" aria-haspopup="listbox" aria-expanded="false" aria-labelledby="breakdown-month-lbl">
-          <span class="ti-period-select__value">Jun</span>
-          <span class="ti-period-select__chev" aria-hidden="true">▾</span>
-        </button>
-        <ul class="ti-period-select__menu" role="listbox" aria-labelledby="breakdown-month-lbl">
-          <li class="ti-period-select__option" role="option" data-value="1">Jan</li>
-          <li class="ti-period-select__option" role="option" data-value="2">Feb</li>
-          <li class="ti-period-select__option" role="option" data-value="3">Mar</li>
-          <li class="ti-period-select__option" role="option" data-value="4">Apr</li>
-          <li class="ti-period-select__option" role="option" data-value="5">May</li>
-          <li class="ti-period-select__option" role="option" data-value="6">Jun</li>
-          <li class="ti-period-select__option" role="option" data-value="7">Jul</li>
-          <li class="ti-period-select__option" role="option" data-value="8">Aug</li>
-          <li class="ti-period-select__option" role="option" data-value="9">Sep</li>
-          <li class="ti-period-select__option" role="option" data-value="10">Oct</li>
-          <li class="ti-period-select__option" role="option" data-value="11">Nov</li>
-          <li class="ti-period-select__option" role="option" data-value="12">Dec</li>
-        </ul>
-        <input type="hidden" id="breakdown-month" value="6">
-      </div>
-    </div>
-    <div class="ti-dc-week-filter" role="group" aria-label="Breakdown year">
-      <span class="ti-dc-week-filter-label" id="breakdown-year-lbl">Year</span>
-      <div class="ti-period-select">
-        <button type="button" class="ti-period-select__btn" aria-haspopup="listbox" aria-expanded="false" aria-labelledby="breakdown-year-lbl">
-          <span class="ti-period-select__value">2026</span>
-          <span class="ti-period-select__chev" aria-hidden="true">▾</span>
-        </button>
-        <ul class="ti-period-select__menu" role="listbox" aria-labelledby="breakdown-year-lbl">
-          <li class="ti-period-select__option" role="option" data-value="2020">2020</li>
-          <li class="ti-period-select__option" role="option" data-value="2021">2021</li>
-          <li class="ti-period-select__option" role="option" data-value="2022">2022</li>
-          <li class="ti-period-select__option" role="option" data-value="2023">2023</li>
-          <li class="ti-period-select__option" role="option" data-value="2024">2024</li>
-          <li class="ti-period-select__option" role="option" data-value="2025">2025</li>
-          <li class="ti-period-select__option" role="option" data-value="2026">2026</li>
-          <li class="ti-period-select__option" role="option" data-value="2027">2027</li>
-          <li class="ti-period-select__option" role="option" data-value="2028">2028</li>
-          <li class="ti-period-select__option" role="option" data-value="2029">2029</li>
-          <li class="ti-period-select__option" role="option" data-value="2030">2030</li>
-          <li class="ti-period-select__option" role="option" data-value="2031">2031</li>
-          <li class="ti-period-select__option" role="option" data-value="2032">2032</li>
-        </ul>
-        <input type="hidden" id="breakdown-year" value="2026">
-      </div>
-    </div>
+    <input type="text" class="ti-input" id="breakdownSearch" placeholder="Search tool / part…" autocomplete="off">
     <button type="button" class="ti-btn ti-btn-outline ti-btn-sm" id="breakdownExportBtn">⬇ Export</button>
     <span id="breakdownCount" style="font-size:11px;font-weight:800;color:var(--ti-text-muted);border:1px solid var(--ti-border);border-radius:999px;padding:4px 10px;letter-spacing:0.05em;margin-left:8px;min-width:36px;text-align:center">Total 0</span>
+    <div class="m-phone-only" id="bdSortWrap">
+      <button type="button" class="m-sort-btn" id="bdSortBtn" aria-expanded="false" aria-controls="bdSortMenu" aria-label="Sort">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4v16"/><path d="M3 8l4-4 4 4"/><path d="M17 20V4"/><path d="M13 16l4 4 4-4"/></svg>
+      </button>
+      <div class="m-sort-menu" id="bdSortMenu" hidden role="group" aria-label="Sort tooldown"></div>
+    </div>
   </div>
 </div>
 
@@ -109,10 +132,16 @@
     <div class="ti-flex ti-gap-8 ti-flex-wrap" id="toolsStats"></div>
   </div>
 
+  <div class="m-day-switch" id="m-day-switch" role="tablist" aria-label="Which tools">
+    <button type="button" class="is-on" data-day="today" role="tab" aria-selected="true">Today <b id="mDayToday">0</b></button>
+    <button type="button" data-day="future" role="tab" aria-selected="false"><span id="mDayFutureLabel">Tomorrow</span> <b id="mDayFuture">0</b></button>
+    <button type="button" data-day="maint" role="tab" aria-selected="false">Due <b id="mDayMaint">0</b></button>
+  </div>
+
   <div id="toolsLoading" class="ti-loading" style="display:none"><div class="ti-spinner"></div></div>
 
   <div class="ti-three-col" id="toolsColumns" style="display:none">
-    <div class="ti-column">
+    <div class="ti-column is-day" data-day="today">
       <div class="ti-column-header" style="background:var(--ti-blue)">
         <span style="display:flex;align-items:center;gap:8px">
           <span>Today</span>
@@ -122,7 +151,7 @@
       </div>
       <div class="ti-column-body scrollable" id="todayBody"></div>
     </div>
-    <div class="ti-column">
+    <div class="ti-column" data-day="future">
       <div class="ti-column-header" style="background:var(--ti-emerald);gap:8px">
         <button class="ti-btn-icon" style="color:#fff" id="futureBackBtn">◀</button>
         <span style="display:flex;align-items:center;gap:8px">
@@ -133,7 +162,7 @@
       </div>
       <div class="ti-column-body scrollable" id="futureBody"></div>
     </div>
-    <div class="ti-column">
+    <div class="ti-column" data-day="maint">
       <div class="ti-column-header" style="background:var(--ti-amber)">
         <span style="display:flex;align-items:center;gap:8px">
           <span>Maintenance Required</span>
@@ -172,6 +201,7 @@
   <div id="pmLoading" class="ti-loading"><div class="ti-spinner"></div></div>
 
   <div id="pmGrid" class="ti-hub-section-fill__grid" style="display:none"></div>
+  <div id="pmPhoneList" class="m-tool-list" hidden></div>
   <div id="pmEmpty" class="ti-empty" style="display:none"><div class="ti-empty-icon">🛠️</div><div class="ti-empty-text">No tools match</div></div>
 </div>
 
@@ -182,6 +212,8 @@
   <div id="lifeLoading" class="ti-loading"><div class="ti-spinner"></div></div>
 
   <div id="lifeGrid" class="ti-hub-section-fill__grid" style="display:none"></div>
+  <div id="lifePhoneList" class="m-tool-list" hidden></div>
+  <div id="lifeEmpty" class="ti-empty" style="display:none"><div class="ti-empty-text">No tools match this filter.</div><div class="m-empty-next">Clear the search to see the full life report.</div></div>
 </div>
 
 <!-- ════════════════════════════════════════════════════════════════════
@@ -192,6 +224,7 @@
 
   <div id="breakdownActivePanel" class="ti-breakdown-panel active">
     <div id="breakdownActiveGrid" class="ti-hub-section-fill__grid"></div>
+    <div id="breakdownActivePhone" class="m-tool-list" hidden></div>
     <div id="breakdownActiveEmpty" class="ti-empty" style="display:none">
       <div class="ti-empty-icon">🧯</div>
       <div class="ti-empty-text">No active tooldowns</div>
@@ -200,6 +233,7 @@
 
   <div id="breakdownClosedPanel" class="ti-breakdown-panel">
     <div id="breakdownClosedGrid" class="ti-hub-section-fill__grid"></div>
+    <div id="breakdownClosedPhone" class="m-tool-list" hidden></div>
     <div id="breakdownClosedEmpty" class="ti-empty" style="display:none">
       <div class="ti-empty-icon">✅</div>
       <div class="ti-empty-text">No closed tooldowns</div>
@@ -421,6 +455,47 @@ function openBreakdownModal(id) { document.getElementById(id).classList.add('ope
   const todayScrollState = { timer: null, paused: false };
   const futureScrollState = { timer: null, paused: false };
   const maintScrollState = { timer: null, paused: false };
+  let activeDay = 'today';
+
+  function phoneTools() {
+    return window.matchMedia('(max-width: 768px)').matches;
+  }
+
+  function syncDaySwitch() {
+    const todayN = document.getElementById('mDayToday');
+    const futureN = document.getElementById('mDayFuture');
+    const maintN = document.getElementById('mDayMaint');
+    const futureName = document.getElementById('mDayFutureLabel');
+    if (todayN) todayN.textContent = todayCount.textContent;
+    if (futureN) futureN.textContent = futureCount.textContent;
+    if (maintN) maintN.textContent = maintCount.textContent;
+    if (futureName && futureLabel) futureName.textContent = futureLabel.textContent;
+  }
+
+  function showDay(day) {
+    activeDay = day;
+    columns.querySelectorAll(':scope > .ti-column').forEach((col) => {
+      col.classList.toggle('is-day', col.dataset.day === day);
+    });
+    document.querySelectorAll('#m-day-switch [data-day]').forEach((btn) => {
+      const on = btn.dataset.day === day;
+      btn.classList.toggle('is-on', on);
+      btn.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
+    syncDaySwitch();
+    if (!phoneTools()) return;
+    stopAutoScroll(todayScrollState);
+    stopAutoScroll(futureScrollState);
+    stopAutoScroll(maintScrollState);
+    const bodies = {
+      today: [todayBody, todayScrollState],
+      future: [futureBody, futureScrollState],
+      maint: [maintBody, maintScrollState],
+    };
+    const pair = bodies[day];
+    if (!pair) return;
+    requestAnimationFrame(() => startAutoScroll(pair[0], pair[1]));
+  }
 
   function dateOffset(days) { const d = new Date(); d.setDate(d.getDate() + days); return d.toISOString().slice(0, 10); }
   function formatDate(d) { return new Date(d + 'T00:00:00').toLocaleDateString('en-IN', { weekday:'long', month:'long', day:'numeric', year:'numeric' }); }
@@ -455,7 +530,7 @@ function openBreakdownModal(id) { document.getElementById(id).classList.add('ope
     } else {
       bars = '<div class="ti-mini-bars"><div class="ti-mini-bar"><span class="ti-mini-bar-label">PM ∞</span></div><div class="ti-mini-bar"><span class="ti-mini-bar-label">Life ∞</span></div></div>';
     }
-    el.innerHTML = `<div style="display:flex;align-items:center;gap:8px"><span style="font-size:13px;font-weight:700;color:var(--ti-text-bright)">${entry.toolNo}</span><span style="flex:1"></span><span style="background:var(--ti-surface-3);padding:2px 6px;border-radius:4px;font-size:10px;font-weight:700;color:var(--ti-text-muted)">${entry.machineName}</span><span style="font-size:12px;font-weight:700;color:var(--ti-blue)">${formatIndianCompact(entry.scheduledQty)}</span></div><div style="font-size:10px;font-weight:700;color:var(--ti-text);margin:2px 0 4px">${entry.partName} <span style="color:var(--ti-text-dim)">(${entry.partNo})</span></div>${bars}`;
+    el.innerHTML = `<div style="display:flex;align-items:center;gap:8px"><span class="m-today-id" style="font-size:13px;font-weight:700;color:var(--ti-text-bright)">${entry.toolNo}</span><span style="flex:1"></span><span style="background:var(--ti-surface-3);padding:2px 6px;border-radius:4px;font-size:10px;font-weight:700;color:var(--ti-text-muted)">${entry.machineName}</span><span style="font-size:12px;font-weight:700;color:var(--ti-blue)">${formatIndianCompact(entry.scheduledQty)}</span></div><div class="m-today-part" style="font-size:10px;font-weight:700;color:var(--ti-text);margin:2px 0 4px">${entry.partName} <span style="color:var(--ti-text-dim)">(${entry.partNo})</span></div>${bars}`;
     return el;
   }
 
@@ -522,27 +597,46 @@ function openBreakdownModal(id) { document.getElementById(id).classList.add('ope
 
       todayBody.innerHTML=''; const todayFlat=flattenTools(todayData.tools);
       todayCount.textContent = String(todayData.count ?? todayFlat.length ?? 0);
-      if(!todayFlat.length) todayBody.innerHTML='<div class="ti-empty"><div class="ti-empty-text">No tools today</div></div>';
+      if(!todayFlat.length) todayBody.innerHTML = phoneTools()
+        ? '<div class="ti-empty"><div class="ti-empty-text">Nothing scheduled today.</div><div class="m-empty-next">Check Tomorrow or Due above.</div></div>'
+        : '<div class="ti-empty"><div class="ti-empty-text">No tools today</div></div>';
       else todayFlat.forEach(e=>todayBody.appendChild(makeToolCard(e,pmByToolNo)));
 
       futureBody.innerHTML=''; futureLabel.textContent=offsetLabel(futureOffset);
       const futureFlat=flattenTools(futureData.tools);
       futureCount.textContent = String(futureData.count ?? futureFlat.length ?? 0);
-      if(!futureFlat.length) futureBody.innerHTML='<div class="ti-empty"><div class="ti-empty-text">No tools scheduled</div></div>';
+      if(!futureFlat.length) futureBody.innerHTML = phoneTools()
+        ? '<div class="ti-empty"><div class="ti-empty-text">Nothing scheduled for this day.</div><div class="m-empty-next">Use the arrows to check another date.</div></div>'
+        : '<div class="ti-empty"><div class="ti-empty-text">No tools scheduled</div></div>';
       else futureFlat.forEach(e=>futureBody.appendChild(makeToolCard(e,pmByToolNo)));
 
       maintBody.innerHTML='';
       maintCount.textContent = String(pmStatus.length || 0);
-      if(!pmStatus.length) maintBody.innerHTML='<div class="ti-empty"><div class="ti-empty-text">No maintenance alerts</div></div>';
+      if(!pmStatus.length) maintBody.innerHTML = phoneTools()
+        ? '<div class="ti-empty"><div class="ti-empty-text">Nothing is due.</div><div class="m-empty-next">Tools past 80% of the next PM show up here.</div></div>'
+        : '<div class="ti-empty"><div class="ti-empty-text">No maintenance alerts</div></div>';
       else pmStatus.forEach(e=>maintBody.appendChild(makeMaintCard(e)));
 
       columns.style.display='flex';
       requestAnimationFrame(() => requestAnimationFrame(() => {
-        startAutoScroll(todayBody, todayScrollState);
-        startAutoScroll(futureBody, futureScrollState);
-        startAutoScroll(maintBody, maintScrollState);
+        if (phoneTools()) showDay(activeDay);
+        else {
+          startAutoScroll(todayBody, todayScrollState);
+          startAutoScroll(futureBody, futureScrollState);
+          startAutoScroll(maintBody, maintScrollState);
+          syncDaySwitch();
+        }
       }));
     } catch(err) { todayBody.innerHTML=`<div class="ti-alert ti-alert-error">${err.message}</div>`; columns.style.display='flex'; } finally { loading.style.display='none'; }
+  }
+
+  const daySwitch = document.getElementById('m-day-switch');
+  if (daySwitch) {
+    daySwitch.addEventListener('click', (event) => {
+      const btn = event.target.closest('[data-day]');
+      if (!btn) return;
+      showDay(btn.dataset.day);
+    });
   }
 
   document.getElementById('futureBackBtn').addEventListener('click',()=>{if(futureOffset>1){futureOffset--;loadTools();}});
@@ -607,6 +701,214 @@ function getPmEntryByToolNo(toolNo) {
   const m = _pmEntries.filter(e => e.toolNo === toolNo);
   if (!m.length) return null;
   return m.sort((a,b) => new Date(b.createdAt) - new Date(a.createdAt))[0];
+}
+
+function hubPhone() {
+  return window.matchMedia('(max-width: 768px)').matches;
+}
+
+var _pmPhoneSort = { key: 'toolNo', dir: 1 };
+var _lifePhoneSort = { key: 'pct', dir: -1 };
+var _bdPhoneSort = { key: 'downtimeAt', dir: -1 };
+var _bdSearchFilter = '';
+var PM_SORT_FIELDS = [
+  { key: 'toolNo', label: 'Tool No' },
+  { key: 'partNo', label: 'Part No' },
+  { key: 'toolLife', label: 'Tool Life' },
+  { key: 'spm', label: 'SPM' },
+  { key: 'pmStrokes', label: 'PM Strokes' },
+  { key: 'strokesDone', label: 'Strokes Done' },
+  { key: 'nextPm', label: 'Next PM' },
+  { key: 'lastMaint', label: 'Last Maint.' },
+  { key: 'pmCount', label: 'PM Count' },
+  { key: 'pmPct', label: 'PM %' },
+];
+var LIFE_SORT_FIELDS = [
+  { key: 'toolNo', label: 'Tool No' },
+  { key: 'toolLife', label: 'Tool Life' },
+  { key: 'totalLifetimeStrokes', label: 'Lifetime strokes' },
+  { key: 'pct', label: 'Life %' },
+  { key: 'pmPct', label: 'PM %' },
+];
+var BD_SORT_FIELDS = [
+  { key: 'toolNo', label: 'Tool No' },
+  { key: 'toolDown', label: 'Tool Down' },
+  { key: 'priority', label: 'Priority' },
+  { key: 'partNo', label: 'Part No' },
+  { key: 'partName', label: 'Part Name' },
+  { key: 'machineName', label: 'Machine' },
+  { key: 'downtimeAt', label: 'Downtime' },
+  { key: 'dprProducedQty', label: 'Produced Qty' },
+  { key: 'operatorName', label: 'Operator' },
+  { key: 'hoursSpentToConsume', label: 'Hours spent' },
+  { key: 'completedAt', label: 'Completed At' },
+];
+
+function phoneSortValue(row, key) {
+  const v = row ? row[key] : null;
+  if (v == null || v === '' || v === '-' || v === '—' || v === 'Not set' || v === 'No maint.') return null;
+  if (typeof v === 'number' && Number.isFinite(v)) return v;
+  const raw = String(v).trim();
+  if (/^-?[\d,]+(\.\d+)?$/.test(raw)) return Number(raw.replace(/,/g, ''));
+  if (key === 'lastMaint' || key === 'downtimeAt' || key === 'completedAt') {
+    const t = Date.parse(raw);
+    if (Number.isFinite(t)) return t;
+  }
+  return raw.toLowerCase();
+}
+
+function sortPhoneRows(rows, sort) {
+  const dir = sort && sort.dir < 0 ? -1 : 1;
+  const key = sort && sort.key ? sort.key : 'toolNo';
+  return rows.slice().sort((a, b) => {
+    const va = phoneSortValue(a, key);
+    const vb = phoneSortValue(b, key);
+    if (va == null && vb == null) return 0;
+    if (va == null) return 1;
+    if (vb == null) return -1;
+    if (typeof va === 'number' && typeof vb === 'number') return (va - vb) * dir;
+    return String(va).localeCompare(String(vb), undefined, { numeric: true }) * dir;
+  });
+}
+
+function phoneSortLabel(fields, sort) {
+  const field = fields.find(f => f.key === sort.key);
+  const name = field ? field.label : 'Tool No';
+  return 'Sort by ' + name + ', ' + (sort.dir < 0 ? 'descending' : 'ascending');
+}
+
+function paintPhoneSort(btn, menu, fields, sort) {
+  if (btn) btn.setAttribute('aria-label', phoneSortLabel(fields, sort));
+  if (!menu) return;
+  menu.innerHTML = fields.map(f => {
+    const on = f.key === sort.key;
+    const arrow = on ? (sort.dir < 0 ? ' ↓' : ' ↑') : '';
+    return `<button type="button" class="${on ? 'is-on' : ''}" data-sort-key="${f.key}">${f.label}${arrow}</button>`;
+  }).join('');
+}
+
+function bindPhoneSort(btnId, menuId, fields, sort, rerender) {
+  const btn = document.getElementById(btnId);
+  const menu = document.getElementById(menuId);
+  if (!btn || !menu || btn.dataset.sortBound === '1') return;
+  btn.dataset.sortBound = '1';
+  paintPhoneSort(btn, menu, fields, sort);
+  btn.addEventListener('click', () => {
+    menu.hidden = !menu.hidden;
+    btn.setAttribute('aria-expanded', menu.hidden ? 'false' : 'true');
+  });
+  menu.addEventListener('click', (e) => {
+    const opt = e.target.closest('[data-sort-key]');
+    if (!opt) return;
+    const key = opt.getAttribute('data-sort-key');
+    if (sort.key === key) sort.dir = sort.dir < 0 ? 1 : -1;
+    else { sort.key = key; sort.dir = 1; }
+    paintPhoneSort(btn, menu, fields, sort);
+    menu.hidden = true;
+    btn.setAttribute('aria-expanded', 'false');
+    rerender();
+  });
+}
+
+function togglePhoneMore(e) {
+  const moreBtn = e.target.closest('[data-more]');
+  if (!moreBtn) return false;
+  const row = moreBtn.closest('.m-tool-row');
+  if (!row) return true;
+  const open = !row.classList.contains('is-open');
+  row.classList.toggle('is-open', open);
+  moreBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+  return true;
+}
+
+function plainWhen(value) {
+  if (!value) return '—';
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return String(value);
+  return d.toLocaleString('en-IN', { day:'2-digit', month:'short', year:'numeric', hour:'2-digit', minute:'2-digit' });
+}
+
+function plainQty(value) {
+  if (value === null || value === undefined || value === '') return '—';
+  const n = Number(value);
+  if (Number.isFinite(n)) return n.toLocaleString('en-IN', { maximumFractionDigits: 2 });
+  return String(value);
+}
+
+function phoneDetailValue(v) {
+  if (v == null || v === '') return '—';
+  if (typeof v === 'number' && Number.isFinite(v)) return formatIndianNumber(v);
+  return String(v);
+}
+
+function phoneDetailParts(pairs) {
+  const rows = pairs.map(([label, value, wide]) =>
+    `<div class="${wide ? 'is-wide' : ''}"><dt>${breakdownEscape(label)}</dt><dd>${breakdownEscape(phoneDetailValue(value))}</dd></div>`
+  ).join('');
+  return {
+    btn: `<button type="button" class="m-more-btn" data-more aria-expanded="false"><span>Details</span><svg class="m-more-chev" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>`,
+    wrap: `<div class="m-tool-more-wrap"><dl class="m-tool-more">${rows}</dl></div>`,
+  };
+}
+
+function phoneDetailHtml(pairs) {
+  const p = phoneDetailParts(pairs);
+  return p.btn + p.wrap;
+}
+
+function phoneCardFoot(pairs, actionsHtml) {
+  const p = phoneDetailParts(pairs);
+  return `<div class="m-tool-row__foot">${p.btn}${actionsHtml ? `<div class="m-tool-row__actions">${actionsHtml}</div>` : ''}</div>${p.wrap}`;
+}
+
+function pmTone(pct) {
+  if (pct == null || pct < 80) return 'good';
+  if (pct >= 100) return 'bad';
+  return 'warn';
+}
+
+function pmToneColor(pct) {
+  if (pct == null || pct < 80) return 'var(--m-good)';
+  if (pct >= 100) return 'var(--m-bad)';
+  return 'var(--ti-amber)';
+}
+
+function renderPmPhoneList(gridRows) {
+  const list = document.getElementById('pmPhoneList');
+  const grid = document.getElementById('pmGrid');
+  if (!list) return false;
+  if (grid) grid.style.display = 'none';
+  if (window._pmGrid) { window._pmGrid.destroy(); window._pmGrid = null; }
+  const countEl = document.getElementById('pmStatusCount');
+  if (countEl) countEl.textContent = gridRows.length + (gridRows.length === 1 ? ' tool' : ' tools');
+  list.hidden = false;
+  list.innerHTML = gridRows.map(r => {
+    const pct = r.pmPct;
+    const tone = pmTone(pct);
+    const color = pmToneColor(pct);
+    const label = tone === 'bad' ? 'Critical' : tone === 'warn' ? 'Warning' : 'Safe';
+    const width = pct == null ? 0 : Math.min(pct, 100);
+    return `<article class="m-tool-row">
+      <div class="m-tool-row__top">
+        <div class="m-tool-row__id">${breakdownEscape(r.toolNo)}</div>
+        <span class="m-status m-status--${tone}">${label}</span>
+      </div>
+      <div class="m-tool-row__sub">${breakdownEscape(r.partNo)}</div>
+      <div class="m-meter"><div class="m-meter__meta"><span>PM</span><b style="color:${color}">${pct == null ? '—' : pct + '%'}</b></div>
+        <div class="ti-progress ti-progress-sm"><div class="ti-progress-bar" style="width:${width}%;background:${color}"></div></div>
+      </div>
+      ${phoneCardFoot([
+        ['Tool Life', r.toolLife],
+        ['SPM', r.spm],
+        ['PM Strokes', r.pmStrokes],
+        ['Strokes Done', r.strokesDone],
+        ['Next PM', r.nextPm],
+        ['Last Maint.', r.lastMaint],
+        ['PM Count', r.pmCount],
+      ], r.actionsHtml || '')}
+    </article>`;
+  }).join('');
+  return true;
 }
 
 function renderPmTable() {
@@ -698,8 +1000,25 @@ function renderPmTable() {
     };
   });
 
-  if (!gridRows.length) { document.getElementById('pmGrid').style.display='none'; document.getElementById('pmEmpty').style.display='block'; return; }
-  document.getElementById('pmEmpty').style.display='none'; document.getElementById('pmGrid').style.display='flex';
+  const pmPhoneList = document.getElementById('pmPhoneList');
+  if (!gridRows.length) {
+    document.getElementById('pmGrid').style.display='none';
+    if (pmPhoneList) pmPhoneList.hidden = true;
+    const empty = document.getElementById('pmEmpty');
+    empty.style.display='block';
+    const emptyText = empty.querySelector('.ti-empty-text');
+    if (emptyText) emptyText.textContent = hubPhone() ? 'No tools match. Clear the search or pick another status.' : 'No tools match';
+    return;
+  }
+  document.getElementById('pmEmpty').style.display='none';
+  if (hubPhone()) {
+    renderPmPhoneList(sortPhoneRows(gridRows, _pmPhoneSort));
+  } else {
+    if (pmPhoneList) pmPhoneList.hidden = true;
+    document.getElementById('pmGrid').style.display='flex';
+  }
+
+  if (!hubPhone()) {
 
   if (window._pmGrid) window._pmGrid.destroy();
   window._pmGrid = SuperGrid.create(document.getElementById('pmGrid'), {
@@ -707,15 +1026,17 @@ function renderPmTable() {
     rows: gridRows,
     options: { search: false, exportBtn: false, omitToolbar: true, countElement: document.getElementById('pmStatusCount') }
   });
+  }
 
-  const gridEl=document.getElementById('pmGrid');
+  const gridEl = hubPhone() ? document.getElementById('pmPhoneList') : document.getElementById('pmGrid');
   gridEl.onclick = async function(e) {
+    if (togglePhoneMore(e)) return;
     const btn = e.target.closest('button[data-edit], button[data-history], button[data-delete], button[data-confirm], button[data-configure]');
     if (!btn) return;
     if (btn.hasAttribute('data-edit')) {
       _pmEditToolId=parseInt(btn.getAttribute('data-edit')); const e=_pmEntries.find(x=>x.toolId===_pmEditToolId); if(!e)return; document.getElementById('pmEditLife').value=e.toolLife; document.getElementById('pmEditSpm').value=e.spm; document.getElementById('pmEditPmStrokes').value=e.pmStrokes; openPmModal('pmEditModal');
     } else if (btn.hasAttribute('data-history')) {
-      const id=parseInt(btn.getAttribute('data-history')); const e=_pmEntries.find(x=>x.toolId===id); if(!e)return; document.getElementById('pmHistoryTitle').textContent='History — '+e.toolNo; const body=document.getElementById('pmHistoryBody'); if(!e.maintenanceHistory||!e.maintenanceHistory.length){body.innerHTML='<div class="ti-empty"><div class="ti-empty-text">No history</div></div>';}else{let h='<div class="ti-table-wrap"><table class="ti-table"><thead><tr><th>Date</th><th class="text-right">Current</th><th class="text-right">Next</th><th>Attachment</th></tr></thead><tbody>';e.maintenanceHistory.forEach(r=>{h+=`<tr><td>${new Date(r.date).toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'})}</td><td class="text-right">${formatIndianNumber(r.currentStroke)}</td><td class="text-right">${formatIndianNumber(r.nextStroke)}</td><td>${r.attachment?'<a href="'+r.attachment+'" target="_blank" style="color:var(--ti-blue)">View</a>':'—'}</td></tr>`;});h+='</tbody></table></div>';body.innerHTML=h;}openPmModal('pmHistoryModal');
+      const id=parseInt(btn.getAttribute('data-history')); const e=_pmEntries.find(x=>x.toolId===id); if(!e)return; document.getElementById('pmHistoryTitle').textContent='History — '+e.toolNo; const body=document.getElementById('pmHistoryBody'); if(!e.maintenanceHistory||!e.maintenanceHistory.length){body.innerHTML='<div class="ti-empty"><div class="ti-empty-text">No history</div></div>';}else{let h='<div class="ti-table-wrap pm-history-wrap"><table class="ti-table pm-history-table"><thead><tr><th class="pm-h-date">Date</th><th class="pm-h-num">Current</th><th class="pm-h-num">Next</th><th class="pm-h-file">File</th></tr></thead><tbody>';e.maintenanceHistory.forEach(r=>{h+=`<tr><td class="pm-h-date">${new Date(r.date).toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'})}</td><td class="pm-h-num">${formatIndianNumber(r.currentStroke)}</td><td class="pm-h-num">${formatIndianNumber(r.nextStroke)}</td><td class="pm-h-file">${r.attachment?'<a href="'+r.attachment+'" target="_blank" style="color:var(--ti-blue)">View</a>':'—'}</td></tr>`;});h+='</tbody></table></div>';body.innerHTML=h;}openPmModal('pmHistoryModal');
     } else if (btn.hasAttribute('data-delete')) {
       _pmDeleteToolId=parseInt(btn.getAttribute('data-delete')); const e=_pmEntries.find(x=>x.toolId===_pmDeleteToolId); document.getElementById('pmDeleteToolNo').textContent=e?e.toolNo:_pmDeleteToolId; openPmModal('pmDeleteModal');
     } else if (btn.hasAttribute('data-confirm')) {
@@ -779,9 +1100,42 @@ async function loadLifeData() {
     const ls = document.getElementById('lifeSearch');
     _lifeSearchFilter = (ls && ls.value) ? ls.value.trim() : '';
     renderLifeGrid();
-    document.getElementById('lifeGrid').style.display = '';
+    if (!hubPhone()) document.getElementById('lifeGrid').style.display = '';
   } catch(err) { showSnackbar(err.message); }
   document.getElementById('lifeLoading').style.display='none';
+}
+
+function renderLifePhone(gridRows) {
+  const list = document.getElementById('lifePhoneList');
+  const grid = document.getElementById('lifeGrid');
+  const empty = document.getElementById('lifeEmpty');
+  if (!list) return;
+  if (grid) grid.style.display = 'none';
+  if (window._lifeGrid) { window._lifeGrid.destroy(); window._lifeGrid = null; }
+  const countEl = document.getElementById('lifeStatusCount');
+  if (countEl) countEl.textContent = gridRows.length + (gridRows.length === 1 ? ' tool' : ' tools');
+  if (!gridRows.length) {
+    list.hidden = true;
+    if (empty) empty.style.display = 'block';
+    return;
+  }
+  if (empty) empty.style.display = 'none';
+  list.hidden = false;
+  list.innerHTML = gridRows.map(r => {
+    const pmWidth = Math.min(r.pmPct || 0, 100);
+    return `<article class="m-tool-row">
+      <div class="m-tool-row__top">
+        <div class="m-tool-row__id">${breakdownEscape(r.toolNo)}</div>
+        <span class="m-status m-status--${pmTone(r.pct)}">${r.pct}%</span>
+      </div>
+      <div class="m-meter"><div class="m-meter__meta"><span>Life used</span><span class="m-meter__nums"><span class="m-meter__frac">${formatIndianCompact(r.totalLifetimeStrokes)}/${formatIndianCompact(r.toolLife)}</span><b style="color:${r.color}">${r.pct}%</b></span></div>
+        <div class="ti-progress ti-progress-sm"><div class="ti-progress-bar" style="width:${r.pct}%;background:${r.color}"></div></div>
+      </div>
+      <div class="m-meter"><div class="m-meter__meta"><span>PM</span><span class="m-meter__nums">${r.pmRange > 0 ? `<span class="m-meter__frac">${formatIndianCompact(r.totalLifetimeStrokes - r.pmCurrentStroke)}/${formatIndianCompact(r.pmRange)}</span><b style="color:${r.pmColor}">${r.pmPct}%</b>` : '<b>—</b>'}</span></div>
+        <div class="ti-progress ti-progress-sm"><div class="ti-progress-bar" style="width:${r.pmRange > 0 ? pmWidth : 0}%;background:${r.pmColor}"></div></div>
+      </div>
+    </article>`;
+  }).join('');
 }
 
 function renderLifeGrid() {
@@ -835,6 +1189,15 @@ function renderLifeGrid() {
     const pmColor = pmPct >= 80 ? 'var(--ti-red)' : pmPct >= 50 ? 'var(--ti-amber)' : 'var(--ti-emerald)';
     return { ...entry, pct, color, pmRange, pmPct, pmColor };
   });
+
+  if (hubPhone()) {
+    renderLifePhone(sortPhoneRows(gridRows, _lifePhoneSort));
+    return;
+  }
+  const lifePhoneList = document.getElementById('lifePhoneList');
+  if (lifePhoneList) lifePhoneList.hidden = true;
+  const lifeEmpty = document.getElementById('lifeEmpty');
+  if (lifeEmpty) lifeEmpty.style.display = 'none';
 
   if (window._lifeGrid) window._lifeGrid.destroy();
   window._lifeGrid = SuperGrid.create(document.getElementById('lifeGrid'), {
@@ -1096,6 +1459,114 @@ function breakdownClosedColumns() {
   ];
 }
 
+function breakdownPhoneCard(r, actionsHtml, closed) {
+  const priority = r.priority || 'Immediate';
+  const urgent = /immediate/i.test(priority);
+  return `<article class="m-tool-row">
+    <div class="m-tool-row__top">
+      <div>
+        <div class="m-tool-row__id">${breakdownEscape(r.toolNo)}</div>
+        <div class="m-tool-row__sub">${breakdownEscape(r.partName || r.partNo || '—')}</div>
+      </div>
+      <span class="m-status m-status--${urgent ? 'bad' : 'warn'}">${breakdownEscape(priority)}</span>
+    </div>
+    <div class="m-tool-row__sub">${breakdownEscape(r.toolDown || 'Breakdown')}</div>
+    ${phoneCardFoot([
+      ['Part No', r.partNo || '—'],
+      ['Machine', r.machineName || r.machineId || '—'],
+      ['Downtime', plainWhen(r.downtimeAt)],
+      ['Produced Qty', plainQty(r.dprProducedQty)],
+      ['Operator', r.operatorName || r.operatorLogin || '—'],
+      ['Issue', r.issue || '—', true],
+      ['Root Cause', r.rootCause || '—', true],
+      ['Analysis', r.analysis || '—', true],
+      ['Action Taken', r.actionTaken || '—', true],
+      ['Remarks', r.remarks || '—', true],
+      ['Spare Consumed', r.spareConsumed || '—', true],
+    ].concat(closed ? [
+      ['Hours spent', r.hoursSpentToConsume == null || r.hoursSpentToConsume === '' ? '—' : String(r.hoursSpentToConsume)],
+      ['Completed By', r.completedByName || r.completedByLogin || '—'],
+      ['Completed At', plainWhen(r.completedAt)],
+    ] : []), actionsHtml || '')}
+  </article>`;
+}
+
+function breakdownMatchesSearch(r) {
+  if (!_bdSearchFilter) return true;
+  const q = _bdSearchFilter.toLowerCase();
+  return [r.toolNo, r.partNo, r.partName, r.machineName, r.toolDown, r.operatorName]
+    .some(v => String(v || '').toLowerCase().includes(q));
+}
+
+function renderBreakdownPhone(activeRows) {
+  const activeList = document.getElementById('breakdownActivePhone');
+  const closedList = document.getElementById('breakdownClosedPhone');
+  const activeGrid = document.getElementById('breakdownActiveGrid');
+  const closedGrid = document.getElementById('breakdownClosedGrid');
+  if (activeGrid) activeGrid.style.display = 'none';
+  if (closedGrid) closedGrid.style.display = 'none';
+  if (window._breakdownActiveGrid) { window._breakdownActiveGrid.destroy(); window._breakdownActiveGrid = null; }
+  if (window._breakdownClosedGrid) { window._breakdownClosedGrid.destroy(); window._breakdownClosedGrid = null; }
+  const activeEmpty = document.getElementById('breakdownActiveEmpty');
+  const closedEmpty = document.getElementById('breakdownClosedEmpty');
+  const filteredActive = activeRows.filter(breakdownMatchesSearch);
+  const filteredClosed = sortPhoneRows((_breakdownClosed || []).filter(breakdownMatchesSearch), _bdPhoneSort);
+  if (activeList) {
+    if (!filteredActive.length) {
+      activeList.hidden = true;
+      if (activeEmpty) {
+        activeEmpty.style.display = 'block';
+        const t = activeEmpty.querySelector('.ti-empty-text');
+        if (t) t.textContent = _bdSearchFilter
+          ? 'No active tools match this search.'
+          : 'No tools are down. Closed jobs are on the other tab.';
+      }
+    } else {
+      if (activeEmpty) activeEmpty.style.display = 'none';
+      activeList.hidden = false;
+      activeList.innerHTML = filteredActive.map(r => breakdownPhoneCard(r, r.actionsHtml)).join('');
+      activeList.onclick = function(e) {
+        if (togglePhoneMore(e)) return;
+        const btn = e.target.closest('button[data-edit], button[data-complete]');
+        if (!btn || btn.disabled) return;
+        if (btn.hasAttribute('data-edit')) {
+          _breakdownEditId = parseInt(btn.getAttribute('data-edit'));
+          const rec = _breakdownActive.find(x => x.id === _breakdownEditId);
+          if (!rec) return;
+          document.getElementById('breakdownEditRootCause').value = rec.rootCause || '';
+          document.getElementById('breakdownEditAnalysis').value = rec.analysis || '';
+          document.getElementById('breakdownEditAction').value = rec.actionTaken || '';
+          document.getElementById('breakdownEditRemarks').value = rec.remarks || '';
+          document.getElementById('breakdownEditSpareConsumed').value = rec.spareConsumed || '';
+          openBreakdownModal('breakdownEditModal');
+        } else if (btn.hasAttribute('data-complete')) {
+          _breakdownCompleteId = parseInt(btn.getAttribute('data-complete'));
+          const rec = _breakdownActive.find(x => x.id === _breakdownCompleteId);
+          if (!rec || !String(rec.rootCause || '').trim() || !String(rec.actionTaken || '').trim()) return;
+          document.getElementById('breakdownCompleteUser').value = '';
+          document.getElementById('breakdownCompleteHours').value = '';
+          openBreakdownModal('breakdownCompleteModal');
+        }
+      };
+    }
+  }
+  if (closedList) {
+    if (!filteredClosed.length) {
+      closedList.hidden = true;
+      if (closedEmpty) {
+        closedEmpty.style.display = 'block';
+        const t = closedEmpty.querySelector('.ti-empty-text');
+        if (t && _bdSearchFilter) t.textContent = 'No closed tools match this search.';
+      }
+    } else {
+      if (closedEmpty) closedEmpty.style.display = 'none';
+      closedList.hidden = false;
+      closedList.innerHTML = filteredClosed.map(r => breakdownPhoneCard(r, '', true)).join('');
+      closedList.onclick = function(e) { togglePhoneMore(e); };
+    }
+  }
+}
+
 function renderBreakdownGrids() {
   const activeRows = (_breakdownActive || []).map(r => {
     const canComplete = String(r.rootCause || '').trim() && String(r.actionTaken || '').trim();
@@ -1107,6 +1578,21 @@ function renderBreakdownGrids() {
       : '<span style="color:var(--ti-text-dim)">—</span>';
     return { ...r, actionsHtml };
   });
+
+  if (hubPhone()) {
+    renderBreakdownPhone(sortPhoneRows(activeRows, _bdPhoneSort));
+    const countEl = document.getElementById('breakdownCount');
+    if (countEl) {
+      const source = (_breakdownTab === 'closed') ? (_breakdownClosed || []) : (_breakdownActive || []);
+      const count = source.filter(breakdownMatchesSearch).length;
+      countEl.textContent = count + (count === 1 ? ' tool' : ' tools');
+    }
+    return;
+  }
+  const activePhone = document.getElementById('breakdownActivePhone');
+  const closedPhone = document.getElementById('breakdownClosedPhone');
+  if (activePhone) activePhone.hidden = true;
+  if (closedPhone) closedPhone.hidden = true;
 
   const activeGridHost = document.getElementById('breakdownActiveGrid');
   const activeEmpty = document.getElementById('breakdownActiveEmpty');
@@ -1216,7 +1702,9 @@ function setBreakdownTab(name) {
   const countEl = document.getElementById('breakdownCount');
   if (countEl) {
     const count = (_breakdownTab === 'closed') ? (_breakdownClosed || []).length : (_breakdownActive || []).length;
-    countEl.textContent = 'Total ' + String(count);
+    countEl.textContent = hubPhone()
+      ? count + (count === 1 ? ' tool' : ' tools')
+      : 'Total ' + String(count);
   }
 }
 
@@ -1286,5 +1774,23 @@ document.getElementById('breakdownCompleteSubmit').addEventListener('click', asy
   }
 });
 
+bindPhoneSort('pmSortBtn', 'pmSortMenu', PM_SORT_FIELDS, _pmPhoneSort, function() {
+  if (_pmAllTools && _pmAllTools.length) renderPmTable();
+});
+bindPhoneSort('lifeSortBtn', 'lifeSortMenu', LIFE_SORT_FIELDS, _lifePhoneSort, function() {
+  if (_lifePmAll) renderLifeGrid();
+});
+bindPhoneSort('bdSortBtn', 'bdSortMenu', BD_SORT_FIELDS, _bdPhoneSort, function() {
+  renderBreakdownGrids();
+});
+(function bindBreakdownSearch() {
+  const el = document.getElementById('breakdownSearch');
+  if (!el || el.dataset.bound === '1') return;
+  el.dataset.bound = '1';
+  el.addEventListener('input', () => {
+    _bdSearchFilter = el.value.trim();
+    renderBreakdownGrids();
+  });
+})();
 initBreakdownPeriodPickers();
 </script>

@@ -11,11 +11,13 @@
     <div class="ti-rmc-mode-selector" role="radiogroup" aria-label="Calculation mode">
       <button type="button" class="ti-rmc-mode-btn active" id="rmcModeStandard" data-mode="standard" role="radio"
         aria-checked="true">
-        Standard: Qty ➔ Kg
+        <span class="ti-rmc-mode-long">Standard: Qty ➔ Kg</span>
+        <span class="ti-rmc-mode-short">Qty → Kg</span>
       </button>
       <button type="button" class="ti-rmc-mode-btn" id="rmcModeReverse" data-mode="reverse" role="radio"
         aria-checked="false">
-        Reverse: Kg ➔ Qty
+        <span class="ti-rmc-mode-long">Reverse: Kg ➔ Qty</span>
+        <span class="ti-rmc-mode-short">Kg → Qty</span>
       </button>
     </div>
 
@@ -60,6 +62,18 @@
     </div>
 
     <p id="rmcEmpty" class="ti-rmc-empty">Select a part and quantity to calculate input RM.</p>
+  </div>
+
+  <div id="rmcPartSheet" class="m-rmc-sheet" hidden>
+    <button type="button" class="m-rmc-sheet__backdrop" id="rmcPartSheetBackdrop" aria-label="Close part list"></button>
+    <div class="m-rmc-sheet__panel" role="dialog" aria-modal="true" aria-labelledby="rmcPartSheetTitle">
+      <div class="m-rmc-sheet__head">
+        <h3 id="rmcPartSheetTitle">Choose part</h3>
+        <button type="button" class="ti-btn ti-btn-outline ti-btn-sm" id="rmcPartSheetClose">Close</button>
+      </div>
+      <input type="search" id="rmcPartSheetSearch" class="ti-input" placeholder="Search part no or name" autocomplete="off" aria-label="Search parts" />
+      <div id="rmcPartSheetList" class="m-rmc-sheet__list"></div>
+    </div>
   </div>
 </section>
 
@@ -347,6 +361,8 @@
     line-height: 1.1;
     font-variant-numeric: tabular-nums;
   }
+
+  .ti-rmc-mode-short { display: none; }
 </style>
 
 <script>
@@ -384,6 +400,69 @@
       const empty = document.getElementById('rmcEmpty');
       if (out) out.hidden = !visible;
       if (empty) empty.hidden = visible;
+    }
+
+    function hubPhone() {
+      return window.matchMedia('(max-width: 768px)').matches;
+    }
+
+    function partLabel(p) {
+      const partNo = String(p.part_no || p.partNo || '').trim();
+      const partName = String(p.part_name || p.partName || '').trim();
+      if (partName && partName !== partNo) return partNo + ' — ' + partName;
+      return partNo;
+    }
+
+    function syncPartInputMode() {
+      const input = document.getElementById('rmcPartNo');
+      if (!input) return;
+      if (hubPhone()) {
+        input.readOnly = true;
+        input.removeAttribute('list');
+      } else {
+        input.readOnly = false;
+        input.setAttribute('list', 'rmc-parts-datalist');
+      }
+    }
+
+    function closePartSheet() {
+      const sheet = document.getElementById('rmcPartSheet');
+      if (sheet) sheet.hidden = true;
+    }
+
+    function renderPartSheet(query) {
+      const list = document.getElementById('rmcPartSheetList');
+      if (!list) return;
+      const q = String(query || '').trim().toLowerCase();
+      const matches = [];
+      for (let i = 0; i < _parts.length && matches.length < 80; i += 1) {
+        const p = _parts[i];
+        const label = partLabel(p).toLowerCase();
+        if (!q || label.indexOf(q) !== -1) matches.push(p);
+      }
+      if (!matches.length) {
+        list.innerHTML = '<div class="m-list-empty">No parts match. Try another number or name.</div>';
+        return;
+      }
+      list.innerHTML = matches.map((p) => {
+        const partNo = String(p.part_no || p.partNo || '').trim();
+        const partName = String(p.part_name || p.partName || '').trim();
+        return '<button type="button" class="m-rmc-part" data-part="' + partNo.replace(/"/g, '&quot;') + '"><b>' +
+          partNo.replace(/&/g, '&amp;').replace(/</g, '&lt;') + '</b><span>' +
+          (partName || '—').replace(/&/g, '&amp;').replace(/</g, '&lt;') + '</span></button>';
+      }).join('');
+    }
+
+    function openPartSheet() {
+      const sheet = document.getElementById('rmcPartSheet');
+      const search = document.getElementById('rmcPartSheetSearch');
+      if (!sheet) return;
+      sheet.hidden = false;
+      if (search) {
+        search.value = '';
+        renderPartSheet('');
+        search.focus();
+      }
     }
 
     function ensurePartDatalist() {
@@ -537,9 +616,50 @@
     const partInput = document.getElementById('rmcPartNo');
     partInput.addEventListener('change', scheduleCalculate);
     partInput.addEventListener('input', scheduleCalculate);
+    partInput.addEventListener('click', () => {
+      if (hubPhone()) openPartSheet();
+    });
+    partInput.addEventListener('keydown', (e) => {
+      if (!hubPhone()) return;
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        openPartSheet();
+      }
+    });
+
+    const sheet = document.getElementById('rmcPartSheet');
+    const sheetSearch = document.getElementById('rmcPartSheetSearch');
+    const sheetList = document.getElementById('rmcPartSheetList');
+    document.getElementById('rmcPartSheetClose').addEventListener('click', closePartSheet);
+    document.getElementById('rmcPartSheetBackdrop').addEventListener('click', closePartSheet);
+    if (sheetSearch) {
+      sheetSearch.addEventListener('input', () => renderPartSheet(sheetSearch.value));
+    }
+    if (sheetList) {
+      sheetList.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-part]');
+        if (!btn) return;
+        partInput.value = btn.getAttribute('data-part') || '';
+        closePartSheet();
+        calculate();
+      });
+    }
+    if (sheet) {
+      sheet.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') closePartSheet();
+      });
+    }
 
     document.getElementById('rmcModeStandard').addEventListener('click', () => handleModeChange('standard'));
     document.getElementById('rmcModeReverse').addEventListener('click', () => handleModeChange('reverse'));
+
+    syncPartInputMode();
+    if (window.matchMedia) {
+      const mq = window.matchMedia('(max-width: 768px)');
+      const onMq = () => syncPartInputMode();
+      if (mq.addEventListener) mq.addEventListener('change', onMq);
+      else if (mq.addListener) mq.addListener(onMq);
+    }
 
     loadParts().catch((e) => showError(e.message || 'Failed to load parts'));
   })();

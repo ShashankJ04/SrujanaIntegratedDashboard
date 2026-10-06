@@ -376,7 +376,7 @@
         const key = el.getAttribute('data-dc-legend-filter') || '';
         _dcLegendFilter = _dcLegendFilter === key ? '' : key;
         syncLegendFilterUi();
-        if (_lastPayload && root) renderSuperGrid(root, _lastPayload, _dcWeekFilter);
+        if (_lastPayload && root) renderCalendar(root, _lastPayload);
       });
     }
     syncLegendFilterUi();
@@ -450,6 +450,16 @@
   }
 
   function setLoading(root, loading) {
+    const list = document.getElementById('calPhoneList');
+    if (phoneTips() && list) {
+      if (loading) {
+        if (root) root.hidden = true;
+        list.hidden = false;
+        list.innerHTML = '<div class="m-list-empty">Loading…</div>';
+        return;
+      }
+      return;
+    }
     if (!root) return;
     if (loading) {
       destroyGrid();
@@ -1057,6 +1067,270 @@
     }
   }
 
+  let _dcWeekTouched = false;
+
+  function partLabelFromRow(row) {
+    if (!row || typeof row !== 'object') return '';
+    const prefer = ['Part No', 'part no', 'CO_PARTNO', 'CO_partNo', 'partno', 'PARTNO'];
+    for (let i = 0; i < prefer.length; i++) {
+      const k = prefer[i];
+      if (Object.prototype.hasOwnProperty.call(row, k) && row[k] != null && row[k] !== '') {
+        return String(row[k]);
+      }
+    }
+    const keys = Object.keys(row);
+    for (let j = 0; j < keys.length; j++) {
+      if (/^part\s*no$/i.test(String(keys[j]).trim())) return String(row[keys[j]] ?? '');
+    }
+    return '';
+  }
+
+  function dayRaw(row, dayNum) {
+    if (!row) return null;
+    const keys = Object.keys(row);
+    for (let i = 0; i < keys.length; i++) {
+      if (parseDayCol(keys[i]) === dayNum) return row[keys[i]];
+    }
+    return null;
+  }
+
+  function visibleDayNumbers(payload, weekFilter) {
+    const dim = (payload && payload.daysInMonth) || 31;
+    if (weekFilter === 'full') {
+      const days = [];
+      for (let d = 1; d <= dim; d++) days.push(d);
+      return days;
+    }
+    const set = getDayNumbersInMonthForWeekFilter(weekFilter, payload.year, payload.month, dim);
+    return set ? Array.from(set).sort((a, b) => a - b) : [];
+  }
+
+  function weekdayLetter(year, month, day) {
+    const names = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
+    const dt = new Date(year, (month || 1) - 1, day);
+    return names[dt.getDay()] || '';
+  }
+
+  const DC_STATUS_RANK = { short: 4, partial: 3, dispatched: 2, full: 1, ok: 1 };
+  const DC_STATUS_LABEL = {
+    short: 'Shortage',
+    partial: 'Partial',
+    dispatched: 'Dispatched',
+    full: 'Covered',
+    ok: 'Covered',
+  };
+
+  function paintWeekChips() {
+    document.querySelectorAll('[data-cal-week]').forEach((btn) => {
+      const on = btn.getAttribute('data-cal-week') === _dcWeekFilter;
+      btn.classList.toggle('is-on', on);
+      btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+  }
+
+  function openCalSheet(title, html) {
+    const sheet = document.getElementById('calDaySheet');
+    const titleEl = document.getElementById('calDaySheetTitle');
+    const body = document.getElementById('calDaySheetBody');
+    if (!sheet || !body) return;
+    if (titleEl) titleEl.textContent = title || 'Details';
+    body.innerHTML = html || '';
+    sheet.hidden = false;
+    sheet.classList.remove('dpr-hidden');
+  }
+
+  function closeCalSheet() {
+    const sheet = document.getElementById('calDaySheet');
+    if (!sheet) return;
+    sheet.hidden = true;
+    sheet.classList.add('dpr-hidden');
+  }
+
+  function bindCalSheet() {
+    const close = () => closeCalSheet();
+    const x = document.getElementById('calDaySheetClose');
+    const back = document.getElementById('calDaySheetBackdrop');
+    if (x && x.dataset.bound !== '1') {
+      x.dataset.bound = '1';
+      x.addEventListener('click', close);
+    }
+    if (back && back.dataset.bound !== '1') {
+      back.dataset.bound = '1';
+      back.addEventListener('click', close);
+    }
+    if (!window.__calSheetEsc) {
+      window.__calSheetEsc = true;
+      document.addEventListener('keydown', (e) => {
+        if (e.key !== 'Escape') return;
+        const sheet = document.getElementById('calDaySheet');
+        if (sheet && !sheet.hidden) closeCalSheet();
+      });
+    }
+  }
+
+  function renderPhoneList(list, payload) {
+    const search = (document.getElementById('dispatch-calendar-search')?.value || '').trim().toLowerCase();
+    const days = visibleDayNumbers(payload, _dcWeekFilter);
+    const allRows = (payload.rows || []).map((r, i) => ({
+      ...r,
+      _dcRowMeta: (payload.rowMeta || [])[i] || null,
+    }));
+    let rows = allRows.filter((r) => {
+      if (r._dcRowMeta && r._dcRowMeta.isGrandTotal) return false;
+      return rowMatchesLegendFilter(r, r._dcRowMeta, payload, _dcLegendFilter);
+    });
+    if (search) {
+      rows = rows.filter((r) => partLabelFromRow(r).toLowerCase().includes(search));
+    }
+    const countEl = document.getElementById('dispatch-calendar-count');
+    if (countEl) countEl.textContent = rows.length ? `${rows.length} parts` : '';
+    const scroll = list.scrollTop;
+    list.innerHTML = '';
+    if (!rows.length) {
+      const empty = document.createElement('div');
+      empty.className = 'm-list-empty';
+      empty.innerHTML = '<p>No parts match. Clear filters or search.</p>';
+      const clear = document.createElement('button');
+      clear.type = 'button';
+      clear.className = 'm-sheet-btn';
+      clear.textContent = 'Clear filters';
+      clear.addEventListener('click', () => {
+        _dcLegendFilter = '';
+        const input = document.getElementById('dispatch-calendar-search');
+        if (input) input.value = '';
+        syncLegendFilterUi();
+        const root = document.getElementById('dispatch-calendar-root');
+        if (root && _lastPayload) renderCalendar(root, _lastPayload);
+      });
+      empty.appendChild(clear);
+      list.appendChild(empty);
+      return;
+    }
+    rows.forEach((row) => {
+      const pk = partNoFromRow(row);
+      const label = partLabelFromRow(row) || pk || 'Part';
+      const meta = row._dcRowMeta || {};
+      let worst = '';
+      days.forEach((day) => {
+        const st = partRowDayStatus(row, day, payload, payload.daysInMonth || 31, dayRaw(row, day));
+        if ((DC_STATUS_RANK[st] || 0) > (DC_STATUS_RANK[worst] || 0)) worst = st;
+      });
+      const article = document.createElement('article');
+      article.className = 'm-tool-row m-cal-card';
+      const top = document.createElement('div');
+      top.className = 'm-tool-row__top';
+      const id = document.createElement('div');
+      id.className = 'm-tool-row__id';
+      id.textContent = label;
+      top.appendChild(id);
+      if (worst) {
+        const chip = document.createElement('span');
+        chip.className = `m-status m-cal-status m-cal-status--${worst === 'full' || worst === 'ok' ? 'ok' : worst}`;
+        chip.textContent = DC_STATUS_LABEL[worst] || worst;
+        top.appendChild(chip);
+      }
+      const sub = document.createElement('div');
+      sub.className = 'm-tool-row__sub';
+      const pctRaw = row[DISPATCHED_PCT];
+      const pctText = pctRaw == null || pctRaw === '' ? '—' : (String(pctRaw).includes('%') ? String(pctRaw) : `${fmtNum(pctRaw)}%`);
+      sub.textContent = `Scheduled ${fmtNum(row[TOTAL_QTY]) || '—'} · Dispatched ${fmtNum(row[TOTAL_DISPATCHED_QTY]) || '—'} · ${pctText}`;
+      const strip = document.createElement('div');
+      strip.className = 'm-cal-days';
+      strip.setAttribute('role', 'list');
+      days.forEach((day) => {
+        const raw = dayRaw(row, day);
+        const st = partRowDayStatus(row, day, payload, payload.daysInMonth || 31, raw);
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'm-cal-day';
+        btn.setAttribute('role', 'listitem');
+        const tone = st === 'full' || st === 'ok' ? 'ok' : st || 'empty';
+        btn.classList.add(`m-cal-day--${tone}`);
+        if (st && _dcLegendFilter && !dayStatusMatchesLegendFilter(st, _dcLegendFilter)) {
+          btn.classList.add('is-dim');
+        }
+        const letter = document.createElement('span');
+        letter.className = 'm-cal-day__wd';
+        letter.textContent = weekdayLetter(payload.year, payload.month, day);
+        const num = document.createElement('b');
+        num.textContent = String(day);
+        const qty = document.createElement('span');
+        qty.className = 'm-cal-day__qty';
+        qty.textContent = raw != null && raw !== '' && toNum(raw) !== 0 ? fmtNum(raw) : '';
+        btn.appendChild(letter);
+        btn.appendChild(num);
+        btn.appendChild(qty);
+        btn.setAttribute('aria-label', `Day ${day}${st ? `, ${DC_STATUS_LABEL[st] || st}` : ''}`);
+        btn.addEventListener('click', () => {
+          if (!pk) return;
+          openCalSheet(`${label} · Day ${day}`, buildDayDispatchTipHtml(pk, String(day), payload));
+        });
+        strip.appendChild(btn);
+      });
+      const moreBtn = document.createElement('button');
+      moreBtn.type = 'button';
+      moreBtn.className = 'm-more-btn';
+      moreBtn.setAttribute('aria-expanded', 'false');
+      moreBtn.innerHTML = '<span>Stock & remaining</span><svg class="m-more-chev" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>';
+      const moreWrap = document.createElement('div');
+      moreWrap.className = 'm-tool-more-wrap';
+      const more = document.createElement('dl');
+      more.className = 'm-tool-more';
+      [
+        ['FG stock', fmtNum(meta.stockFg) || '—'],
+        ['WIP', fmtNum(meta.stockWip) || '—'],
+        ['Remaining', fmtNum(row[REMAINING_PRODUCTION]) || '—'],
+        ['Lead time', meta.leadTime || meta.partInfo?.leadTime || '—'],
+        ['Tools', meta.tools || meta.partInfo?.tools || '—'],
+      ].forEach(([dt, dd]) => {
+        const wrap = document.createElement('div');
+        const dte = document.createElement('dt');
+        dte.textContent = dt;
+        const dde = document.createElement('dd');
+        dde.textContent = dd == null || dd === '' ? '—' : String(dd);
+        wrap.appendChild(dte);
+        wrap.appendChild(dde);
+        more.appendChild(wrap);
+      });
+      moreWrap.appendChild(more);
+      moreBtn.addEventListener('click', () => {
+        const open = !article.classList.contains('is-open');
+        article.classList.toggle('is-open', open);
+        moreBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+      });
+      article.appendChild(top);
+      article.appendChild(sub);
+      article.appendChild(strip);
+      article.appendChild(moreBtn);
+      article.appendChild(moreWrap);
+      list.appendChild(article);
+    });
+    list.scrollTop = scroll;
+  }
+
+  function renderCalendar(root, payload) {
+    if (phoneTips() && !_dcWeekTouched && _dcWeekFilter === 'full') {
+      _dcWeekFilter = 'this_week';
+    }
+    syncWeekSelect();
+    paintWeekChips();
+    const list = document.getElementById('calPhoneList');
+    if (phoneTips()) {
+      if (root) root.hidden = true;
+      if (list) {
+        list.hidden = false;
+        renderPhoneList(list, payload);
+      }
+      return;
+    }
+    if (list) {
+      list.hidden = true;
+      list.innerHTML = '';
+    }
+    if (root) root.hidden = false;
+    renderSuperGrid(root, payload, _dcWeekFilter);
+  }
+
   const DispatchCalendarPage = {
     init() {
       const root = document.getElementById('dispatch-calendar-root');
@@ -1070,19 +1344,55 @@
       ensureDayTooltipDelegation(root);
 
       const weekSel = document.getElementById('dispatch-calendar-week');
-      if (weekSel) {
+      if (weekSel && weekSel.dataset.dcWeekBound !== '1') {
+        weekSel.dataset.dcWeekBound = '1';
         weekSel.value = _dcWeekFilter;
         weekSel.addEventListener('change', () => {
           const mode = weekSel.value;
           if (!mode || mode === _dcWeekFilter) return;
+          _dcWeekTouched = true;
           _dcWeekFilter = mode;
           syncWeekSelect();
-          if (_lastPayload) {
-            renderSuperGrid(root, _lastPayload, _dcWeekFilter);
-          }
+          paintWeekChips();
+          if (_lastPayload) renderCalendar(root, _lastPayload);
         });
       }
+      document.querySelectorAll('[data-cal-week]').forEach((btn) => {
+        if (btn.dataset.calWeekBound === '1') return;
+        btn.dataset.calWeekBound = '1';
+        btn.addEventListener('click', () => {
+          const mode = btn.getAttribute('data-cal-week') || 'full';
+          _dcWeekTouched = true;
+          _dcWeekFilter = mode;
+          syncWeekSelect();
+          paintWeekChips();
+          if (_lastPayload) renderCalendar(root, _lastPayload);
+        });
+      });
+      const searchEl = document.getElementById('dispatch-calendar-search');
+      if (searchEl && searchEl.dataset.dcPhoneSearch !== '1') {
+        searchEl.dataset.dcPhoneSearch = '1';
+        searchEl.addEventListener('input', () => {
+          if (!phoneTips() || !_lastPayload) return;
+          const list = document.getElementById('calPhoneList');
+          if (list && !list.hidden) renderPhoneList(list, _lastPayload);
+        });
+      }
+      bindCalSheet();
+      if (window.matchMedia && !window.__dcPhoneMq) {
+        window.__dcPhoneMq = true;
+        const mq = window.matchMedia('(max-width: 768px)');
+        const onMq = () => {
+          const host = document.getElementById('dispatch-calendar-root');
+          if (host && document.getElementById('section-dispatch-calendar') && _lastPayload) {
+            renderCalendar(host, _lastPayload);
+          }
+        };
+        if (mq.addEventListener) mq.addEventListener('change', onMq);
+        else if (mq.addListener) mq.addListener(onMq);
+      }
       syncWeekSelect();
+      paintWeekChips();
 
       const load = async () => {
         setLoading(root, true);
@@ -1093,16 +1403,23 @@
           syncLegendFilterUi();
           updateSubtitle(subtitle, payload);
           setLoading(root, false);
-          renderSuperGrid(root, payload, _dcWeekFilter);
+          renderCalendar(root, payload);
         } catch (e) {
           console.error(e);
           destroyGrid();
           _lastPayload = null;
           setLoading(root, false);
-          root.innerHTML =
-            '<div class="ti-dc-error">' +
-            (e && e.message ? e.message : 'Failed to load') +
-            '</div>';
+          const msg = e && e.message ? e.message : 'Failed to load';
+          const list = document.getElementById('calPhoneList');
+          if (phoneTips() && list) {
+            root.hidden = true;
+            list.hidden = false;
+            list.innerHTML = '<div class="m-list-empty"></div>';
+            list.querySelector('.m-list-empty').textContent = msg;
+          } else {
+            root.hidden = false;
+            root.innerHTML = '<div class="ti-dc-error">' + msg + '</div>';
+          }
         }
       };
 

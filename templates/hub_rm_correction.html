@@ -11,6 +11,12 @@
     <div class="ti-rm-header-tail">
       <span class="ti-rm-count" id="rmcItemCount">—</span>
       <input type="search" class="ti-input ti-rm-grid-search" id="rmcGridSearch" placeholder="Filter rows…" autocomplete="off" disabled aria-label="Filter table" />
+      <div class="m-phone-only" id="rmcSortWrap">
+        <button type="button" class="m-sort-btn" id="rmcSortBtn" aria-expanded="false" aria-controls="rmcSortMenu" aria-label="Sort">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4v16"/><path d="M3 8l4-4 4 4"/><path d="M17 20V4"/><path d="M13 16l4 4 4-4"/></svg>
+        </button>
+        <div class="m-sort-menu" id="rmcSortMenu" hidden role="group" aria-label="Sort RM correction"></div>
+      </div>
     </div>
   </div>
 
@@ -21,6 +27,7 @@
   <div id="rmcGridHost">
     <div id="rmcGrid" class="ti-hub-section-fill__grid"></div>
   </div>
+  <div id="rmcPhoneList" class="m-tool-list" hidden></div>
 
   <!-- Edit dialog -->
   <div id="rmcEditOverlay" style="display:none;position:fixed;inset:0;z-index:10000;background:rgba(0,0,0,.55);align-items:center;justify-content:center;padding:16px">
@@ -159,6 +166,10 @@
   }
 
   function refreshGridRows(preserveSearch) {
+    if (hubPhone()) {
+      renderRmcPhone();
+      return;
+    }
     if (!_grid) return;
     const savedSearch = preserveSearch ? gridSearch.value : '';
     _grid.setRows(buildGridRows());
@@ -189,7 +200,136 @@
     };
   }
 
+  function hubPhone() {
+    return window.matchMedia('(max-width: 768px)').matches;
+  }
+
+  const RMC_SORT_FIELDS = [
+    { key: 'rawMaterial', label: 'Raw Material' },
+    { key: 'batch', label: 'Batch' },
+    { key: 'rmRemaining', label: 'Theo remaining' },
+    { key: 'scrap', label: 'Scrap' },
+  ];
+  let _rmcPhoneSort = { key: 'rawMaterial', dir: 1 };
+
+  function fmt2(v) {
+    const n = Number(v);
+    return Number.isFinite(n) ? n.toFixed(2) : '—';
+  }
+
+  function rmcFilteredSorted() {
+    const q = (gridSearch.value || '').trim().toLowerCase();
+    let rows = _entries.slice();
+    if (q) {
+      rows = rows.filter(function(e) {
+        return [e.rawMaterial, e.batch, e.totalInwarded, e.rmGiven, e.rmRemaining, e.scrap]
+          .some(function(v) { return String(v == null ? '' : v).toLowerCase().indexOf(q) !== -1; });
+      });
+    }
+    const key = _rmcPhoneSort.key;
+    const dir = _rmcPhoneSort.dir < 0 ? -1 : 1;
+    const numeric = key === 'rmRemaining' || key === 'scrap';
+    rows.sort(function(a, b) {
+      if (numeric) return ((Number(a[key]) || 0) - (Number(b[key]) || 0)) * dir;
+      return String(a[key] || '').localeCompare(String(b[key] || ''), undefined, { numeric: true, sensitivity: 'base' }) * dir;
+    });
+    return rows;
+  }
+
+  function paintRmcSort() {
+    const btn = document.getElementById('rmcSortBtn');
+    const menu = document.getElementById('rmcSortMenu');
+    if (!btn || !menu) return;
+    menu.innerHTML = RMC_SORT_FIELDS.map(function(f) {
+      const on = f.key === _rmcPhoneSort.key;
+      const arrow = on ? (_rmcPhoneSort.dir < 0 ? ' ↓' : ' ↑') : '';
+      return '<button type="button" class="' + (on ? 'is-on' : '') + '" data-sort-key="' + f.key + '">' + f.label + arrow + '</button>';
+    }).join('');
+    const active = RMC_SORT_FIELDS.filter(function(f) { return f.key === _rmcPhoneSort.key; })[0];
+    btn.setAttribute('aria-label', active ? 'Sort by ' + active.label : 'Sort');
+  }
+
+  function renderRmcPhone() {
+    const list = document.getElementById('rmcPhoneList');
+    const emptyEl = document.getElementById('rmcEmpty');
+    if (!list) return;
+    const top = list.scrollTop;
+    destroyGrid();
+    gridHost.classList.remove('is-visible');
+    paintRmcSort();
+    if (!_entries.length) {
+      list.hidden = true;
+      list.innerHTML = '';
+      emptyEl.style.display = 'block';
+      itemCount.textContent = '0 rows';
+      gridSearch.disabled = true;
+      return;
+    }
+    emptyEl.style.display = 'none';
+    gridSearch.disabled = false;
+    list.hidden = false;
+    const rows = rmcFilteredSorted();
+    itemCount.textContent = rows.length + (rows.length === 1 ? ' row' : ' rows');
+    if (!rows.length) {
+      list.innerHTML = '<div class="m-list-empty">No rows match. Clear the search.</div>';
+      return;
+    }
+    list.innerHTML = rows.map(function(entry) {
+      const key = rowKey(entry);
+      const open = !!_expanded[key];
+      return '<article class="m-tool-row' + (open ? ' is-open' : '') + '">' +
+        '<div class="m-tool-row__top"><div class="m-tool-row__id">' + escapeHtml(entry.rawMaterial || '—') + '</div>' +
+        '<span class="m-status m-status--neutral">' + escapeHtml(entry.batch || '—') + '</span></div>' +
+        '<div class="m-metrics"><div><span>Theo remaining</span><b class="is-accent">' + fmt2(entry.rmRemaining) + '</b></div>' +
+        '<div><span>Scrap</span><b>' + fmt2(entry.scrap) + '</b></div></div>' +
+        '<div class="m-tool-row__sub">Inwarded ' + fmt2(entry.totalInwarded) + ' · RM given ' + fmt2(entry.rmGiven) + '</div>' +
+        '<div class="m-tool-row__actions">' +
+        '<button type="button" class="ti-btn ti-btn-outline ti-btn-sm rmc-act-edit" data-row-key="' + escapeAttr(key) + '"' + (canEdit ? '' : ' disabled') + '>Edit</button>' +
+        '<button type="button" class="ti-btn ti-btn-outline ti-btn-sm rmc-act-detail' + (open ? ' is-expanded' : '') + '" data-row-key="' + escapeAttr(key) + '" aria-expanded="' + (open ? 'true' : 'false') + '">Details</button>' +
+        '<button type="button" class="ti-btn ti-btn-outline ti-btn-sm rmc-act-history" data-row-key="' + escapeAttr(key) + '">History</button>' +
+        '</div>' +
+        '<div class="m-tool-more-wrap"><div class="m-rmc-detail rmc-phone-detail" data-batch="' + escapeAttr(entry.batch) + '"></div></div>' +
+        '</article>';
+    }).join('');
+    list.scrollTop = top;
+    list.querySelectorAll('.m-tool-row.is-open .rmc-phone-detail').forEach(function(el) {
+      const batch = el.getAttribute('data-batch');
+      if (batch) loadBatchDetail(batch, el);
+    });
+  }
+
+  function batchDetailPhoneHtml(rows) {
+    if (!rows.length) {
+      return '<div class="m-list-empty">No production rows for this batch in the selected date range.</div>';
+    }
+    const totals = { noOfComp: 0, theoRmKg: 0, scrapKg: 0, partWtKg: 0 };
+    let html = '<div class="m-prod-list">';
+    rows.forEach(function(r) {
+      const theo = Number(r.theoRmKg) || 0;
+      const scrap = Number(r.scrapKg) || 0;
+      const partWt = Number(r.partWtKg) || 0;
+      totals.noOfComp += Number(r.noOfComp) || 0;
+      totals.theoRmKg += theo;
+      totals.scrapKg += scrap;
+      totals.partWtKg += partWt;
+      html += '<article class="m-prod-row">';
+      html += '<div class="m-prod-row__top"><b>' + escapeHtml(r.productionDate) + '</b><span>' + escapeHtml(r.partNo || '—') + '</span></div>';
+      html += '<div class="m-prod-row__sub">' + escapeHtml(r.lotNo || '—') + ' · ' + escapeHtml(r.tool || '—') + '</div>';
+      html += '<div class="m-metrics"><div><span>Comp</span><b>' + (Number(r.noOfComp) || 0) + '</b></div>';
+      html += '<div><span>Theo RM</span><b>' + theo.toFixed(2) + '</b></div>';
+      html += '<div><span>Scrap</span><b>' + scrap.toFixed(2) + '</b></div>';
+      html += '<div><span>Part wt</span><b>' + partWt.toFixed(2) + '</b></div></div></article>';
+    });
+    html += '<article class="m-prod-row m-prod-row--total"><div class="m-prod-row__top"><b>Total</b><span>' + rows.length + '</span></div>';
+    html += '<div class="m-metrics"><div><span>Comp</span><b>' + totals.noOfComp + '</b></div>';
+    html += '<div><span>Theo RM</span><b>' + totals.theoRmKg.toFixed(2) + '</b></div>';
+    html += '<div><span>Scrap</span><b>' + totals.scrapKg.toFixed(2) + '</b></div>';
+    html += '<div><span>Part wt</span><b>' + totals.partWtKg.toFixed(2) + '</b></div></div></article></div>';
+    return html;
+  }
+
   function batchDetailHtml(rows) {
+    if (hubPhone()) return batchDetailPhoneHtml(rows);
     if (!rows.length) {
       return '<span style="color:var(--ti-text-dim);font-size:12px">No production rows found for this batch in selected date range.</span>';
     }
@@ -283,6 +423,17 @@
 
   function renderMain() {
     const emptyEl = document.getElementById('rmcEmpty');
+    const phoneList = document.getElementById('rmcPhoneList');
+
+    if (hubPhone()) {
+      renderRmcPhone();
+      return;
+    }
+
+    if (phoneList) {
+      phoneList.hidden = true;
+      phoneList.innerHTML = '';
+    }
 
     if (!_entries.length) {
       gridHost.classList.remove('is-visible');
@@ -444,7 +595,17 @@
       const data = await apiFetch('/api/rm-correction/history/' + encodeURIComponent(rmid) + '/' + encodeURIComponent(batch));
       const entries = data.entries || [];
       if (!entries.length) {
-        body.innerHTML = '<div style="text-align:center;padding:24px;color:var(--ti-text-dim);font-size:13px">No RM/Scrap correction history found for this Batch and RM.</div>';
+        body.innerHTML = '<div class="m-list-empty">No RM/Scrap correction history for this batch.</div>';
+        return;
+      }
+      if (hubPhone()) {
+        body.innerHTML = entries.map(function(item) {
+          const actualQty = (Number(item.qtyBefore) - Number(item.correction)).toFixed(2);
+          return '<article class="m-hist-row"><div class="m-hist-row__top"><b>' + escapeHtml(item.type) + '</b><span>' + escapeHtml(item.createdAt) + '</span></div>' +
+            '<div class="m-metrics"><div><span>Before</span><b>' + Number(item.qtyBefore).toFixed(2) + '</b></div>' +
+            '<div><span>Actual</span><b class="is-accent">' + actualQty + '</b></div></div>' +
+            '<div class="m-tool-row__sub">' + escapeHtml(item.remarks || '—') + ' · ' + escapeHtml(item.userLogin || '—') + '</div></article>';
+        }).join('');
         return;
       }
       let html = '<table class="ti-table" style="width:100%;font-size:12px"><thead><tr>';
@@ -484,6 +645,21 @@
     if (detBtn) {
       const key = detBtn.getAttribute('data-row-key');
       if (!key) return;
+      if (hubPhone()) {
+        const row = detBtn.closest('.m-tool-row');
+        if (!row) return;
+        const open = !row.classList.contains('is-open');
+        _expanded[key] = open;
+        row.classList.toggle('is-open', open);
+        detBtn.classList.toggle('is-expanded', open);
+        detBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+        if (open) {
+          const el = row.querySelector('.rmc-phone-detail');
+          const entry = findEntry(key);
+          if (el && entry) loadBatchDetail(entry.batch, el);
+        }
+        return;
+      }
       _expanded[key] = !_expanded[key];
       redrawGridBody();
       return;
@@ -498,6 +674,36 @@
   });
 
   dateInput.addEventListener('change', loadEntries);
+  gridSearch.addEventListener('input', function() {
+    if (hubPhone()) renderRmcPhone();
+  });
+
+  (function bindRmcSort() {
+    const btn = document.getElementById('rmcSortBtn');
+    const menu = document.getElementById('rmcSortMenu');
+    if (!btn || !menu) return;
+    btn.addEventListener('click', function() {
+      menu.hidden = !menu.hidden;
+      btn.setAttribute('aria-expanded', menu.hidden ? 'false' : 'true');
+    });
+    menu.addEventListener('click', function(e) {
+      const opt = e.target.closest('[data-sort-key]');
+      if (!opt) return;
+      const key = opt.getAttribute('data-sort-key');
+      if (_rmcPhoneSort.key === key) _rmcPhoneSort.dir = _rmcPhoneSort.dir < 0 ? 1 : -1;
+      else { _rmcPhoneSort.key = key; _rmcPhoneSort.dir = 1; }
+      menu.hidden = true;
+      btn.setAttribute('aria-expanded', 'false');
+      renderRmcPhone();
+    });
+  })();
+
+  if (window.matchMedia) {
+    const mq = window.matchMedia('(max-width: 768px)');
+    const onMq = function() { renderMain(); };
+    if (mq.addEventListener) mq.addEventListener('change', onMq);
+    else if (mq.addListener) mq.addListener(onMq);
+  }
 
   document.getElementById('rmcEditCancel').addEventListener('click', closeEdit);
   document.getElementById('rmcEditSubmit').addEventListener('click', submitEdit);
