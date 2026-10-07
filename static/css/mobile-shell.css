@@ -2816,26 +2816,393 @@
 
   #section-dispatch-calendar .ti-dc-toolbar,
   #section-production-calendar .ti-dc-toolbar {
-    display: flex;
-    flex-direction: column;
-    align-items: stretch;
-    gap: 8px;
+    display: flex !important;
+    flex-direction: row !important;
+    flex-wrap: wrap !important;
+    align-items: center !important;
+    gap: 6px;
     flex-shrink: 0;
-    max-height: 46vh;
-    overflow: auto;
-    padding: 0 0 8px;
+    max-height: none;
+    overflow: visible;
+    padding: 0 0 6px;
+  }
+
+  #section-dispatch-calendar .ti-dc-toolbar-right,
+  #section-production-calendar .ti-dc-toolbar-right {
+    display: contents !important;
+  }
+
+  #section-dispatch-calendar .ti-dc-week-filter,
+  #section-production-calendar .ti-dc-week-filter,
+  #section-dispatch-calendar .ti-dc-toolbar-count,
+  #section-production-calendar .ti-dc-toolbar-count,
+  #section-dispatch-calendar #dispatch-calendar-refresh,
+  #section-production-calendar #dispatch-calendar-refresh,
+  #section-dispatch-calendar #dispatch-calendar-export {
+    display: none !important;
   }
 
   #section-dispatch-calendar .ti-dc-toolbar-left,
-  #section-production-calendar .ti-dc-toolbar-left,
-  #section-dispatch-calendar .ti-dc-toolbar-mid,
-  #section-production-calendar .ti-dc-toolbar-mid,
-  #section-dispatch-calendar .ti-dc-toolbar-kpi,
-  #section-production-calendar .ti-dc-toolbar-kpi,
-  #section-dispatch-calendar .ti-dc-toolbar-right,
-  #section-production-calendar .ti-dc-toolbar-right {
+  #section-production-calendar .ti-dc-toolbar-left {
+    display: none !important;
+  }
+
+  #section-dispatch-calendar .m-phone-only,
+  #section-production-calendar .m-phone-only {
+    display: flex;
+  }
+
+  #section-dispatch-calendar .m-cal-nav,
+  #section-production-calendar .m-cal-nav {
+    order: 1;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex: 0 0 100%;
     width: 100%;
     min-width: 0;
+    position: relative;
+  }
+
+  #section-dispatch-calendar .m-cal-nav .m-cal-scope,
+  #section-production-calendar .m-cal-nav .m-cal-scope {
+    order: unset;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    flex: 0 1 auto;
+    gap: 2px;
+    width: auto;
+    min-width: 0;
+    max-width: 42%;
+    padding: 3px;
+    border-radius: 10px;
+    background: var(--m-board);
+  }
+
+  #section-dispatch-calendar .m-cal-nav .m-cal-scope button,
+  #section-production-calendar .m-cal-nav .m-cal-scope button {
+    min-height: 32px;
+    padding: 0 4px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--m-muted);
+    font-size: 12px;
+    font-weight: 700;
+  }
+
+  #section-dispatch-calendar .m-cal-nav .m-cal-scope button.is-on,
+  #section-production-calendar .m-cal-nav .m-cal-scope button.is-on {
+    background: var(--m-ink);
+    color: var(--m-board);
+  }
+
+  #section-dispatch-calendar .m-cal-sort,
+  #section-production-calendar .m-cal-sort { order: unset; }
+  #section-dispatch-calendar .ti-dc-toolbar-search,
+  #section-production-calendar .ti-dc-toolbar-search { order: 3; }
+
+  /* Row 2: KPI chips + legend/sort share one horizontal strip */
+  #section-dispatch-calendar .ti-dc-toolbar-kpi,
+  #section-production-calendar .ti-dc-toolbar-kpi {
+    order: 2;
+    display: contents !important;
+  }
+
+  #section-dispatch-calendar .ti-dc-kpi-inline-head,
+  #section-production-calendar .ti-dc-kpi-inline-head {
+    display: none !important;
+  }
+
+  #section-dispatch-calendar .ti-dc-kpi-inline-metrics,
+  #section-production-calendar .ti-dc-kpi-inline-metrics {
+    order: 2;
+    display: flex !important;
+    flex: 0 0 auto;
+    align-items: stretch;
+    gap: 4px;
+    width: auto;
+    max-width: none;
+    grid-template-columns: none;
+  }
+
+  #section-dispatch-calendar .m-cal-meta,
+  #section-production-calendar .m-cal-meta {
+    order: 2;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  #section-dispatch-calendar .ti-dc-toolbar-mid,
+  #section-production-calendar .ti-dc-toolbar-mid {
+    display: none !important;
+  }
+
+  #calWeekStrip[hidden] {
+    display: none !important;
+  }
+
+  #section-dispatch-calendar .m-cal-pick,
+  #section-production-calendar .m-cal-pick {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 36px;
+    position: relative;
+  }
+
+  #section-dispatch-calendar .m-cal-pick__arrow,
+  #section-production-calendar .m-cal-pick__arrow {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    flex: 0 0 32px;
+    border: 0;
+    border-radius: 10px;
+    background: var(--m-board);
+    color: var(--m-ink);
+    font-size: 20px;
+    line-height: 1;
+    font-weight: 600;
+  }
+
+  #section-dispatch-calendar .m-cal-pick__arrow:disabled,
+  #section-production-calendar .m-cal-pick__arrow:disabled {
+    opacity: 0.35;
+  }
+
+  #section-dispatch-calendar .m-cal-pick__label,
+  #section-production-calendar .m-cal-pick__label {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    text-align: center;
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--m-ink);
+  }
+
+  #section-dispatch-calendar .m-cal-pick__date,
+  #section-production-calendar .m-cal-pick__date {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 32px;
+    max-width: 100%;
+    padding: 0 10px;
+    border: 0;
+    border-radius: 10px;
+    background: var(--m-board);
+    color: var(--m-ink);
+    font-size: 12px;
+    font-weight: 700;
+  }
+
+  #section-dispatch-calendar .m-cal-pick__date[aria-expanded="true"],
+  #section-production-calendar .m-cal-pick__date[aria-expanded="true"] {
+    background: var(--m-ink);
+    color: var(--m-board);
+  }
+
+  #section-dispatch-calendar .m-cal-monthpop,
+  #section-production-calendar .m-cal-monthpop {
+    position: absolute;
+    top: calc(100% + 6px);
+    left: 0;
+    right: 0;
+    z-index: 40;
+    padding: 10px;
+    border-radius: 14px;
+    background: var(--m-board);
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.16);
+  }
+
+  #section-dispatch-calendar .m-cal-monthpop[hidden],
+  #section-production-calendar .m-cal-monthpop[hidden] {
+    display: none !important;
+  }
+
+  #section-dispatch-calendar .m-cal-monthpop__head,
+  #section-production-calendar .m-cal-monthpop__head {
+    margin-bottom: 8px;
+    text-align: center;
+    font-size: 13px;
+    font-weight: 800;
+    color: var(--m-ink);
+  }
+
+  #section-dispatch-calendar .m-cal-monthpop__grid,
+  #section-production-calendar .m-cal-monthpop__grid {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 4px;
+  }
+
+  #section-dispatch-calendar .m-cal-monthpop__dow,
+  #section-production-calendar .m-cal-monthpop__dow {
+    text-align: center;
+    font-size: 10px;
+    font-weight: 700;
+    color: var(--m-muted);
+    padding: 2px 0;
+  }
+
+  #section-dispatch-calendar .m-cal-monthpop__pad,
+  #section-production-calendar .m-cal-monthpop__pad {
+    min-height: 34px;
+  }
+
+  #section-dispatch-calendar .m-cal-monthpop__day,
+  #section-production-calendar .m-cal-monthpop__day {
+    min-height: 34px;
+    border: 0;
+    border-radius: 10px;
+    background: var(--m-canvas);
+    color: var(--m-ink);
+    font-size: 12px;
+    font-weight: 700;
+  }
+
+  #section-dispatch-calendar .m-cal-monthpop__day.is-on,
+  #section-production-calendar .m-cal-monthpop__day.is-on {
+    outline: 2px solid var(--m-ink);
+    outline-offset: -2px;
+  }
+
+  #section-dispatch-calendar .m-cal-monthpop__day.m-cal-day--ok,
+  #section-production-calendar .m-cal-monthpop__day.m-cal-day--ok,
+  #section-dispatch-calendar .m-cal-monthpop__day.m-cal-day--completed,
+  #section-production-calendar .m-cal-monthpop__day.m-cal-day--completed {
+    background: color-mix(in srgb, #2f9e6b 22%, var(--m-canvas));
+    color: #1f7a52;
+  }
+
+  #section-dispatch-calendar .m-cal-monthpop__day.m-cal-day--partial,
+  #section-production-calendar .m-cal-monthpop__day.m-cal-day--partial,
+  #section-dispatch-calendar .m-cal-monthpop__day.m-cal-day--overdue,
+  #section-production-calendar .m-cal-monthpop__day.m-cal-day--overdue {
+    background: color-mix(in srgb, #c7942e 26%, var(--m-canvas));
+    color: #8a5a10;
+  }
+
+  #section-dispatch-calendar .m-cal-monthpop__day.m-cal-day--short,
+  #section-production-calendar .m-cal-monthpop__day.m-cal-day--short,
+  #section-dispatch-calendar .m-cal-monthpop__day.m-cal-day--pending,
+  #section-production-calendar .m-cal-monthpop__day.m-cal-day--pending {
+    background: color-mix(in srgb, #c45c4a 22%, var(--m-canvas));
+    color: #9a3b32;
+  }
+
+  #section-dispatch-calendar .m-cal-monthpop__day.m-cal-day--dispatched,
+  #section-production-calendar .m-cal-monthpop__day.m-cal-day--dispatched {
+    background: color-mix(in srgb, #3d6b9a 20%, var(--m-canvas));
+    color: #2a4d72;
+  }
+
+  #section-dispatch-calendar .m-cal-icon,
+  #section-production-calendar .m-cal-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    flex: 0 0 36px;
+    border: 0;
+    border-radius: 10px;
+    background: var(--m-board);
+    color: var(--m-ink);
+  }
+
+  #section-dispatch-calendar .m-cal-icon[aria-expanded="true"],
+  #section-production-calendar .m-cal-icon[aria-expanded="true"] {
+    background: var(--m-ink);
+    color: var(--m-board);
+  }
+
+  #section-dispatch-calendar .m-cal-sort[hidden],
+  #section-production-calendar .m-cal-sort[hidden] {
+    display: none !important;
+  }
+
+  #section-dispatch-calendar .m-cal-meta .ti-dc-legend,
+  #section-production-calendar .m-cal-meta .ti-dc-legend,
+  #section-dispatch-calendar .m-cal-meta .m-cal-sort,
+  #section-production-calendar .m-cal-meta .m-cal-sort {
+    display: flex;
+    flex: 0 0 auto;
+    gap: 6px;
+    width: auto;
+    overflow: visible;
+    padding-bottom: 0;
+  }
+
+  #section-dispatch-calendar .m-cal-meta .m-cal-sort::before,
+  #section-production-calendar .m-cal-meta .m-cal-sort::before {
+    content: "Sort";
+    align-self: center;
+    margin-right: 2px;
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--m-muted);
+  }
+
+  #section-dispatch-calendar .m-cal-sort button,
+  #section-production-calendar .m-cal-sort button {
+    flex: 0 0 auto;
+    min-height: 32px;
+    padding: 0 10px;
+    border: 0;
+    border-radius: 999px;
+    background: var(--m-board);
+    color: var(--m-ink);
+    font-size: 12px;
+    font-weight: 700;
+  }
+
+  #section-dispatch-calendar .m-cal-sort button.is-on,
+  #section-production-calendar .m-cal-sort button.is-on {
+    background: var(--m-ink);
+    color: var(--m-board);
+  }
+
+  #section-dispatch-calendar .ti-dc-toolbar-search,
+  #section-production-calendar .ti-dc-toolbar-search {
+    display: none !important;
+    width: 100%;
+    flex: none;
+  }
+
+  #section-dispatch-calendar.is-search-open .ti-dc-toolbar-search,
+  #section-production-calendar.is-search-open .ti-dc-toolbar-search {
+    display: block !important;
+    flex: 0 0 100%;
+    width: 100%;
+  }
+
+  #section-dispatch-calendar .ti-dc-toolbar-right,
+  #section-production-calendar .ti-dc-toolbar-right {
+    grid-column: 1 / -1;
+    width: 100%;
+    min-width: 0;
+  }
+
+  #section-dispatch-calendar .ti-dc-kpi-inline-head {
+    display: none;
   }
 
   #section-dispatch-calendar .ti-dc-subtitle,
@@ -2849,22 +3216,25 @@
   #section-dispatch-calendar .m-cal-week,
   #section-production-calendar .m-cal-week {
     display: grid;
-    grid-template-columns: 1.2fr 1fr 0.8fr;
-    gap: 4px;
-    padding: 4px;
-    border-radius: 14px;
+    grid-template-columns: repeat(3, minmax(52px, 1fr));
+    gap: 2px;
+    width: 168px;
+    padding: 3px;
+    border-radius: 12px;
     background: var(--m-board);
   }
 
   #section-dispatch-calendar .m-cal-week button,
   #section-production-calendar .m-cal-week button {
-    min-height: 40px;
+    min-height: 32px;
+    padding: 0 4px;
     border: 0;
-    border-radius: 10px;
+    border-radius: 9px;
     background: transparent;
     color: var(--m-muted);
-    font-size: 13px;
+    font-size: 12px;
     font-weight: 700;
+    white-space: nowrap;
   }
 
   #section-dispatch-calendar .m-cal-week button.is-on,
@@ -2877,10 +3247,10 @@
   #section-production-calendar .ti-dc-legend {
     display: flex;
     flex-wrap: nowrap;
-    gap: 8px;
+    gap: 6px;
     overflow-x: auto;
     -webkit-overflow-scrolling: touch;
-    padding-bottom: 2px;
+    padding-bottom: 0;
   }
 
   #section-dispatch-calendar .ti-dc-legend-item,
@@ -2889,7 +3259,7 @@
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    min-height: 36px;
+    min-height: 32px;
     padding: 0 10px;
     border: 0;
     border-radius: 999px;
@@ -2899,6 +3269,26 @@
     font-weight: 700;
   }
 
+  #section-dispatch-calendar .ti-dc-swatch,
+  #section-production-calendar .ti-dc-swatch {
+    width: 8px;
+    height: 8px;
+    border-radius: 99px;
+    flex: 0 0 auto;
+  }
+
+  #section-production-calendar .ti-dc-legend-item--toggle {
+    position: relative;
+  }
+
+  #section-production-calendar .ti-dc-legend-item--toggle input {
+    position: absolute;
+    opacity: 0;
+    width: 1px;
+    height: 1px;
+    pointer-events: none;
+  }
+
   #section-dispatch-calendar .ti-dc-legend-item.is-active,
   #section-production-calendar .ti-dc-legend-item.is-active,
   #section-production-calendar .ti-dc-legend-item--toggle:has(input:checked) {
@@ -2906,38 +3296,36 @@
     color: var(--m-board);
   }
 
-  #section-dispatch-calendar .ti-dc-kpi-inline-metrics,
-  #section-production-calendar .ti-dc-kpi-inline-metrics {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 8px;
-  }
-
-  #section-production-calendar .ti-dc-kpi-inline-metrics {
-    grid-template-columns: 1fr 1fr;
-  }
-
   #section-dispatch-calendar .ti-dc-kpi-inline-metric,
   #section-production-calendar .ti-dc-kpi-inline-metric {
-    padding: 8px 10px;
-    border-radius: 12px;
+    display: inline-flex;
+    flex-direction: column;
+    justify-content: center;
+    flex: 0 0 auto;
+    min-width: 0;
+    min-height: 32px;
+    padding: 2px 8px;
+    border-radius: 10px;
     background: var(--m-board);
   }
 
   #section-dispatch-calendar .ti-dc-kpi-inline-label,
   #section-production-calendar .ti-dc-kpi-inline-label {
     display: block;
-    font-size: 10px;
+    font-size: 8px;
     font-weight: 700;
     letter-spacing: 0.04em;
     text-transform: uppercase;
     color: var(--m-muted);
+    line-height: 1.1;
   }
 
   #section-dispatch-calendar .ti-dc-kpi-inline-value,
   #section-production-calendar .ti-dc-kpi-inline-value {
-    font-size: 16px;
-    font-weight: 700;
+    font-size: 12px;
+    font-weight: 800;
+    line-height: 1.15;
+    white-space: nowrap;
     color: var(--m-ink);
   }
 
@@ -2988,33 +3376,210 @@
   }
 
   #calPhoneList .m-cal-card {
+    position: relative;
     display: flex;
+    flex: 0 0 auto;
     flex-direction: column;
     gap: 8px;
+    width: 100%;
+    min-height: min-content;
+    overflow: hidden;
+    padding-left: 14px;
+  }
+
+  #calPhoneList .m-tool-row__id {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  #calPhoneList .m-cal-pct {
+    flex-shrink: 0;
+  }
+
+  #calPhoneList .m-cal-card::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 4px;
+    background: var(--m-line-strong);
+  }
+
+  #calPhoneList .m-cal-card[data-tone="short"]::before,
+  #calPhoneList .m-cal-card[data-tone="pending"]::before {
+    background: #c45c4a;
+  }
+
+  #calPhoneList .m-cal-card[data-tone="partial"]::before,
+  #calPhoneList .m-cal-card[data-tone="overdue"]::before {
+    background: #c7942e;
+  }
+
+  #calPhoneList .m-cal-card[data-tone="ok"]::before,
+  #calPhoneList .m-cal-card[data-tone="dispatched"]::before,
+  #calPhoneList .m-cal-card[data-tone="completed"]::before {
+    background: #2f9e6b;
+  }
+
+  #calPhoneList .m-cal-pct {
+    flex: 0 0 auto;
+    min-height: 26px;
+    padding: 0 8px;
+    border-radius: 999px;
+    background: var(--m-canvas);
+    font-size: 12px;
+    font-weight: 800;
+    line-height: 26px;
+  }
+
+  #calPhoneList .m-cal-next {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "when qty" "hint qty";
+    column-gap: 12px;
+    align-items: center;
+    width: 100%;
+    min-height: 64px;
+    padding: 10px 12px;
+    border: 0;
+    border-radius: 14px;
+    text-align: left;
+    color: inherit;
+  }
+
+  #calPhoneList .m-cal-next__when {
+    grid-area: when;
+    font-size: 13px;
+    font-weight: 700;
+  }
+
+  #calPhoneList .m-cal-next__hint {
+    grid-area: hint;
+    font-size: 12px;
+    font-weight: 600;
+    opacity: 0.8;
+  }
+
+  #calPhoneList .m-cal-next__qty {
+    grid-area: qty;
+    font-size: 22px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+
+  #calPhoneList .m-cal-slot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    min-height: 44px;
+    margin-top: 4px;
+    padding: 0 12px;
+    border: 0;
+    border-radius: 12px;
+    color: var(--m-ink);
+    font-size: 14px;
+    font-weight: 700;
+  }
+
+  #calPhoneList .m-cal-extra {
+    display: flex;
+    flex-direction: column;
+  }
+
+  #calPhoneList .m-cal-extra[hidden] {
+    display: none !important;
+  }
+
+  #calPhoneList .m-cal-clear,
+  #calPhoneList .m-cal-month {
+    margin: 0;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--m-muted);
+  }
+
+  #calPhoneList .m-cal-bar__fill {
+    height: 100%;
+    border-radius: inherit;
+    background: var(--m-ink);
+  }
+
+  #calPhoneList .m-cal-metrics {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+
+  #calPhoneList .m-cal-metrics span {
+    display: block;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--m-muted);
+  }
+
+  #calPhoneList .m-cal-metrics b {
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--m-ink);
+  }
+
+  #calPhoneList .m-cal-details {
+    align-self: flex-start;
+    min-height: 32px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--m-muted);
+    font-size: 12px;
+    font-weight: 700;
   }
 
   #calPhoneList .m-cal-days {
     display: flex;
-    gap: 6px;
+    gap: 4px;
     overflow-x: auto;
-    padding-bottom: 2px;
+    padding: 2px 0;
     -webkit-overflow-scrolling: touch;
   }
 
   #calPhoneList .m-cal-day {
     flex: 0 0 44px;
     width: 44px;
-    min-height: 56px;
+    min-height: 48px;
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
     gap: 1px;
-    padding: 4px 0;
+    padding: 2px 0;
     border: 0;
     border-radius: 12px;
     background: var(--m-canvas);
     color: var(--m-ink);
+  }
+
+  #calPhoneList .m-cal-day.is-quiet {
+    background: transparent;
+  }
+
+  #calPhoneList .m-cal-day.is-quiet b {
+    width: 28px;
+    height: 28px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 999px;
+    background: var(--m-canvas);
+  }
+
+  #calPhoneList .m-cal-day.is-today b {
+    box-shadow: 0 0 0 2px var(--m-ink);
   }
 
   #calPhoneList .m-cal-day__wd {
@@ -3036,7 +3601,6 @@
     text-overflow: ellipsis;
     font-size: 9px;
     font-weight: 700;
-    color: var(--m-muted);
   }
 
   #calPhoneList .m-cal-day--ok,
