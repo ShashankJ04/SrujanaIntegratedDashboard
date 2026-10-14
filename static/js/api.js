@@ -122,6 +122,21 @@ const ApiClient = (() => {
     return handleResponse(res);
   }
 
+  async function getDprDerived(partNo, plannedQty, date, toolNo) {
+    const qs = buildQuery({ partNo, plannedQty, date, toolNo });
+    const res = await fetch(`${BASE}/dpr/derived?${qs}`);
+    return handleResponse(res);
+  }
+
+  async function saveDprRow(payload) {
+    const res = await fetch(`${BASE}/dpr/rows`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    return handleResponse(res);
+  }
+
   async function getDprOptions() {
     const res = await fetch(`${BASE}/dpr/options`);
     return handleResponse(res);
@@ -141,6 +156,25 @@ const ApiClient = (() => {
     const suffix = qs ? `?${qs}` : "";
     const res = await fetch(`${BASE}/dpr/bin-cards${suffix}`);
     return handleResponse(res);
+  }
+
+  async function getPostedBinCards(date) {
+    const qs = buildQuery(date ? { scope: "posted", date } : { scope: "posted" });
+    const res = await fetch(`${BASE}/dpr/bin-cards?${qs}`);
+    return handleResponse(res);
+  }
+
+  async function getBinByToken(qrToken) {
+    const res = await fetch(`${BASE}/dpr/bin/${encodeURIComponent(qrToken)}`);
+    return handleResponse(res);
+  }
+
+  async function readBinQr(file) {
+    const body = new FormData();
+    body.append("photo", file);
+    const res = await fetch(`${BASE}/dpr/bin/scan`, { method: "POST", body });
+    const payload = await handleResponse(res);
+    return (payload && payload.text) || "";
   }
 
   async function getBinCardForm(cardId) {
@@ -173,8 +207,13 @@ const ApiClient = (() => {
     putMachineProduced,
     getMachineBinCards,
     getDprOptions,
+    getDprDerived,
+    saveDprRow,
     postMachineBinCard,
     getPendingBinCards,
+    getPostedBinCards,
+    getBinByToken,
+    readBinQr,
     getBinCardForm,
     postBinCard,
   };

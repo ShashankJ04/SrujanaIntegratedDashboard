@@ -137,8 +137,9 @@
       "queryTemplate": "SELECT  s.ss_name Supplier,  GROUP_CONCAT(st.st_name ORDER BY st.st_name ASC SEPARATOR ', ')  AS SupplyType\nFROM supplier s\nJOIN supplier_types_rel r ON s.ss_id = r.SUPPLIER_ID\nJOIN suppliertype st ON r.SUPPLIER_TYPE_ID = st.st_id\nwhere ss_activeyn='Y'\nGROUP BY s.ss_id, s.ss_name\norder by ss_name;",
       "variables": [],
       "createdAt": "2026-03-22T08:41:06.273Z",
-      "updatedAt": "2026-07-04T12:12:44.595963+00:00",
-      "pinned": true
+      "updatedAt": "2026-10-14T05:37:06.534581+00:00",
+      "pinned": true,
+      "drilldowns": []
     },
     {
       "id": "9698e76a-c43c-41d9-8877-ddf9d1b234d8",
@@ -147,7 +148,7 @@
       "queryTemplate": "SELECT US_FirstName as 'First Name', US_LastName as 'Last Name', US_Login as Login, US_EmpID as 'Emp Id' FROM users where US_CurrentYn = 'Y';",
       "variables": [],
       "createdAt": "2026-03-22T08:44:12.143Z",
-      "updatedAt": "2026-05-17T16:01:31.517813+00:00",
+      "updatedAt": "2026-10-14T05:36:19.398184+00:00",
       "pinned": true
     },
     {
@@ -680,9 +681,9 @@
       "name": "Customer Part Count",
       "queryTemplate": "SELECT\n    cu.cu_name AS `CustomerName`,\n    COUNT(c.co_partno) AS `Count`,\n    cu.cu_id AS `id`\nFROM components c\nLEFT JOIN customer cu\n    ON c.co_custid = cu.cu_id\nWHERE\n    c.co_activeyn = 'Y'\n    AND cu.cu_status = 'R'\nGROUP BY\n    cu.cu_id,\n    cu.cu_name\nORDER BY\n    cu.cu_name;",
       "variables": [],
-      "pinned": true,
+      "pinned": false,
       "createdAt": "2026-07-11T10:54:05.715576+00:00",
-      "updatedAt": "2026-07-13T04:10:30.705866+00:00",
+      "updatedAt": "2026-10-14T05:35:47.779845+00:00",
       "drilldowns": [
         {
           "column": "Count",
@@ -854,9 +855,9 @@
         "year",
         "cust_name"
       ],
-      "pinned": false,
+      "pinned": true,
       "createdAt": "2026-07-25T09:03:19.439464+00:00",
-      "updatedAt": "2026-07-25T09:03:19.439464+00:00"
+      "updatedAt": "2026-10-14T05:34:05.771937+00:00"
     },
     {
       "id": "7fe076e3-6565-478f-b517-a4dcd4f4f1d7",
@@ -1262,9 +1263,9 @@
         "toDate",
         "material"
       ],
-      "pinned": false,
+      "pinned": true,
       "createdAt": "2026-08-27T10:41:45.077729+00:00",
-      "updatedAt": "2026-08-28T10:15:35.782228+00:00"
+      "updatedAt": "2026-10-14T05:34:41.930994+00:00"
     },
     {
       "id": "631da51a-a0b0-43b5-9462-f419835fb17a",

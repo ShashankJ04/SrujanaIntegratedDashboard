@@ -2,6 +2,30 @@
 <section class="ti-section ti-hub-section-fill" data-section="machine-planning" id="section-machine-planning">
   <!-- ── Selector bar ── -->
   <div class="ti-dc-toolbar ti-dc-toolbar--all-in-one">
+    <div class="m-plan-nav m-phone-only">
+      <button type="button" class="m-plan-machine" id="mpPhoneMachineBtn" aria-haspopup="dialog" aria-expanded="false" aria-controls="mpMachineSheet">Machine</button>
+      <input type="month" id="mpPhoneMonth" class="m-plan-month" aria-label="Month" />
+      <button type="button" class="m-plan-icon" id="mpPhoneSearchBtn" aria-label="Search parts" aria-expanded="false" aria-controls="mpPhoneSearch">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+      </button>
+      <button type="button" class="m-plan-icon" id="mpPhoneExport" aria-label="Export to Excel" title="Export to Excel">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="M7 11l5 5 5-5"/><path d="M5 21h14"/></svg>
+      </button>
+      <input type="search" id="mpPhoneSearch" class="m-plan-search" placeholder="Search parts" autocomplete="off" hidden />
+    </div>
+    <div class="m-plan-meta m-phone-only" id="mpPhoneMeta" hidden>
+      <div class="m-plan-kpis" aria-label="Plan summary">
+        <span><small>Days</small><b id="mpPhoneDays">–</b></span>
+        <span><small>Parts</small><b id="mpPhoneParts">–</b></span>
+        <span><small>Ton</small><b id="mpPhoneTon">–</b></span>
+      </div>
+      <div class="m-plan-sort" id="mpPhoneSort" role="group" aria-label="Sort parts">
+        <span>Sort</span>
+        <button type="button" data-mp-sort="priority">Priority</button>
+        <button type="button" data-mp-sort="qty">Qty</button>
+        <button type="button" data-mp-sort="part">Part</button>
+      </div>
+    </div>
     <div class="ti-dc-toolbar-left">
       <span class="ti-dc-icon">⚒️</span>
       <div class="ti-dc-title-block">
@@ -91,7 +115,50 @@
       </table>
     </div>
   </div>
+  <div id="mpPhoneList" class="m-plan-list" hidden></div>
 </section>
+
+<div id="mpMachineSheet" class="m-sheet dpr-hidden" hidden>
+  <button type="button" class="m-sheet__backdrop" id="mpMachineSheetBackdrop" aria-label="Close machines"></button>
+  <div class="m-sheet__panel" role="dialog" aria-modal="true" aria-labelledby="mpMachineSheetTitle">
+    <div class="m-sheet__grab" aria-hidden="true"></div>
+    <div class="m-sheet__head">
+      <h3 id="mpMachineSheetTitle">Machine</h3>
+      <button type="button" class="m-sheet-x" id="mpMachineSheetClose" aria-label="Close">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+    </div>
+    <div class="m-sheet__body" id="mpMachineSheetBody"></div>
+  </div>
+</div>
+
+<div id="mpEditSheet" class="m-sheet dpr-hidden" hidden>
+  <button type="button" class="m-sheet__backdrop" id="mpEditSheetBackdrop" aria-label="Close part"></button>
+  <div class="m-sheet__panel" role="dialog" aria-modal="true" aria-labelledby="mpEditSheetTitle">
+    <div class="m-sheet__grab" aria-hidden="true"></div>
+    <div class="m-sheet__head">
+      <h3 id="mpEditSheetTitle">Part</h3>
+      <button type="button" class="m-sheet-x" id="mpEditSheetClose" aria-label="Close">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+    </div>
+    <div class="m-sheet__body">
+      <label class="m-sheet__label" id="mpEditPartLabel" for="mpEditPart">Part</label>
+      <input type="text" id="mpEditPart" class="ti-input" list="mp-parts-datalist" placeholder="Select part…" autocomplete="off" />
+      <p class="m-sheet__hint" id="mpEditPartName"></p>
+      <label class="m-sheet__label" for="mpEditAddQty">Additional qty</label>
+      <input type="number" id="mpEditAddQty" class="ti-input" inputmode="numeric" value="0" />
+      <label class="m-sheet__label" for="mpEditPriority">Priority</label>
+      <input type="number" id="mpEditPriority" class="ti-input" inputmode="numeric" value="0" />
+      <label class="m-sheet__label" for="mpEditRemarks">Remarks</label>
+      <input type="text" id="mpEditRemarks" class="ti-input" placeholder="Add remarks…" />
+      <div class="m-sheet__foot">
+        <button type="button" class="m-sheet-cta" id="mpEditSave">Save</button>
+        <button type="button" class="m-sheet-btn" id="mpEditRemove">Remove part</button>
+      </div>
+    </div>
+  </div>
+</div>
 
 <style>
   /* ── Excel-style header card ── */

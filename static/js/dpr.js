@@ -1650,7 +1650,7 @@ window.DprPage = (() => {
     phoneLineEditIdx = idx;
     phoneLinePartFetchGen += 1;
     const title = document.getElementById("dprLineSheetTitle");
-    if (title) title.textContent = row.machineLabel || row.machineId || "Edit line";
+    if (title) title.textContent = row.machineLabel || row.machineId || (row.id ? "Edit line" : "New line");
     fillSelectOptions(
       document.getElementById("dprLineMachine"),
       machines,
@@ -1673,6 +1673,16 @@ window.DprPage = (() => {
     setLineSheetHint(document.getElementById("dprLinePartName"), partName || "");
     const remarks = document.getElementById("dprLineRemarks");
     if (remarks) remarks.value = row.remarks || "";
+    const plannedInput = document.getElementById("dprLinePlanned");
+    if (plannedInput) {
+      plannedInput.value =
+        row.plannedQty === null || row.plannedQty === undefined ? "" : String(row.plannedQty);
+    }
+    const producedInput = document.getElementById("dprLineProduced");
+    if (producedInput) {
+      producedInput.value =
+        row.producedQty === null || row.producedQty === undefined ? "" : String(row.producedQty);
+    }
     const tools = Array.isArray(row.tools)
       ? row.tools.map((t) => String(t || "").trim()).filter(Boolean)
       : [];
@@ -1700,6 +1710,8 @@ window.DprPage = (() => {
     const partInput = document.getElementById("dprLinePart");
     const toolSel = document.getElementById("dprLineTool");
     const remarks = document.getElementById("dprLineRemarks");
+    const plannedInput = document.getElementById("dprLinePlanned");
+    const producedInput = document.getElementById("dprLineProduced");
     const prevPart = String(pendingRows[idx].partNo || "").trim();
     const nextPart = String(partInput?.value || "").trim();
     const toolNo = String(toolSel?.value || "").trim();
@@ -1715,6 +1727,15 @@ window.DprPage = (() => {
       pendingRows[idx].operatorLabel = raw === "" ? "" : labelByOperatorId(raw);
     }
     if (remarks) pendingRows[idx].remarks = remarks.value;
+    const readQty = (input) => {
+      if (!input) return null;
+      const raw = String(input.value || "").trim();
+      if (raw === "") return null;
+      const n = Number(raw);
+      return Number.isFinite(n) ? n : null;
+    };
+    pendingRows[idx].plannedQty = readQty(plannedInput);
+    pendingRows[idx].producedQty = readQty(producedInput);
 
     if (nextPart !== prevPart) {
       if (!nextPart) {
@@ -1747,9 +1768,7 @@ window.DprPage = (() => {
         pendingRows[idx].toolNo = chosen;
         await refreshDerived(idx, { selectedToolNo: chosen });
       }
-      closeDprLineSheet();
-      await autoSaveReadyRow(idx, dateVal);
-      render();
+      if (await commitPhoneLine(idx, dateVal)) closeDprLineSheet();
       return;
     }
 
@@ -1764,9 +1783,22 @@ window.DprPage = (() => {
       await refreshDerived(idx, { selectedToolNo: toolNo });
     }
 
-    closeDprLineSheet();
-    await autoSaveReadyRow(idx, dateVal);
-    render();
+    if (await commitPhoneLine(idx, dateVal)) closeDprLineSheet();
+  }
+
+  async function commitPhoneLine(idx, dateVal) {
+    const row = pendingRows[idx];
+    const machineId = String(row?.machineId || "").trim();
+    const partNo = String(row?.partNo || "").trim();
+    if (!machineId || !partNo) {
+      setLineSheetHint(
+        document.getElementById("dprLineToolHint"),
+        "Choose a machine and a part number.",
+        true
+      );
+      return false;
+    }
+    return saveRow(idx, dateVal, { silent: false });
   }
 
   function openDprDeleteSheet(index, id, label) {
@@ -2477,9 +2509,11 @@ window.DprPage = (() => {
       } else {
         render();
       }
+      return true;
     } catch (e) {
       console.error(e);
       setStatus(e.message || (silent ? "Auto-save failed" : "Save failed"), true);
+      return false;
     }
   }
 
@@ -2679,7 +2713,13 @@ window.DprPage = (() => {
     if (addBtn) {
       addBtn.addEventListener("click", () => {
         pendingRows.push(blankEditorRow());
+        const idx = pendingRows.length - 1;
         render();
+        if (hubPhone()) {
+          openDprLineSheet(idx);
+          const machine = document.getElementById("dprLineMachine");
+          if (machine) machine.focus();
+        }
       });
     }
 

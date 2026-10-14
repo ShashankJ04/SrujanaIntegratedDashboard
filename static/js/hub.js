@@ -217,11 +217,18 @@ const Hub = (() => {
     'reports-manage': { title: 'Report management', icon: '🗂️' },
     admin:       { title: 'Administration',  icon: '⚙️' },
   };
-  const _accessRaw = (window.CURRENT_PERMISSIONS && window.CURRENT_PERMISSIONS.access) || [];
-  const ACCESS = new Set(_accessRaw);
-  /* Legacy RBAC stored "reports" — server maps to rept; mirror here if cookie/session still has old shape */
-  if (ACCESS.has('reports')) ACCESS.add('rept');
-  const PLUS_ACCESS = new Set((window.CURRENT_PERMISSIONS && window.CURRENT_PERMISSIONS.plusAccess) || []);
+  let ACCESS = new Set();
+  let PLUS_ACCESS = new Set();
+
+  function loadAccessSets() {
+    const raw = (window.CURRENT_PERMISSIONS && window.CURRENT_PERMISSIONS.access) || [];
+    ACCESS = new Set(raw);
+    /* Legacy RBAC stored "reports" — server maps to rept; mirror here if the payload still has the old key */
+    if (ACCESS.has('reports')) ACCESS.add('rept');
+    PLUS_ACCESS = new Set((window.CURRENT_PERMISSIONS && window.CURRENT_PERMISSIONS.plusAccess) || []);
+  }
+
+  loadAccessSets();
 
   function canAccessSection(section) {
     if (section === 'overview') return true;
@@ -260,7 +267,19 @@ const Hub = (() => {
       link.setAttribute('aria-hidden', allowed ? 'false' : 'true');
       if (!allowed) link.classList.remove('active');
     });
+    utils.$$('.m-tabbar__link[data-section]').forEach(link => {
+      const allowed = canAccessSection(link.dataset.section);
+      link.hidden = !allowed;
+      link.style.display = allowed ? '' : 'none';
+      link.setAttribute('aria-hidden', allowed ? 'false' : 'true');
+      if (!allowed) link.classList.remove('active');
+    });
   }
+
+  window.__hubApplyNav = function () {
+    loadAccessSets();
+    applyNavVisibility();
+  };
 
   function getReportIdFromLocation() {
     return new URLSearchParams(window.location.search).get('report');
@@ -469,17 +488,69 @@ const Hub = (() => {
     }
   }
 
+  const REPORTS_CATALOG_KEY = 'hub.reportsCatalog.v1';
+
+  function readReportsCatalogCache() {
+    try {
+      const raw = sessionStorage.getItem(REPORTS_CATALOG_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed.hash !== 'string' || !Array.isArray(parsed.groups)) return null;
+      return parsed;
+    } catch {
+      return null;
+    }
+  }
+
+  function writeReportsCatalogCache(payload) {
+    try {
+      sessionStorage.setItem(REPORTS_CATALOG_KEY, JSON.stringify({
+        hash: payload.hash,
+        groups: payload.groups || [],
+      }));
+    } catch {
+      /* sessionStorage can be full or blocked */
+    }
+  }
+
+  function findCachedReport(reportId) {
+    const id = String(reportId || '');
+    if (!id) return null;
+    const cached = readReportsCatalogCache();
+    if (!cached) return null;
+    for (const group of cached.groups) {
+      const hit = (group.reports || []).find((report) => String(report.id) === id);
+      if (hit) return hit;
+    }
+    return null;
+  }
+
+  async function ensureReportsCatalog() {
+    const cached = readReportsCatalogCache();
+    let hash = '';
+    try {
+      const rev = await api.get('/api/reports/revision');
+      hash = rev && rev.hash ? String(rev.hash) : '';
+    } catch {
+      hash = '';
+    }
+    if (hash && cached && cached.hash === hash) return cached.groups;
+    const catalog = await api.get('/api/reports/catalog?pinnedOnly=1');
+    writeReportsCatalogCache(catalog || {});
+    return (catalog && catalog.groups) || [];
+  }
+
   let reportsTreeStarted = false;
   async function loadReportsSidebarTree() {
     const tree = document.getElementById('ti-nav-reports-tree');
     const flyoutInner = document.getElementById('ti-reports-flyout-inner');
     if (!tree && !flyoutInner) return;
     try {
-      const groups = await api.get('/api/reports/groups');
+      const groups = await ensureReportsCatalog();
       const bundles = [];
       for (const g of (groups || [])) {
-        const reports = await api.get(`/api/reports/reports?groupId=${encodeURIComponent(g.id)}&pinnedOnly=1`);
-        if (reports && reports.length) bundles.push({ g, reports });
+        const reports = g.reports || [];
+        if (reports.length) bundles.push({ g, reports });
       }
       const fill = (container) => {
         if (!container) return;
@@ -1085,6 +1156,10 @@ const Hub = (() => {
     SECTIONS,
     getTheme: () => currentTheme,
     refreshReportsNav: loadReportsSidebarTree,
+    reportsCatalog: {
+      ensure: ensureReportsCatalog,
+      find: findCachedReport,
+    },
   };
 })();
 

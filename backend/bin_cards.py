@@ -6,6 +6,7 @@ card with the same writes as ERP ``insertProductionEntry``.
 
 from __future__ import annotations
 
+import secrets
 from datetime import date, datetime
 from typing import Any, Dict, List, Optional, Sequence
 
@@ -66,7 +67,52 @@ def ensure_dpr_bin_cards_table() -> None:
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
         """
     )
+    _ensure_bin_card_columns()
     _TABLE_READY = True
+
+
+def _column_exists(name: str) -> bool:
+    row = fetch_one(
+        """
+        SELECT COUNT(*) AS c
+        FROM information_schema.COLUMNS
+        WHERE TABLE_SCHEMA = DATABASE()
+          AND TABLE_NAME = 'dpr_bin_cards'
+          AND COLUMN_NAME = %s
+        """,
+        (name,),
+    )
+    return bool(row and int(row.get("c") or 0) > 0)
+
+
+def _ensure_bin_card_columns() -> None:
+    if not _column_exists("qr_token"):
+        execute(
+            "ALTER TABLE dpr_bin_cards ADD COLUMN qr_token VARCHAR(64) NULL AFTER id"
+        )
+    if not _column_exists("machine_qty"):
+        execute(
+            "ALTER TABLE dpr_bin_cards ADD COLUMN machine_qty DECIMAL(18, 4) NULL AFTER bins_count"
+        )
+    index = fetch_one(
+        """
+        SELECT COUNT(*) AS c
+        FROM information_schema.STATISTICS
+        WHERE TABLE_SCHEMA = DATABASE()
+          AND TABLE_NAME = 'dpr_bin_cards'
+          AND INDEX_NAME = 'uq_dpr_bin_qr'
+        """
+    )
+    missing = fetch_all(
+        "SELECT id FROM dpr_bin_cards WHERE qr_token IS NULL OR qr_token = ''"
+    )
+    for row in missing:
+        execute(
+            "UPDATE dpr_bin_cards SET qr_token = %s WHERE id = %s",
+            (secrets.token_urlsafe(16), int(row["id"])),
+        )
+    if not index or int(index.get("c") or 0) == 0:
+        execute("ALTER TABLE dpr_bin_cards ADD UNIQUE KEY uq_dpr_bin_qr (qr_token)")
 
 
 def _iso_date(value: Any) -> str:
@@ -101,9 +147,18 @@ def _card_row(row: Dict[str, Any]) -> Dict[str, Any]:
         "partName": str(row.get("part_name") or ""),
         "compId": int(row.get("comp_id") or 0),
         "binsCount": int(row["bins_count"]) if row.get("bins_count") is not None else None,
+        "machineQty": _num(row.get("machine_qty")),
+        "qrToken": str(row.get("qr_token") or "") or None,
+        "heatNo": str(row.get("heat_no") or "") or None,
+        "toolNo": str(row.get("tool_no") or "") or None,
         "status": str(row.get("status") or ""),
         "producedQty": _num(row.get("produced_qty")),
         "weightKg": _num(row.get("weight_kg")),
+        "sfRejectNos": _num(row.get("sf_reject_nos")),
+        "sfRejectKg": _num(row.get("sf_reject_kg")),
+        "wastageNos": _num(row.get("wastage_nos")),
+        "wastageKg": _num(row.get("wastage_kg")),
+        "scrapKg": _num(row.get("scrap_qty")),
         "lotNo": str(row.get("lot_no") or "") or None,
         "pdId": int(row["pd_id"]) if row.get("pd_id") else None,
         "createdAt": _iso_dt(row.get("created_at")),
@@ -112,15 +167,18 @@ def _card_row(row: Dict[str, Any]) -> Dict[str, Any]:
 
 _CARD_SELECT = """
     SELECT
-        b.id, b.production_date, b.machine_id, b.op_id, b.part_no, b.comp_id,
-        b.bins_count, b.status, b.produced_qty, b.weight_kg, b.lot_no, b.pd_id,
-        b.created_at,
+        b.id, b.qr_token, b.production_date, b.machine_id, b.op_id, b.part_no, b.comp_id,
+        b.bins_count, b.machine_qty, b.status, b.produced_qty, b.weight_kg, b.heat_no,
+        b.sf_reject_nos, b.sf_reject_kg, b.wastage_nos, b.wastage_kg, b.scrap_qty,
+        b.lot_no, b.pd_id, b.created_at,
         COALESCE(o.OP_NAME, '') AS operator_name,
         COALESCE(pn.part_name, '') AS part_name,
-        COALESCE(m.MCM_Name, '') AS machine_name
+        COALESCE(m.MCM_Name, '') AS machine_name,
+        COALESCE(ct.CT_TOOLNO, '') AS tool_no
     FROM dpr_bin_cards b
     LEFT JOIN operators o ON o.OP_ID = b.op_id
     LEFT JOIN machinemaster m ON m.MCM_Id = b.machine_id
+    LEFT JOIN components_tool ct ON ct.CT_ID = b.tool_id
     LEFT JOIN (
         SELECT TRIM(co_partNo) AS part_no, MIN(CO_PARTNAME) AS part_name
         FROM components
@@ -165,6 +223,41 @@ def list_pending_bin_cards(production_date: Optional[str] = None) -> List[Dict[s
     return [_card_row(r) for r in rows]
 
 
+def list_posted_bin_cards(production_date: Optional[str] = None, limit: int = 40) -> List[Dict[str, Any]]:
+    ensure_dpr_bin_cards_table()
+    if production_date:
+        rows = fetch_all(
+            _CARD_SELECT
+            + """
+            WHERE b.status = 'posted' AND b.production_date = %s
+            ORDER BY b.id DESC
+            """,
+            (production_date,),
+        )
+    else:
+        rows = fetch_all(
+            _CARD_SELECT
+            + """
+            WHERE b.status = 'posted'
+            ORDER BY b.posted_at DESC, b.id DESC
+            LIMIT %s
+            """,
+            (int(limit),),
+        )
+    return [_card_row(r) for r in rows]
+
+
+def get_bin_card_by_token(qr_token: str) -> Optional[Dict[str, Any]]:
+    ensure_dpr_bin_cards_table()
+    tok = str(qr_token or "").strip()
+    if not tok:
+        return None
+    row = fetch_one(_CARD_SELECT + " WHERE b.qr_token = %s", (tok,))
+    if not row:
+        return None
+    return _card_row(row)
+
+
 def _component_id_for_part(part_no: str) -> int:
     row = fetch_one(
         """
@@ -186,6 +279,7 @@ def create_bin_card(
     production_date: str,
     operator_id: int,
     part_no: str,
+    machine_qty: Any,
     created_by: int,
 ) -> Dict[str, Any]:
     ensure_dpr_bin_cards_table()
@@ -199,6 +293,27 @@ def create_bin_card(
         raise ValueError("Invalid production date")
     if production_date != date.today().isoformat():
         raise ValueError("Bin cards can only be started for today")
+    qty = None
+    if machine_qty not in (None, ""):
+        try:
+            qty = float(machine_qty)
+        except (TypeError, ValueError):
+            raise ValueError("Produced qty is not a number")
+        if qty < 0:
+            raise ValueError("Produced qty cannot be negative")
+        if qty == 0:
+            qty = None
+    already = fetch_one(
+        """
+        SELECT id FROM dpr_bin_cards
+        WHERE machine_id = %s AND production_date = %s AND part_no = %s
+          AND status <> 'void'
+        LIMIT 1
+        """,
+        (mid, production_date, part),
+    )
+    if already:
+        raise ValueError("This part is already in a bin. Print the existing tag.")
 
     operators = {int(o["id"]) for o in get_dpr_operator_options()}
     if int(operator_id) not in operators:
@@ -211,10 +326,20 @@ def create_bin_card(
     new_id = execute_insert(
         """
         INSERT INTO dpr_bin_cards
-            (production_date, machine_id, op_id, part_no, comp_id, status, created_by)
-        VALUES (%s, %s, %s, %s, %s, 'pending', %s)
+            (qr_token, production_date, machine_id, op_id, part_no, comp_id,
+             machine_qty, status, created_by)
+        VALUES (%s, %s, %s, %s, %s, %s, %s, 'pending', %s)
         """,
-        (production_date, mid, int(operator_id), part, comp_id, int(created_by)),
+        (
+            secrets.token_urlsafe(16),
+            production_date,
+            mid,
+            int(operator_id),
+            part,
+            comp_id,
+            qty,
+            int(created_by),
+        ),
     )
     row = fetch_one(_CARD_SELECT + " WHERE b.id = %s", (new_id,))
     if not row:
@@ -372,6 +497,46 @@ def _rejection_types() -> List[Dict[str, Any]]:
     ]
 
 
+def _remaining_pieces(
+    sm_id: int, comp_id: int, ps_id: int, tool_id: int, rm_id: int, heat_no: str
+) -> float:
+    issued_row = fetch_one(
+        """
+        SELECT ROUND(COALESCE(SUM(
+            CASE WHEN RT_Movement = 'O' THEN RT_Qty
+                 WHEN RT_Movement = 'I' THEN -RT_QTY END
+        ), 0) * (
+            (1 / ((MT_Density * MM_Thickness) * MM_StripWidth))
+            * ((1000 * CT_NO_OF_CAVITY) / CT_Pitch)
+        )) AS aval_qty
+        FROM rm_transaction
+        INNER JOIN rm_inwarddetails ON RD_ID = RT_RDID
+        INNER JOIN materialmaster ON RT_RMID = MM_Id
+        INNER JOIN components_tool ON MM_Id = CT_RMID
+        INNER JOIN materialtypemaster ON MM_MTID = MT_Id
+        WHERE RD_SMID = %s
+          AND RD_CompId = %s
+          AND CT_Id = %s
+          AND MM_Id = %s
+          AND RT_MovementType = 3
+          AND RD_HeatNo = %s
+        GROUP BY RT_RMID
+        """,
+        (sm_id, comp_id, tool_id, rm_id, heat_no),
+    )
+    issued = None if not issued_row or issued_row.get("aval_qty") is None else float(issued_row["aval_qty"])
+    used_row = fetch_one(
+        """
+        SELECT SUM(PD_PRODQTY) AS used_qty
+        FROM production_details
+        WHERE PD_PSID = %s AND PD_RMID = %s AND PD_HEATNO = %s
+        """,
+        (ps_id, rm_id, heat_no),
+    )
+    used = float((used_row or {}).get("used_qty") or 0)
+    return available_pieces(issued, used)
+
+
 def get_bin_card_form(card_id: int) -> Dict[str, Any]:
     ensure_dpr_bin_cards_table()
     row = fetch_one(_CARD_SELECT + " WHERE b.id = %s", (int(card_id),))
@@ -394,13 +559,42 @@ def get_bin_card_form(card_id: int) -> Dict[str, Any]:
         heats = _heats(int(schedule["sm_id"]), int(schedule["comp_id"]), plant_id)
     except ValueError as exc:
         schedule_error = str(exc)
+    availability: List[Dict[str, Any]] = []
+    if schedule:
+        for tool in tools:
+            for heat in heats:
+                if heat.get("rmId") is None:
+                    continue
+                if tool.get("rmId") is not None and int(tool["rmId"]) != int(heat["rmId"]):
+                    continue
+                availability.append(
+                    {
+                        "toolId": tool["id"],
+                        "heatNo": heat["heatNo"],
+                        "pieces": _remaining_pieces(
+                            int(schedule["sm_id"]),
+                            int(schedule["comp_id"]),
+                            int(schedule["ps_id"]),
+                            int(tool["id"]),
+                            int(heat["rmId"]),
+                            heat["heatNo"],
+                        ),
+                    }
+                )
     return {
         "card": card,
         "tools": tools,
         "heats": heats,
+        "availability": availability,
         "rejectionTypes": _rejection_types(),
         "scheduleError": schedule_error,
     }
+
+
+def _whole_number(value: float, label: str) -> int:
+    if abs(value - round(value)) > 1e-6:
+        raise ValueError(f"{label} must be a whole number")
+    return int(round(value))
 
 
 def _require_nonneg(payload: Dict[str, Any], key: str, label: str) -> float:
@@ -494,19 +688,18 @@ def post_bin_card(
     if bins_count < 1:
         raise ValueError("Bins must be at least 1")
 
-    produced = _require_nonneg(payload, "producedQty", "qty (nos)")
+    produced = _whole_number(_require_nonneg(payload, "producedQty", "qty (nos)"), "qty (nos)")
     if produced <= 0:
         raise ValueError("Qty must be greater than 0")
     weight = _require_nonneg(payload, "weightKg", "weight (kg)")
-    sf_nos = _require_nonneg(payload, "sfRejectNos", "shopfloor rejection (nos)")
     sf_kg = _require_nonneg(payload, "sfRejectKg", "shopfloor rejection (kg)")
-    waste_nos = _require_nonneg(payload, "wastageNos", "setup wastage (nos)")
+    waste_nos = _whole_number(
+        _require_nonneg(payload, "wastageNos", "setup wastage (nos)"), "setup wastage (nos)"
+    )
     waste_kg = _require_nonneg(payload, "wastageKg", "setup wastage (kg)")
-    scrap = _require_nonneg(payload, "scrapQty", "scrap qty")
-    if sf_nos == 0 and sf_kg > 0:
-        raise ValueError("Enter shopfloor rejection pieces before the kg")
-    if sf_nos > produced:
-        raise ValueError("Shopfloor rejection cannot exceed qty")
+    scrap = _require_nonneg(payload, "scrapQty", "scrap (kg)")
+    if waste_nos == 0 and waste_kg > 0:
+        raise ValueError("Enter setup wastage pieces before the kg")
 
     heat_no = str(payload.get("heatNo") or "").strip()
     if not heat_no:
@@ -531,12 +724,17 @@ def post_bin_card(
             raise ValueError("Rejection reasons are invalid")
         if rej_qty <= 0 or rej_type <= 0:
             continue
-        reasons.append({"rejectionTypeId": rej_type, "quantity": rej_qty})
-        reason_sum += rej_qty
-    if reasons and sf_nos <= 0:
-        raise ValueError("Enter shopfloor rejection pieces before a reason")
-    if reason_sum - sf_nos > 1e-6:
-        raise ValueError("Rejection reasons cannot exceed shopfloor rejection")
+        qty_nos = _whole_number(rej_qty, "rejection quantity")
+        if any(r["rejectionTypeId"] == rej_type for r in reasons):
+            raise ValueError("Each rejection type can be used once")
+        reasons.append({"rejectionTypeId": rej_type, "quantity": qty_nos})
+        reason_sum += qty_nos
+    # Java updateProductionEntry sets SF reject pieces to the sum of the reason rows.
+    sf_nos = int(reason_sum)
+    if sf_nos > produced:
+        raise ValueError("Shopfloor rejection cannot exceed qty")
+    if sf_nos == 0 and sf_kg > 0:
+        raise ValueError("Add a rejection reason before the rejection kg")
 
     with get_cursor() as cursor:
         cursor.execute(
@@ -586,43 +784,14 @@ def post_bin_card(
                 if reason["rejectionTypeId"] not in known:
                     raise ValueError("Rejection type is not valid")
 
-        cursor.execute(
-            """
-            SELECT ROUND(COALESCE(SUM(
-                CASE WHEN RT_Movement = 'O' THEN RT_Qty
-                     WHEN RT_Movement = 'I' THEN -RT_QTY END
-            ), 0) * (
-                (1 / ((MT_Density * MM_Thickness) * MM_StripWidth))
-                * ((1000 * CT_NO_OF_CAVITY) / CT_Pitch)
-            )) AS aval_qty
-            FROM rm_transaction
-            INNER JOIN rm_inwarddetails ON RD_ID = RT_RDID
-            INNER JOIN materialmaster ON RT_RMID = MM_Id
-            INNER JOIN components_tool ON MM_Id = CT_RMID
-            INNER JOIN materialtypemaster ON MM_MTID = MT_Id
-            WHERE RD_SMID = %s
-              AND RD_CompId = %s
-              AND CT_Id = %s
-              AND MM_Id = %s
-              AND RT_MovementType = 3
-              AND RD_HeatNo = %s
-            GROUP BY RT_RMID
-            """,
-            (int(schedule["sm_id"]), int(schedule["comp_id"]), tool_id, rm_id, heat_no),
+        remaining = _remaining_pieces(
+            int(schedule["sm_id"]),
+            int(schedule["comp_id"]),
+            int(schedule["ps_id"]),
+            tool_id,
+            rm_id,
+            heat_no,
         )
-        issued_row = cursor.fetchone()
-        issued = None if not issued_row or issued_row.get("aval_qty") is None else float(issued_row["aval_qty"])
-        cursor.execute(
-            """
-            SELECT SUM(PD_PRODQTY) AS used_qty
-            FROM production_details
-            WHERE PD_PSID = %s AND PD_RMID = %s AND PD_HEATNO = %s
-            """,
-            (int(schedule["ps_id"]), rm_id, heat_no),
-        )
-        used_row = cursor.fetchone() or {}
-        used = float(used_row.get("used_qty") or 0)
-        remaining = available_pieces(issued, used)
         if produced - remaining > 1e-6:
             raise ValueError(
                 f"Qty exceeds RM available for this batch ({remaining:g} nos left)"
@@ -656,7 +825,7 @@ def post_bin_card(
             )
         lot_number = f"LN/{plant_id}/{fiscal}/{rn_number}"
         posted_at = datetime.now().replace(microsecond=0)
-        pd_date = datetime.combine(on, posted_at.time())
+        pd_date = posted_at
         batch_no = heat.get("batchNo") or None
         comp_id = int(schedule["comp_id"])
         ps_id = int(schedule["ps_id"])
@@ -720,7 +889,7 @@ def post_bin_card(
                 (comp_id, on, int(user_id), lot_number, pd_id, plant_id, sf_nos, sf_kg),
             )
 
-        if scrap > 0:
+        if waste_nos > 0:
             cursor.execute(
                 """
                 SELECT MM_mtId AS mt_id
@@ -821,4 +990,24 @@ def post_bin_card(
         "lotNumber": lot_number,
         "pdId": pd_id,
         "card": _card_row(saved) if saved else None,
+    }
+
+
+def bin_tag_copies(qr_token: str, bins: Optional[int] = None) -> Dict[str, Any]:
+    """Pages for the identification tag. Pending prints one; posted prints one per bin."""
+    card = get_bin_card_by_token(qr_token)
+    if not card:
+        raise ValueError("Tag not found")
+    posted = card["status"] == "posted"
+    if posted:
+        count = int(bins) if bins else int(card.get("binsCount") or 1)
+    else:
+        count = 1
+    if count < 1:
+        raise ValueError("Bins must be at least 1")
+    count = min(count, 50)
+    return {
+        "card": card,
+        "posted": posted,
+        "copies": [{"index": i, "total": count} for i in range(1, count + 1)],
     }

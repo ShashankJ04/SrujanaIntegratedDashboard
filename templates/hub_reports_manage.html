@@ -1,6 +1,10 @@
 <!-- Report management (REPT+) — groups + definitions; Run opens viewer section -->
 
 <section class="ti-section ti-hub-section-fill ti-reports-manage" data-section="reports-manage" id="section-reports-manage">
+  <div class="m-rpt-nav m-phone-only">
+    <button type="button" class="m-rpt-group" id="rptPhoneGroup" aria-haspopup="dialog" aria-expanded="false" aria-controls="rptGroupSheet">Groups</button>
+    <button type="button" class="m-rpt-add" id="rptPhoneAddGroup">+ Group</button>
+  </div>
   <div class="ti-reports-manage__intro ti-flex-between ti-mb-16" style="flex-wrap:wrap;gap:12px">
     <div>
       <h2 style="font-size:18px;font-weight:800;color:var(--ti-text-bright)">Report management</h2>
@@ -32,6 +36,20 @@
     </div>
   </div>
 </section>
+
+<div id="rptGroupSheet" class="m-sheet dpr-hidden" hidden>
+  <button type="button" class="m-sheet__backdrop" id="rptGroupSheetBackdrop" aria-label="Close groups"></button>
+  <div class="m-sheet__panel" role="dialog" aria-modal="true" aria-labelledby="rptGroupSheetTitle">
+    <div class="m-sheet__grab" aria-hidden="true"></div>
+    <div class="m-sheet__head">
+      <h3 id="rptGroupSheetTitle">Groups</h3>
+      <button type="button" class="m-sheet-x" id="rptGroupSheetClose" aria-label="Close">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+    </div>
+    <div class="m-sheet__body" id="rptGroupSheetBody"></div>
+  </div>
+</div>
 
 <div class="ti-modal-overlay" id="rptGroupModal">
   <div class="ti-modal ti-modal-sm">
@@ -202,6 +220,11 @@
       div.addEventListener('mouseleave', () => { if (g.id !== selectedGroupId) div.style.background = ''; });
       el.appendChild(div);
     });
+    const phoneGroup = document.getElementById('rptPhoneGroup');
+    if (phoneGroup) {
+      const group = groups.find(g => g.id === selectedGroupId);
+      phoneGroup.textContent = group ? group.name : 'Groups';
+    }
   }
 
   async function loadReports() {
@@ -837,5 +860,44 @@
   renderNoFormatColumns();
   renderExpansionRule();
   loadGroups();
+
+  (function bindPhoneManage() {
+    const sheet = document.getElementById('rptGroupSheet');
+    const body = document.getElementById('rptGroupSheetBody');
+    const btn = document.getElementById('rptPhoneGroup');
+    if (!sheet || !body || !btn) return;
+    function closeSheet() {
+      sheet.hidden = true;
+      sheet.classList.add('dpr-hidden');
+      btn.setAttribute('aria-expanded', 'false');
+    }
+    function esc(s) {
+      return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+    }
+    btn.addEventListener('click', () => {
+      if (!groups.length) {
+        body.innerHTML = '<p class="m-list-empty">No groups yet.</p>';
+      } else {
+        body.innerHTML = groups.map(g => {
+          const on = g.id === selectedGroupId ? ' is-on' : '';
+          return `<button type="button" class="m-plan-machine-opt${on}" data-rpt-group="${esc(g.id)}">${esc(g.name)}</button>`;
+        }).join('');
+      }
+      sheet.hidden = false;
+      sheet.classList.remove('dpr-hidden');
+      btn.setAttribute('aria-expanded', 'true');
+    });
+    document.getElementById('rptGroupSheetClose')?.addEventListener('click', closeSheet);
+    document.getElementById('rptGroupSheetBackdrop')?.addEventListener('click', closeSheet);
+    body.addEventListener('click', (e) => {
+      const pick = e.target.closest('[data-rpt-group]');
+      if (!pick) return;
+      closeSheet();
+      selectGroup(pick.getAttribute('data-rpt-group'));
+    });
+    document.getElementById('rptPhoneAddGroup')?.addEventListener('click', () => {
+      document.getElementById('rptAddGroupBtn')?.click();
+    });
+  })();
 })();
 </script>

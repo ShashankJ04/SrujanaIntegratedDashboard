@@ -75,6 +75,19 @@ def list_groups():
     return jsonify(reports_store.get_groups())
 
 
+@reports_bp.route("/revision", methods=["GET"])
+@require_access("rept")
+def reports_revision():
+    return jsonify({"hash": reports_store.content_hash()})
+
+
+@reports_bp.route("/catalog", methods=["GET"])
+@require_access("rept")
+def reports_catalog():
+    pinned_only = request.args.get("pinnedOnly", "").strip().lower() in ("1", "true", "yes")
+    return jsonify(reports_store.get_catalog(pinned_only=pinned_only))
+
+
 @reports_bp.route("/groups", methods=["POST"])
 @require_plus_access("rept_plus")
 def create_group():

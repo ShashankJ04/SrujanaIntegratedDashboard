@@ -1,4 +1,5 @@
 <!-- Hub Admin Section — RBAC Admin -->
+<div id="rbac-root">
 <div class="ti-flex-between ti-mb-24" style="flex-wrap:wrap;gap:12px">
   <div class="ti-flex ti-gap-12" style="align-items:center">
     <span style="font-size:24px">⚙️</span>
@@ -29,11 +30,35 @@
     <tbody id="rbacTbody"></tbody>
   </table>
 </div>
+<div class="m-rbac-switch m-phone-only" id="rbacPhoneMode" role="group" aria-label="Admin view">
+  <button type="button" data-rbac-mode="users" class="is-on">Users</button>
+  <button type="button" data-rbac-mode="perms">Permissions</button>
+</div>
+<div id="rbacPhoneList" class="m-phone-only"></div>
+</div>
+
+<div id="rbacPermSheet" class="m-sheet dpr-hidden" hidden>
+  <button type="button" class="m-sheet__backdrop" id="rbacPermBackdrop" aria-label="Close user"></button>
+  <div class="m-sheet__panel" role="dialog" aria-modal="true" aria-labelledby="rbacPermTitle">
+    <div class="m-sheet__grab" aria-hidden="true"></div>
+    <div class="m-sheet__head">
+      <h3 id="rbacPermTitle">Access</h3>
+      <button type="button" class="m-sheet-x" id="rbacPermClose" aria-label="Close">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+    </div>
+    <div class="m-sheet__body" id="rbacPermBody"></div>
+  </div>
+</div>
 
 <script>
 (function() {
   const DASH_KEYS = ['tools','preventive_maintenance','life_report','production','rm_variance','rept','scdl','lw'];
   const PLUS_KEYS = ['preventive_maintenance','edit_dpr','edit_buffer','rept_plus','rm_correction_plus','lw_plus'];
+  const DASH_LABELS = { tools: 'Tools', preventive_maintenance: 'PM', life_report: 'Life', production: 'Prod', rm_variance: 'RM', rept: 'REPT', scdl: 'SCDL', lw: 'LW' };
+  const PLUS_LABELS = { preventive_maintenance: 'PM+', edit_dpr: 'DPR+', edit_buffer: 'Buf+', rept_plus: 'REPT+', rm_correction_plus: 'RM+', lw_plus: 'LW+' };
+  let phoneMode = 'users';
+  let phoneUsers = [];
 
   let allUsers = [], rbacUsers = [];
 
@@ -95,12 +120,188 @@
           const idx = rbacUsers.findIndex(r => r.userId === u.id);
           if (idx >= 0) { rbacUsers[idx].access = access; rbacUsers[idx].plusAccess = plusAccess; }
           else { rbacUsers.push({ userId: u.id, login: u.login, access, plusAccess }); }
+          syncSelfMenu(u, access, plusAccess);
         } catch(err) { showSnackbar(err.message); }
       });
     });
 
     document.getElementById('rbacTableWrap').style.display = 'block';
+    renderPhone(filtered);
   }
+
+  function renderPhone(filtered) {
+    phoneUsers = filtered;
+    if (phoneMode === 'perms') renderPhonePerms(filtered);
+    else renderPhoneUsers(filtered);
+  }
+
+  function userHasPerm(u, key, type) {
+    const rbac = getUserRBAC(u.id);
+    const list = type === 'plus' ? (rbac.plusAccess || []) : (rbac.access || []);
+    return list.includes(key);
+  }
+
+  function esc(s) {
+    return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+  }
+
+  function renderPhoneUsers(filtered) {
+    const list = document.getElementById('rbacPhoneList');
+    if (!list) return;
+    if (!filtered.length) {
+      list.innerHTML = '<p class="m-list-empty">No users match.</p>';
+      return;
+    }
+    list.innerHTML = filtered.map(u => {
+      const name = `${u.firstName || ''} ${u.lastName || ''}`.trim();
+      return `<button type="button" class="m-plan-card m-rbac-card" data-user-id="${u.id}">
+        <span class="m-plan-card__id">${esc(u.login)}</span>
+        <span class="m-plan-card__name">${esc(name)}</span>
+      </button>`;
+    }).join('');
+  }
+
+  function renderPhonePerms(filtered) {
+    const list = document.getElementById('rbacPhoneList');
+    if (!list) return;
+    const items = [
+      ...DASH_KEYS.map(key => ({ key, type: 'access', label: DASH_LABELS[key] })),
+      ...PLUS_KEYS.map(key => ({ key, type: 'plus', label: PLUS_LABELS[key] })),
+    ];
+    list.innerHTML = items.map(p => {
+      const n = filtered.filter(u => userHasPerm(u, p.key, p.type)).length;
+      return `<button type="button" class="m-plan-card m-rbac-card" data-perm="${p.key}" data-perm-type="${p.type}">
+        <span class="m-plan-card__id">${esc(p.label)}</span>
+        <b class="m-rbac-count">${n}</b>
+      </button>`;
+    }).join('');
+  }
+
+  function closePermSheet() {
+    const sheet = document.getElementById('rbacPermSheet');
+    if (!sheet) return;
+    sheet.hidden = true;
+    sheet.classList.add('dpr-hidden');
+  }
+
+  function openPermSheet(userId) {
+    const u = allUsers.find(x => Number(x.id) === Number(userId));
+    if (!u) return;
+    const rbac = getUserRBAC(u.id);
+    const title = document.getElementById('rbacPermTitle');
+    const body = document.getElementById('rbacPermBody');
+    const sheet = document.getElementById('rbacPermSheet');
+    if (!body || !sheet) return;
+    if (title) title.textContent = u.login;
+    const checks = (keys, labels, type, selected) => keys.map(key => {
+      const on = selected.includes(key) ? ' checked' : '';
+      return `<label class="m-rbac-check"><input type="checkbox"${on} data-key="${key}" data-type="${type}"><span>${labels[key] || key}</span></label>`;
+    }).join('');
+    body.innerHTML = `<p class="m-sheet__label">Access</p><div class="m-rbac-grid">${checks(DASH_KEYS, DASH_LABELS, 'access', rbac.access || [])}</div>
+      <p class="m-sheet__label">Plus</p><div class="m-rbac-grid">${checks(PLUS_KEYS, PLUS_LABELS, 'plus', rbac.plusAccess || [])}</div>
+      <button type="button" class="m-sheet-cta" id="rbacPermSave">Save</button>`;
+    sheet.hidden = false;
+    sheet.classList.remove('dpr-hidden');
+    body.querySelector('#rbacPermSave')?.addEventListener('click', () => saveFrom(u, body));
+  }
+
+  function syncSelfMenu(u, access, plusAccess) {
+    const me = window.CURRENT_USER || {};
+    const myId = Number(me.userId || me.id || 0);
+    if (Number(u.id) !== myId) return;
+    window.CURRENT_PERMISSIONS = { access: access.slice(), plusAccess: plusAccess.slice() };
+    if (window.__hubApplyNav) window.__hubApplyNav();
+  }
+
+  async function saveFrom(u, root) {
+    const access = [];
+    const plusAccess = [];
+    root.querySelectorAll('input[data-type="access"]').forEach(cb => { if (cb.checked) access.push(cb.dataset.key); });
+    root.querySelectorAll('input[data-type="plus"]').forEach(cb => { if (cb.checked) plusAccess.push(cb.dataset.key); });
+    try {
+      await apiPut('/api/admin/rbac/' + u.id, { login: u.login, access, plusAccess });
+      showSnackbar(`Saved for ${u.login}`);
+      const idx = rbacUsers.findIndex(r => r.userId === u.id);
+      if (idx >= 0) { rbacUsers[idx].access = access; rbacUsers[idx].plusAccess = plusAccess; }
+      else { rbacUsers.push({ userId: u.id, login: u.login, access, plusAccess }); }
+      syncSelfMenu(u, access, plusAccess);
+      closePermSheet();
+    } catch (err) { showSnackbar(err.message); }
+  }
+
+  function openPermMembers(key, type) {
+    const title = document.getElementById('rbacPermTitle');
+    const body = document.getElementById('rbacPermBody');
+    const sheet = document.getElementById('rbacPermSheet');
+    if (!body || !sheet) return;
+    const label = type === 'plus' ? PLUS_LABELS[key] : DASH_LABELS[key];
+    if (title) title.textContent = label || key;
+    const people = phoneUsers.length ? phoneUsers : allUsers;
+    body.innerHTML = `<p class="m-sheet__label">Who has this</p>` + people.map(u => {
+      const name = `${u.firstName || ''} ${u.lastName || ''}`.trim();
+      const on = userHasPerm(u, key, type) ? ' checked' : '';
+      return `<label class="m-rbac-check"><input type="checkbox"${on} data-user="${u.id}"><span>${esc(u.login)}${name ? ' · ' + esc(name) : ''}</span></label>`;
+    }).join('') + `<button type="button" class="m-sheet-cta" id="rbacPermSave">Save</button>`;
+    sheet.hidden = false;
+    sheet.classList.remove('dpr-hidden');
+    body.querySelector('#rbacPermSave')?.addEventListener('click', () => savePermMembers(key, type, body));
+  }
+
+  async function savePermMembers(key, type, root) {
+    const boxes = [...root.querySelectorAll('input[data-user]')];
+    const changed = [];
+    boxes.forEach(cb => {
+      const u = allUsers.find(x => String(x.id) === cb.dataset.user);
+      if (!u) return;
+      const rbac = getUserRBAC(u.id);
+      const access = [...(rbac.access || [])];
+      const plusAccess = [...(rbac.plusAccess || [])];
+      const list = type === 'plus' ? plusAccess : access;
+      const has = list.includes(key);
+      if (cb.checked === has) return;
+      if (cb.checked) list.push(key);
+      else list.splice(list.indexOf(key), 1);
+      changed.push({ u, access, plusAccess });
+    });
+    if (!changed.length) { closePermSheet(); return; }
+    try {
+      for (const row of changed) {
+        await apiPut('/api/admin/rbac/' + row.u.id, { login: row.u.login, access: row.access, plusAccess: row.plusAccess });
+        const idx = rbacUsers.findIndex(r => r.userId === row.u.id);
+        if (idx >= 0) { rbacUsers[idx].access = row.access; rbacUsers[idx].plusAccess = row.plusAccess; }
+        else rbacUsers.push({ userId: row.u.id, login: row.u.login, access: row.access, plusAccess: row.plusAccess });
+        syncSelfMenu(row.u, row.access, row.plusAccess);
+      }
+      showSnackbar('Saved');
+      closePermSheet();
+      renderPhone(phoneUsers);
+    } catch (err) { showSnackbar(err.message); }
+  }
+
+  document.getElementById('rbacPhoneMode')?.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-rbac-mode]');
+    if (!btn) return;
+    phoneMode = btn.getAttribute('data-rbac-mode') || 'users';
+    document.querySelectorAll('#rbacPhoneMode [data-rbac-mode]').forEach(el => {
+      el.classList.toggle('is-on', el === btn);
+    });
+    const search = document.getElementById('rbacSearch');
+    if (search) search.placeholder = phoneMode === 'perms' ? 'Filter users in counts…' : 'Search users...';
+    renderPhone(phoneUsers);
+  });
+
+  document.getElementById('rbacPhoneList')?.addEventListener('click', (e) => {
+    const perm = e.target.closest('[data-perm]');
+    if (perm) {
+      openPermMembers(perm.getAttribute('data-perm'), perm.getAttribute('data-perm-type'));
+      return;
+    }
+    const card = e.target.closest('[data-user-id]');
+    if (!card) return;
+    openPermSheet(card.getAttribute('data-user-id'));
+  });
+  document.getElementById('rbacPermClose')?.addEventListener('click', closePermSheet);
+  document.getElementById('rbacPermBackdrop')?.addEventListener('click', closePermSheet);
 
   document.getElementById('rbacSearch').addEventListener('input', renderTable);
   load();

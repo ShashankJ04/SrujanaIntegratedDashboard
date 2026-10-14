@@ -5,6 +5,7 @@ Port of dashboards/backend/src/db/reportsStore.ts.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import os
@@ -96,10 +97,63 @@ def _read_store() -> Dict[str, Any]:
     }
 
 
+_hash_cache: Dict[str, Any] = {"key": None, "hash": ""}
+
+
+def _invalidate_hash_cache() -> None:
+    _hash_cache["key"] = None
+    _hash_cache["hash"] = ""
+
+
 def _write_store(data: Dict[str, Any]) -> None:
+    _invalidate_hash_cache()
     _ensure_store()
     with open(_store_path(), "w", encoding="utf-8") as f:
         json.dump(data, f, indent=2)
+
+
+def content_hash() -> str:
+    """SHA-256 of the canonical store. Recomputed only when the file changes."""
+    path = _store_path()
+    _ensure_store()
+    try:
+        st = os.stat(path)
+        key: Any = (getattr(st, "st_mtime_ns", st.st_mtime), st.st_size)
+    except OSError:
+        key = None
+    if key is not None and _hash_cache["key"] == key and _hash_cache["hash"]:
+        return str(_hash_cache["hash"])
+    store = _read_store()
+    payload = json.dumps(
+        {"groups": store.get("groups") or [], "reports": store.get("reports") or []},
+        sort_keys=True,
+        separators=(",", ":"),
+        default=str,
+    )
+    digest = hashlib.sha256(payload.encode("utf-8")).hexdigest()
+    _hash_cache["key"] = key
+    _hash_cache["hash"] = digest
+    return digest
+
+
+def get_catalog(pinned_only: bool = False) -> Dict[str, Any]:
+    """Groups in store order, each with its reports sorted by name."""
+    store = _read_store()
+    groups_out: List[Dict[str, Any]] = []
+    for group in store.get("groups") or []:
+        gid = group.get("id")
+        reports = [r for r in (store.get("reports") or []) if r.get("groupId") == gid]
+        if pinned_only:
+            reports = [r for r in reports if bool(r.get("pinned", False))]
+        if pinned_only and not reports:
+            continue
+        reports.sort(key=lambda r: str(r.get("name") or ""))
+        groups_out.append({
+            "id": gid,
+            "name": group.get("name") or "",
+            "reports": reports,
+        })
+    return {"hash": content_hash(), "groups": groups_out}
 
 
 def _extract_variables(query_template: str) -> List[str]:

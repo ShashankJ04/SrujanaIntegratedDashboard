@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>In process identification tag</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <style>
+      html, body {
+        margin: 16px;
+        background: #fff;
+        color: #111;
+        font-family: Arial, Helvetica, sans-serif;
+        color-scheme: light;
+      }
+      .print-bar { margin-bottom: 12px; }
+      .print-bar button {
+        min-height: 44px;
+        padding: 0 16px;
+        font: inherit;
+        font-weight: 700;
+        cursor: pointer;
+      }
+      .tag {
+        width: 420px;
+        margin-bottom: 16px;
+        padding: 8px 10px 10px;
+        border: 1px solid #111;
+        page-break-after: always;
+        box-sizing: border-box;
+      }
+      .tag-doc {
+        text-align: right;
+        font-size: 8px;
+        line-height: 1.2;
+      }
+      .tag-title {
+        text-align: center;
+        font-size: 13px;
+        font-weight: 700;
+        line-height: 1.25;
+        margin-bottom: 2px;
+      }
+      .qr {
+        width: 104px;
+        height: 104px;
+        display: block;
+      }
+      .tag table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 12px;
+        font-weight: 700;
+      }
+      .tag td { vertical-align: top; padding: 1px 0; }
+      .tag td.k,
+      .tag td.c { width: 1%; white-space: nowrap; }
+      .tag td.k { padding-right: 6px; }
+      .tag td.c { padding-right: 4px; }
+      .tag td.v { overflow-wrap: anywhere; padding-right: 8px; }
+      .tag td.qr-cell { width: 112px; text-align: right; }
+      .tag .aside {
+        text-align: right;
+        font-weight: 700;
+      }
+      @media print {
+        .print-bar { display: none; }
+        body { margin: 0 2%; }
+        .tag { width: 420px; }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="print-bar">
+      <button type="button" onclick="window.print()">Print</button>
+    </div>
+    {% for copy in copies %}
+    {% set qty = card.producedQty if posted else card.machineQty %}
+    <div class="tag">
+      <table>
+        <tr>
+          <td colspan="3">
+            <div class="tag-doc">STR-F-03<br />Rev.00 DT 01/01/2022</div>
+            <div class="tag-title">SRUJANA ENTERPRISES, Bengaluru<br /><u>IN PROCESS IDENTIFICATION TAG</u></div>
+          </td>
+          <td class="qr-cell" rowspan="5">
+            <img class="qr" src="{{ qr_src }}" alt="QR for this bin" />
+          </td>
+        </tr>
+        <tr>
+          <td class="k">Part Name</td>
+          <td class="c">:</td>
+          <td class="v">{{ card.partName }}</td>
+        </tr>
+        <tr>
+          <td class="k">Part No</td>
+          <td class="c">:</td>
+          <td class="v">{{ card.partNo }}</td>
+        </tr>
+        <tr>
+          <td class="k">Quantity</td>
+          <td class="c">:</td>
+          <td class="v">{% if qty is not none %}{{ '%g'|format(qty|float) }}{% endif %}</td>
+        </tr>
+        <tr>
+          <td class="k">Weight</td>
+          <td class="c">:</td>
+          <td class="v">{% if posted and card.weightKg is not none %}{{ '%g'|format(card.weightKg|float) }}{% endif %}</td>
+        </tr>
+        <tr>
+          <td class="k">Operation<br />Completed</td>
+          <td class="v" colspan="3">
+            <div class="aside">Machine No :<br />{{ card.machineLabel }}</div>
+          </td>
+        </tr>
+        <tr>
+          <td class="k">R/M Batch No</td>
+          <td class="c">:</td>
+          <td class="v" colspan="2">{% if posted %}{{ card.heatNo or "" }}{% endif %}</td>
+        </tr>
+        <tr>
+          <td class="k">Lot No</td>
+          <td class="c">:</td>
+          <td class="v" colspan="2">{% if posted %}{{ card.lotNo or "" }}{% endif %}</td>
+        </tr>
+        <tr>
+          <td class="k">Date</td>
+          <td class="c">:</td>
+          <td class="v" colspan="2">{{ card.productionDate[8:10] }}-{{ card.productionDate[5:7] }}-{{ card.productionDate[2:4] }}</td>
+        </tr>
+        <tr>
+          <td class="k">Next Process</td>
+          <td class="v" colspan="3">
+            <div class="aside">
+              {{ card.operatorLabel }}<br />
+              Sign/Operator Name<br />
+              {% if posted %}<span style="font-size: 8px;">Bin {{ copy.index }} / {{ copy.total }}</span>{% endif %}
+            </div>
+          </td>
+        </tr>
+      </table>
+    </div>
+    {% endfor %}
+    {% if autoprint %}
+    <script>
+      window.addEventListener("load", function () { window.print(); });
+    </script>
+    {% endif %}
+  </body>
+</html>

@@ -3,6 +3,28 @@
 <section class="ti-section ti-hub-section-fill" data-section="production-scheduler" id="section-production-scheduler">
   <!-- Toolbar -->
   <div class="ti-dc-toolbar ti-dc-toolbar--all-in-one ps-toolbar">
+    <div class="m-ps-nav m-phone-only">
+      <div class="m-ps-scope" id="psScope" role="group" aria-label="Show">
+        <button type="button" data-ps-scope="day">Day</button>
+        <button type="button" data-ps-scope="week">Week</button>
+        <button type="button" data-ps-scope="month">Month</button>
+      </div>
+      <div class="m-ps-pick" id="psPick" role="group" aria-label="Pick a day or week"></div>
+      <button type="button" class="m-ps-monthbtn" id="psPhoneMonthBtn" aria-label="Month">Month</button>
+      <input type="month" id="psPhoneMonth" class="m-ps-month-sr" tabindex="-1" aria-hidden="true" />
+      <button type="button" class="m-ps-run" id="psPhoneRun">Run</button>
+      <button type="button" class="m-plan-icon" id="psMoreBtn" aria-label="More" aria-expanded="false" aria-controls="psMoreSheet">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><circle cx="6" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="18" cy="12" r="1.6"/></svg>
+      </button>
+      <div class="m-ps-pop" id="psMonthPop" hidden></div>
+    </div>
+    <div class="m-ps-meta m-phone-only" id="psPhoneMeta">
+      <button type="button" class="ps-legend-filter" data-filter="scheduled" aria-pressed="false"><span class="ti-dc-swatch ps-swatch-scheduled" aria-hidden="true"></span> Scheduled</button>
+      <button type="button" class="ps-legend-filter" data-filter="produced" aria-pressed="false"><span class="ti-dc-swatch ps-swatch-produced" aria-hidden="true"></span> Produced</button>
+      <span class="m-ps-kpi" id="psPhoneMachines">– mach</span>
+      <span class="m-ps-kpi" id="psPhoneUtil">–%</span>
+      <button type="button" class="m-ps-kpi m-ps-kpi--btn" id="psPhoneUnsched">Unsched –</button>
+    </div>
     <div class="ti-dc-toolbar-left">
       <button type="button" id="ps-kpi-trigger" class="ti-dc-icon ps-kpi-trigger" aria-label="View performance summary" title="Performance summary">&#128197;</button>
       <div class="ti-dc-title-block">
@@ -60,7 +82,9 @@
   </div>
   <div id="ps-empty" class="ps-empty-state">
     Select month and click <strong>Run Schedule</strong> to generate an optimized production plan.
+    <p class="m-ps-empty-phone m-phone-only">Choose a month and run the schedule.</p>
   </div>
+  <div id="psPhoneList" class="m-ps-list" hidden></div>
 
   <!-- Main workspace (shown after run) -->
   <div class="ps-workspace" id="ps-workspace" style="display:none">
@@ -212,6 +236,42 @@
           <ul id="ps-narrative" class="ps-stats-narrative"></ul>
         </div>
       </div>
+    </div>
+  </div>
+
+  <div id="psMoreSheet" class="m-sheet dpr-hidden" hidden>
+    <button type="button" class="m-sheet__backdrop" id="psMoreBackdrop" aria-label="Close more"></button>
+    <div class="m-sheet__panel m-sheet__panel--compact" role="dialog" aria-modal="true" aria-labelledby="psMoreTitle">
+      <div class="m-sheet__grab" aria-hidden="true"></div>
+      <div class="m-sheet__head">
+        <h3 id="psMoreTitle">More</h3>
+        <button type="button" class="m-sheet-x" id="psMoreClose" aria-label="Close">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
+      </div>
+      <div class="m-sheet__body">
+        <label class="m-sheet__label" for="psPhoneScenario">Scenario</label>
+        <select id="psPhoneScenario" class="ti-input"></select>
+        <div class="m-sheet__foot">
+          <button type="button" class="m-sheet-btn" id="psMoreWeights">Optimization weights</button>
+          <button type="button" class="m-sheet-btn" id="psMoreCompare">Compare runs</button>
+          <button type="button" class="m-sheet-btn" id="psMoreCalendar">Working calendar</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="psUnschedSheet" class="m-sheet dpr-hidden" hidden>
+    <button type="button" class="m-sheet__backdrop" id="psUnschedBackdrop" aria-label="Close unscheduled"></button>
+    <div class="m-sheet__panel" role="dialog" aria-modal="true" aria-labelledby="psUnschedTitle">
+      <div class="m-sheet__grab" aria-hidden="true"></div>
+      <div class="m-sheet__head">
+        <h3 id="psUnschedTitle">Unscheduled</h3>
+        <button type="button" class="m-sheet-x" id="psUnschedClose" aria-label="Close">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
+      </div>
+      <div class="m-sheet__body" id="psUnschedBody"></div>
     </div>
   </div>
 </section>

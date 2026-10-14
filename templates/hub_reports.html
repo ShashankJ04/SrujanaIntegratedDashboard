@@ -4,6 +4,9 @@
 
   <!-- ═══ COMPACT TOOLBAR — single strip ═══ -->
   <div class="rr-toolbar">
+    <div class="m-rr-nav m-phone-only">
+      <button type="button" class="m-rr-report" id="rrPhoneReport" aria-haspopup="dialog" aria-expanded="false" aria-controls="rrReportSheet">Reports</button>
+    </div>
     <h2 class="rr-toolbar__title" id="runReportTitle">Reports</h2>
     <span id="runReportSub" class="rr-toolbar__hint">Select a report from the sidebar</span>
 
@@ -37,6 +40,11 @@
     <div id="runEmpty" class="rr-empty" style="display:none">
       <span class="rr-empty__icon">📋</span>
       <span class="rr-empty__text">Select a report from the <strong>sidebar</strong> to get started</span>
+      <div class="m-rr-pick m-phone-only">
+        <p class="m-rr-pick__title">Reports</p>
+        <input type="search" id="rrPhoneFilter" placeholder="Search reports" autocomplete="off" enterkeyhint="search" aria-label="Search reports">
+      </div>
+      <div id="rrPhoneCatalog" class="m-phone-only m-rr-catalog"></div>
     </div>
   </div>
 
@@ -55,6 +63,20 @@
     <option value="">Choose a report…</option>
   </select>
 </section>
+
+<div id="rrReportSheet" class="m-sheet dpr-hidden" hidden>
+  <button type="button" class="m-sheet__backdrop" id="rrReportSheetBackdrop" aria-label="Close reports"></button>
+  <div class="m-sheet__panel" role="dialog" aria-modal="true" aria-labelledby="rrReportSheetTitle">
+    <div class="m-sheet__grab" aria-hidden="true"></div>
+    <div class="m-sheet__head">
+      <h3 id="rrReportSheetTitle">Reports</h3>
+      <button type="button" class="m-sheet-x" id="rrReportSheetClose" aria-label="Close">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+    </div>
+    <div class="m-sheet__body" id="rrReportSheetBody"></div>
+  </div>
+</div>
 
 <script>
 (function() {
@@ -220,9 +242,13 @@
     const keep = sel.value;
     sel.innerHTML = '<option value="">Choose a report…</option>';
     try {
-      const groups = await apiFetch('/api/reports/groups');
+      const groups = (window.Hub && Hub.reportsCatalog)
+        ? await Hub.reportsCatalog.ensure()
+        : await apiFetch('/api/reports/groups');
       for (const g of groups) {
-        const reports = await apiFetch('/api/reports/reports?groupId=' + encodeURIComponent(g.id) + '&pinnedOnly=1');
+        const reports = Array.isArray(g.reports)
+          ? g.reports
+          : await apiFetch('/api/reports/reports?groupId=' + encodeURIComponent(g.id) + '&pinnedOnly=1');
         if (!reports.length) continue;
         const og = document.createElement('optgroup');
         og.label = g.name;
@@ -239,6 +265,7 @@
     }
     if (keep && [...sel.options].some(o => o.value === keep)) sel.value = keep;
     else syncReportsPicker(currentRunReport && currentRunReport.id);
+    if (window.__hubReportsPhoneCatalog) window.__hubReportsPhoneCatalog();
   }
 
   window.__hubReportsRefreshPicker = populateReportsPicker;
@@ -1118,6 +1145,7 @@
     varsPanel.style.display = 'none';
     varsPanel.innerHTML = '';
     document.getElementById('runEmpty').style.display = 'flex';
+    document.getElementById('section-reports')?.classList.add('is-rr-pick');
     document.getElementById('runClearBtn').style.display = 'none';
     document.getElementById('runBackBtn').style.display = 'none';
     syncReportsPicker(null);
@@ -1159,6 +1187,7 @@
       varsPanel.style.display = 'none';
       varsPanel.innerHTML = '';
       document.getElementById('runEmpty').style.display = 'none';
+    document.getElementById('section-reports')?.classList.remove('is-rr-pick');
       document.getElementById('runClearBtn').style.display = 'none';
       document.getElementById('runExecuteBtn').disabled = true;
       updateBackButtonState();
@@ -1175,6 +1204,7 @@
       varsPanel.style.display = 'none';
       varsPanel.innerHTML = '';
       document.getElementById('runEmpty').style.display = 'none';
+    document.getElementById('section-reports')?.classList.remove('is-rr-pick');
       document.getElementById('runClearBtn').style.display = 'none';
       document.getElementById('runExecuteBtn').disabled = true;
       updateBackButtonState();
@@ -1193,6 +1223,7 @@
     renderRunVarsPanel(report, periodVariablesForReport(report, getPeriodFromLocation()), true);
 
     document.getElementById('runEmpty').style.display = 'none';
+    document.getElementById('section-reports')?.classList.remove('is-rr-pick');
     document.getElementById('runClearBtn').style.display = (report.variables || []).length ? '' : 'none';
     updateBackButtonState();
     syncReportsPicker(report.id);
@@ -1294,7 +1325,10 @@
     }
     document.getElementById('runLoading').style.display = 'block';
     try {
-      const report = await apiFetch('/api/reports/reports/' + encodeURIComponent(reportId));
+      let report = (window.Hub && Hub.reportsCatalog && Hub.reportsCatalog.find)
+        ? Hub.reportsCatalog.find(reportId)
+        : null;
+      if (!report) report = await apiFetch('/api/reports/reports/' + encodeURIComponent(reportId));
       openRunReport(report);
       if (canAutoRunReport(report)) {
         const periodVars = periodVariablesForReport(report, getPeriodFromLocation());
@@ -1304,6 +1338,7 @@
       document.getElementById('runError').innerHTML = `<div class="rr-error__msg">⚠️ ${err.message || 'Failed to load report'}</div>`;
       document.getElementById('runError').style.display = 'block';
       document.getElementById('runEmpty').style.display = 'none';
+    document.getElementById('section-reports')?.classList.remove('is-rr-pick');
     }
     document.getElementById('runLoading').style.display = 'none';
   };
@@ -1337,5 +1372,96 @@
     if (rid) window.__hubReportsOpenReport(rid);
     else showEmptyViewer();
   });
+
+  (function bindPhoneReports() {
+    const title = document.getElementById('runReportTitle');
+    const btn = document.getElementById('rrPhoneReport');
+    const sheet = document.getElementById('rrReportSheet');
+    const body = document.getElementById('rrReportSheetBody');
+    if (!btn || !sheet || !body) return;
+    const applyTitle = () => { btn.textContent = (title && title.textContent) || 'Reports'; };
+    applyTitle();
+    if (title) new MutationObserver(applyTitle).observe(title, { childList: true, characterData: true, subtree: true });
+
+    function closeSheet() {
+      sheet.hidden = true;
+      sheet.classList.add('dpr-hidden');
+      btn.setAttribute('aria-expanded', 'false');
+    }
+    function openSheet() {
+      const sel = document.getElementById('reportsRunnerPicker');
+      const groups = sel ? [...sel.querySelectorAll('optgroup')] : [];
+      if (!groups.length) {
+        body.innerHTML = '<p class="m-list-empty">No pinned reports yet.</p>';
+      } else {
+        const current = currentRunReport ? String(currentRunReport.id) : '';
+        body.innerHTML = groups.map((og) => {
+          const opts = [...og.querySelectorAll('option')].map((o) => {
+            const on = o.value === current ? ' is-on' : '';
+            return `<button type="button" class="m-plan-machine-opt${on}" data-rr-id="${attrEscape(o.value)}">${escapeHtml(o.textContent)}</button>`;
+          }).join('');
+          return `<p class="m-sheet__label">${escapeHtml(og.label)}</p>${opts}`;
+        }).join('');
+      }
+      sheet.hidden = false;
+      sheet.classList.remove('dpr-hidden');
+      btn.setAttribute('aria-expanded', 'true');
+    }
+    function renderCatalog() {
+      const catalog = document.getElementById('rrPhoneCatalog');
+      const sel = document.getElementById('reportsRunnerPicker');
+      if (!catalog || !sel) return;
+      const groups = [...sel.querySelectorAll('optgroup')];
+      if (!groups.length) {
+        catalog.innerHTML = '<p class="m-list-empty">No pinned reports yet.</p>';
+        return;
+      }
+      const current = currentRunReport ? String(currentRunReport.id) : '';
+      const chev = '<svg class="m-rr-catalog__chev" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>';
+      catalog.innerHTML = groups.map((og) => {
+        const opts = [...og.querySelectorAll('option')].map((o) => {
+          const on = o.value === current ? ' is-on' : '';
+          return `<button type="button" class="m-rr-catalog__item${on}" data-rr-id="${attrEscape(o.value)}"><span>${escapeHtml(o.textContent)}</span>${chev}</button>`;
+        }).join('');
+        return `<section class="m-rr-group"><h3 class="m-rr-catalog__group">${escapeHtml(og.label)}</h3><div class="m-rr-group__card">${opts}</div></section>`;
+      }).join('');
+      applyCatalogFilter();
+    }
+    function applyCatalogFilter() {
+      const catalog = document.getElementById('rrPhoneCatalog');
+      const q = (document.getElementById('rrPhoneFilter')?.value || '').trim().toLowerCase();
+      if (!catalog) return;
+      catalog.querySelectorAll('.m-rr-catalog__item').forEach((btn) => {
+        btn.hidden = !!q && !btn.textContent.toLowerCase().includes(q);
+      });
+      catalog.querySelectorAll('.m-rr-group').forEach((group) => {
+        group.hidden = ![...group.querySelectorAll('.m-rr-catalog__item')].some((btn) => !btn.hidden);
+      });
+    }
+    window.__hubReportsPhoneCatalog = renderCatalog;
+    renderCatalog();
+    document.getElementById('rrPhoneFilter')?.addEventListener('input', applyCatalogFilter);
+    document.getElementById('rrPhoneCatalog')?.addEventListener('click', (e) => {
+      const pick = e.target.closest('[data-rr-id]');
+      if (!pick) return;
+      const sel = document.getElementById('reportsRunnerPicker');
+      if (!sel) return;
+      sel.value = pick.getAttribute('data-rr-id') || '';
+      sel.dispatchEvent(new Event('change'));
+    });
+
+    btn.addEventListener('click', openSheet);
+    document.getElementById('rrReportSheetClose')?.addEventListener('click', closeSheet);
+    document.getElementById('rrReportSheetBackdrop')?.addEventListener('click', closeSheet);
+    body.addEventListener('click', (e) => {
+      const pick = e.target.closest('[data-rr-id]');
+      if (!pick) return;
+      const sel = document.getElementById('reportsRunnerPicker');
+      if (!sel) return;
+      sel.value = pick.getAttribute('data-rr-id') || '';
+      closeSheet();
+      sel.dispatchEvent(new Event('change'));
+    });
+  })();
 })();
 </script>

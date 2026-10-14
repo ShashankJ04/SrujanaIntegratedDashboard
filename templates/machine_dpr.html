@@ -11,7 +11,7 @@
     />
     <link
       rel="stylesheet"
-      href="{{ url_for('static', filename='css/styles.css', v='corp-v7') }}"
+      href="{{ url_for('static', filename='css/styles.css', v='corp-v13') }}"
     />
     <link rel="stylesheet" href="{{ url_for('static', filename='css/mobile-shell.css') }}" />
   </head>
@@ -31,13 +31,50 @@
     </header>
 
     <main class="mdpr-scroll">
-      <div class="mdpr-date-bar">
-        <label class="mdpr-date-label" for="mdpr-date">Production date</label>
-        <input id="mdpr-date" class="mdpr-date-input" type="date" />
+      <div class="mdpr-toolbar">
+        <label class="mdpr-tool" for="mdpr-date">
+          <span>Date</span>
+          <input id="mdpr-date" class="mdpr-date-input" type="date" />
+        </label>
+        <label class="mdpr-tool mdpr-tool--machine">
+          <span>Machine</span>
+          <select id="mdpr-machine-pick" aria-label="Machine"></select>
+        </label>
       </div>
       <p id="machine-dpr-status" class="mdpr-status" aria-live="polite"></p>
       <div id="machine-dpr-cards" class="mdpr-stack"></div>
     </main>
+    <div id="mdpr-sheet" class="mdpr-sheet" hidden>
+      <div class="mdpr-sheet-card" role="dialog" aria-modal="true" aria-labelledby="mdpr-sheet-title">
+        <div class="mdpr-sheet-head">
+          <h2 id="mdpr-sheet-title">Edit part</h2>
+          <button type="button" id="mdpr-sheet-close">Close</button>
+        </div>
+        <p id="mdpr-sheet-hint" class="mdpr-bin-note"></p>
+        <label class="mdpr-field">Part no
+          <input id="mdpr-sheet-part" list="mdpr-parts" autocomplete="off" placeholder="Part number" />
+        </label>
+        <p id="mdpr-sheet-name" class="mdpr-sheet-name"></p>
+        <label class="mdpr-field">Operator
+          <select id="mdpr-sheet-op"></select>
+        </label>
+        <div class="mdpr-sheet-pair">
+          <label class="mdpr-field">Planned
+            <input id="mdpr-sheet-planned" type="number" min="0" step="any" inputmode="decimal" />
+          </label>
+          <label class="mdpr-field">Produced
+            <input id="mdpr-sheet-produced" type="number" min="0" step="any" inputmode="decimal" />
+          </label>
+        </div>
+        <label class="mdpr-field">Tool
+          <select id="mdpr-sheet-tool"></select>
+        </label>
+        <label class="mdpr-field">Remarks
+          <input id="mdpr-sheet-remarks" maxlength="200" placeholder="Optional notes" />
+        </label>
+        <button type="button" id="mdpr-sheet-save" class="mdpr-save">Save</button>
+      </div>
+    </div>
 
     <script>
       window.MACHINE_QR_TOKEN = {{ token|tojson }};
@@ -45,7 +82,7 @@
       window.DPR_EDIT_ALLOWED = {{ dpr_edit_allowed|tojson }};
       window.DPR_POLL_INTERVAL_MS = {{ dpr_poll_interval_ms|tojson }};
     </script>
-    <script src="{{ url_for('static', filename='js/api.js') }}"></script>
-    <script src="{{ url_for('static', filename='js/machine_dpr.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/api.js', v='3') }}"></script>
+    <script src="{{ url_for('static', filename='js/machine_dpr.js', v='5') }}"></script>
   </body>
 </html>

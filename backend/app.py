@@ -337,6 +337,52 @@ def create_app() -> Flask:
             ),
         )
 
+    @app.route("/bin/<token>/tag")
+    def bin_tag(token: str) -> Any:
+        """Printable in-process identification tag for one bin card."""
+        from urllib.parse import quote
+
+        from .auth import get_current_user, is_dpr_editor
+        from .bin_cards import bin_tag_copies
+
+        user = get_current_user()
+        nxt = request.full_path if request.query_string else request.path
+        if not user:
+            return redirect(url_for("login", next=nxt))
+        if not is_dpr_editor(user):
+            return "You are not allowed to print bin tags.", 403
+        raw_bins = (request.args.get("bins") or "").strip()
+        bins = None
+        if raw_bins:
+            try:
+                bins = int(raw_bins)
+            except ValueError:
+                return "Bins must be a number", 400
+        try:
+            payload = bin_tag_copies(token, bins)
+        except ValueError as exc:
+            return str(exc), 404
+        return render_template(
+            "bin_tag.html",
+            card=payload["card"],
+            copies=payload["copies"],
+            posted=payload["posted"],
+            qr_src=f"/api/dpr/bin/{quote(str(payload['card']['qrToken']))}/qr.png",
+            autoprint=(request.args.get("print") or "").strip() == "1",
+        )
+
+    @app.route("/bin/<token>")
+    def bin_scan(token: str) -> Any:
+        """QR on the tag. Opens weighing for this card, after login if needed."""
+        from urllib.parse import quote
+
+        from .auth import get_current_user
+
+        dest = f"/weighing?card={quote(str(token or '').strip())}"
+        if not get_current_user():
+            return redirect(url_for("login", next=dest))
+        return redirect(dest)
+
     @app.route("/weighing")
     def weighing_station() -> Any:
         """Shop-floor weighing: open a pending bin card and post the ERP production entry."""
@@ -344,7 +390,8 @@ def create_app() -> Flask:
 
         user = get_current_user()
         if not user:
-            return redirect(url_for("login", next="/weighing"))
+            nxt = request.full_path if request.query_string else "/weighing"
+            return redirect(url_for("login", next=nxt))
         if not is_dpr_editor(user):
             return "You are not allowed to post production entries.", 403
         return render_template("weighing.html", user=user)

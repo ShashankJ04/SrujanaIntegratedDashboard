@@ -44,6 +44,42 @@ def get_app_port_for_qr(config: Any) -> int:
             return 5000
 
 
+def build_bin_scan_url(config: Any, qr_token: str) -> str:
+    """Encoded in a bin tag QR, e.g. http://192.168.29.193:5000/bin/<token>."""
+    host = get_machine_ip_for_qr(config)
+    port = get_app_port_for_qr(config)
+    tok = str(qr_token or "").strip()
+    return f"http://{host}:{port}/bin/{tok}"
+
+
+def decode_qr_text(data: bytes) -> str:
+    """First QR payload in a photo, or "" when the picture has no code.
+
+    Phone shots include the bin and the label, not just the tag. zxing-cpp
+    finds the code in that scene in one pass.
+    """
+    try:
+        import zxingcpp
+    except ImportError as exc:
+        raise RuntimeError("QR reader is not installed") from exc
+    from io import BytesIO
+
+    from PIL import Image, ImageOps
+
+    try:
+        img = ImageOps.exif_transpose(Image.open(BytesIO(data)))
+        img = img.convert("RGB")
+    except Exception as exc:
+        raise ValueError("Could not read that photo.") from exc
+    results = zxingcpp.read_barcodes(img, formats=zxingcpp.BarcodeFormat.QRCode)
+    texts = [str(result.text or "").strip() for result in results]
+    texts = [text for text in texts if text]
+    for text in texts:
+        if "/bin/" in text:
+            return text
+    return texts[0] if texts else ""
+
+
 def build_dpr_machine_scan_url(config: Any, qr_token: str) -> str:
     """Encoded in printed QR, e.g. http://192.168.29.193:5000/machine/<token>."""
     host = get_machine_ip_for_qr(config)

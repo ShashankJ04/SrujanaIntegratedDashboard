@@ -556,25 +556,27 @@ window.LaserWeldingPage = (() => {
 
   function updateRowCount() {
     const el = $('#lw-item-count');
-    if (!el) return;
-    if (isGridTab()) {
-      let n = tableDisplayRows().length;
-      if (_tab === 'qa') n += filteredEligibleRows(_qaEligibleRows).length;
-      el.textContent = n === 1 ? '1 row' : `${n} rows`;
-    } else if (ASM_TABS.has(_tab)) {
-      let n = filteredAsmRows().length;
-      if (isReworkWeldingMode()) n += filteredEligibleRows(_asmEligibleRows).length;
-      el.textContent = n === 1 ? '1 row' : `${n} rows`;
-    } else if (SA_TABS.has(_tab)) {
-      let n = filteredSaRows().length;
-      if (isReworkSubAssemblyMode()) n += filteredEligibleRows(_saEligibleRows).length;
-      el.textContent = n === 1 ? '1 row' : `${n} rows`;
-    } else if (_tab === 'trays_carton') {
-      const n = filteredTraysCartonRows().length;
-      el.textContent = n === 1 ? '1 row' : `${n} rows`;
-    } else {
-      el.textContent = '—';
+    if (el) {
+      if (isGridTab()) {
+        let n = tableDisplayRows().length;
+        if (_tab === 'qa') n += filteredEligibleRows(_qaEligibleRows).length;
+        el.textContent = n === 1 ? '1 row' : `${n} rows`;
+      } else if (ASM_TABS.has(_tab)) {
+        let n = filteredAsmRows().length;
+        if (isReworkWeldingMode()) n += filteredEligibleRows(_asmEligibleRows).length;
+        el.textContent = n === 1 ? '1 row' : `${n} rows`;
+      } else if (SA_TABS.has(_tab)) {
+        let n = filteredSaRows().length;
+        if (isReworkSubAssemblyMode()) n += filteredEligibleRows(_saEligibleRows).length;
+        el.textContent = n === 1 ? '1 row' : `${n} rows`;
+      } else if (_tab === 'trays_carton') {
+        const n = filteredTraysCartonRows().length;
+        el.textContent = n === 1 ? '1 row' : `${n} rows`;
+      } else {
+        el.textContent = '—';
+      }
     }
+    renderPhoneList();
   }
 
   function isoToDisplayDate(iso) {
@@ -1550,6 +1552,7 @@ window.LaserWeldingPage = (() => {
       }
     } finally {
       if (loadingEl) loadingEl.style.display = 'none';
+      renderPhoneList();
     }
   }
 
@@ -2433,6 +2436,7 @@ window.LaserWeldingPage = (() => {
 
     html += '</tbody></table>';
     body.innerHTML = html;
+    stampPhoneLabels(body);
   }
 
   function cleaningSubAssemblyPartNo(row) {
@@ -3029,6 +3033,7 @@ window.LaserWeldingPage = (() => {
     } finally {
       if (loadingEl) loadingEl.style.display = 'none';
       _loading = false;
+      renderPhoneList();
       if (_loadGridRowsPending) {
         _loadGridRowsPending = false;
         await loadGridRows(preserveFilter);
@@ -3604,6 +3609,7 @@ window.LaserWeldingPage = (() => {
     } finally {
       if (loadingEl) loadingEl.style.display = 'none';
       _asmLoading = false;
+      renderPhoneList();
     }
   }
 
@@ -3924,6 +3930,7 @@ window.LaserWeldingPage = (() => {
     } finally {
       if (loadingEl) loadingEl.style.display = 'none';
       _saLoading = false;
+      renderPhoneList();
     }
   }
 
@@ -4319,6 +4326,7 @@ window.LaserWeldingPage = (() => {
       html += '</tbody></table></div></div>';
     });
     body.innerHTML = html;
+    stampPhoneLabels(body);
   }
 
   async function openWeldModal(row) {
@@ -4760,6 +4768,7 @@ window.LaserWeldingPage = (() => {
     if (subtitle) subtitle.textContent = TAB_LABELS[tab] || '';
 
     refreshActiveTab(false);
+    renderPhoneList();
   }
 
   function onAsmTableClick(e) {
@@ -5304,12 +5313,12 @@ window.LaserWeldingPage = (() => {
       const hasNested = traceLines.length > 0 || nested.length > 0;
       const label = cons.partNo || '—';
       html += `<tr class="lw-detail-consume-row${hasNested ? ' lw-detail-consume-row--branch' : ''}">`;
-      html += `<td>${escapeHtml(cons.rowClass || 'Part')}</td>`;
-      html += `<td class="lw-consume-part-cell">${cellWithTreeToggle(escapeHtml(label), hasNested)}</td>`;
-      html += `<td>${escapeHtml(cons.lotNo || '—')}</td>`;
-      html += `<td>${Number(cons.consumedQty) || 0}</td>`;
-      html += `<td>${Number(cons.qaQty) || 0}</td>`;
-      html += `<td>${Number(cons.scrapQty) || 0}</td>`;
+      html += `<td data-label="Type">${escapeHtml(cons.rowClass || 'Part')}</td>`;
+      html += `<td class="lw-consume-part-cell" data-label="Item">${cellWithTreeToggle(escapeHtml(label), hasNested)}</td>`;
+      html += `<td data-label="Lot">${escapeHtml(cons.lotNo || '—')}</td>`;
+      html += `<td data-label="Consumed">${Number(cons.consumedQty) || 0}</td>`;
+      html += `<td data-label="QA">${Number(cons.qaQty) || 0}</td>`;
+      html += `<td data-label="Scrap">${Number(cons.scrapQty) || 0}</td>`;
       html += '</tr>';
       if (hasNested) {
         const nestedLines = traceLines.length > 0
@@ -6735,10 +6744,446 @@ window.LaserWeldingPage = (() => {
     openTrackDrawer(row._trackItem, row._trackItem.kind);
   }
 
+  function phoneLw() {
+    return window.matchMedia('(max-width: 768px)').matches;
+  }
+
+  function openLwSheet(id) {
+    const sheet = $(id);
+    if (!sheet) return;
+    sheet.hidden = false;
+    sheet.classList.remove('dpr-hidden');
+  }
+
+  function closeLwSheet(id) {
+    const sheet = $(id);
+    if (!sheet) return;
+    sheet.hidden = true;
+    sheet.classList.add('dpr-hidden');
+  }
+
+  function phoneQtyText(row) {
+    return formatQtyDisplay(row?.totalQty ?? row?.weldQty ?? row?.pendingQty);
+  }
+
+  function phoneCardHtml(opts) {
+    const dismiss = opts.dismiss
+      ? '<button type="button" class="m-lw-x" data-lw-dismiss="1" aria-label="Remove">×</button>'
+      : '';
+    return `<article class="m-plan-card m-lw-card" role="button" tabindex="0" data-lw-kind="${escapeAttr(opts.kind)}" data-lw-key="${escapeAttr(opts.key)}">
+      <span class="m-plan-card__id">${escapeHtml(opts.id || '—')}</span>
+      <b class="m-lw-qty">${escapeHtml(opts.qty || '—')}</b>
+      <span class="m-plan-card__name">${escapeHtml(opts.name || '')}</span>
+      <span class="m-plan-card__metrics"><span>${escapeHtml(opts.label || '')}</span>${dismiss}</span>
+    </article>`;
+  }
+
+  function canPhoneAdd() {
+    if (!canEdit() || TRACK_TABS.has(_tab)) return false;
+    if (_tab === 'qa' || isReworkWeldingMode() || isReworkSubAssemblyMode()) return false;
+    return isGridTab() || SA_TABS.has(_tab) || ASM_TABS.has(_tab) || _tab === 'trays_carton';
+  }
+
+  function renderPhoneList() {
+    const list = $('#lwPhoneList');
+    const root = $('#lw-root');
+    const work = !TRACK_TABS.has(_tab);
+    if (root) {
+      root.classList.toggle('is-lw-work', work);
+      root.classList.toggle('is-lw-reports', _tab === 'reports');
+      root.classList.toggle('is-lw-tracking', _tab === 'tracking');
+    }
+    const stepBtn = $('#lwPhoneStep');
+    const stepOpt = document.querySelector(`#lwPhoneStepBody [data-lw-step="${_tab}"]`);
+    if (stepBtn) stepBtn.textContent = stepOpt?.textContent || TAB_LABELS[_tab] || 'Step';
+    document.querySelectorAll('#lwPhoneStepBody [data-lw-step]').forEach((btn) => {
+      btn.classList.toggle('is-on', btn.getAttribute('data-lw-step') === _tab);
+    });
+    const phoneDate = $('#lwPhoneDate');
+    const deskDate = $('#lw-work-date');
+    if (phoneDate && deskDate && document.activeElement !== phoneDate) {
+      phoneDate.value = deskDate.value || _workDate || '';
+    }
+    if (phoneDate) phoneDate.hidden = !work;
+    const searchBtn = $('#lwPhoneSearchBtn');
+    const search = $('#lwPhoneSearch');
+    const deskSearch = $('#lw-grid-search');
+    if (search && deskSearch && document.activeElement !== search) search.value = deskSearch.value || '';
+    if (searchBtn) searchBtn.hidden = !work;
+    if (!work && search) {
+      search.hidden = true;
+      searchBtn?.setAttribute('aria-expanded', 'false');
+      root?.classList.remove('is-search-open');
+    }
+    const meta = $('#lwPhoneMeta');
+    if (meta) meta.hidden = !work;
+    const count = $('#lwPhoneCount');
+    const src = $('#lw-item-count');
+    if (count && src) count.textContent = src.textContent || '—';
+    if (!list) return;
+    if (!phoneLw() || !work) {
+      list.hidden = true;
+      return;
+    }
+    list.hidden = false;
+
+    const errEl = $(
+      isGridTab() ? '#lw-error'
+        : SA_TABS.has(_tab) ? '#lw-sa-error'
+          : ASM_TABS.has(_tab) ? '#lw-asm-error'
+            : '#lw-tc-error'
+    );
+    const errText = errEl && errEl.style.display !== 'none' ? errEl.textContent.trim() : '';
+    if (errText) {
+      list.innerHTML = `<p class="m-list-empty">${escapeHtml(errText)}</p>`;
+      return;
+    }
+
+    const cards = [];
+    const qtyLabel = GRID_PRIMARY_QTY_LABELS[_tab] || 'Produced';
+    if (isGridTab()) {
+      tableDisplayRows().forEach((row) => {
+        const partNo = row.partNumber || row.partNo || '—';
+        const name = row.partName || partNameFor(partNo);
+        cards.push(phoneCardHtml({
+          kind: 'grid',
+          key: row.rowKey,
+          id: partNo,
+          name: [name, operatorDisplayName(row)].filter((v) => v && v !== '—').join(' · '),
+          qty: phoneQtyText(row),
+          label: row.isDraft ? 'Draft' : qtyLabel,
+          dismiss: !!(row.isDraft && canEdit()),
+        }));
+      });
+      if (_tab === 'qa') {
+        filteredEligibleRows(_qaEligibleRows).forEach((row) => {
+          const partNo = row.partNumber || row.partNo || '—';
+          cards.push(phoneCardHtml({
+            kind: 'qa-eligible',
+            key: row.eligibleKey,
+            id: partNo,
+            name: row.partName || partNameFor(partNo),
+            qty: formatQtyDisplay(row.pendingQty),
+            label: 'Assign',
+          }));
+        });
+      }
+    } else if (SA_TABS.has(_tab)) {
+      filteredSaRows().forEach((row) => {
+        cards.push(phoneCardHtml({
+          kind: 'sa',
+          key: row.rowKey,
+          id: row.subAssemblyPartNo || row.partNumber || '—',
+          name: [row.partName || row.productName, operatorDisplayName(row), row.machineName].filter((v) => v && v !== '—').join(' · '),
+          qty: phoneQtyText(row),
+          label: row.isDraft ? 'Draft' : 'Produced',
+          dismiss: !!(row.isDraft && canEdit()),
+        }));
+      });
+      if (isReworkSubAssemblyMode()) {
+        filteredEligibleRows(_saEligibleRows).forEach((row) => {
+          cards.push(phoneCardHtml({
+            kind: 'sa-eligible',
+            key: row.eligibleKey,
+            id: row.subAssemblyPartNo || row.partNumber || '—',
+            name: row.customerName || '',
+            qty: formatQtyDisplay(row.pendingQty),
+            label: 'Assign',
+          }));
+        });
+      }
+    } else if (ASM_TABS.has(_tab)) {
+      filteredAsmRows().forEach((row) => {
+        cards.push(phoneCardHtml({
+          kind: 'asm',
+          key: row.rowKey,
+          id: row.partNumber || row.bomNo || '—',
+          name: [row.productName || row.partName, operatorDisplayName(row), row.machineName].filter((v) => v && v !== '—').join(' · '),
+          qty: phoneQtyText(row),
+          label: row.isDraft ? 'Draft' : 'Produced',
+          dismiss: !!(row.isDraft && canEdit()),
+        }));
+      });
+      if (isReworkWeldingMode()) {
+        filteredEligibleRows(_asmEligibleRows).forEach((row) => {
+          cards.push(phoneCardHtml({
+            kind: 'asm-eligible',
+            key: row.eligibleKey,
+            id: row.partNumber || row.bomNo || '—',
+            name: row.productName || row.partName || row.customerName || '',
+            qty: formatQtyDisplay(row.pendingQty),
+            label: 'Assign',
+          }));
+        });
+      }
+    } else if (_tab === 'trays_carton') {
+      filteredTraysCartonRows().forEach((row) => {
+        cards.push(phoneCardHtml({
+          kind: 'tc',
+          key: String(row.mapId || ''),
+          id: row.partNumber || '—',
+          name: [row.partName, row.customerName].filter(Boolean).join(' · '),
+          qty: row.trayItemCode || '—',
+          label: row.cartonItemCode || 'Carton',
+        }));
+      });
+    }
+
+    if ((_loading || _saLoading || _asmLoading) && !cards.length) {
+      list.innerHTML = '<p class="m-list-empty">Loading…</p>';
+      return;
+    }
+    list.innerHTML = cards.length
+      ? cards.join('')
+      : '<p class="m-list-empty">Nothing for this step yet.</p>';
+    if (canPhoneAdd()) {
+      const add = document.createElement('button');
+      add.type = 'button';
+      add.className = 'm-sheet-cta m-lw-add';
+      add.id = 'lwPhoneAdd';
+      add.textContent = _tab === 'trays_carton' ? 'Add mapping' : 'Add part';
+      list.appendChild(add);
+    }
+  }
+
+  function stampPhoneLabels(root) {
+    if (!root) return;
+    root.querySelectorAll('table').forEach((table) => {
+      const heads = [...table.querySelectorAll('thead th')].map((th) => (th.textContent || '').replace(/\s+/g, ' ').trim());
+      table.querySelectorAll('tbody tr').forEach((tr) => {
+        const cells = [...tr.children];
+        if (cells.length === 1 && cells[0].colSpan > 1) return;
+        cells.forEach((td, i) => {
+          if (heads[i] && !td.dataset.label) td.dataset.label = heads[i];
+        });
+      });
+    });
+  }
+
+  function openPhoneDetail(title, html) {
+    const titleEl = $('#lwPhoneSheetTitle');
+    const body = $('#lwPhoneSheetBody');
+    if (titleEl) titleEl.textContent = title || 'Details';
+    if (body) {
+      body.innerHTML = `<div class="m-lw-detail">${html || ''}</div>`;
+      stampPhoneLabels(body);
+    }
+    openLwSheet('#lwPhoneSheet');
+  }
+
+  function openPhoneAssign(kind, key) {
+    const titleEl = $('#lwPhoneSheetTitle');
+    const body = $('#lwPhoneSheetBody');
+    if (!body) return;
+    if (titleEl) titleEl.textContent = 'Assign';
+    const machine = kind === 'qa-eligible'
+      ? ''
+      : `<label class="m-sheet__label">Machine</label><select class="ti-input lw-eligible-machine">${kind === 'sa-eligible' ? saMachineSelectHtml() : machineSelectHtml()}</select>`;
+    const operator = kind === 'asm-eligible'
+      ? `<label class="m-sheet__label">Operators</label><div class="lw-col-operator">${operatorMultiSelectHtml()}</div>`
+      : `<label class="m-sheet__label">Operator</label><select class="ti-input lw-eligible-operator">${operatorSelectHtml()}</select>`;
+    body.innerHTML = `${operator}${machine}<button type="button" class="m-sheet-cta" id="lwPhoneAssignSave">Assign</button>`;
+    if (kind === 'asm-eligible') initOperatorMultiSelect(body);
+    body.querySelector('#lwPhoneAssignSave')?.addEventListener('click', () => {
+      if (kind === 'asm-eligible') {
+        if (!operatorPayloadFromMulti(body.querySelector('.lw-col-operator')) || !parseInt(body.querySelector('.lw-eligible-machine')?.value, 10)) {
+          showSnackbar('Select operators and a machine', 'warning');
+          return;
+        }
+      } else if (kind === 'sa-eligible') {
+        if (!parseInt(body.querySelector('.lw-eligible-operator')?.value, 10) || !parseInt(body.querySelector('.lw-eligible-machine')?.value, 10)) {
+          showSnackbar('Select an operator and a machine', 'warning');
+          return;
+        }
+      } else if (!parseInt(body.querySelector('.lw-eligible-operator')?.value, 10)) {
+        showSnackbar('Select an operator', 'warning');
+        return;
+      }
+      const run = kind === 'qa-eligible'
+        ? assignEligibleQaRow(key, body)
+        : kind === 'sa-eligible'
+          ? assignEligibleSaRow(key, body)
+          : assignEligibleAsmRow(key, body);
+      closeLwSheet('#lwPhoneSheet');
+      void run;
+    });
+    openLwSheet('#lwPhoneSheet');
+  }
+
+  function openPhoneAdd() {
+    if (_tab === 'trays_carton') {
+      void openTcModal(null);
+      return;
+    }
+    const titleEl = $('#lwPhoneSheetTitle');
+    const body = $('#lwPhoneSheetBody');
+    if (!body) return;
+    if (titleEl) titleEl.textContent = 'Add part';
+    if (isCleaningTab()) {
+      body.innerHTML = `
+        <label class="m-sheet__label" for="lwPhoneAddPart">BOM</label>
+        <input id="lwPhoneAddPart" class="ti-input" list="lw-parts-datalist" placeholder="Select BOM…" autocomplete="off" />
+        <p class="m-sheet__hint" id="lwPhoneAddName"></p>
+        <label class="m-sheet__label" for="lwPhoneAddOp">Operator</label>
+        <select id="lwPhoneAddOp" class="ti-input">${operatorSelectHtml()}</select>
+        <button type="button" class="m-sheet-cta" id="lwPhoneAddSave">Add</button>`;
+      body.querySelector('#lwPhoneAddPart')?.addEventListener('input', (e) => {
+        const name = $('#lwPhoneAddName');
+        if (name) name.textContent = partNameFor(e.target.value) || '';
+      });
+      body.querySelector('#lwPhoneAddSave')?.addEventListener('click', () => {
+        void tryCommitCleaningNewRow($('#lwPhoneAddPart'), $('#lwPhoneAddOp'));
+      });
+    } else if (isGridTab()) {
+      body.innerHTML = `
+        <label class="m-sheet__label" for="lwPhoneAddPart">Part</label>
+        <input id="lwPhoneAddPart" class="ti-input" list="lw-parts-datalist" placeholder="Select part…" autocomplete="off" />
+        <p class="m-sheet__hint" id="lwPhoneAddName"></p>
+        <label class="m-sheet__label" for="lwPhoneAddOp">Operator</label>
+        <select id="lwPhoneAddOp" class="ti-input">${operatorSelectHtml()}</select>
+        <button type="button" class="m-sheet-cta" id="lwPhoneAddSave">Add</button>`;
+      body.querySelector('#lwPhoneAddPart')?.addEventListener('input', (e) => {
+        const name = $('#lwPhoneAddName');
+        if (name) name.textContent = partNameFor(e.target.value) || '';
+      });
+      body.querySelector('#lwPhoneAddSave')?.addEventListener('click', () => {
+        void tryCommitNewRow($('#lwPhoneAddPart'), $('#lwPhoneAddOp'));
+      });
+    } else if (SA_TABS.has(_tab)) {
+      body.innerHTML = `
+        <label class="m-sheet__label">Customer</label>
+        <select class="ti-input lw-sa-new-customer">${saCustomerSelectHtml()}</select>
+        <label class="m-sheet__label">BOM</label>
+        <select class="ti-input lw-sa-new-bom">${saBomSelectHtml('', '')}</select>
+        <label class="m-sheet__label">Sub-assembly</label>
+        <select class="ti-input lw-sa-new-part">${saCatalogSelectHtml('', '', '')}</select>
+        <label class="m-sheet__label">Operator</label>
+        <select class="ti-input lw-sa-new-operator">${operatorSelectHtml()}</select>
+        <label class="m-sheet__label">Machine</label>
+        <select class="ti-input lw-sa-new-machine">${saMachineSelectHtml()}</select>
+        <button type="button" class="m-sheet-cta" id="lwPhoneAddSave">Add</button>`;
+      body.querySelector('.lw-sa-new-customer')?.addEventListener('change', () => refreshSaNewRowFilters(body));
+      body.querySelector('.lw-sa-new-bom')?.addEventListener('change', () => refreshSaNewRowPartSelect(body));
+      body.querySelector('#lwPhoneAddSave')?.addEventListener('click', () => {
+        void tryCommitSaNewRow(
+          body.querySelector('.lw-sa-new-part'),
+          body.querySelector('.lw-sa-new-operator'),
+          body.querySelector('.lw-sa-new-machine'),
+        );
+      });
+    } else if (ASM_TABS.has(_tab)) {
+      body.innerHTML = `
+        <label class="m-sheet__label">Customer</label>
+        <select class="ti-input lw-asm-new-customer">${customerSelectHtml()}</select>
+        <label class="m-sheet__label">BOM</label>
+        <select class="ti-input lw-asm-new-bom">${bomSelectHtml('', '')}</select>
+        <p class="m-sheet__hint lw-asm-new-product">—</p>
+        <label class="m-sheet__label">Operators</label>
+        <div class="lw-new-operator-cell">${operatorMultiSelectHtml()}</div>
+        <label class="m-sheet__label">Machine</label>
+        <select class="ti-input lw-asm-new-machine">${machineSelectHtml()}</select>
+        <button type="button" class="m-sheet-cta" id="lwPhoneAddSave">Add</button>`;
+      initOperatorMultiSelect(body);
+      const bomSel = body.querySelector('.lw-asm-new-bom');
+      const custSel = body.querySelector('.lw-asm-new-customer');
+      const productEl = body.querySelector('.lw-asm-new-product');
+      custSel?.addEventListener('change', () => refreshAsmNewRowBomSelect(body));
+      bomSel?.addEventListener('change', () => {
+        const bom = _boms.find((b) => bomIdKey(b.bomId) === bomIdKey(bomSel.value));
+        if (productEl) productEl.textContent = bom ? (bom.productName || '—') : '—';
+      });
+      body.querySelector('#lwPhoneAddSave')?.addEventListener('click', () => {
+        void tryCommitAsmNewRow(custSel, bomSel, body.querySelector('.lw-new-operator-cell'), body.querySelector('.lw-asm-new-machine'));
+      });
+    }
+    openLwSheet('#lwPhoneSheet');
+  }
+
+  function onPhoneListClick(e) {
+    if (e.target.closest('#lwPhoneAdd')) {
+      openPhoneAdd();
+      return;
+    }
+    const card = e.target.closest('[data-lw-kind]');
+    if (!card) return;
+    const kind = card.getAttribute('data-lw-kind');
+    const key = card.getAttribute('data-lw-key');
+    if (e.target.closest('[data-lw-dismiss]')) {
+      const row = kind === 'grid' ? findRow(key) : kind === 'sa' ? findSaRow(key) : findAsmRow(key);
+      if (row) void dismissDraftRow(row);
+      return;
+    }
+    if (kind === 'grid') {
+      const row = findRow(key);
+      if (!row) return;
+      if (row.isDraft && canEdit()) void openProductionModal(row);
+      else openPhoneDetail(row.partNumber || 'Details', detailLinesHtml(row));
+    } else if (kind === 'sa' || kind === 'asm') {
+      const row = kind === 'sa' ? findSaRow(key) : findAsmRow(key);
+      if (!row) return;
+      if (row.isDraft && canEdit()) void openWeldModal(row);
+      else openPhoneDetail(row.partNumber || row.subAssemblyPartNo || 'Details', asmDetailLinesHtml(row));
+    } else if (kind === 'qa-eligible' || kind === 'sa-eligible' || kind === 'asm-eligible') {
+      if (canEdit()) openPhoneAssign(kind, key);
+    } else if (kind === 'tc') {
+      const row = _traysCartonRows.find((r) => String(r.mapId) === String(key));
+      if (row && canEdit()) void openTcModal(row);
+    }
+  }
+
+  function bindPhoneLw() {
+    const root = $('#lw-root');
+    if (!root || root.dataset.lwPhoneBound === '1') return;
+    root.dataset.lwPhoneBound = '1';
+    const closeStep = () => {
+      closeLwSheet('#lwPhoneStepSheet');
+      $('#lwPhoneStep')?.setAttribute('aria-expanded', 'false');
+    };
+    $('#lwPhoneStep')?.addEventListener('click', () => {
+      openLwSheet('#lwPhoneStepSheet');
+      $('#lwPhoneStep')?.setAttribute('aria-expanded', 'true');
+    });
+    $('#lwPhoneStepClose')?.addEventListener('click', closeStep);
+    $('#lwPhoneStepBackdrop')?.addEventListener('click', closeStep);
+    $('#lwPhoneStepBody')?.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-lw-step]');
+      if (!btn) return;
+      closeStep();
+      const tab = btn.getAttribute('data-lw-step');
+      if (tab && tab !== _tab) switchTab(tab);
+    });
+    $('#lwPhoneDate')?.addEventListener('change', () => {
+      const desk = $('#lw-work-date');
+      if (!desk) return;
+      desk.value = $('#lwPhoneDate').value;
+      desk.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    const searchBtn = $('#lwPhoneSearchBtn');
+    const search = $('#lwPhoneSearch');
+    searchBtn?.addEventListener('click', () => {
+      const open = search?.hidden !== false;
+      if (search) search.hidden = !open;
+      searchBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+      root.classList.toggle('is-search-open', open);
+      if (open) search?.focus();
+    });
+    search?.addEventListener('input', () => {
+      const desk = $('#lw-grid-search');
+      if (!desk) return;
+      desk.value = search.value || '';
+      desk.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    $('#lwPhoneList')?.addEventListener('click', onPhoneListClick);
+    $('#lwPhoneSheetClose')?.addEventListener('click', () => closeLwSheet('#lwPhoneSheet'));
+    $('#lwPhoneSheetBackdrop')?.addEventListener('click', () => closeLwSheet('#lwPhoneSheet'));
+    window.matchMedia('(max-width: 768px)').addEventListener('change', () => renderPhoneList());
+  }
+
   function bindEvents() {
     const root = $('#lw-root');
     if (!root || root.dataset.lwBound === '1') return;
     root.dataset.lwBound = '1';
+    bindPhoneLw();
 
     document.addEventListener('click', e => {
       if (e.target.closest('.lw-operator-multi')) return;

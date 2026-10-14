@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import os
 from datetime import date
+from io import BytesIO
 from typing import Any, Dict, List
 
 from flask import Blueprint, current_app, g, jsonify, request, send_file, url_for
@@ -13,7 +14,7 @@ from .component_stock import build_component_stock_payload, get_plant_options, s
 from .nr_dc_stock import build_nr_dc_payload, search_nr_parts
 from .rbac import require_access
 from .export import generate_excel_response
-from .db import execute, fetch_one
+from .db import execute, fetch_all, fetch_one
 from .models import (
     get_dashboard_base_rows,
     get_dashboard_rows_with_buffer,
@@ -54,6 +55,7 @@ def _require_auth():
     if request.method == "GET" and (
         (path.startswith("/api/dpr/machine/") and path.endswith("/today"))
         or (path.startswith("/api/dpr/machine/") and path.endswith("/bin-cards"))
+        or (path.startswith("/api/dpr/bin/") and path.endswith("/qr.png"))
         or path.startswith("/api/dpr/version")
     ):
         return None
@@ -653,7 +655,7 @@ def dpr_machine_produced(token: str) -> Any:
 
     existing = fetch_one(
         """
-        SELECT id, review_date, machine_id, part_no, planned_qty
+        SELECT id, review_date, machine_id, part_no, planned_qty, produced_qty, remarks, op_id, tool_no
         FROM dpr_daily_review
         WHERE id = %s
         """,
@@ -666,23 +668,51 @@ def dpr_machine_produced(token: str) -> Any:
     if _dpr_review_date_str(existing.get("review_date")) != review_date:
         return jsonify({"error": "Row date does not match reviewDate"}), 400
 
-    pq_raw = existing.get("planned_qty")
-    try:
-        planned_qty = float(pq_raw or 0)
-    except (TypeError, ValueError):
-        return jsonify({"error": "Invalid planned quantity on row"}), 400
-
-    produced_raw = payload.get("producedQty")
-    if produced_raw in (None, ""):
-        produced_qty = None
+    if "plannedQty" in payload and payload.get("plannedQty") not in (None, ""):
+        try:
+            planned_qty = float(payload.get("plannedQty"))
+        except (TypeError, ValueError):
+            return jsonify({"error": "Invalid plannedQty"}), 400
     else:
         try:
-            produced_qty = float(produced_raw)
+            planned_qty = float(existing.get("planned_qty") or 0)
         except (TypeError, ValueError):
-            return jsonify({"error": "Invalid producedQty"}), 400
+            return jsonify({"error": "Invalid planned quantity on row"}), 400
 
-    remarks = str(payload.get("remarks") or "")
-    part_no = str(existing.get("part_no") or "").strip()
+    if "producedQty" in payload:
+        produced_raw = payload.get("producedQty")
+        if produced_raw in (None, ""):
+            produced_qty = None
+        else:
+            try:
+                produced_qty = float(produced_raw)
+            except (TypeError, ValueError):
+                return jsonify({"error": "Invalid producedQty"}), 400
+    else:
+        produced_raw = existing.get("produced_qty")
+        produced_qty = None if produced_raw is None else float(produced_raw)
+
+    remarks = str(payload.get("remarks") if "remarks" in payload else (existing.get("remarks") or ""))
+    part_no = str(payload.get("partNo") or existing.get("part_no") or "").strip()
+    if not part_no:
+        return jsonify({"error": "Part number is required"}), 400
+
+    if "operatorId" in payload and payload.get("operatorId") not in (None, ""):
+        try:
+            op_id = int(payload.get("operatorId"))
+        except (TypeError, ValueError):
+            return jsonify({"error": "Invalid operatorId"}), 400
+        valid_ops = {o["id"] for o in get_dpr_operator_options()}
+        if op_id not in valid_ops:
+            return jsonify({"error": "Invalid operator"}), 400
+    elif "operatorId" in payload:
+        op_id = None
+    else:
+        raw_op = existing.get("op_id")
+        op_id = None if raw_op is None else int(raw_op)
+
+    update_tool = bool(payload.get("updateToolNo"))
+    tool_no = str(payload.get("toolNo") or "").strip() or None
     updated_by = str(g.current_user.get("login") or "")
 
     try:
@@ -695,6 +725,9 @@ def dpr_machine_produced(token: str) -> Any:
             remarks=remarks,
             updated_by=updated_by,
             row_id=row_id,
+            op_id=op_id,
+            tool_no=tool_no,
+            update_tool_no=update_tool,
         )
     except ValueError as e:
         return jsonify({"error": str(e)}), 400
@@ -759,6 +792,7 @@ def dpr_machine_bin_card_create(token: str) -> Any:
             production_date=str(payload.get("productionDate") or "").strip(),
             operator_id=operator_id,
             part_no=str(payload.get("partNo") or ""),
+            machine_qty=payload.get("machineQty"),
             created_by=user_id,
         )
     except ValueError as exc:
@@ -771,7 +805,7 @@ def dpr_machine_bin_card_create(token: str) -> Any:
 
 @api_bp.get("/dpr/bin-cards")
 def dpr_bin_cards_pending() -> Any:
-    from .bin_cards import list_pending_bin_cards
+    from .bin_cards import list_pending_bin_cards, list_posted_bin_cards
 
     denied = _dpr_editor_or_403()
     if denied:
@@ -782,8 +816,13 @@ def dpr_bin_cards_pending() -> Any:
             date.fromisoformat(raw_date)
         except ValueError:
             return jsonify({"error": "Invalid date (use YYYY-MM-DD)"}), 400
+    posted = (request.args.get("scope") or "").strip().lower() == "posted"
     try:
-        cards = list_pending_bin_cards(raw_date or None)
+        cards = (
+            list_posted_bin_cards(raw_date or None)
+            if posted
+            else list_pending_bin_cards(raw_date or None)
+        )
     except Exception:
         current_app.logger.exception("pending bin card list failed")
         return jsonify({"error": "Could not load bin cards"}), 500
@@ -831,6 +870,103 @@ def dpr_bin_card_post(card_id: int) -> Any:
         current_app.logger.exception("production entry post failed")
         return jsonify({"error": "Could not post the production entry"}), 500
     return jsonify(result)
+
+
+@api_bp.post("/dpr/bin/scan")
+def dpr_bin_scan() -> Any:
+    """Read a tag QR from a phone photo. Used while the page is plain HTTP."""
+    from .dpr_qr_util import decode_qr_text
+
+    denied = _dpr_editor_or_403()
+    if denied:
+        return denied
+    upload = request.files.get("photo")
+    if upload is None:
+        return jsonify({"error": "Choose a photo of the tag."}), 400
+    data = upload.read(12 * 1024 * 1024 + 1)
+    if len(data) > 12 * 1024 * 1024:
+        return jsonify({"error": "That photo is too large. Move closer and take it again."}), 400
+    if not data:
+        return jsonify({"error": "That photo is empty."}), 400
+    try:
+        text = decode_qr_text(data)
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
+    except Exception:
+        current_app.logger.exception("qr photo decode failed")
+        return jsonify({"error": "Could not read that photo."}), 500
+    if not text:
+        return jsonify(
+            {"error": "No QR in that photo. Move closer so the code is in the picture, then try again."}
+        ), 422
+    return jsonify({"text": text})
+
+
+@api_bp.get("/dpr/bin/<token>")
+def dpr_bin_by_token(token: str) -> Any:
+    """Open a scanned tag: the weighing form while pending, the posted card after."""
+    from .bin_cards import get_bin_card_by_token, get_bin_card_form
+
+    denied = _dpr_editor_or_403()
+    if denied:
+        return denied
+    card = get_bin_card_by_token(token)
+    if not card:
+        return jsonify({"error": "Tag not found"}), 404
+    if card["status"] != "pending":
+        reasons = []
+        if card.get("pdId"):
+            reasons = fetch_all(
+                """
+                SELECT r.Rejres_Qty AS quantity, COALESCE(t.Rej_type, '') AS label
+                FROM rejection_reason_details r
+                LEFT JOIN rejectedtype t ON t.Rej_Id = r.Rejtype_ID
+                WHERE r.Rej_PD_ID = %s
+                ORDER BY r.Rejtype_ID
+                """,
+                (int(card["pdId"]),),
+            )
+        return jsonify(
+            {
+                "card": card,
+                "posted": True,
+                "reasons": [
+                    {"label": str(row.get("label") or ""), "quantity": row.get("quantity")}
+                    for row in reasons
+                ],
+            }
+        )
+    try:
+        payload = get_bin_card_form(int(card["id"]))
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
+    except Exception:
+        current_app.logger.exception("bin tag lookup failed")
+        return jsonify({"error": "Could not open this tag"}), 500
+    payload["posted"] = False
+    return jsonify(payload)
+
+
+@api_bp.get("/dpr/bin/<token>/qr.png")
+def dpr_bin_qr_png(token: str) -> Any:
+    from .bin_cards import get_bin_card_by_token
+    from .dpr_qr_util import build_bin_scan_url
+
+    card = get_bin_card_by_token(token)
+    if not card:
+        return jsonify({"error": "Tag not found"}), 404
+    try:
+        import qrcode
+    except ImportError:
+        return jsonify({"error": "QR library is not installed"}), 500
+    qr = qrcode.QRCode(error_correction=qrcode.constants.ERROR_CORRECT_M, box_size=8, border=2)
+    qr.add_data(build_bin_scan_url(current_app.config, card["qrToken"]))
+    qr.make(fit=True)
+    img = qr.make_image(fill_color="black", back_color="white")
+    buf = BytesIO()
+    img.save(buf, format="PNG")
+    buf.seek(0)
+    return send_file(buf, mimetype="image/png")
 
 
 @api_bp.get("/dispatch-calendar")

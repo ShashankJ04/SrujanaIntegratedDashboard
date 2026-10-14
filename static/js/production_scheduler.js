@@ -11,6 +11,9 @@ window.ProductionSchedulerPage = (() => {
   let _weightsOpen = false;
   let _legendFilter = null;
   let _bottomPanelMinimized = false;
+  let _psScope = 'week';
+  let _psFocus = '';
+  let _psMachineFocus = null;
   const _machineSort = { key: 'machine_name', dir: 'asc' };
   const _toolSort = { key: 'tool_no', dir: 'asc' };
 
@@ -191,6 +194,7 @@ window.ProductionSchedulerPage = (() => {
       renderGantt(_runData.assignments || [], _runData.actuals || [], _runData.schedule_from_day || 1);
       renderMachineTable(_runData.kpi?.per_machine || []);
       renderToolTable(_runData.kpi?.per_tool || []);
+      renderPhoneSchedule();
     }
   }
 
@@ -533,6 +537,8 @@ window.ProductionSchedulerPage = (() => {
     if (empty) empty.style.display = 'none';
     if (loading) loading.style.display = '';
     if (workspace) workspace.style.display = 'none';
+    const phoneList = $('#psPhoneList');
+    if (phoneList) phoneList.hidden = true;
     closeAllDrawers();
 
     try {
@@ -573,6 +579,7 @@ window.ProductionSchedulerPage = (() => {
 
     const bottom = $('#ps-bottom-panel');
     if (bottom) bottom.style.display = '';
+    renderPhoneSchedule();
   }
 
   function renderScheduleBadge() {
@@ -1258,6 +1265,493 @@ window.ProductionSchedulerPage = (() => {
     } catch { /* */ }
 
     if (!_initialized) { resetWeights(); _initialized = true; }
+    bindPhoneChrome();
+    renderPhoneSchedule();
+  }
+
+  function phoneLayout() {
+    return window.matchMedia('(max-width: 768px)').matches;
+  }
+
+  function esc(s) {
+    return String(s ?? '').replace(/[&<>"']/g, (c) => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+    }[c]));
+  }
+
+  function daysInMonth(year, month) {
+    return new Date(year, month, 0).getDate();
+  }
+
+  function weeksOfMonth(year, month, dim) {
+    const weeks = [];
+    let d = 1;
+    let i = 0;
+    while (d <= dim) {
+      const dow = (new Date(year, month - 1, d).getDay() + 6) % 7;
+      const end = Math.min(dim, d + (6 - dow));
+      const days = [];
+      for (let n = d; n <= end; n++) days.push(n);
+      weeks.push({ id: `w${i}`, start: d, end, days, label: `${d}–${end}` });
+      d = end + 1;
+      i += 1;
+    }
+    return weeks;
+  }
+
+  function weekIdForDay(year, month, dim, day) {
+    const hit = weeksOfMonth(year, month, dim).find((w) => day >= w.start && day <= w.end);
+    return hit ? hit.id : 'w0';
+  }
+
+  function ensurePsFocus() {
+    const { month, year } = getMonthYear();
+    if (!month || !year) return;
+    const dim = daysInMonth(year, month);
+    const now = new Date();
+    const today = now.getFullYear() === year && now.getMonth() + 1 === month
+      ? Math.min(dim, now.getDate())
+      : 1;
+    if (_psScope === 'month') return;
+    if (_psScope === 'week') {
+      const weeks = weeksOfMonth(year, month, dim);
+      _psFocus = String(_psFocus).startsWith('w') && weeks.some((w) => w.id === _psFocus)
+        ? _psFocus
+        : weekIdForDay(year, month, dim, today);
+      return;
+    }
+    const picked = String(_psFocus).startsWith('d') ? parseInt(String(_psFocus).slice(1), 10) : today;
+    const day = picked >= 1 && picked <= dim ? picked : today;
+    _psFocus = `d${day}`;
+  }
+
+  function focusDays() {
+    const { month, year } = getMonthYear();
+    const dim = daysInMonth(year, month);
+    if (_psScope === 'month') {
+      const all = [];
+      for (let d = 1; d <= dim; d++) all.push(d);
+      return all;
+    }
+    if (_psScope === 'week') {
+      const hit = weeksOfMonth(year, month, dim).find((w) => w.id === _psFocus);
+      return hit ? hit.days : [];
+    }
+    const n = parseInt(String(_psFocus).slice(1), 10);
+    return n >= 1 && n <= dim ? [n] : [];
+  }
+
+  function phoneItems() {
+    if (!_runData) return [];
+    const assignments = (_runData.assignments || []).map((a, i) => ({ ...a, is_actual: false, _assignIdx: i }));
+    const actuals = (_runData.actuals || []).map((a, i) => ({ ...a, is_actual: true, _actualIdx: i }));
+    let items = [...actuals, ...assignments];
+    if (_legendFilter === 'scheduled') items = items.filter((a) => !a.is_actual);
+    else if (_legendFilter === 'produced') items = items.filter((a) => a.is_actual);
+    if (_psScope !== 'month' || _psMachineFocus) {
+      const days = new Set(focusDays());
+      if (_psScope !== 'month') items = items.filter((a) => days.has(Number(a.day)));
+    }
+    if (_psMachineFocus) items = items.filter((a) => a.machine_id === _psMachineFocus);
+    return items;
+  }
+
+  function openPhoneSheet(id) {
+    const sheet = $(id);
+    if (!sheet) return;
+    sheet.hidden = false;
+    sheet.classList.remove('dpr-hidden');
+  }
+
+  function closePhoneSheet(id) {
+    const sheet = $(id);
+    if (!sheet) return;
+    sheet.hidden = true;
+    sheet.classList.add('dpr-hidden');
+  }
+
+  function bindPhoneChrome() {
+    const section = $('#section-production-scheduler');
+    if (!section || section.dataset.psPhoneBound === '1') return;
+    section.dataset.psPhoneBound = '1';
+
+    const deskMonth = $('#ps-month-input');
+    const phoneMonth = $('#psPhoneMonth');
+    const monthBtn = $('#psPhoneMonthBtn');
+    const applyPhoneMonth = () => {
+      if (!deskMonth || !phoneMonth) return;
+      deskMonth.value = phoneMonth.value;
+      deskMonth.dispatchEvent(new Event('change'));
+      _runData = null;
+      _psMachineFocus = null;
+      const empty = $('#ps-empty');
+      const workspace = $('#ps-workspace');
+      if (workspace) workspace.style.display = 'none';
+      if (empty) {
+        empty.style.display = '';
+        const note = empty.querySelector('.m-ps-empty-phone');
+        if (note) note.textContent = 'Choose a month and run the schedule.';
+      }
+      paintPhoneMonthBtn();
+      renderPhoneSchedule();
+    };
+    if (deskMonth && phoneMonth) {
+      if (!phoneMonth.value) phoneMonth.value = deskMonth.value || today();
+      phoneMonth.addEventListener('change', applyPhoneMonth);
+      deskMonth.addEventListener('change', () => {
+        if (phoneMonth.value !== deskMonth.value) phoneMonth.value = deskMonth.value;
+        paintPhoneMonthBtn();
+      });
+    }
+    monthBtn?.addEventListener('click', () => {
+      if (!phoneMonth) return;
+      if (typeof phoneMonth.showPicker === 'function') phoneMonth.showPicker();
+      else phoneMonth.click();
+    });
+    paintPhoneMonthBtn();
+
+    $('#psPhoneRun')?.addEventListener('click', runScheduler);
+    $('#psScope')?.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-ps-scope]');
+      if (!btn) return;
+      _psScope = btn.getAttribute('data-ps-scope') || 'week';
+      _psMachineFocus = null;
+      renderPhoneSchedule();
+    });
+    $('#psPick')?.addEventListener('click', onPsPickClick);
+    $('#psMonthPop')?.addEventListener('click', (e) => {
+      const dayBtn = e.target.closest('[data-ps-day]');
+      if (!dayBtn) return;
+      const dayNum = parseInt(dayBtn.getAttribute('data-ps-day'), 10);
+      if (!dayNum) return;
+      _psFocus = `d${dayNum}`;
+      const pop = $('#psMonthPop');
+      if (pop) {
+        pop.hidden = true;
+        pop.innerHTML = '';
+      }
+      renderPhoneSchedule();
+    });
+
+    $('#psMoreBtn')?.addEventListener('click', () => {
+      syncPhoneScenario();
+      openPhoneSheet('#psMoreSheet');
+      $('#psMoreBtn')?.setAttribute('aria-expanded', 'true');
+    });
+    const closeMore = () => {
+      closePhoneSheet('#psMoreSheet');
+      $('#psMoreBtn')?.setAttribute('aria-expanded', 'false');
+    };
+    $('#psMoreClose')?.addEventListener('click', closeMore);
+    $('#psMoreBackdrop')?.addEventListener('click', closeMore);
+    $('#psPhoneScenario')?.addEventListener('change', () => {
+      const sel = $('#ps-scenario-select');
+      const phone = $('#psPhoneScenario');
+      if (!sel || !phone) return;
+      sel.value = phone.value;
+      sel.dispatchEvent(new Event('change'));
+    });
+    $('#psMoreWeights')?.addEventListener('click', () => {
+      closeMore();
+      toggleWeightsDrawer();
+    });
+    $('#psMoreCompare')?.addEventListener('click', () => {
+      closeMore();
+      $('#ps-compare-toggle')?.click();
+    });
+    $('#psMoreCalendar')?.addEventListener('click', () => {
+      closeMore();
+      $('#ps-calendar-btn')?.click();
+    });
+    $('#psPhoneUnsched')?.addEventListener('click', () => {
+      paintUnscheduledSheet();
+      openPhoneSheet('#psUnschedSheet');
+    });
+    $('#psUnschedClose')?.addEventListener('click', () => closePhoneSheet('#psUnschedSheet'));
+    $('#psUnschedBackdrop')?.addEventListener('click', () => closePhoneSheet('#psUnschedSheet'));
+    pinOverlayClose('#ps-compare-bar', '#ps-compare-toggle');
+    pinOverlayClose('#ps-calendar-panel', '#ps-calendar-btn');
+
+    window.matchMedia('(max-width: 768px)').addEventListener('change', () => renderPhoneSchedule());
+  }
+
+  function pinOverlayClose(panelSel, toggleSel) {
+    const panel = $(panelSel);
+    if (!panel || panel.querySelector('.m-ps-overlay-x')) return;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'm-ps-overlay-x';
+    btn.textContent = 'Close';
+    btn.addEventListener('click', () => {
+      if (panel.style.display !== 'none') $(toggleSel)?.click();
+    });
+    panel.prepend(btn);
+  }
+
+  function syncPhoneScenario() {
+    const desk = $('#ps-scenario-select');
+    const phone = $('#psPhoneScenario');
+    if (!desk || !phone) return;
+    phone.innerHTML = desk.innerHTML;
+    phone.value = desk.value;
+  }
+
+  function onPsPickClick(e) {
+    const nav = e.target.closest('[data-ps-week-nav]');
+    if (nav && !nav.disabled && _psScope === 'week') {
+      const { month, year } = getMonthYear();
+      const weeks = weeksOfMonth(year, month, daysInMonth(year, month));
+      const cur = Math.max(0, weeks.findIndex((w) => w.id === _psFocus));
+      const nextIdx = cur + Number(nav.getAttribute('data-ps-week-nav') || 0);
+      if (nextIdx < 0 || nextIdx >= weeks.length) return;
+      _psFocus = weeks[nextIdx].id;
+      renderPhoneSchedule();
+      return;
+    }
+    if (e.target.closest('[data-ps-open-date]')) togglePsMonthPop();
+  }
+
+  function togglePsMonthPop() {
+    const pop = $('#psMonthPop');
+    if (!pop) return;
+    if (!pop.hidden) {
+      pop.hidden = true;
+      pop.innerHTML = '';
+      return;
+    }
+    const { month, year } = getMonthYear();
+    const dim = daysInMonth(year, month);
+    const mon = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'][month - 1] || '';
+    const selected = String(_psFocus).startsWith('d') ? parseInt(String(_psFocus).slice(1), 10) : 0;
+    const tones = dayTones();
+    const firstDow = new Date(year, month - 1, 1).getDay();
+    let html = `<div class="m-ps-pop__head">${mon} ${year}</div><div class="m-ps-pop__grid">`;
+    ['S', 'M', 'T', 'W', 'T', 'F', 'S'].forEach((h) => {
+      html += `<span class="m-ps-pop__dow">${h}</span>`;
+    });
+    for (let i = 0; i < firstDow; i++) html += '<span></span>';
+    for (let d = 1; d <= dim; d++) {
+      const tone = tones[d] ? ` m-ps-day--${tones[d]}` : '';
+      const on = d === selected ? ' is-on' : '';
+      html += `<button type="button" class="m-ps-pop__day${tone}${on}" data-ps-day="${d}">${d}</button>`;
+    }
+    html += '</div>';
+    pop.innerHTML = html;
+    pop.hidden = false;
+  }
+
+  function dayTones() {
+    const map = {};
+    if (!_runData) return map;
+    (_runData.actuals || []).forEach((a) => {
+      if (a.day) map[a.day] = 'produced';
+    });
+    (_runData.assignments || []).forEach((a) => {
+      if (!a.day || a.is_actual) return;
+      map[a.day] = map[a.day] ? 'both' : 'scheduled';
+    });
+    return map;
+  }
+
+  function paintPhoneMonthBtn() {
+    const phoneMonth = $('#psPhoneMonth');
+    const monthBtn = $('#psPhoneMonthBtn');
+    const desk = $('#ps-month-input');
+    if (phoneMonth && desk && desk.value && phoneMonth.value !== desk.value) phoneMonth.value = desk.value;
+    if (!monthBtn || !phoneMonth?.value) return;
+    const [y, m] = phoneMonth.value.split('-').map(Number);
+    const mon = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][(m || 1) - 1];
+    monthBtn.textContent = `${mon} ${String(y).slice(2)}`;
+  }
+
+  function paintPsPick() {
+    const strip = $('#psPick');
+    const pop = $('#psMonthPop');
+    $$('#psScope [data-ps-scope]').forEach((btn) => {
+      const on = btn.getAttribute('data-ps-scope') === _psScope;
+      btn.classList.toggle('is-on', on);
+      btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    if (!strip) return;
+    if (_psScope === 'month') {
+      strip.hidden = true;
+      strip.innerHTML = '';
+      if (pop) {
+        pop.hidden = true;
+        pop.innerHTML = '';
+      }
+      return;
+    }
+    strip.hidden = false;
+    if (pop && _psScope !== 'day') {
+      pop.hidden = true;
+      pop.innerHTML = '';
+    }
+    ensurePsFocus();
+    const { month, year } = getMonthYear();
+    const dim = daysInMonth(year, month);
+    strip.innerHTML = '';
+    if (_psScope === 'week') {
+      const weeks = weeksOfMonth(year, month, dim);
+      const idx = Math.max(0, weeks.findIndex((w) => w.id === _psFocus));
+      const w = weeks[idx] || weeks[0];
+      strip.innerHTML =
+        `<button type="button" class="m-ps-arrow" data-ps-week-nav="-1" aria-label="Previous week"${idx <= 0 ? ' disabled' : ''}>‹</button>` +
+        `<span class="m-ps-label">${w ? w.label : ''}</span>` +
+        `<button type="button" class="m-ps-arrow" data-ps-week-nav="1" aria-label="Next week"${idx >= weeks.length - 1 ? ' disabled' : ''}>›</button>`;
+      return;
+    }
+    const day = parseInt(String(_psFocus).slice(1), 10) || 1;
+    const wd = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][new Date(year, month - 1, day).getDay()];
+    strip.innerHTML = `<button type="button" class="m-ps-date" data-ps-open-date="1" aria-label="Choose day">${wd} ${day}</button>`;
+  }
+
+  function paintPhoneKpis() {
+    const kpi = _runData?.kpi || {};
+    const machines = (kpi.per_machine || []).length;
+    const util = kpi.overall_utilization_pct;
+    const unsched = kpi.unscheduled_count ?? (_runData?.unscheduled || []).length;
+    const mEl = $('#psPhoneMachines');
+    const uEl = $('#psPhoneUtil');
+    const sEl = $('#psPhoneUnsched');
+    if (mEl) mEl.textContent = _runData ? `${machines} mach` : '– mach';
+    if (uEl) uEl.textContent = _runData && util != null ? `${util}%` : '–%';
+    if (sEl) sEl.textContent = _runData ? `Unsched ${unsched}` : 'Unsched –';
+  }
+
+  function paintUnscheduledSheet() {
+    const body = $('#psUnschedBody');
+    if (!body) return;
+    const items = _runData?.unscheduled || [];
+    if (!items.length) {
+      body.innerHTML = '<p class="m-list-empty">All parts scheduled.</p>';
+      return;
+    }
+    body.innerHTML = items.map((u) =>
+      `<article class="m-ps-job"><span class="m-ps-job__part">${esc(u.part_no)}</span>` +
+      `<span class="m-ps-job__name">${esc(u.part_name || '')}</span>` +
+      `<b class="m-ps-job__qty">${formatQty(u.qty_remaining)}</b>` +
+      `<span class="m-ps-job__meta">${esc(u.reason || '')}</span></article>`
+    ).join('');
+  }
+
+  function jobButton(item) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'm-ps-job';
+    const tag = item.is_actual ? 'Produced' : `Day ${item.day}`;
+    btn.innerHTML =
+      `<span class="m-ps-job__part">${esc(item.part_no)}</span>` +
+      `<span class="m-ps-job__name">${esc(item.part_name || '')}</span>` +
+      `<b class="m-ps-job__qty">${formatQty(item.qty)}</b>` +
+      `<span class="m-ps-job__meta">${esc(tag)}</span>`;
+    btn.addEventListener('click', () => {
+      if (item.is_actual) showProducedDetail(item._actualIdx);
+      else showExplanation(item._assignIdx);
+    });
+    return btn;
+  }
+
+  function renderPhoneSchedule() {
+    const list = $('#psPhoneList');
+    paintPhoneMonthBtn();
+    paintPsPick();
+    paintPhoneKpis();
+    const desk = $('#ps-month-input');
+    const phone = $('#psPhoneMonth');
+    if (desk && phone && desk.value && phone.value !== desk.value) phone.value = desk.value;
+    if (!list) return;
+    if (!phoneLayout()) {
+      list.hidden = true;
+      return;
+    }
+    if (!_runData) {
+      list.hidden = true;
+      list.innerHTML = '';
+      return;
+    }
+    list.hidden = false;
+    list.innerHTML = '';
+    ensurePsFocus();
+
+    if (_psScope === 'month' && !_psMachineFocus) {
+      const machines = _runData.kpi?.per_machine || [];
+      const counts = {};
+      (_runData.assignments || []).forEach((a) => {
+        if (a.is_actual) return;
+        counts[a.machine_id] = (counts[a.machine_id] || 0) + 1;
+      });
+      if (!machines.length) {
+        list.innerHTML = '<div class="m-list-empty"><p>No machines in this run.</p></div>';
+        return;
+      }
+      machines.forEach((m) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'm-ps-machine';
+        const pct = m.utilization_pct || 0;
+        btn.innerHTML =
+          `<span class="m-ps-machine__name">${esc(m.machine_name)}</span>` +
+          `<b class="m-ps-machine__pct">${pct}%</b>` +
+          `<span class="m-ps-bar"><span style="width:${Math.min(100, pct)}%"></span></span>` +
+          `<span class="m-ps-machine__meta">${counts[m.machine_id] || 0} jobs</span>`;
+        btn.addEventListener('click', () => {
+          _psMachineFocus = m.machine_id;
+          renderPhoneSchedule();
+        });
+        list.appendChild(btn);
+      });
+      return;
+    }
+
+    if (_psMachineFocus) {
+      const back = document.createElement('button');
+      back.type = 'button';
+      back.className = 'm-sheet-btn m-ps-back';
+      back.textContent = 'All machines';
+      back.addEventListener('click', () => {
+        _psMachineFocus = null;
+        renderPhoneSchedule();
+      });
+      list.appendChild(back);
+    }
+
+    const items = phoneItems();
+    if (!items.length) {
+      const empty = document.createElement('div');
+      empty.className = 'm-list-empty';
+      empty.innerHTML = '<p>Nothing scheduled in this view.</p>';
+      list.appendChild(empty);
+      return;
+    }
+
+    const groups = new Map();
+    items.forEach((item) => {
+      const key = _psMachineFocus ? `day-${item.day}` : `m-${item.machine_id}`;
+      if (!groups.has(key)) {
+        groups.set(key, {
+          title: _psMachineFocus ? `Day ${item.day}` : (item.machine_name || 'Machine'),
+          sort: _psMachineFocus ? Number(item.day) : String(item.machine_name || ''),
+          items: [],
+        });
+      }
+      groups.get(key).items.push(item);
+    });
+    const ordered = [...groups.values()].sort((a, b) => {
+      if (typeof a.sort === 'number' && typeof b.sort === 'number') return a.sort - b.sort;
+      return String(a.sort).localeCompare(String(b.sort));
+    });
+    ordered.forEach((group) => {
+      const block = document.createElement('section');
+      block.className = 'm-ps-group';
+      const h = document.createElement('h3');
+      h.textContent = group.title;
+      block.appendChild(h);
+      group.items
+        .sort((a, b) => (a.day - b.day) || String(a.part_no).localeCompare(String(b.part_no)))
+        .forEach((item) => block.appendChild(jobButton(item)));
+      list.appendChild(block);
+    });
   }
 
   return { init };

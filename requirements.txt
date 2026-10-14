@@ -6,4 +6,6 @@ cryptography==41.0.7
 python-dotenv==1.0.1
 waitress==3.0.0
 pyinstaller==6.11.1
+# 2.3.0 is the newest release with a Windows wheel for Python 3.9.
+zxing-cpp==2.3.0
 

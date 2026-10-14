@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet"/>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/titanium.css') }}"/>
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/mobile-shell.css', v='cal-phone-12') }}"/>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/mobile-shell.css', v='plan-phone-20') }}"/>
   <script>
     (function () {
       var mq = window.matchMedia('(max-width: 768px)');
@@ -274,24 +274,24 @@
     window.CURRENT_USER = {{ user|tojson }};
     window.CURRENT_PERMISSIONS = {{ effective_permissions|tojson }};
     window.HUB_LAZY_SRC = {
-      "production-scheduler": "{{ url_for('static', filename='js/production_scheduler.js') }}",
-      "laser-welding": "{{ url_for('static', filename='js/laser_welding.js') }}"
+      "production-scheduler": "{{ url_for('static', filename='js/production_scheduler.js', v='plan-phone-10') }}",
+      "laser-welding": "{{ url_for('static', filename='js/laser_welding.js', v='plan-phone-7') }}"
     };
   </script>
   <script src="{{ url_for('static', filename='js/supergrid.js') }}"></script>
   <script src="{{ url_for('static', filename='js/excel_display.js') }}"></script>
   <script src="{{ url_for('static', filename='js/datagrid.js') }}"></script>
-  <script src="{{ url_for('static', filename='js/hub.js', v='inv-tools-1') }}"></script>
+  <script src="{{ url_for('static', filename='js/hub.js', v='reports-catalog-1') }}"></script>
   <script src="{{ url_for('static', filename='js/hub-sections.js', v='shell-v1') }}"></script>
   <script src="{{ url_for('static', filename='js/sections/overview.js', v='shell-v3') }}"></script>
   <script src="{{ url_for('static', filename='js/hub_charts.js', v='shell-v2') }}"></script>
   <script src="{{ url_for('static', filename='js/table.js') }}"></script>
   <script src="{{ url_for('static', filename='js/pagination.js') }}"></script>
-  <script src="{{ url_for('static', filename='js/dpr.js', v='dpr-phone-7') }}"></script>
+  <script src="{{ url_for('static', filename='js/dpr.js', v='dpr-phone-10') }}"></script>
   <script src="{{ url_for('static', filename='js/dispatch_calendar.js', v='cal-phone-12') }}"></script>
   <script src="{{ url_for('static', filename='js/component_stock.js') }}"></script>
   <script src="{{ url_for('static', filename='js/nr_dc_stock.js') }}"></script>
   <script src="{{ url_for('static', filename='js/production_calendar.js', v='cal-phone-12') }}"></script>
-  <script src="{{ url_for('static', filename='js/machine_planning.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/machine_planning.js', v='plan-phone-3') }}"></script>
 </body>
 </html>

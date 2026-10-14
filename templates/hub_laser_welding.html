@@ -1,7 +1,18 @@
 <!-- Laser Welding — unified tab workflow -->
-<section class="ti-section ti-hub-section-fill ti-laser-welding" id="lw-root" data-section="laser-welding">
+<section class="ti-section ti-hub-section-fill ti-laser-welding is-lw-work" id="lw-root" data-section="laser-welding">
 
   <div class="ti-dc-toolbar ti-dc-toolbar--all-in-one lw-toolbar">
+    <div class="m-lw-nav m-phone-only">
+      <button type="button" class="m-lw-step" id="lwPhoneStep" aria-haspopup="dialog" aria-expanded="false" aria-controls="lwPhoneStepSheet">Inspection</button>
+      <input type="date" id="lwPhoneDate" class="m-lw-date" aria-label="Work date" />
+      <button type="button" class="m-lw-icon" id="lwPhoneSearchBtn" aria-label="Search parts" aria-expanded="false" aria-controls="lwPhoneSearch">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+      </button>
+      <input type="search" id="lwPhoneSearch" class="m-lw-search" placeholder="Part, lot, operator…" autocomplete="off" hidden />
+    </div>
+    <div class="m-lw-meta m-phone-only" id="lwPhoneMeta">
+      <span class="m-lw-count" id="lwPhoneCount">—</span>
+    </div>
     <div class="ti-dc-toolbar-left">
       <img src="{{ url_for('static', filename='img/laser-welding-icon.png') }}" alt="" class="ti-dc-icon lw-brand-icon" width="32" height="32" />
       <div class="ti-dc-title-block">
@@ -95,6 +106,8 @@
              placeholder="Filter rows…" autocomplete="off" aria-label="Filter table" />
     </div>
   </div>
+
+  <div id="lwPhoneList" class="m-lw-list m-phone-only" hidden></div>
 
   <div class="lw-tabs lw-tabs--scroll" role="tablist" aria-label="Laser Welding tabs">
     <button type="button" class="lw-tab lw-tab--active" data-tab="inspection" role="tab" aria-selected="true">Inspection</button>
@@ -640,6 +653,47 @@
         <button type="button" class="ti-btn ti-btn-outline" id="lw-tc-modal-cancel">Cancel</button>
         <button type="button" class="ti-btn ti-btn-primary" id="lw-tc-modal-save">Save</button>
       </div>
+    </div>
+  </div>
+
+  <div id="lwPhoneStepSheet" class="m-sheet dpr-hidden" hidden>
+    <button type="button" class="m-sheet__backdrop" id="lwPhoneStepBackdrop" aria-label="Close steps"></button>
+    <div class="m-sheet__panel" role="dialog" aria-modal="true" aria-labelledby="lwPhoneStepTitle">
+      <div class="m-sheet__grab" aria-hidden="true"></div>
+      <div class="m-sheet__head">
+        <h3 id="lwPhoneStepTitle">Step</h3>
+        <button type="button" class="m-sheet-x" id="lwPhoneStepClose" aria-label="Close">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
+      </div>
+      <div class="m-sheet__body" id="lwPhoneStepBody">
+        <button type="button" class="m-plan-machine-opt" data-lw-step="inspection">Inspection</button>
+        <button type="button" class="m-plan-machine-opt" data-lw-step="sub_assembly">Sub-Assembly</button>
+        <button type="button" class="m-plan-machine-opt" data-lw-step="sa_cleaning">SA Inspection</button>
+        <button type="button" class="m-plan-machine-opt" data-lw-step="sa_rework">SA Re-Work</button>
+        <button type="button" class="m-plan-machine-opt" data-lw-step="laser_welding">Laser Welding</button>
+        <button type="button" class="m-plan-machine-opt" data-lw-step="lw_cleaning">LW Cleaning</button>
+        <button type="button" class="m-plan-machine-opt" data-lw-step="lw_inspection">LW Inspection</button>
+        <button type="button" class="m-plan-machine-opt" data-lw-step="lw_rework">LW Re-Work</button>
+        <button type="button" class="m-plan-machine-opt" data-lw-step="packing">Packing</button>
+        <button type="button" class="m-plan-machine-opt" data-lw-step="qa">QA</button>
+        <button type="button" class="m-plan-machine-opt" data-lw-step="trays_carton">Trays/Carton</button>
+        <button type="button" class="m-plan-machine-opt" data-lw-step="reports">Reports</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="lwPhoneSheet" class="m-sheet dpr-hidden" hidden>
+    <button type="button" class="m-sheet__backdrop" id="lwPhoneSheetBackdrop" aria-label="Close"></button>
+    <div class="m-sheet__panel" role="dialog" aria-modal="true" aria-labelledby="lwPhoneSheetTitle">
+      <div class="m-sheet__grab" aria-hidden="true"></div>
+      <div class="m-sheet__head">
+        <h3 id="lwPhoneSheetTitle">Part</h3>
+        <button type="button" class="m-sheet-x" id="lwPhoneSheetClose" aria-label="Close">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
+      </div>
+      <div class="m-sheet__body" id="lwPhoneSheetBody"></div>
     </div>
   </div>
 </section>

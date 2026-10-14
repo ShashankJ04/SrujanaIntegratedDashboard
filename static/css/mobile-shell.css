@@ -6,6 +6,7 @@
 .m-tabbar { display: none; }
 .m-day-switch { display: none; }
 .m-phone-only { display: none; }
+.m-ps-overlay-x { display: none; }
 .m-export-short { display: none; }
 .ti-dpr-more-metrics { display: contents; }
 .ti-tab__short { display: none; }
@@ -2352,17 +2353,24 @@
     display: none !important;
   }
 
+  #section-dpr {
+    display: flex !important;
+    flex-direction: column;
+    gap: 6px;
+    overflow: hidden !important;
+  }
+
   #section-dpr .ti-dpr-toolbar {
     display: grid;
-    grid-template-columns: auto minmax(0, 1fr) 44px;
-    gap: 8px;
+    grid-template-columns: minmax(0, 1fr) auto auto 40px;
+    grid-template-rows: 40px;
+    gap: 6px;
     align-items: center;
-    position: sticky;
-    top: 0;
+    position: relative;
     z-index: 6;
-    flex-shrink: 0;
+    flex: 0 0 auto;
     margin: 0;
-    padding: 0 0 8px;
+    padding: 0;
     background: var(--m-canvas);
   }
 
@@ -2374,19 +2382,21 @@
 
   #section-dpr #dpr-date {
     grid-row: 1;
-    grid-column: 1 / -1;
+    grid-column: 1;
     width: 100%;
-    min-height: 44px;
-    font-size: 16px;
+    height: 40px;
+    min-height: 40px;
+    font-size: 15px;
   }
 
   #section-dpr #dpr-add-row {
-    grid-row: 2;
-    grid-column: 1;
+    grid-row: 1;
+    grid-column: 2;
     width: auto;
     justify-self: start;
-    min-height: 44px;
-    padding-inline: 14px;
+    height: 40px;
+    min-height: 40px;
+    padding-inline: 12px;
     display: inline-flex;
     align-items: center;
     gap: 6px;
@@ -2398,36 +2408,38 @@
   }
 
   #section-dpr #dpr-table-summary {
-    grid-row: 2;
-    grid-column: 2;
+    grid-row: 1;
+    grid-column: 3;
     justify-self: end;
-    font-size: 13px;
+    font-size: 12px;
     font-weight: 600;
     color: var(--m-muted);
     white-space: nowrap;
   }
 
   #section-dpr #dprSortBtn {
-    grid-row: 2;
-    grid-column: 3;
+    grid-row: 1;
+    grid-column: 4;
   }
 
   #section-dpr #dpr-status {
-    grid-row: 3;
     grid-column: 1 / -1;
     font-size: 12px;
     color: var(--m-muted);
   }
 
+  #section-dpr #dpr-status:empty {
+    display: none;
+  }
+
   #section-dpr #dprSortMenu {
-    grid-row: 4;
     grid-column: 1 / -1;
   }
 
   #section-dpr .m-sort-btn {
-    width: 44px;
-    height: 44px;
-    min-height: 44px;
+    width: 40px;
+    height: 40px;
+    min-height: 40px;
     padding: 0;
     border: 1px solid var(--m-line);
     border-radius: 12px;
@@ -2469,13 +2481,11 @@
   #section-dpr .ti-dpr-summary {
     display: flex;
     flex-direction: column;
-    gap: 8px;
-    flex-shrink: 0;
-    max-height: min(48vh, 400px);
-    overflow: auto;
-    -webkit-overflow-scrolling: touch;
-    padding-bottom: 2px;
-    scrollbar-width: thin;
+    gap: 4px;
+    flex: 0 0 auto;
+    max-height: none;
+    overflow: visible;
+    padding: 0;
   }
 
   #section-dpr .ti-dpr-kpi-grid {
@@ -2485,17 +2495,42 @@
   }
 
   #section-dpr .ti-dpr-kpi-card--daily {
-    padding: 12px;
-    border-radius: 16px;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    gap: 10px;
+    min-height: 36px;
+    padding: 4px 10px;
+    border-radius: 12px;
     background: var(--m-board);
   }
 
+  #section-dpr .ti-dpr-kpi-card--daily .ti-dpr-kpi-card-head {
+    margin: 0;
+    flex: 0 0 auto;
+  }
+
+  #section-dpr .ti-dpr-kpi-card--daily .ti-dpr-kpi-row {
+    display: flex;
+    flex: 1;
+    gap: 14px;
+    align-items: baseline;
+  }
+
+  #section-dpr .ti-dpr-kpi-card--daily .ti-dpr-kpi-stat {
+    flex-direction: row;
+    align-items: baseline;
+    gap: 6px;
+    padding: 0;
+    background: transparent;
+  }
+
   #section-dpr .ti-dpr-kpi-card--daily .ti-dpr-kpi-value {
-    font-size: 22px;
+    font-size: 16px;
     font-weight: 700;
     font-variant-numeric: tabular-nums;
     color: var(--m-ink);
-    line-height: 1.15;
+    line-height: 1;
   }
 
   #section-dpr .ti-dpr-kpi-card,
@@ -2609,11 +2644,11 @@
     align-items: center;
     justify-content: space-between;
     width: 100%;
-    min-height: 40px;
-    padding: 0 12px;
+    min-height: 32px;
+    padding: 0 2px;
     border: 0;
-    border-radius: 12px;
-    background: var(--m-board);
+    border-radius: 8px;
+    background: transparent;
     color: var(--m-ink);
     font-size: 13px;
     font-weight: 700;
@@ -3707,7 +3742,11 @@
   }
 
   #dprPhoneList {
-    padding-bottom: 16px;
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: auto;
+    -webkit-overflow-scrolling: touch;
+    padding-bottom: 8px;
   }
 
   #dprPhoneList .m-dpr-card {
@@ -3982,6 +4021,16 @@
     padding-bottom: 4px;
   }
 
+  .m-sheet__pair {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+
+  .m-sheet__pair .m-sheet__label {
+    margin-top: 6px;
+  }
+
   .m-sheet__label {
     margin-top: 6px;
     font-size: 12px;
@@ -4227,6 +4276,1636 @@
     scrollbar-width: thin;
     -webkit-overflow-scrolling: touch;
     overscroll-behavior: contain;
+  }
+
+  /* Machine Planning + Production Scheduler phone cards */
+  #section-machine-planning .m-phone-only,
+  #section-production-scheduler .m-phone-only {
+    display: flex;
+  }
+
+  #section-machine-planning .ti-dc-toolbar,
+  #section-production-scheduler .ti-dc-toolbar {
+    display: flex !important;
+    flex-direction: row !important;
+    flex-wrap: wrap !important;
+    align-items: center !important;
+    gap: 8px;
+    padding: 0 0 8px;
+  }
+
+  #section-machine-planning .ti-dc-toolbar-left,
+  #section-machine-planning .ti-dc-toolbar-right,
+  #section-machine-planning #mp-header-card,
+  #section-machine-planning #mp-grid-root,
+  #section-production-scheduler .ti-dc-toolbar-left,
+  #section-production-scheduler .ti-dc-toolbar-mid,
+  #section-production-scheduler .ti-dc-toolbar-right,
+  #section-production-scheduler .ps-workspace,
+  #section-production-scheduler #ps-bottom-panel,
+  #section-production-scheduler .ps-gantt-scroll {
+    display: none !important;
+  }
+
+  #section-machine-planning .m-plan-nav,
+  #section-production-scheduler .m-ps-nav {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex: 0 0 100%;
+    width: 100%;
+    min-width: 0;
+  }
+
+  #section-machine-planning .m-plan-machine,
+  #section-production-scheduler .m-ps-date,
+  #section-production-scheduler .m-ps-label {
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 40px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    border: 0;
+    border-radius: 10px;
+    background: var(--m-board);
+    color: var(--m-ink);
+    font-size: 13px;
+    font-weight: 700;
+    text-align: center;
+  }
+
+  #section-machine-planning .m-plan-machine {
+    padding: 0 12px;
+    text-align: left;
+  }
+
+  #section-machine-planning .m-plan-month {
+    flex: 0 0 auto;
+    width: 128px;
+    min-height: 40px;
+    padding: 0 8px;
+    border: 0;
+    border-radius: 10px;
+    background: var(--m-board);
+    color: var(--m-ink);
+    font-size: 13px;
+    font-weight: 700;
+  }
+
+  #section-production-scheduler .m-ps-monthbtn {
+    flex: 0 0 auto;
+    min-height: 40px;
+    padding: 0 8px;
+    border: 0;
+    border-radius: 10px;
+    background: var(--m-board);
+    color: var(--m-ink);
+    font-size: 12px;
+    font-weight: 800;
+  }
+
+  #section-production-scheduler .m-ps-month-sr {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  #section-machine-planning .m-plan-icon,
+  #section-production-scheduler .m-plan-icon,
+  #section-production-scheduler .m-ps-arrow {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    flex: 0 0 40px;
+    border: 0;
+    border-radius: 10px;
+    background: var(--m-board);
+    color: var(--m-ink);
+    font-size: 22px;
+    line-height: 1;
+  }
+
+  #section-machine-planning .m-plan-icon[aria-expanded="true"],
+  #section-production-scheduler .m-plan-icon[aria-expanded="true"] {
+    background: var(--m-ink);
+    color: var(--m-board);
+  }
+
+  #section-machine-planning .m-plan-search {
+    display: none;
+    flex: 1 1 120px;
+    min-width: 0;
+    min-height: 40px;
+    padding: 0 12px;
+    border: 0;
+    border-radius: 10px;
+    background: var(--m-board);
+    color: var(--m-ink);
+    font-size: 16px;
+  }
+
+  #section-machine-planning.is-search-open .m-plan-search {
+    display: block;
+  }
+
+  #section-machine-planning .m-plan-search[hidden] {
+    display: none !important;
+  }
+
+  #section-machine-planning.is-search-open .m-plan-search {
+    display: block !important;
+  }
+
+  #section-machine-planning .m-plan-meta,
+  #section-production-scheduler .m-ps-meta {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex: 0 0 100%;
+    width: 100%;
+    min-width: 0;
+  }
+
+  #section-machine-planning .m-plan-meta {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  #section-production-scheduler .m-ps-meta {
+    flex-wrap: wrap;
+    gap: 4px;
+    overflow: visible;
+  }
+
+  #section-machine-planning .m-plan-meta[hidden] {
+    display: none !important;
+  }
+
+  #section-machine-planning .m-plan-kpis,
+  #section-machine-planning .m-plan-sort {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex: 0 0 auto;
+  }
+
+  #section-machine-planning .m-plan-kpis span,
+  #section-production-scheduler .m-ps-kpi {
+    display: inline-flex;
+    flex-direction: column;
+    justify-content: center;
+    min-height: 40px;
+    padding: 2px 8px;
+    border: 0;
+    border-radius: 10px;
+    background: var(--m-board);
+    color: var(--m-ink);
+    white-space: nowrap;
+  }
+
+  #section-machine-planning .m-plan-kpis small,
+  #section-machine-planning .m-plan-sort > span {
+    font-size: 8px;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--m-muted);
+  }
+
+  #section-machine-planning .m-plan-kpis b,
+  #section-production-scheduler .m-ps-kpi {
+    font-size: 13px;
+    font-weight: 800;
+    line-height: 1.15;
+  }
+
+  #section-machine-planning .m-plan-sort button,
+  #section-production-scheduler .m-ps-scope button,
+  #section-production-scheduler .m-ps-meta .ps-legend-filter {
+    flex: 0 0 auto;
+    min-height: 32px;
+    padding: 0 10px;
+    border: 0;
+    border-radius: 999px;
+    background: var(--m-board);
+    color: var(--m-ink);
+    font-size: 12px;
+    font-weight: 700;
+  }
+
+  #section-machine-planning .m-plan-sort button.is-on,
+  #section-production-scheduler .m-ps-scope button.is-on,
+  #section-production-scheduler .m-ps-meta .ps-legend-filter.is-active {
+    background: var(--m-ink);
+    color: var(--m-board);
+  }
+
+  #section-production-scheduler .m-ps-scope {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    flex: 0 1 auto;
+    gap: 2px;
+    width: 132px;
+    min-width: 0;
+    padding: 3px;
+    border-radius: 10px;
+    background: var(--m-board);
+  }
+
+  #section-production-scheduler .m-ps-scope button {
+    min-height: 32px;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--m-muted);
+  }
+
+  #section-production-scheduler .m-ps-pick {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  #section-production-scheduler .m-ps-pick[hidden] {
+    display: none !important;
+  }
+
+  #section-production-scheduler .m-ps-arrow:disabled {
+    opacity: 0.35;
+  }
+
+  #section-production-scheduler .m-ps-run {
+    flex: 0 0 auto;
+    min-height: 40px;
+    padding: 0 12px;
+    border: 0;
+    border-radius: 10px;
+    background: var(--m-ink);
+    color: var(--m-board);
+    font-size: 13px;
+    font-weight: 800;
+  }
+
+  #section-production-scheduler .m-ps-meta .ti-dc-swatch {
+    width: 8px;
+    height: 8px;
+    border-radius: 99px;
+  }
+
+  #section-production-scheduler .m-ps-meta .ps-legend-filter {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  #section-production-scheduler .m-ps-pop {
+    position: absolute;
+    top: calc(100% + 6px);
+    left: 0;
+    right: 0;
+    z-index: 40;
+    padding: 10px;
+    border-radius: 14px;
+    background: var(--m-board);
+    box-shadow: 0 10px 28px rgba(28, 25, 20, 0.16);
+  }
+
+  #section-production-scheduler .m-ps-pop[hidden] {
+    display: none !important;
+  }
+
+  #section-production-scheduler .m-ps-pop__head {
+    margin-bottom: 8px;
+    text-align: center;
+    font-size: 13px;
+    font-weight: 800;
+  }
+
+  #section-production-scheduler .m-ps-pop__grid {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 4px;
+  }
+
+  #section-production-scheduler .m-ps-pop__dow {
+    text-align: center;
+    font-size: 10px;
+    font-weight: 700;
+    color: var(--m-muted);
+  }
+
+  #section-production-scheduler .m-ps-pop__day {
+    min-height: 36px;
+    border: 0;
+    border-radius: 10px;
+    background: var(--m-canvas);
+    color: var(--m-ink);
+    font-size: 12px;
+    font-weight: 700;
+  }
+
+  #section-production-scheduler .m-ps-pop__day.is-on {
+    outline: 2px solid var(--m-ink);
+    outline-offset: -2px;
+  }
+
+  #section-production-scheduler .m-ps-pop__day.m-ps-day--scheduled {
+    background: color-mix(in srgb, #c45c4a 22%, var(--m-canvas));
+    color: #9a3b32;
+  }
+
+  #section-production-scheduler .m-ps-pop__day.m-ps-day--produced {
+    background: color-mix(in srgb, #2f9e6b 22%, var(--m-canvas));
+    color: #1f7a52;
+  }
+
+  #section-production-scheduler .m-ps-pop__day.m-ps-day--both {
+    background: color-mix(in srgb, #c7942e 26%, var(--m-canvas));
+    color: #8a5a10;
+  }
+
+  #mpPhoneList,
+  #psPhoneList {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    width: 100%;
+    padding-bottom: 8px;
+  }
+
+  #mpPhoneList[hidden],
+  #psPhoneList[hidden] {
+    display: none !important;
+  }
+
+  #section-machine-planning .m-plan-card,
+  #section-production-scheduler .m-ps-machine,
+  #section-production-scheduler .m-ps-job {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 2px 8px;
+    width: 100%;
+    padding: 12px;
+    border: 0;
+    border-radius: 16px;
+    background: var(--m-board);
+    color: var(--m-ink);
+    text-align: left;
+  }
+
+  #section-machine-planning .m-plan-card__id,
+  #section-production-scheduler .m-ps-job__part,
+  #section-production-scheduler .m-ps-machine__name {
+    font-size: 16px;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+  }
+
+  #section-machine-planning .m-plan-card__pri {
+    justify-self: end;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--m-accent) 14%, var(--m-board));
+    color: var(--m-accent);
+    font-size: 12px;
+    font-weight: 800;
+  }
+
+  #section-machine-planning .m-plan-card__name,
+  #section-production-scheduler .m-ps-job__name,
+  #section-production-scheduler .m-ps-machine__meta,
+  #section-production-scheduler .m-ps-job__meta {
+    grid-column: 1 / -1;
+    color: var(--m-muted);
+    font-size: 13px;
+    font-weight: 500;
+  }
+
+  #section-machine-planning .m-plan-card__metrics {
+    grid-column: 1 / -1;
+    display: flex;
+    gap: 12px;
+    margin-top: 4px;
+    color: var(--m-muted);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+
+  #section-machine-planning .m-plan-card__metrics b,
+  #section-production-scheduler .m-ps-job__qty,
+  #section-production-scheduler .m-ps-machine__pct {
+    color: var(--m-ink);
+    font-size: 16px;
+    font-weight: 800;
+    letter-spacing: 0;
+    text-transform: none;
+  }
+
+  #section-production-scheduler .m-ps-job__qty,
+  #section-production-scheduler .m-ps-machine__pct {
+    justify-self: end;
+  }
+
+  #section-production-scheduler .m-ps-bar {
+    grid-column: 1 / -1;
+    height: 4px;
+    margin-top: 4px;
+    border-radius: 99px;
+    background: var(--m-canvas);
+    overflow: hidden;
+  }
+
+  #section-production-scheduler .m-ps-bar span {
+    display: block;
+    height: 100%;
+    border-radius: 99px;
+    background: var(--m-accent);
+  }
+
+  #section-production-scheduler .m-ps-group h3 {
+    margin: 8px 0 0;
+    font-size: 12px;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--m-muted);
+  }
+
+  #section-production-scheduler .m-ps-group {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  #section-machine-planning .m-plan-add,
+  #section-production-scheduler .m-ps-back {
+    margin-top: 4px;
+  }
+
+  #mpMachineSheetBody {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .m-plan-machine-opt {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    width: 100%;
+    min-height: 48px;
+    padding: 0 12px;
+    border: 0;
+    border-radius: 12px;
+    background: var(--m-canvas);
+    color: var(--m-ink);
+    font-size: 15px;
+    font-weight: 700;
+    text-align: left;
+  }
+
+  .m-plan-machine-opt small {
+    color: var(--m-muted);
+    font-weight: 600;
+  }
+
+  .m-plan-machine-opt.is-on {
+    background: var(--m-ink);
+    color: var(--m-board);
+  }
+
+  .m-plan-machine-opt.is-on small {
+    color: var(--m-board);
+    opacity: 0.8;
+  }
+
+  #section-production-scheduler #ps-empty {
+    font-size: 0;
+    padding: 4px 0 0;
+    text-align: left;
+  }
+
+  #section-production-scheduler .m-ps-empty-phone {
+    display: block;
+    margin: 0;
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--m-ink);
+  }
+
+  #section-production-scheduler .m-ps-label {
+    flex: 0 0 auto;
+    overflow: visible;
+    text-overflow: unset;
+  }
+
+  #psPhoneList {
+    gap: 6px;
+    padding-bottom: 12px;
+  }
+
+  #section-production-scheduler .m-ps-job,
+  #section-production-scheduler .m-ps-machine {
+    padding: 10px 12px;
+  }
+
+  #section-production-scheduler #ps-compare-bar,
+  #section-production-scheduler #ps-calendar-panel {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 80;
+    max-height: min(70dvh, 520px);
+    overflow: auto;
+    margin: 0;
+    padding: 12px 16px calc(16px + env(safe-area-inset-bottom, 0px));
+    border-radius: 18px 18px 0 0;
+    background: var(--m-board);
+    box-shadow: 0 -8px 28px rgba(28, 25, 20, 0.16);
+  }
+
+  #section-production-scheduler .m-ps-overlay-x {
+    display: inline-flex;
+    align-items: center;
+    min-height: 36px;
+    margin-bottom: 8px;
+    padding: 0 12px;
+    border: 0;
+    border-radius: 999px;
+    background: var(--m-canvas);
+    color: var(--m-ink);
+    font-size: 13px;
+    font-weight: 700;
+  }
+
+  /* Laser Welding, Reports, Report management, Admin */
+  #lw-root .m-phone-only,
+  #section-reports .m-phone-only,
+  #section-reports-manage .m-phone-only,
+  #rbacPhoneList.m-phone-only {
+    display: flex;
+  }
+
+  #lwPhoneList[hidden],
+  #lwPhoneMeta[hidden],
+  #lwPhoneDate[hidden],
+  #lwPhoneSearchBtn[hidden],
+  #lwPhoneSearch[hidden] {
+    display: none !important;
+  }
+
+  #lw-root .lw-toolbar {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    gap: 8px;
+    padding: 0 0 8px;
+  }
+
+  #lw-root .ti-dc-toolbar-left,
+  #lw-root .lw-tabs,
+  #lw-root .lw-date-label,
+  #lw-root #lw-work-date,
+  #lw-root #lw-grid-search,
+  #lw-root #lw-item-count,
+  #lw-root.is-lw-work .ti-dc-toolbar-right,
+  #lw-root.is-lw-work .lw-panel {
+    display: none !important;
+  }
+
+  #lw-root .m-lw-nav,
+  #lw-root .m-lw-meta,
+  #section-reports .m-rr-nav,
+  #section-reports-manage .m-rpt-nav {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex: 0 0 100%;
+    width: 100%;
+    min-width: 0;
+  }
+
+  #lw-root .m-lw-step,
+  #section-reports .m-rr-report,
+  #section-reports-manage .m-rpt-group {
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 40px;
+    padding: 0 12px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    border: 0;
+    border-radius: 10px;
+    background: var(--m-board);
+    color: var(--m-ink);
+    font-size: 13px;
+    font-weight: 700;
+    text-align: left;
+  }
+
+  #lw-root .m-lw-date {
+    flex: 0 0 auto;
+    width: 132px;
+    min-height: 40px;
+    padding: 0 8px;
+    border: 0;
+    border-radius: 10px;
+    background: var(--m-board);
+    color: var(--m-ink);
+    font-size: 13px;
+    font-weight: 700;
+  }
+
+  #lw-root .m-lw-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    flex: 0 0 40px;
+    border: 0;
+    border-radius: 10px;
+    background: var(--m-board);
+    color: var(--m-ink);
+  }
+
+  #lw-root .m-lw-icon[aria-expanded="true"] {
+    background: var(--m-ink);
+    color: var(--m-board);
+  }
+
+  #lw-root .m-lw-search {
+    flex: 1 1 120px;
+    min-width: 0;
+    min-height: 40px;
+    padding: 0 12px;
+    border: 0;
+    border-radius: 10px;
+    background: var(--m-board);
+    color: var(--m-ink);
+    font-size: 16px;
+  }
+
+  #lw-root .m-lw-count {
+    display: inline-flex;
+    align-items: center;
+    min-height: 32px;
+    padding: 0 10px;
+    border-radius: 999px;
+    background: var(--m-board);
+    color: var(--m-ink);
+    font-size: 13px;
+    font-weight: 800;
+  }
+
+  #lw-root.is-lw-reports .ti-dc-toolbar-right,
+  #lw-root.is-lw-tracking .ti-dc-toolbar-right {
+    display: flex !important;
+    flex: 0 0 100%;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+    overflow: visible;
+    width: 100%;
+    max-width: 100%;
+  }
+
+  #lw-root.is-lw-reports .lw-reports-toolbar-tools:not([hidden]),
+  #lw-root.is-lw-tracking .lw-track-toolbar-tools:not([hidden]),
+  #lw-root.is-lw-reports .lw-history-toolbar-filters:not([hidden]) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 8px;
+    width: 100%;
+    max-width: 100%;
+  }
+
+  #lw-root.is-lw-reports .lw-track-filter,
+  #lw-root.is-lw-tracking .lw-track-filter {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 4px;
+    flex: 1 1 calc(50% - 8px);
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  #lw-root.is-lw-reports .lw-track-filter--search,
+  #lw-root.is-lw-tracking .lw-track-filter--search {
+    flex-basis: 100%;
+  }
+
+  #lw-root.is-lw-reports .lw-track-filter > span,
+  #lw-root.is-lw-tracking .lw-track-filter > span {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--m-muted);
+  }
+
+  #lw-root.is-lw-reports .ti-input,
+  #lw-root.is-lw-reports .lw-track-select,
+  #lw-root.is-lw-tracking .ti-input,
+  #lw-root.is-lw-tracking .lw-track-select {
+    flex: 1 1 auto;
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: none !important;
+    min-height: 40px;
+    font-size: 16px;
+  }
+
+  #lw-root.is-lw-reports #lw-history-refresh,
+  #lw-root.is-lw-reports #lw-history-export,
+  #lw-root.is-lw-tracking #lw-track-refresh {
+    flex: 1 1 calc(50% - 8px);
+    min-height: 40px;
+    border: 0;
+    border-radius: 10px;
+    background: var(--m-board);
+    color: var(--m-ink);
+    font-size: 13px;
+    font-weight: 800;
+  }
+
+  #lw-root.is-lw-reports #lw-report-count {
+    flex: 1 1 100%;
+    margin: 0;
+    color: var(--m-muted);
+  }
+
+  #lw-root.is-lw-reports .lw-track-history-grid,
+  #lw-root.is-lw-reports .lw-track-history-grid .sg-host,
+  #lw-root.is-lw-reports .lw-track-history-grid .sg-wrap,
+  #lw-root.is-lw-reports .lw-track-history-grid .sg-scroll {
+    max-height: calc(100dvh - 460px) !important;
+    overflow: auto !important;
+  }
+
+  #lwPhoneList {
+    flex-direction: column;
+    gap: 8px;
+    width: 100%;
+  }
+
+  #lw-root .m-lw-card,
+  #rbacPhoneList .m-rbac-card {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 2px 8px;
+    width: 100%;
+    padding: 12px;
+    border: 0;
+    border-radius: 16px;
+    background: var(--m-board);
+    color: var(--m-ink);
+    text-align: left;
+  }
+
+  #lw-root .m-plan-card__id,
+  #rbacPhoneList .m-plan-card__id {
+    font-size: 16px;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+  }
+
+  #lw-root .m-lw-qty {
+    justify-self: end;
+    font-size: 16px;
+    font-weight: 800;
+  }
+
+  #lw-root .m-plan-card__name,
+  #rbacPhoneList .m-plan-card__name {
+    grid-column: 1 / -1;
+    color: var(--m-muted);
+    font-size: 13px;
+    font-weight: 500;
+  }
+
+  #lw-root .m-plan-card__metrics {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-top: 4px;
+    color: var(--m-muted);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+
+  #lw-root .m-lw-x {
+    width: 32px;
+    height: 32px;
+    border: 0;
+    border-radius: 8px;
+    background: var(--m-canvas);
+    color: var(--m-ink);
+    font-size: 18px;
+    line-height: 1;
+    text-transform: none;
+  }
+
+  #lw-root .m-lw-add {
+    margin-top: 4px;
+  }
+
+  #lwPhoneSheet .lw-trace-branch-row[hidden],
+  #lw-root.is-lw-reports .lw-trace-branch-row[hidden] {
+    display: none !important;
+  }
+
+  #lwPhoneSheet .lw-trace-branch-row,
+  #lw-root.is-lw-reports .lw-trace-branch-row {
+    display: block;
+    padding: 0;
+    background: transparent;
+  }
+
+  #lwPhoneSheet .lw-trace-panel,
+  #lw-root.is-lw-reports .lw-trace-panel {
+    margin: 4px 0 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    border-radius: 0;
+  }
+
+  #lwPhoneSheet .lw-trace-node-row,
+  #lw-root.is-lw-reports .lw-trace-node-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 2px 8px;
+    margin: 0;
+    padding: 8px 0 0;
+    border: 0;
+    background: transparent;
+  }
+
+  #lwPhoneSheet .lw-trace-primary,
+  #lw-root.is-lw-reports .lw-trace-primary {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    flex: 1 1 140px;
+  }
+
+  #lwPhoneSheet .lw-trace-sep,
+  #lw-root.is-lw-reports .lw-trace-sep { display: none; }
+
+  #lwPhoneSheet .lw-trace-part,
+  #lw-root.is-lw-reports .lw-trace-part {
+    font-size: 14px;
+    font-weight: 800;
+  }
+
+  #lwPhoneSheet .lw-trace-lot,
+  #lw-root.is-lw-reports .lw-trace-lot {
+    color: var(--m-muted);
+    font-size: 12px;
+    font-weight: 600;
+  }
+
+  #lwPhoneSheet .lw-trace-level-tag,
+  #lw-root.is-lw-reports .lw-trace-level-tag {
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--m-muted);
+  }
+
+  #lw-production-modal-overlay .lw-prod-modal-meta,
+  #lw-weld-modal-overlay .lw-weld-meta {
+    margin-bottom: 8px;
+    padding-bottom: 8px;
+    gap: 8px;
+  }
+
+  #lw-weld-modal-overlay .lw-weld-part-block + .lw-weld-part-block {
+    margin-top: 8px;
+  }
+
+  .m-rbac-switch {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 2px;
+    width: 100%;
+    margin: 0 0 8px;
+    padding: 3px;
+    border-radius: 10px;
+    background: var(--m-board);
+  }
+
+  .m-rbac-switch button {
+    min-width: 0;
+    min-height: 34px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--m-muted);
+    font-size: 13px;
+    font-weight: 800;
+  }
+
+  .m-rbac-switch button.is-on {
+    background: var(--m-ink);
+    color: var(--m-board);
+  }
+
+  #rbacPhoneList {
+    gap: 6px;
+  }
+
+  #rbacPhoneList .m-rbac-card {
+    padding: 10px 12px;
+  }
+
+  .m-rbac-count {
+    justify-self: end;
+    font-size: 16px;
+    font-weight: 800;
+  }
+
+  #lwPhoneSheet .m-lw-detail table,
+  #lw-root.is-lw-reports .lw-history-detail-table,
+  #lw-production-modal-overlay .lw-prod-modal-table,
+  #lw-weld-modal-overlay .lw-weld-part-table {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    border: 0;
+    background: transparent;
+    overflow: visible;
+  }
+
+  #lwPhoneSheet .m-lw-detail thead,
+  #lw-root.is-lw-reports .lw-history-detail-table thead,
+  #lw-production-modal-overlay .lw-prod-modal-table thead,
+  #lw-weld-modal-overlay .lw-weld-part-table thead {
+    display: none;
+  }
+
+  #lwPhoneSheet .m-lw-detail tbody,
+  #lw-root.is-lw-reports .lw-history-detail-table tbody,
+  #lw-production-modal-overlay .lw-prod-modal-table tbody,
+  #lw-weld-modal-overlay .lw-weld-part-table tbody {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  #lwPhoneSheet .m-lw-detail tr,
+  #lw-root.is-lw-reports .lw-history-detail-table tr,
+  #lw-production-modal-overlay .lw-prod-modal-table tr,
+  #lw-weld-modal-overlay .lw-weld-part-table tr {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    width: 100%;
+    margin: 0;
+    padding: 12px;
+    border-radius: 16px;
+    background: var(--m-canvas);
+  }
+
+  #lwPhoneSheet .m-lw-detail td,
+  #lw-root.is-lw-reports .lw-history-detail-table td,
+  #lw-production-modal-overlay .lw-prod-modal-table td,
+  #lw-weld-modal-overlay .lw-weld-part-table td {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    width: auto !important;
+    min-width: 0 !important;
+    max-width: none !important;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--m-ink);
+    font-size: 16px;
+    font-weight: 800;
+    white-space: normal;
+    text-align: left;
+  }
+
+  #lwPhoneSheet .m-lw-detail td[data-label]::before,
+  #lw-root.is-lw-reports .lw-history-detail-table td[data-label]::before,
+  #lw-production-modal-overlay .lw-prod-modal-table td[data-label]::before,
+  #lw-weld-modal-overlay .lw-weld-part-table td[data-label]::before {
+    content: attr(data-label);
+    color: var(--m-muted);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+
+  #lwPhoneSheet .m-lw-detail td[colspan],
+  #lw-production-modal-overlay .lw-prod-col-lot,
+  #lw-production-modal-overlay .lw-prod-col-remark,
+  #lw-production-modal-overlay .lw-prod-col-action,
+  #lw-weld-modal-overlay .lw-weld-col-lot,
+  #lw-weld-modal-overlay .lw-weld-col-remark,
+  #lw-weld-modal-overlay .lw-weld-col-action,
+  #lw-root.is-lw-reports .lw-history-detail-table td[colspan] {
+    grid-column: 1 / -1;
+  }
+
+  #lw-production-modal-overlay .lw-prod-modal-table input,
+  #lw-production-modal-overlay .lw-prod-modal-table select,
+  #lw-weld-modal-overlay .lw-weld-part-table input,
+  #lw-weld-modal-overlay .lw-weld-part-table select,
+  #lw-production-modal-overlay .ti-input,
+  #lw-weld-modal-overlay .ti-input {
+    width: 100%;
+    min-height: 44px;
+    padding: 8px 12px;
+    font-size: 16px;
+  }
+
+  #lw-production-modal-overlay .lw-prod-line-remove,
+  #lw-weld-modal-overlay .lw-weld-line-remove {
+    min-height: 40px;
+    width: 100%;
+  }
+
+  #lw-production-modal-overlay.open,
+  #lw-weld-modal-overlay.open,
+  #lw-tc-modal-overlay.open,
+  #rptReportModal.open,
+  #rptGroupModal.open,
+  #rptDeleteModal.open {
+    align-items: flex-end;
+    padding: 0;
+  }
+
+  #lw-production-modal-overlay.open .ti-modal,
+  #lw-weld-modal-overlay.open .ti-modal,
+  #lw-tc-modal-overlay.open .ti-modal,
+  #rptReportModal.open .ti-modal,
+  #rptGroupModal.open .ti-modal,
+  #rptDeleteModal.open .ti-modal {
+    width: 100%;
+    max-width: none;
+    max-height: min(92dvh, 100%);
+    margin: 0;
+    border-radius: 18px 18px 0 0;
+    transform: none;
+    background: var(--m-board);
+    color: var(--m-ink);
+  }
+
+  #lw-production-modal-overlay .ti-modal-body,
+  #lw-weld-modal-overlay .ti-modal-body,
+  #lw-tc-modal-overlay .ti-modal-body {
+    padding: 4px 16px 12px;
+  }
+
+  #lw-production-modal-overlay .lw-prod-modal-meta,
+  #lw-weld-modal-overlay .lw-weld-meta-row {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    align-items: stretch;
+    gap: 12px;
+  }
+
+  #lw-production-modal-overlay .lw-prod-meta-item,
+  #lw-weld-modal-overlay .lw-prod-meta-item,
+  #lw-weld-modal-overlay .lw-weld-qty-field,
+  #lw-weld-modal-overlay .lw-weld-remark-field {
+    flex: 1 1 calc(50% - 12px) !important;
+    max-width: none !important;
+    min-width: 0;
+  }
+
+  #lw-production-modal-overlay .lw-prod-meta-part,
+  #lw-weld-modal-overlay .lw-prod-meta-part,
+  #lw-weld-modal-overlay .lw-prod-time-field,
+  #lw-production-modal-overlay .lw-prod-time-field,
+  #lw-weld-modal-overlay .lw-weld-remark-field,
+  #lw-weld-modal-overlay #lw-weld-modal-parent-time-wrap {
+    flex-basis: 100% !important;
+  }
+
+  #lw-weld-modal-overlay .lw-weld-part-head {
+    align-items: flex-start;
+    padding: 12px;
+    border-radius: 12px;
+    background: var(--m-canvas);
+  }
+
+  #lw-weld-modal-overlay .lw-weld-part-no {
+    font-size: 15px;
+  }
+
+  #lw-weld-modal-overlay .lw-weld-part-name {
+    flex-basis: 100%;
+    white-space: normal;
+    overflow: visible;
+    text-overflow: unset;
+  }
+
+  #lw-weld-modal-overlay .lw-rework-readonly,
+  #lw-production-modal-overlay .lw-rework-readonly {
+    white-space: normal !important;
+    overflow: visible !important;
+    text-overflow: unset !important;
+    font-size: 16px;
+    font-weight: 800;
+  }
+
+  #lw-production-modal-overlay .lw-prod-time-inputs,
+  #lw-weld-modal-overlay .lw-prod-time-inputs {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  #lw-production-modal-overlay .lw-prod-time-inputs .ti-input,
+  #lw-weld-modal-overlay .lw-prod-time-inputs .ti-input {
+    width: 72px;
+    flex: 0 0 72px;
+  }
+
+  #lw-production-modal-overlay .ti-modal-footer,
+  #lw-weld-modal-overlay .ti-modal-footer,
+  #lw-tc-modal-overlay .ti-modal-footer {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    position: sticky;
+    bottom: 0;
+    padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px));
+    background: var(--m-board);
+  }
+
+  #lw-production-modal-overlay .ti-modal-footer .ti-btn,
+  #lw-weld-modal-overlay .ti-modal-footer .ti-btn,
+  #lw-tc-modal-overlay .ti-modal-footer .ti-btn {
+    width: 100%;
+    min-height: 48px;
+    border-radius: 14px;
+    font-size: 15px;
+    font-weight: 700;
+  }
+
+  #lw-production-modal-overlay #lw-production-modal-save,
+  #lw-weld-modal-overlay #lw-weld-modal-save,
+  #lw-tc-modal-overlay #lw-tc-modal-save {
+    background: var(--m-ink);
+    color: var(--m-board);
+    border: 0;
+  }
+
+  html:has(#section-reports),
+  body:has(#section-reports) {
+    overflow: hidden;
+  }
+
+  .ti-content:has(#section-reports) {
+    display: flex !important;
+    flex-direction: column;
+    height: calc(100dvh - 88px - env(safe-area-inset-bottom, 0px)) !important;
+    max-height: calc(100dvh - 88px - env(safe-area-inset-bottom, 0px));
+    overflow: hidden !important;
+    padding-bottom: 8px;
+  }
+
+  .ti-content:has(#section-reports) > #section-reports {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .ti-content:has(#section-reports-manage) {
+    overflow: visible !important;
+    height: auto !important;
+    display: block !important;
+  }
+
+  #section-reports .rr-toolbar__title,
+  #section-reports .rr-toolbar__hint,
+  #section-reports .rr-toolbar__spacer {
+    display: none !important;
+  }
+
+  #section-reports:not(.is-rr-pick) .rr-toolbar {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    align-items: center !important;
+    gap: 6px;
+    padding: 0;
+    flex: 0 0 auto;
+  }
+
+  #section-reports:not(.is-rr-pick) .rr-toolbar::after {
+    content: "";
+    order: 5;
+    flex-basis: 100%;
+    height: 0;
+  }
+
+  #section-reports #runBackBtn { order: 0; }
+  #section-reports .m-rr-nav {
+    order: 1;
+    flex: 1 1 0;
+    width: auto;
+    min-width: 0;
+  }
+  #section-reports #reportsGridSearch {
+    order: 2;
+    flex: 0 0 108px !important;
+    width: 108px !important;
+    min-width: 0 !important;
+    height: 36px;
+    min-height: 36px;
+  }
+  #section-reports #runExecuteBtn,
+  #section-reports #runExportBtn {
+    order: 3;
+    flex: 0 0 auto;
+    height: 36px;
+    min-height: 36px;
+    padding: 0 10px;
+    border: 0;
+    border-radius: 10px;
+    font-size: 13px;
+    font-weight: 800;
+  }
+
+  #section-reports #runExportBtn { order: 4; }
+
+  #section-reports #runVarsPanel {
+    order: 6;
+    flex: 1 1 0;
+    width: auto !important;
+    min-width: 0;
+    max-width: none;
+    height: 36px;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    gap: 6px;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  #section-reports #runVarsPanel .rr-var {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
+  #section-reports #runVarsPanel input,
+  #section-reports #runVarsPanel select,
+  #section-reports #runVarsPanel .rr-var__ctl {
+    flex: 1 1 auto !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: none !important;
+    min-height: 36px !important;
+    height: 36px !important;
+    padding: 0 8px !important;
+    font-size: 14px !important;
+    border-radius: 10px !important;
+  }
+
+  #section-reports #reportsGridCount {
+    order: 7;
+    flex: 0 0 auto;
+    height: 36px;
+    padding: 0 6px;
+    font-size: 11px;
+  }
+  #section-reports #runClearBtn {
+    order: 8;
+    flex: 0 0 auto;
+    width: 36px;
+    height: 36px;
+    min-height: 36px;
+    padding: 0;
+  }
+
+  #section-reports #rrColorFilterBar {
+    flex-wrap: nowrap !important;
+    overflow-x: auto;
+    gap: 6px;
+    margin: 0 0 8px;
+    padding: 0 !important;
+    background: transparent !important;
+    border: 0 !important;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  #section-reports .rr-grid-host {
+    flex: 1 1 auto;
+    min-height: 0;
+    max-height: none !important;
+    overflow: auto !important;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  #section-reports .sg-host,
+  #section-reports .sg-wrap,
+  #section-reports .sg-scroll {
+    max-height: none !important;
+    height: auto !important;
+    overflow: visible !important;
+  }
+
+  #section-reports .sg-table thead th {
+    position: sticky;
+    top: 0;
+    z-index: 3;
+    background: var(--m-board);
+  }
+
+  #section-reports .sg-table tbody tr:not(.sg-sticky-top-row):not(.sg-sticky-bottom-row) td:first-child,
+  #section-reports .sg-table thead th:first-child {
+    position: sticky;
+    left: 0;
+    z-index: 2;
+    background: var(--m-board);
+  }
+
+  #section-reports .sg-table thead th:first-child {
+    z-index: 4;
+  }
+
+  /* Other total cells scroll with their columns. Only the label cell freezes
+     with the first column, at the full column width, so it cannot clip to "Grar". */
+  #section-reports .sg-table tr.sg-sticky-top-row td,
+  #section-reports .sg-table tr.sg-sticky-bottom-row td {
+    left: auto !important;
+    max-width: none;
+  }
+
+  #section-reports .sg-table tr.sg-sticky-top-row td:first-child,
+  #section-reports .sg-table tr.sg-sticky-bottom-row td:first-child {
+    left: 0 !important;
+    z-index: 60 !important;
+    max-width: none;
+    background-color: var(--rr-grand-total-bg, var(--m-board)) !important;
+  }
+
+  #section-reports .sg-table {
+    width: max-content;
+    min-width: 100%;
+  }
+
+  #section-reports .sg-table th,
+  #section-reports .sg-table td {
+    padding: 8px 8px !important;
+    font-size: 13px;
+  }
+
+  #section-reports.is-rr-pick .rr-toolbar {
+    display: none !important;
+  }
+
+  #section-reports #runEmpty {
+    align-items: stretch;
+    justify-content: flex-start;
+    padding: 0 0 24px;
+    overflow: visible;
+  }
+
+  #section-reports #runEmpty .rr-empty__icon,
+  #section-reports #runEmpty .rr-empty__text {
+    display: none;
+  }
+
+  #section-reports .m-rr-pick {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    position: sticky;
+    top: 0;
+    z-index: 6;
+    margin: 0 0 8px;
+    padding: 0 0 8px;
+    background: var(--m-canvas);
+  }
+
+  #section-reports .m-rr-pick__title {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  #section-reports #rrPhoneFilter {
+    width: 100%;
+    min-height: 44px;
+    margin: 0;
+    padding: 0 14px;
+    border: 0;
+    border-radius: 12px;
+    background: var(--m-board);
+    color: var(--m-ink);
+    font: inherit;
+    font-size: 16px;
+  }
+
+  #section-reports .m-rr-catalog {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    width: 100%;
+    min-height: 0;
+    padding-bottom: 8px;
+  }
+
+  #section-reports .m-rr-catalog__group {
+    margin: 0 4px 6px;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--m-muted);
+  }
+
+  #section-reports .m-rr-group__card {
+    background: var(--m-board);
+    border-radius: 14px;
+    overflow: hidden;
+  }
+
+  #section-reports .m-rr-catalog__item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    width: 100%;
+    min-height: 48px;
+    padding: 12px 14px;
+    border: 0;
+    border-bottom: 1px solid var(--m-line);
+    border-radius: 0;
+    background: transparent;
+    color: var(--m-ink);
+    font: inherit;
+    font-size: 16px;
+    line-height: 1.3;
+    text-align: left;
+  }
+
+  #section-reports .m-rr-catalog__item:last-child {
+    border-bottom: 0;
+  }
+
+  #section-reports .m-rr-catalog__item:active {
+    background: rgba(28, 25, 20, 0.06);
+  }
+
+  #section-reports .m-rr-catalog__item span {
+    min-width: 0;
+  }
+
+  #section-reports .m-rr-catalog__chev {
+    flex: 0 0 auto;
+    opacity: 0.35;
+  }
+
+  #section-reports .m-rr-catalog__item.is-on {
+    background: transparent;
+    color: var(--m-ink);
+    font-weight: 700;
+  }
+
+  #ti-nav-reports-chevron,
+  #ti-nav-reports-wrap .t-acc-panel,
+  #ti-reports-flyout {
+    display: none !important;
+  }
+
+  #section-reports-manage .ti-reports-manage__intro,
+  #section-reports-manage .ti-reports-manage__sidebar {
+    display: none !important;
+  }
+
+  #section-reports-manage,
+  #section-reports-manage .ti-reports-manage__columns,
+  #section-reports-manage .ti-reports-manage__panel,
+  #section-reports-manage .ti-reports-manage__report-list {
+    height: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
+  }
+
+  #section-reports-manage .ti-reports-manage__columns {
+    display: flex;
+    flex-direction: column;
+  }
+
+  #section-reports-manage .ti-reports-manage__panel-head {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  #section-reports-manage #rptAddReportBtn,
+  #section-reports-manage .m-rpt-add {
+    min-height: 40px;
+    border: 0;
+    border-radius: 10px;
+    background: var(--m-ink);
+    color: var(--m-board);
+    font-size: 13px;
+    font-weight: 800;
+  }
+
+  #section-reports-manage #rptAddReportBtn {
+    width: 100%;
+  }
+
+  #section-reports-manage .m-rpt-add {
+    flex: 0 0 auto;
+    padding: 0 12px;
+  }
+
+  #section-reports-manage .ti-reports-manage__report-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  #section-reports-manage .ti-reports-manage__report-list .ti-card {
+    border-radius: 16px;
+  }
+
+  #section-reports-manage .ti-reports-manage__report-list .ti-card > div {
+    flex-direction: column !important;
+    align-items: stretch !important;
+  }
+
+  #section-reports-manage .ti-reports-manage__report-list .ti-card .ti-btn {
+    min-height: 40px;
+  }
+
+  #rbac-root > .ti-flex-between {
+    margin-bottom: 8px !important;
+  }
+
+  #rbac-root > .ti-flex-between > .ti-flex:first-child {
+    display: none;
+  }
+
+  #rbacTableWrap {
+    display: none !important;
+  }
+
+  #rbacPhoneList {
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .m-rbac-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+
+  .m-rbac-check {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+    padding: 0 10px;
+    border-radius: 12px;
+    background: var(--m-canvas);
+    color: var(--m-ink);
+    font-size: 14px;
+    font-weight: 700;
+  }
+
+  .m-rbac-check input {
+    width: 20px;
+    height: 20px;
   }
 
   @media (prefers-reduced-motion: reduce) {

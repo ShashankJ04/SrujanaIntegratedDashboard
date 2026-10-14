@@ -2130,6 +2130,36 @@ def fetch_dpr_machine_qr_row(machine_id: str) -> Optional[Dict[str, Any]]:
         return None
 
 
+def list_dpr_machine_pages() -> List[Dict[str, Any]]:
+    """Machines that have a shop-floor page, for the machine switcher."""
+    try:
+        rows = fetch_all(
+            """
+            SELECT machine_id, qr_token
+            FROM dpr_machine_qr
+            WHERE qr_token IS NOT NULL AND TRIM(qr_token) <> ''
+            """
+        )
+    except Exception:
+        return []
+    labels = {m["id"]: m["label"] for m in get_dpr_machine_options()}
+    pages: List[Dict[str, Any]] = []
+    for row in rows or []:
+        mid = str(row.get("machine_id") or "").strip()
+        tok = str(row.get("qr_token") or "").strip()
+        if not mid or not tok:
+            continue
+        pages.append(
+            {
+                "machineId": mid,
+                "machineLabel": labels.get(mid, mid),
+                "qrToken": tok,
+            }
+        )
+    pages.sort(key=lambda item: (item["machineLabel"].lower(), item["machineId"].lower()))
+    return pages
+
+
 def fetch_dpr_machine_by_qr_token(token: str) -> Optional[Dict[str, Any]]:
     """Resolve stable shop-floor QR token to a machine row."""
     tok = str(token or "").strip()
@@ -2708,19 +2738,26 @@ def get_machine_dpr_payload(qr_token: str, review_date: str) -> Optional[Dict[st
     machines = {m["id"]: m["label"] for m in get_dpr_machine_options()}
     label = machines.get(mid, mid)
     all_rows = list_dpr_rows(review_date)
-    machine_rows = [r for r in all_rows if str(r.get("machineId") or "") == mid]
+    machine_rows = [r for r in all_rows if str(r.get("machineId") or "").strip() == mid]
     machine_rows.sort(
         key=lambda r: _dpr_row_created_sort_key(r.get("createdAt"), r.get("id"))
     )
-    operator_id: Optional[int] = None
-    operator_label = ""
-    for r in machine_rows:
-        oid = r.get("operatorId")
-        if oid is not None:
-            operator_id = int(oid)
-            operator_label = str(r.get("operatorLabel") or "")
-            break
-
+    latest_date = ""
+    latest_date = ""
+    if not machine_rows:
+        latest = fetch_one(
+            """
+            SELECT MAX(review_date) AS review_date
+            FROM dpr_daily_review
+            WHERE machine_id = %s AND TRIM(COALESCE(part_no, '')) <> ''
+            """,
+            (mid,),
+        )
+        raw_latest = latest.get("review_date") if latest else None
+        if hasattr(raw_latest, "isoformat"):
+            latest_date = raw_latest.isoformat()[:10]
+        elif raw_latest:
+            latest_date = str(raw_latest)[:10]
     out_rows: List[Dict[str, Any]] = []
     for r in machine_rows:
         out_rows.append(
@@ -2728,11 +2765,15 @@ def get_machine_dpr_payload(qr_token: str, review_date: str) -> Optional[Dict[st
                 "id": r["id"],
                 "partName": r.get("partName") or "",
                 "partNo": r.get("partNo") or "",
+                "operatorId": r.get("operatorId"),
+                "operatorLabel": r.get("operatorLabel") or "",
                 "plannedQty": r.get("plannedQty"),
                 "producedQty": r.get("producedQty"),
                 "rmCode": r.get("rmCode"),
                 "rmIssued": r.get("rmIssued"),
+                "rmAvailable": r.get("rmAvailable"),
                 "toolNo": r.get("toolNo"),
+                "tools": r.get("tools") or [],
                 "remarks": r.get("remarks") or "",
             }
         )
@@ -2740,8 +2781,8 @@ def get_machine_dpr_payload(qr_token: str, review_date: str) -> Optional[Dict[st
         "date": review_date,
         "machineId": mid,
         "machineLabel": label,
-        "operatorId": operator_id,
-        "operatorLabel": operator_label,
+        "latestDate": latest_date,
+        "machines": list_dpr_machine_pages(),
         "rows": out_rows,
     }
 

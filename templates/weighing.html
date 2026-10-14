@@ -3,36 +3,48 @@
   <head>
     <meta charset="utf-8" />
     <title>Weighing</title>
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
-    <meta name="theme-color" content="#ffffff" />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap"
-      rel="stylesheet"
-    />
-    <link
-      rel="stylesheet"
-      href="{{ url_for('static', filename='css/styles.css', v='corp-v7') }}"
-    />
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/mobile-shell.css') }}" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#0f2744" />
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/weighing.css', v='13') }}" />
   </head>
-  <body class="machine-dpr-body">
-    <header class="mdpr-topbar">
-      <span class="mdpr-brand">Weighing</span>
-      <a class="mdpr-logout" href="/logout">Log out</a>
-    </header>
-
-    <main class="mdpr-scroll">
-      <div class="mdpr-date-bar">
-        <label class="mdpr-date-label" for="weigh-date">Production date</label>
-        <input id="weigh-date" class="mdpr-date-input" type="date" />
-        <button type="button" id="weigh-all" class="mdpr-linkish">Show every pending card</button>
+  <body>
+    <header class="weigh-top">
+      <div class="weigh-brand">
+        <span class="weigh-kicker">Scale</span>
+        <strong>Weighing</strong>
       </div>
-      <p id="weigh-status" class="mdpr-status" aria-live="polite"></p>
-      <div id="weigh-list" class="mdpr-stack"></div>
-      <div id="weigh-form" class="mdpr-stack"></div>
-    </main>
-
-    <script src="{{ url_for('static', filename='js/api.js') }}"></script>
-    <script src="{{ url_for('static', filename='js/weighing.js') }}"></script>
+      <form id="weigh-scan" class="weigh-scan">
+        <label for="weigh-query">Find a bin</label>
+        <div class="weigh-scan-row">
+          <input id="weigh-query" name="query" type="search" enterkeyhint="search" autocomplete="off" placeholder="Part, machine, or tag code" />
+          <button type="button" id="weigh-cam">Scan</button>
+          <input id="weigh-photo" type="file" accept="image/*" capture="environment" hidden />
+        </div>
+      </form>
+      <a class="weigh-logout" href="/logout">Log out</a>
+    </header>
+    <div id="weigh-cam-panel" class="weigh-cam" hidden>
+      <div class="weigh-cam-card" role="dialog" aria-modal="true" aria-label="Scan tag">
+        <div id="weigh-reader"></div>
+        <p>Hold the tag QR in the frame</p>
+        <button type="button" id="weigh-cam-close">Close camera</button>
+      </div>
+    </div>
+    <p id="weigh-status" class="weigh-status" aria-live="polite"></p>
+    <div class="weigh-layout">
+      <aside class="weigh-rail">
+        <div class="weigh-rail-head">
+          <h2>Waiting</h2>
+          <input id="weigh-date" type="date" aria-label="Production date" />
+        </div>
+        <div id="weigh-pending"></div>
+        <h2 class="weigh-posted-title">Posted</h2>
+        <div id="weigh-posted"></div>
+      </aside>
+      <main id="weigh-detail" class="weigh-detail"></main>
+    </div>
+    <script src="{{ url_for('static', filename='js/html5-qrcode.min.js', v='1') }}"></script>
+    <script src="{{ url_for('static', filename='js/api.js', v='4') }}"></script>
+    <script src="{{ url_for('static', filename='js/weighing.js', v='23') }}"></script>
   </body>
 </html>

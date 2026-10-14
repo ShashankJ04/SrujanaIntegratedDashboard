@@ -168,6 +168,16 @@
       <label class="m-sheet__label" for="dprLineTool">Tool</label>
       <select id="dprLineTool" class="ti-input"></select>
       <p id="dprLineToolHint" class="m-sheet__hint">Choose a part to load tools.</p>
+      <div class="m-sheet__pair">
+        <div>
+          <label class="m-sheet__label" for="dprLinePlanned">Planned</label>
+          <input id="dprLinePlanned" class="ti-input" type="number" inputmode="decimal" step="any" min="0" placeholder="0" />
+        </div>
+        <div>
+          <label class="m-sheet__label" for="dprLineProduced">Produced</label>
+          <input id="dprLineProduced" class="ti-input" type="number" inputmode="decimal" step="any" min="0" placeholder="0" />
+        </div>
+      </div>
       <label class="m-sheet__label" for="dprLineRemarks">Remarks</label>
       <input id="dprLineRemarks" class="ti-input" type="text" maxlength="200" placeholder="Optional notes" />
     </div>
