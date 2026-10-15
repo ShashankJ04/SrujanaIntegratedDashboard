@@ -620,8 +620,14 @@ def fg_segregate(
     *,
     stage_id: Optional[int] = None,
     update_lot_fg: bool = True,
+    balance_inward: bool = False,
 ) -> None:
-    """FG Segregation — comp_transaction (source 9), reject row, optional CL_FG."""
+    """FG Segregation — comp_transaction (source 9), reject row, optional CL_FG.
+
+    Whitelist inspect passes balance_inward=True: full inspect was already outward
+    (source 1, includes QA), so insert a CT-only packing-style inward (I, op 19→6,
+    source 18, QA qty) before the QA outward. No comp_stock change on that inward.
+    """
     lot_no = str(lot_no or "").strip()
     qty = int(qty or 0)
     if not lot_no or qty <= 0:
@@ -630,6 +636,20 @@ def fg_segregate(
     txn_time = _now()
     effective_stage_id = int(stage_id if stage_id is not None else LW_FG_STAGE_ID)
     uid = _user_id(user_id)
+
+    if balance_inward:
+        _insert_inward_transaction(
+            cursor,
+            comp_id=comp_id,
+            plant_id=plant_id,
+            stage_id=LW_WHITELIST_PACK_INWARD_OP_STAGE,
+            lot_no=lot_no,
+            qty=qty,
+            user_id=user_id,
+            txn_time=txn_time,
+            op_stage=LW_WHITELIST_PACK_INWARD_OP_STAGE,
+            next_stage=LW_WHITELIST_PACK_INWARD_NEXT_STAGE,
+        )
 
     _insert_fg_segregation_outward(
         cursor,
@@ -700,7 +720,7 @@ def whitelist_pack_inward(
     pack_qty: int,
     user_id: Optional[int] = None,
 ) -> None:
-    """Whitelist pack — inward txn (op 19→6) + comp_stock stage 6↑ (insert row if missing)."""
+    """Whitelist pack — inward txn (op 19→6) + comp_stock stage 6↑ + CL_FG↑ if lot exists."""
     lot_no = str(lot_no or "").strip()
     qty = int(pack_qty or 0)
     if not lot_no or qty <= 0:
@@ -728,3 +748,19 @@ def whitelist_pack_inward(
         qty,
         create_if_missing=True,
     )
+    cursor.execute(
+        """
+        SELECT CL_FG
+        FROM comp_lotstock
+        WHERE CL_LOTNO = %s
+        FOR UPDATE
+        """,
+        (lot_no,),
+    )
+    lot_row = cursor.fetchone()
+    if lot_row:
+        cl_fg = int(lot_row.get("CL_FG") or 0) + qty
+        cursor.execute(
+            "UPDATE comp_lotstock SET CL_FG = %s WHERE CL_LOTNO = %s",
+            (cl_fg, lot_no),
+        )

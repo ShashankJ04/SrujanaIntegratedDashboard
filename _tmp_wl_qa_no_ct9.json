@@ -1,0 +1,2018 @@
+[
+  {
+    "line_id": 14,
+    "part_number": "R107027677",
+    "lot_no": "LN/2/26-27/3016",
+    "qa_qty": 1,
+    "created_at": "2026-06-15 18:52:06"
+  },
+  {
+    "line_id": 83,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/2975",
+    "qa_qty": 45,
+    "created_at": "2026-06-17 16:34:06"
+  },
+  {
+    "line_id": 124,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/3019",
+    "qa_qty": 30,
+    "created_at": "2026-06-18 11:27:11"
+  },
+  {
+    "line_id": 125,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/3019",
+    "qa_qty": 15,
+    "created_at": "2026-06-18 11:27:55"
+  },
+  {
+    "line_id": 126,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/3019",
+    "qa_qty": 20,
+    "created_at": "2026-06-18 11:29:21"
+  },
+  {
+    "line_id": 127,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/3019",
+    "qa_qty": 15,
+    "created_at": "2026-06-18 11:32:04"
+  },
+  {
+    "line_id": 128,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/3019",
+    "qa_qty": 6,
+    "created_at": "2026-06-18 11:38:09"
+  },
+  {
+    "line_id": 143,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/3005",
+    "qa_qty": 10,
+    "created_at": "2026-06-18 14:46:54"
+  },
+  {
+    "line_id": 144,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/2975",
+    "qa_qty": 6,
+    "created_at": "2026-06-18 14:47:26"
+  },
+  {
+    "line_id": 146,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/2971",
+    "qa_qty": 10,
+    "created_at": "2026-06-18 14:48:32"
+  },
+  {
+    "line_id": 168,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/2948",
+    "qa_qty": 20,
+    "created_at": "2026-06-19 09:46:38"
+  },
+  {
+    "line_id": 169,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/2726",
+    "qa_qty": 22,
+    "created_at": "2026-06-19 09:47:50"
+  },
+  {
+    "line_id": 172,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/2948",
+    "qa_qty": 20,
+    "created_at": "2026-06-19 09:49:41"
+  },
+  {
+    "line_id": 231,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/3005",
+    "qa_qty": 20,
+    "created_at": "2026-06-20 09:21:47"
+  },
+  {
+    "line_id": 233,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/3090",
+    "qa_qty": 23,
+    "created_at": "2026-06-20 09:22:58"
+  },
+  {
+    "line_id": 235,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/3057",
+    "qa_qty": 10,
+    "created_at": "2026-06-20 09:25:02"
+  },
+  {
+    "line_id": 237,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/2948",
+    "qa_qty": 182,
+    "created_at": "2026-06-20 09:32:26"
+  },
+  {
+    "line_id": 241,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/3023",
+    "qa_qty": 30,
+    "created_at": "2026-06-20 10:12:38"
+  },
+  {
+    "line_id": 242,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/3063",
+    "qa_qty": 63,
+    "created_at": "2026-06-20 10:12:38"
+  },
+  {
+    "line_id": 283,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/3124",
+    "qa_qty": 70,
+    "created_at": "2026-06-20 13:51:40"
+  },
+  {
+    "line_id": 284,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/3063",
+    "qa_qty": 38,
+    "created_at": "2026-06-20 13:52:05"
+  },
+  {
+    "line_id": 286,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/3124",
+    "qa_qty": 7,
+    "created_at": "2026-06-20 13:53:19"
+  },
+  {
+    "line_id": 339,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/3124",
+    "qa_qty": 35,
+    "created_at": "2026-06-22 09:46:57"
+  },
+  {
+    "line_id": 341,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/3242",
+    "qa_qty": 60,
+    "created_at": "2026-06-22 09:48:57"
+  },
+  {
+    "line_id": 343,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/3203",
+    "qa_qty": 45,
+    "created_at": "2026-06-22 09:50:40"
+  },
+  {
+    "line_id": 344,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/3204",
+    "qa_qty": 15,
+    "created_at": "2026-06-22 09:50:40"
+  },
+  {
+    "line_id": 346,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/3081",
+    "qa_qty": 45,
+    "created_at": "2026-06-22 09:54:12"
+  },
+  {
+    "line_id": 499,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/3142",
+    "qa_qty": 19,
+    "created_at": "2026-06-23 19:53:01"
+  },
+  {
+    "line_id": 501,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/3130",
+    "qa_qty": 19,
+    "created_at": "2026-06-23 19:54:04"
+  },
+  {
+    "line_id": 505,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/3130",
+    "qa_qty": 53,
+    "created_at": "2026-06-23 19:55:51"
+  },
+  {
+    "line_id": 506,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/3130",
+    "qa_qty": 3,
+    "created_at": "2026-06-23 19:56:14"
+  },
+  {
+    "line_id": 512,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/3242",
+    "qa_qty": 61,
+    "created_at": "2026-06-23 20:09:36"
+  },
+  {
+    "line_id": 514,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/3257",
+    "qa_qty": 11,
+    "created_at": "2026-06-23 20:11:25"
+  },
+  {
+    "line_id": 519,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/3257",
+    "qa_qty": 10,
+    "created_at": "2026-06-23 20:17:20"
+  },
+  {
+    "line_id": 521,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/3279",
+    "qa_qty": 3,
+    "created_at": "2026-06-23 20:18:15"
+  },
+  {
+    "line_id": 597,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/3353",
+    "qa_qty": 20,
+    "created_at": "2026-06-25 17:11:23"
+  },
+  {
+    "line_id": 738,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/3407",
+    "qa_qty": 4,
+    "created_at": "2026-06-26 19:49:12"
+  },
+  {
+    "line_id": 740,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/3407",
+    "qa_qty": 7,
+    "created_at": "2026-06-26 19:51:06"
+  },
+  {
+    "line_id": 742,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/3435",
+    "qa_qty": 22,
+    "created_at": "2026-06-26 19:52:15"
+  },
+  {
+    "line_id": 747,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/3279",
+    "qa_qty": 9,
+    "created_at": "2026-06-26 19:57:43"
+  },
+  {
+    "line_id": 748,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/3279",
+    "qa_qty": 6,
+    "created_at": "2026-06-26 19:58:55"
+  },
+  {
+    "line_id": 750,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/3164",
+    "qa_qty": 52,
+    "created_at": "2026-06-26 20:01:07"
+  },
+  {
+    "line_id": 763,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/3472",
+    "qa_qty": 10,
+    "created_at": "2026-06-27 10:04:54"
+  },
+  {
+    "line_id": 765,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/3472",
+    "qa_qty": 5,
+    "created_at": "2026-06-27 10:05:31"
+  },
+  {
+    "line_id": 767,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/3472",
+    "qa_qty": 43,
+    "created_at": "2026-06-27 10:10:01"
+  },
+  {
+    "line_id": 1304,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/3998",
+    "qa_qty": 35,
+    "created_at": "2026-07-03 10:30:05"
+  },
+  {
+    "line_id": 1322,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/3825",
+    "qa_qty": 25,
+    "created_at": "2026-07-03 11:03:09"
+  },
+  {
+    "line_id": 1324,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/3891",
+    "qa_qty": 20,
+    "created_at": "2026-07-03 11:05:15"
+  },
+  {
+    "line_id": 1326,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/3825",
+    "qa_qty": 60,
+    "created_at": "2026-07-03 11:09:42"
+  },
+  {
+    "line_id": 1328,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/3825",
+    "qa_qty": 20,
+    "created_at": "2026-07-03 11:10:56"
+  },
+  {
+    "line_id": 1330,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/3825",
+    "qa_qty": 15,
+    "created_at": "2026-07-03 11:15:48"
+  },
+  {
+    "line_id": 1338,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/2698",
+    "qa_qty": 35,
+    "created_at": "2026-07-03 11:24:52"
+  },
+  {
+    "line_id": 1433,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/3980",
+    "qa_qty": 20,
+    "created_at": "2026-07-04 09:59:44"
+  },
+  {
+    "line_id": 1434,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/4060",
+    "qa_qty": 25,
+    "created_at": "2026-07-04 09:59:44"
+  },
+  {
+    "line_id": 1435,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/3975",
+    "qa_qty": 45,
+    "created_at": "2026-07-04 10:10:22"
+  },
+  {
+    "line_id": 1437,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/2750",
+    "qa_qty": 50,
+    "created_at": "2026-07-04 10:10:22"
+  },
+  {
+    "line_id": 1439,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/4074",
+    "qa_qty": 5,
+    "created_at": "2026-07-04 10:12:50"
+  },
+  {
+    "line_id": 1441,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/2750",
+    "qa_qty": 6,
+    "created_at": "2026-07-04 10:15:04"
+  },
+  {
+    "line_id": 1462,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/4074",
+    "qa_qty": 4,
+    "created_at": "2026-07-04 10:28:06"
+  },
+  {
+    "line_id": 1519,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/4109",
+    "qa_qty": 57,
+    "created_at": "2026-07-04 17:21:22"
+  },
+  {
+    "line_id": 1520,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/4060",
+    "qa_qty": 25,
+    "created_at": "2026-07-04 17:22:36"
+  },
+  {
+    "line_id": 1526,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/4010",
+    "qa_qty": 99,
+    "created_at": "2026-07-04 17:25:39"
+  },
+  {
+    "line_id": 1529,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/3435",
+    "qa_qty": 120,
+    "created_at": "2026-07-04 17:27:08"
+  },
+  {
+    "line_id": 1595,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/4109",
+    "qa_qty": 75,
+    "created_at": "2026-07-05 16:26:11"
+  },
+  {
+    "line_id": 1597,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/4010",
+    "qa_qty": 360,
+    "created_at": "2026-07-05 16:28:04"
+  },
+  {
+    "line_id": 1601,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/4084",
+    "qa_qty": 473,
+    "created_at": "2026-07-05 16:32:51"
+  },
+  {
+    "line_id": 1715,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/4010",
+    "qa_qty": 45,
+    "created_at": "2026-07-06 19:19:39"
+  },
+  {
+    "line_id": 1767,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/4010",
+    "qa_qty": 130,
+    "created_at": "2026-07-07 11:08:15"
+  },
+  {
+    "line_id": 1773,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/3851",
+    "qa_qty": 60,
+    "created_at": "2026-07-07 11:12:42"
+  },
+  {
+    "line_id": 1774,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/4160",
+    "qa_qty": 2,
+    "created_at": "2026-07-07 11:12:42"
+  },
+  {
+    "line_id": 1924,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/4223",
+    "qa_qty": 60,
+    "created_at": "2026-07-08 11:04:21"
+  },
+  {
+    "line_id": 1925,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/4084",
+    "qa_qty": 75,
+    "created_at": "2026-07-08 11:05:53"
+  },
+  {
+    "line_id": 1926,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/4223",
+    "qa_qty": 10,
+    "created_at": "2026-07-08 11:05:53"
+  },
+  {
+    "line_id": 1927,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/4246",
+    "qa_qty": 7,
+    "created_at": "2026-07-08 11:07:41"
+  },
+  {
+    "line_id": 1928,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/4223",
+    "qa_qty": 15,
+    "created_at": "2026-07-08 11:07:41"
+  },
+  {
+    "line_id": 1930,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/4223",
+    "qa_qty": 11,
+    "created_at": "2026-07-08 11:12:01"
+  },
+  {
+    "line_id": 1931,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/3861",
+    "qa_qty": 115,
+    "created_at": "2026-07-08 11:12:01"
+  },
+  {
+    "line_id": 1981,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/3534",
+    "qa_qty": 88,
+    "created_at": "2026-07-08 14:56:58"
+  },
+  {
+    "line_id": 2020,
+    "part_number": "KE240530",
+    "lot_no": "LN/2/26-27/4269",
+    "qa_qty": 288,
+    "created_at": "2026-07-09 10:02:49"
+  },
+  {
+    "line_id": 2022,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/4348",
+    "qa_qty": 3,
+    "created_at": "2026-07-09 10:07:31"
+  },
+  {
+    "line_id": 2023,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/4150",
+    "qa_qty": 30,
+    "created_at": "2026-07-09 10:07:31"
+  },
+  {
+    "line_id": 2027,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/4348",
+    "qa_qty": 135,
+    "created_at": "2026-07-09 10:09:31"
+  },
+  {
+    "line_id": 2028,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/4348",
+    "qa_qty": 35,
+    "created_at": "2026-07-09 10:10:50"
+  },
+  {
+    "line_id": 2029,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/4392",
+    "qa_qty": 102,
+    "created_at": "2026-07-09 10:13:07"
+  },
+  {
+    "line_id": 2215,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/4302",
+    "qa_qty": 110,
+    "created_at": "2026-07-10 09:23:15"
+  },
+  {
+    "line_id": 2216,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/4246",
+    "qa_qty": 78,
+    "created_at": "2026-07-10 09:27:49"
+  },
+  {
+    "line_id": 2217,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/4302",
+    "qa_qty": 165,
+    "created_at": "2026-07-10 09:27:49"
+  },
+  {
+    "line_id": 2220,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/4348",
+    "qa_qty": 90,
+    "created_at": "2026-07-10 09:37:25"
+  },
+  {
+    "line_id": 2225,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/4348",
+    "qa_qty": 28,
+    "created_at": "2026-07-10 09:51:22"
+  },
+  {
+    "line_id": 2226,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/3861",
+    "qa_qty": 34,
+    "created_at": "2026-07-10 09:51:22"
+  },
+  {
+    "line_id": 2227,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/4321",
+    "qa_qty": 53,
+    "created_at": "2026-07-10 09:51:22"
+  },
+  {
+    "line_id": 2229,
+    "part_number": "KE240530",
+    "lot_no": "LN/2/26-27/4275",
+    "qa_qty": 178,
+    "created_at": "2026-07-10 09:53:18"
+  },
+  {
+    "line_id": 2290,
+    "part_number": "KE240530",
+    "lot_no": "LN/2/26-27/4341",
+    "qa_qty": 79,
+    "created_at": "2026-07-10 16:13:53"
+  },
+  {
+    "line_id": 2380,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/4386",
+    "qa_qty": 159,
+    "created_at": "2026-07-11 10:09:37"
+  },
+  {
+    "line_id": 2393,
+    "part_number": "KE240530",
+    "lot_no": "LN/2/26-27/4285",
+    "qa_qty": 30,
+    "created_at": "2026-07-11 10:27:25"
+  },
+  {
+    "line_id": 2408,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/4386",
+    "qa_qty": 300,
+    "created_at": "2026-07-11 10:55:52"
+  },
+  {
+    "line_id": 2438,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/4190",
+    "qa_qty": 135,
+    "created_at": "2026-07-11 11:15:14"
+  },
+  {
+    "line_id": 2629,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/4302",
+    "qa_qty": 195,
+    "created_at": "2026-07-13 13:20:01"
+  },
+  {
+    "line_id": 2630,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/4321",
+    "qa_qty": 217,
+    "created_at": "2026-07-13 13:25:34"
+  },
+  {
+    "line_id": 2634,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/4320",
+    "qa_qty": 90,
+    "created_at": "2026-07-13 13:28:03"
+  },
+  {
+    "line_id": 2647,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/4359",
+    "qa_qty": 16,
+    "created_at": "2026-07-13 13:40:29"
+  },
+  {
+    "line_id": 2651,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/3851",
+    "qa_qty": 88,
+    "created_at": "2026-07-13 13:46:50"
+  },
+  {
+    "line_id": 2652,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/3975",
+    "qa_qty": 12,
+    "created_at": "2026-07-13 13:46:50"
+  },
+  {
+    "line_id": 2826,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/4427",
+    "qa_qty": 60,
+    "created_at": "2026-07-14 10:19:02"
+  },
+  {
+    "line_id": 2843,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/4483",
+    "qa_qty": 208,
+    "created_at": "2026-07-14 10:25:04"
+  },
+  {
+    "line_id": 2870,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/3513",
+    "qa_qty": 15,
+    "created_at": "2026-07-14 10:56:50"
+  },
+  {
+    "line_id": 2873,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/4485",
+    "qa_qty": 60,
+    "created_at": "2026-07-14 10:58:34"
+  },
+  {
+    "line_id": 2874,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/4427",
+    "qa_qty": 90,
+    "created_at": "2026-07-14 11:05:17"
+  },
+  {
+    "line_id": 2877,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/3513",
+    "qa_qty": 255,
+    "created_at": "2026-07-14 11:07:22"
+  },
+  {
+    "line_id": 2892,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/4483",
+    "qa_qty": 60,
+    "created_at": "2026-07-14 11:45:47"
+  },
+  {
+    "line_id": 2962,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/4451",
+    "qa_qty": 285,
+    "created_at": "2026-07-14 18:35:36"
+  },
+  {
+    "line_id": 2963,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/4483",
+    "qa_qty": 17,
+    "created_at": "2026-07-14 18:35:36"
+  },
+  {
+    "line_id": 2972,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/4465",
+    "qa_qty": 210,
+    "created_at": "2026-07-14 18:59:06"
+  },
+  {
+    "line_id": 3000,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/4483",
+    "qa_qty": 200,
+    "created_at": "2026-07-14 19:12:49"
+  },
+  {
+    "line_id": 3001,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/4465",
+    "qa_qty": 60,
+    "created_at": "2026-07-14 19:12:49"
+  },
+  {
+    "line_id": 3014,
+    "part_number": "KE240530",
+    "lot_no": "LN/2/26-27/4364",
+    "qa_qty": 149,
+    "created_at": "2026-07-14 19:29:34"
+  },
+  {
+    "line_id": 3025,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/4561",
+    "qa_qty": 3,
+    "created_at": "2026-07-14 19:44:51"
+  },
+  {
+    "line_id": 3088,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/4561",
+    "qa_qty": 20,
+    "created_at": "2026-07-15 11:49:53"
+  },
+  {
+    "line_id": 3091,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/3534",
+    "qa_qty": 105,
+    "created_at": "2026-07-15 11:52:27"
+  },
+  {
+    "line_id": 3094,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/3534",
+    "qa_qty": 80,
+    "created_at": "2026-07-15 11:54:39"
+  },
+  {
+    "line_id": 3248,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/4483",
+    "qa_qty": 21,
+    "created_at": "2026-07-16 09:28:58"
+  },
+  {
+    "line_id": 3257,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/4359",
+    "qa_qty": 18,
+    "created_at": "2026-07-16 09:30:47"
+  },
+  {
+    "line_id": 3269,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/4704",
+    "qa_qty": 150,
+    "created_at": "2026-07-16 09:35:32"
+  },
+  {
+    "line_id": 3275,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/4569",
+    "qa_qty": 80,
+    "created_at": "2026-07-16 09:38:28"
+  },
+  {
+    "line_id": 3276,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/4466",
+    "qa_qty": 95,
+    "created_at": "2026-07-16 09:40:28"
+  },
+  {
+    "line_id": 3279,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/4548",
+    "qa_qty": 50,
+    "created_at": "2026-07-16 09:41:17"
+  },
+  {
+    "line_id": 3281,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/4548",
+    "qa_qty": 200,
+    "created_at": "2026-07-16 09:43:28"
+  },
+  {
+    "line_id": 3343,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/4060",
+    "qa_qty": 10,
+    "created_at": "2026-07-16 10:42:40"
+  },
+  {
+    "line_id": 3345,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/4144",
+    "qa_qty": 93,
+    "created_at": "2026-07-16 10:42:40"
+  },
+  {
+    "line_id": 3346,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/4150",
+    "qa_qty": 40,
+    "created_at": "2026-07-16 10:42:40"
+  },
+  {
+    "line_id": 3480,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/4626",
+    "qa_qty": 1193,
+    "created_at": "2026-07-17 09:56:06"
+  },
+  {
+    "line_id": 3483,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/4501",
+    "qa_qty": 120,
+    "created_at": "2026-07-17 09:58:35"
+  },
+  {
+    "line_id": 3489,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/4626",
+    "qa_qty": 645,
+    "created_at": "2026-07-17 10:04:36"
+  },
+  {
+    "line_id": 3491,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/4507",
+    "qa_qty": 105,
+    "created_at": "2026-07-17 10:04:36"
+  },
+  {
+    "line_id": 3505,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/4684",
+    "qa_qty": 495,
+    "created_at": "2026-07-17 10:11:36"
+  },
+  {
+    "line_id": 3509,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/4569",
+    "qa_qty": 11,
+    "created_at": "2026-07-17 10:15:31"
+  },
+  {
+    "line_id": 3706,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/4569",
+    "qa_qty": 45,
+    "created_at": "2026-07-18 09:53:10"
+  },
+  {
+    "line_id": 3707,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/4704",
+    "qa_qty": 53,
+    "created_at": "2026-07-18 09:53:10"
+  },
+  {
+    "line_id": 3708,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/4704",
+    "qa_qty": 150,
+    "created_at": "2026-07-18 09:57:39"
+  },
+  {
+    "line_id": 3715,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/4706",
+    "qa_qty": 120,
+    "created_at": "2026-07-18 10:02:25"
+  },
+  {
+    "line_id": 3769,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/4569",
+    "qa_qty": 45,
+    "created_at": "2026-07-18 10:35:05"
+  },
+  {
+    "line_id": 3839,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/4569",
+    "qa_qty": 40,
+    "created_at": "2026-07-20 10:57:54"
+  },
+  {
+    "line_id": 3844,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/4776",
+    "qa_qty": 65,
+    "created_at": "2026-07-20 10:59:53"
+  },
+  {
+    "line_id": 4085,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/4776",
+    "qa_qty": 15,
+    "created_at": "2026-07-21 09:51:17"
+  },
+  {
+    "line_id": 4087,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/4613",
+    "qa_qty": 5,
+    "created_at": "2026-07-21 09:55:01"
+  },
+  {
+    "line_id": 4095,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/4724",
+    "qa_qty": 115,
+    "created_at": "2026-07-21 10:03:32"
+  },
+  {
+    "line_id": 4143,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/4799",
+    "qa_qty": 35,
+    "created_at": "2026-07-21 11:03:43"
+  },
+  {
+    "line_id": 4145,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/3613",
+    "qa_qty": 11,
+    "created_at": "2026-07-21 11:10:16"
+  },
+  {
+    "line_id": 4286,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/4724",
+    "qa_qty": 210,
+    "created_at": "2026-07-21 20:15:47"
+  },
+  {
+    "line_id": 4295,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/4724",
+    "qa_qty": 90,
+    "created_at": "2026-07-21 20:17:26"
+  },
+  {
+    "line_id": 4376,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/4799",
+    "qa_qty": 262,
+    "created_at": "2026-07-22 09:38:39"
+  },
+  {
+    "line_id": 4379,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/4979",
+    "qa_qty": 30,
+    "created_at": "2026-07-22 09:40:48"
+  },
+  {
+    "line_id": 4647,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/4800",
+    "qa_qty": 45,
+    "created_at": "2026-07-23 10:32:37"
+  },
+  {
+    "line_id": 4650,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/4800",
+    "qa_qty": 30,
+    "created_at": "2026-07-23 10:34:14"
+  },
+  {
+    "line_id": 4651,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/4613",
+    "qa_qty": 120,
+    "created_at": "2026-07-23 10:35:49"
+  },
+  {
+    "line_id": 4653,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/5069",
+    "qa_qty": 196,
+    "created_at": "2026-07-23 10:39:38"
+  },
+  {
+    "line_id": 4750,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/5033",
+    "qa_qty": 210,
+    "created_at": "2026-07-24 10:34:22"
+  },
+  {
+    "line_id": 4754,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/4800",
+    "qa_qty": 30,
+    "created_at": "2026-07-24 10:35:15"
+  },
+  {
+    "line_id": 4760,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/4800",
+    "qa_qty": 60,
+    "created_at": "2026-07-24 10:37:26"
+  },
+  {
+    "line_id": 4763,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/4907",
+    "qa_qty": 20,
+    "created_at": "2026-07-24 10:38:43"
+  },
+  {
+    "line_id": 4777,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/3621",
+    "qa_qty": 6,
+    "created_at": "2026-07-24 10:41:20"
+  },
+  {
+    "line_id": 4812,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/4852",
+    "qa_qty": 200,
+    "created_at": "2026-07-24 10:53:31"
+  },
+  {
+    "line_id": 4927,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/5033",
+    "qa_qty": 230,
+    "created_at": "2026-07-24 18:03:54"
+  },
+  {
+    "line_id": 4929,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/4852",
+    "qa_qty": 255,
+    "created_at": "2026-07-24 18:05:00"
+  },
+  {
+    "line_id": 4972,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/4852",
+    "qa_qty": 30,
+    "created_at": "2026-07-25 10:29:56"
+  },
+  {
+    "line_id": 4983,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/4852",
+    "qa_qty": 15,
+    "created_at": "2026-07-25 10:31:28"
+  },
+  {
+    "line_id": 4994,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/4793",
+    "qa_qty": 60,
+    "created_at": "2026-07-25 10:36:45"
+  },
+  {
+    "line_id": 4996,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/4793",
+    "qa_qty": 60,
+    "created_at": "2026-07-25 10:38:24"
+  },
+  {
+    "line_id": 5010,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/5033",
+    "qa_qty": 79,
+    "created_at": "2026-07-25 10:45:01"
+  },
+  {
+    "line_id": 5014,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/4869",
+    "qa_qty": 70,
+    "created_at": "2026-07-25 10:47:07"
+  },
+  {
+    "line_id": 5107,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/5325",
+    "qa_qty": 50,
+    "created_at": "2026-07-27 10:02:45"
+  },
+  {
+    "line_id": 5113,
+    "part_number": "KE240530",
+    "lot_no": "LN/2/26-27/5533",
+    "qa_qty": 264,
+    "created_at": "2026-07-27 10:07:15"
+  },
+  {
+    "line_id": 5131,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/4870",
+    "qa_qty": 45,
+    "created_at": "2026-07-27 10:20:07"
+  },
+  {
+    "line_id": 5132,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/5351",
+    "qa_qty": 30,
+    "created_at": "2026-07-27 10:20:07"
+  },
+  {
+    "line_id": 5331,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/5354",
+    "qa_qty": 100,
+    "created_at": "2026-07-28 09:54:23"
+  },
+  {
+    "line_id": 5333,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/5324",
+    "qa_qty": 180,
+    "created_at": "2026-07-28 09:57:40"
+  },
+  {
+    "line_id": 5362,
+    "part_number": "KE240530",
+    "lot_no": "LN/2/26-27/5520",
+    "qa_qty": 196,
+    "created_at": "2026-07-28 10:22:01"
+  },
+  {
+    "line_id": 5375,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/5354",
+    "qa_qty": 100,
+    "created_at": "2026-07-28 10:25:38"
+  },
+  {
+    "line_id": 5378,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/5327",
+    "qa_qty": 76,
+    "created_at": "2026-07-28 10:27:38"
+  },
+  {
+    "line_id": 5599,
+    "part_number": "KE240530",
+    "lot_no": "LN/2/26-27/5590",
+    "qa_qty": 23,
+    "created_at": "2026-07-29 10:38:36"
+  },
+  {
+    "line_id": 5601,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/4907",
+    "qa_qty": 183,
+    "created_at": "2026-07-29 10:40:13"
+  },
+  {
+    "line_id": 5615,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/5411",
+    "qa_qty": 454,
+    "created_at": "2026-07-29 10:46:23"
+  },
+  {
+    "line_id": 5810,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/4907",
+    "qa_qty": 465,
+    "created_at": "2026-07-30 10:01:48"
+  },
+  {
+    "line_id": 5811,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/5464",
+    "qa_qty": 240,
+    "created_at": "2026-07-30 10:01:48"
+  },
+  {
+    "line_id": 5833,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/5464",
+    "qa_qty": 300,
+    "created_at": "2026-07-30 10:21:11"
+  },
+  {
+    "line_id": 5871,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/5421",
+    "qa_qty": 82,
+    "created_at": "2026-07-31 10:08:19"
+  },
+  {
+    "line_id": 5879,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/5421",
+    "qa_qty": 150,
+    "created_at": "2026-07-31 10:16:03"
+  },
+  {
+    "line_id": 5909,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/5499",
+    "qa_qty": 150,
+    "created_at": "2026-07-31 10:25:34"
+  },
+  {
+    "line_id": 6151,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/5547",
+    "qa_qty": 100,
+    "created_at": "2026-08-01 14:17:27"
+  },
+  {
+    "line_id": 6154,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/5547",
+    "qa_qty": 150,
+    "created_at": "2026-08-01 14:25:53"
+  },
+  {
+    "line_id": 6156,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/5547",
+    "qa_qty": 100,
+    "created_at": "2026-08-01 14:26:42"
+  },
+  {
+    "line_id": 6157,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/4908",
+    "qa_qty": 100,
+    "created_at": "2026-08-01 14:28:18"
+  },
+  {
+    "line_id": 6160,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/5397",
+    "qa_qty": 240,
+    "created_at": "2026-08-01 14:32:00"
+  },
+  {
+    "line_id": 6202,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/4935",
+    "qa_qty": 470,
+    "created_at": "2026-08-01 14:47:15"
+  },
+  {
+    "line_id": 6297,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/4935",
+    "qa_qty": 45,
+    "created_at": "2026-08-03 10:31:34"
+  },
+  {
+    "line_id": 6298,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/5351",
+    "qa_qty": 212,
+    "created_at": "2026-08-03 10:31:34"
+  },
+  {
+    "line_id": 6304,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/5652",
+    "qa_qty": 250,
+    "created_at": "2026-08-03 10:37:09"
+  },
+  {
+    "line_id": 6305,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/4724",
+    "qa_qty": 172,
+    "created_at": "2026-08-03 10:38:56"
+  },
+  {
+    "line_id": 6307,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/5577",
+    "qa_qty": 183,
+    "created_at": "2026-08-03 10:41:28"
+  },
+  {
+    "line_id": 6309,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/4935",
+    "qa_qty": 300,
+    "created_at": "2026-08-03 10:43:50"
+  },
+  {
+    "line_id": 6497,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/5652",
+    "qa_qty": 340,
+    "created_at": "2026-08-05 12:29:52"
+  },
+  {
+    "line_id": 6498,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/5647",
+    "qa_qty": 238,
+    "created_at": "2026-08-05 12:29:52"
+  },
+  {
+    "line_id": 6617,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/5638",
+    "qa_qty": 280,
+    "created_at": "2026-08-05 14:05:03"
+  },
+  {
+    "line_id": 6626,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/5924",
+    "qa_qty": 200,
+    "created_at": "2026-08-05 14:09:36"
+  },
+  {
+    "line_id": 6652,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/5949",
+    "qa_qty": 30,
+    "created_at": "2026-08-05 14:25:14"
+  },
+  {
+    "line_id": 6688,
+    "part_number": "KE240530",
+    "lot_no": "LN/2/26-27/5594",
+    "qa_qty": 289,
+    "created_at": "2026-08-06 10:25:19"
+  },
+  {
+    "line_id": 6691,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/5949",
+    "qa_qty": 135,
+    "created_at": "2026-08-06 10:32:31"
+  },
+  {
+    "line_id": 6738,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/5397",
+    "qa_qty": 103,
+    "created_at": "2026-08-06 10:51:04"
+  },
+  {
+    "line_id": 6802,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/5754",
+    "qa_qty": 120,
+    "created_at": "2026-08-07 10:18:19"
+  },
+  {
+    "line_id": 6805,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/5411",
+    "qa_qty": 135,
+    "created_at": "2026-08-07 10:18:19"
+  },
+  {
+    "line_id": 6810,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/5879",
+    "qa_qty": 75,
+    "created_at": "2026-08-07 10:44:15"
+  },
+  {
+    "line_id": 6815,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/5411",
+    "qa_qty": 30,
+    "created_at": "2026-08-07 10:45:14"
+  },
+  {
+    "line_id": 6842,
+    "part_number": "KE240530",
+    "lot_no": "LN/2/26-27/6279",
+    "qa_qty": 35,
+    "created_at": "2026-08-07 11:00:32"
+  },
+  {
+    "line_id": 6856,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/5839",
+    "qa_qty": 330,
+    "created_at": "2026-08-07 11:08:43"
+  },
+  {
+    "line_id": 6859,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/5949",
+    "qa_qty": 75,
+    "created_at": "2026-08-07 11:10:03"
+  },
+  {
+    "line_id": 6962,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/5920",
+    "qa_qty": 90,
+    "created_at": "2026-08-08 11:42:11"
+  },
+  {
+    "line_id": 6966,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/5920",
+    "qa_qty": 2190,
+    "created_at": "2026-08-08 11:49:14"
+  },
+  {
+    "line_id": 6970,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/6221",
+    "qa_qty": 82,
+    "created_at": "2026-08-08 11:55:07"
+  },
+  {
+    "line_id": 6972,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/5920",
+    "qa_qty": 180,
+    "created_at": "2026-08-08 12:02:59"
+  },
+  {
+    "line_id": 7085,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/6074",
+    "qa_qty": 279,
+    "created_at": "2026-08-10 10:03:40"
+  },
+  {
+    "line_id": 7088,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/4160",
+    "qa_qty": 183,
+    "created_at": "2026-08-10 10:32:08"
+  },
+  {
+    "line_id": 7089,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/6215",
+    "qa_qty": 94,
+    "created_at": "2026-08-10 10:32:08"
+  },
+  {
+    "line_id": 7107,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/4160",
+    "qa_qty": 525,
+    "created_at": "2026-08-10 10:41:05"
+  },
+  {
+    "line_id": 7117,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/5999",
+    "qa_qty": 165,
+    "created_at": "2026-08-10 10:42:04"
+  },
+  {
+    "line_id": 7119,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/5999",
+    "qa_qty": 90,
+    "created_at": "2026-08-10 10:44:16"
+  },
+  {
+    "line_id": 7124,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/6074",
+    "qa_qty": 45,
+    "created_at": "2026-08-10 10:47:31"
+  },
+  {
+    "line_id": 7126,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/6165",
+    "qa_qty": 10,
+    "created_at": "2026-08-10 10:47:31"
+  },
+  {
+    "line_id": 7128,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/5886",
+    "qa_qty": 225,
+    "created_at": "2026-08-10 10:48:35"
+  },
+  {
+    "line_id": 7130,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/6351",
+    "qa_qty": 75,
+    "created_at": "2026-08-10 10:52:14"
+  },
+  {
+    "line_id": 7132,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/6081",
+    "qa_qty": 150,
+    "created_at": "2026-08-10 10:52:14"
+  },
+  {
+    "line_id": 7141,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/6164",
+    "qa_qty": 195,
+    "created_at": "2026-08-10 10:54:58"
+  },
+  {
+    "line_id": 7280,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/6052",
+    "qa_qty": 225,
+    "created_at": "2026-08-11 10:17:44"
+  },
+  {
+    "line_id": 7285,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/6052",
+    "qa_qty": 270,
+    "created_at": "2026-08-11 10:20:08"
+  },
+  {
+    "line_id": 7286,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/6221",
+    "qa_qty": 105,
+    "created_at": "2026-08-11 10:20:08"
+  },
+  {
+    "line_id": 7303,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/6221",
+    "qa_qty": 80,
+    "created_at": "2026-08-11 10:29:40"
+  },
+  {
+    "line_id": 7312,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/6052",
+    "qa_qty": 195,
+    "created_at": "2026-08-11 10:33:33"
+  },
+  {
+    "line_id": 7314,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/6100",
+    "qa_qty": 90,
+    "created_at": "2026-08-11 10:33:33"
+  },
+  {
+    "line_id": 7315,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/6052",
+    "qa_qty": 710,
+    "created_at": "2026-08-11 10:35:31"
+  },
+  {
+    "line_id": 7316,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/6164",
+    "qa_qty": 210,
+    "created_at": "2026-08-11 10:35:31"
+  },
+  {
+    "line_id": 7320,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/6164",
+    "qa_qty": 135,
+    "created_at": "2026-08-11 10:38:14"
+  },
+  {
+    "line_id": 7321,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/6141",
+    "qa_qty": 383,
+    "created_at": "2026-08-11 10:38:14"
+  },
+  {
+    "line_id": 7332,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/6141",
+    "qa_qty": 60,
+    "created_at": "2026-08-11 10:41:00"
+  },
+  {
+    "line_id": 7333,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/6229",
+    "qa_qty": 264,
+    "created_at": "2026-08-11 10:41:00"
+  },
+  {
+    "line_id": 7359,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/6100",
+    "qa_qty": 45,
+    "created_at": "2026-08-11 10:45:54"
+  },
+  {
+    "line_id": 7584,
+    "part_number": "KE240530",
+    "lot_no": "LN/2/26-27/6343",
+    "qa_qty": 266,
+    "created_at": "2026-08-12 10:18:41"
+  },
+  {
+    "line_id": 7595,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/6100",
+    "qa_qty": 195,
+    "created_at": "2026-08-12 10:20:45"
+  },
+  {
+    "line_id": 7598,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/6229",
+    "qa_qty": 98,
+    "created_at": "2026-08-12 10:24:05"
+  },
+  {
+    "line_id": 7600,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/6100",
+    "qa_qty": 98,
+    "created_at": "2026-08-12 10:25:34"
+  },
+  {
+    "line_id": 7601,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/6100",
+    "qa_qty": 195,
+    "created_at": "2026-08-12 10:27:05"
+  },
+  {
+    "line_id": 7612,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/6142",
+    "qa_qty": 45,
+    "created_at": "2026-08-12 10:30:38"
+  },
+  {
+    "line_id": 7615,
+    "part_number": "KE240530",
+    "lot_no": "LN/2/26-27/6432",
+    "qa_qty": 414,
+    "created_at": "2026-08-12 10:53:10"
+  },
+  {
+    "line_id": 7798,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/6351",
+    "qa_qty": 225,
+    "created_at": "2026-08-13 09:49:11"
+  },
+  {
+    "line_id": 7817,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/6261",
+    "qa_qty": 43,
+    "created_at": "2026-08-13 09:58:32"
+  },
+  {
+    "line_id": 7819,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/6351",
+    "qa_qty": 300,
+    "created_at": "2026-08-13 10:00:07"
+  },
+  {
+    "line_id": 7936,
+    "part_number": "KE240530",
+    "lot_no": "LN/2/26-27/6346",
+    "qa_qty": 852,
+    "created_at": "2026-08-14 10:36:51"
+  },
+  {
+    "line_id": 7938,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/6220",
+    "qa_qty": 646,
+    "created_at": "2026-08-14 10:41:32"
+  },
+  {
+    "line_id": 7975,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/6141",
+    "qa_qty": 13,
+    "created_at": "2026-08-17 10:38:22"
+  },
+  {
+    "line_id": 7986,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/6141",
+    "qa_qty": 15,
+    "created_at": "2026-08-17 10:42:14"
+  },
+  {
+    "line_id": 7989,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/6220",
+    "qa_qty": 150,
+    "created_at": "2026-08-17 10:42:14"
+  },
+  {
+    "line_id": 7996,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/6285",
+    "qa_qty": 214,
+    "created_at": "2026-08-17 10:44:33"
+  },
+  {
+    "line_id": 8020,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/6230",
+    "qa_qty": 90,
+    "created_at": "2026-08-17 10:51:10"
+  },
+  {
+    "line_id": 8385,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/6198",
+    "qa_qty": 150,
+    "created_at": "2026-08-18 10:42:28"
+  },
+  {
+    "line_id": 8386,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/6141",
+    "qa_qty": 720,
+    "created_at": "2026-08-18 10:45:32"
+  },
+  {
+    "line_id": 8391,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/6141",
+    "qa_qty": 300,
+    "created_at": "2026-08-18 10:48:14"
+  },
+  {
+    "line_id": 8397,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/6198",
+    "qa_qty": 50,
+    "created_at": "2026-08-18 10:49:29"
+  },
+  {
+    "line_id": 8413,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/6143",
+    "qa_qty": 270,
+    "created_at": "2026-08-18 10:55:24"
+  },
+  {
+    "line_id": 8571,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/6286",
+    "qa_qty": 75,
+    "created_at": "2026-08-19 16:13:09"
+  },
+  {
+    "line_id": 8576,
+    "part_number": "KE240530",
+    "lot_no": "LN/2/26-27/5595",
+    "qa_qty": 52,
+    "created_at": "2026-08-19 16:15:28"
+  },
+  {
+    "line_id": 8579,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/6286",
+    "qa_qty": 105,
+    "created_at": "2026-08-19 16:17:27"
+  },
+  {
+    "line_id": 8585,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/6286",
+    "qa_qty": 120,
+    "created_at": "2026-08-19 16:20:23"
+  },
+  {
+    "line_id": 8639,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/6338",
+    "qa_qty": 20,
+    "created_at": "2026-08-19 16:37:46"
+  },
+  {
+    "line_id": 8665,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/6907",
+    "qa_qty": 435,
+    "created_at": "2026-08-19 17:59:06"
+  },
+  {
+    "line_id": 8667,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/6358",
+    "qa_qty": 135,
+    "created_at": "2026-08-19 17:59:55"
+  },
+  {
+    "line_id": 8711,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/6286",
+    "qa_qty": 180,
+    "created_at": "2026-08-20 09:36:59"
+  },
+  {
+    "line_id": 8717,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/6417",
+    "qa_qty": 210,
+    "created_at": "2026-08-20 09:40:25"
+  },
+  {
+    "line_id": 8719,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/6417",
+    "qa_qty": 40,
+    "created_at": "2026-08-20 09:44:35"
+  },
+  {
+    "line_id": 8725,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/6338",
+    "qa_qty": 45,
+    "created_at": "2026-08-20 09:47:22"
+  },
+  {
+    "line_id": 8867,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/6338",
+    "qa_qty": 2285,
+    "created_at": "2026-08-22 09:47:21"
+  },
+  {
+    "line_id": 8876,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/6448",
+    "qa_qty": 180,
+    "created_at": "2026-08-22 09:53:47"
+  },
+  {
+    "line_id": 8879,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/6338",
+    "qa_qty": 130,
+    "created_at": "2026-08-22 09:55:23"
+  },
+  {
+    "line_id": 8943,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/6418",
+    "qa_qty": 21,
+    "created_at": "2026-08-23 10:38:36"
+  },
+  {
+    "line_id": 8946,
+    "part_number": "KE240530",
+    "lot_no": "LN/2/26-27/6556",
+    "qa_qty": 60,
+    "created_at": "2026-08-23 10:51:21"
+  },
+  {
+    "line_id": 8951,
+    "part_number": "KE240530",
+    "lot_no": "LN/2/26-27/6349",
+    "qa_qty": 148,
+    "created_at": "2026-08-23 11:01:30"
+  },
+  {
+    "line_id": 8955,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/6456",
+    "qa_qty": 225,
+    "created_at": "2026-08-23 11:07:36"
+  },
+  {
+    "line_id": 8960,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/6456",
+    "qa_qty": 195,
+    "created_at": "2026-08-23 11:12:44"
+  },
+  {
+    "line_id": 8961,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/6416",
+    "qa_qty": 2,
+    "created_at": "2026-08-23 11:23:33"
+  },
+  {
+    "line_id": 8969,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/6624",
+    "qa_qty": 10,
+    "created_at": "2026-08-23 11:33:29"
+  },
+  {
+    "line_id": 8985,
+    "part_number": "KE242860",
+    "lot_no": "LN/2/26-27/6431",
+    "qa_qty": 150,
+    "created_at": "2026-08-23 11:56:02"
+  }
+]

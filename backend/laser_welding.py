@@ -209,8 +209,9 @@ def _resolve_packing_material_code(
 
 # Part Inspection ERP writes (strict):
 # SS (plant 1): reduce_stock (txn 18, insp-qa / stock insp) + fg_segregate (QA, stage 6).
-# Whitelist (plant 2): whitelist_reduce_stock (txn 1, op 1→19, full insp) + fg_segregate (QA, stage 6, no lotstock).
-# Whitelist pack: inward txn 19→6 + comp_stock stage 6↑ only.
+# Whitelist (plant 2): whitelist_reduce_stock (txn 1, op 1→19, full insp)
+#   + fg_segregate (CT inward 19→6 for QA qty, then QA outward stage 6, no lotstock).
+# Whitelist pack: inward txn 19→6 + comp_stock stage 6↑ + CL_FG↑ if lot row exists.
 
 
 def _part_inspection_part_no(part_number: str) -> str:
@@ -2589,6 +2590,7 @@ def inspect_production(
                         processed_by,
                         stage_id=erp_stock.LW_WHITELIST_QA_OUTWARD_STAGE_ID,
                         update_lot_fg=False,
+                        balance_inward=True,
                     )
         else:
             erp_stock.validate_lot_lines(
@@ -2772,6 +2774,7 @@ def process_production(
                         processed_by,
                         stage_id=erp_stock.LW_WHITELIST_QA_OUTWARD_STAGE_ID,
                         update_lot_fg=False,
+                        balance_inward=True,
                     )
         else:
             erp_stock.validate_lot_lines(

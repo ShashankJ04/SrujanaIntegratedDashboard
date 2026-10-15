@@ -139,7 +139,7 @@ window.DprPage = (() => {
       }),
     version: (date) => apiFetch(`${BASE}/dpr/version?${qs({ date })}`),
     qrList: () => apiFetch(`${BASE}/dpr/qr-list`),
-    breakdownOperators: () => apiFetch(`${BASE}/tool-breakdowns/operators/dpr`),
+    breakdownOperators: () => apiFetch(`${BASE}/tool-breakdowns/operators/dpr?otid=1`),
     breakdownList: (params) => apiFetch(`${BASE}/tool-breakdowns?${qs(params || {})}`),
     breakdownCreate: (payload) =>
       apiFetch(`${BASE}/tool-breakdowns`, {
@@ -264,6 +264,14 @@ window.DprPage = (() => {
     return Number.isFinite(Number(q));
   }
 
+  function isNpdPart(partNo) {
+    const key = String(partNo || "").trim().toLowerCase().replace(/[\s_-]+/g, "");
+    return key === "npd1" || key === "npd001"
+      || key === "npd2" || key === "npd002"
+      || key === "npd3" || key === "npd003"
+      || key === "npd4" || key === "npd004";
+  }
+
   async function toolHasActiveBreakdown(toolNo) {
     const normalized = String(toolNo || "").trim();
     if (!normalized) return false;
@@ -280,6 +288,11 @@ window.DprPage = (() => {
     if (!tr || !breakdownAccess) return;
     const brBtn = tr.querySelector(".dpr-breakdown-btn");
     if (!brBtn) return;
+    if (isNpdPart(row?.partNo)) {
+      brBtn.disabled = true;
+      brBtn.title = "Tooldown is not used for NPD parts";
+      return;
+    }
     const ok = hasDprProducedQty(row);
     brBtn.disabled = !ok;
     brBtn.title = ok
@@ -382,7 +395,7 @@ window.DprPage = (() => {
       sel.addEventListener("change", async () => {
         const toolNo = String(sel.value || "").trim();
         if (!toolNo) return;
-        if (await toolHasActiveBreakdown(toolNo)) {
+        if (!isNpdPart(partNo) && (await toolHasActiveBreakdown(toolNo))) {
           sel.value = pendingRows[idx].toolNo || "";
           openDprWarningModal(
             `Tool ${toolNo} is in an active tooldown and has not been closed yet. Please choose a different tool.`
@@ -455,6 +468,7 @@ window.DprPage = (() => {
   async function openBreakdownModal(row) {
     const modal = document.getElementById("dpr-breakdown-modal");
     if (!modal) return;
+    if (isNpdPart(row?.partNo)) return;
     if (!hasDprProducedQty(row)) {
       notify("Enter Produced Qty on this line before raising a tooldown (0 is allowed).", true);
       return;
@@ -2274,6 +2288,11 @@ window.DprPage = (() => {
           pendingRows[idx].partNo = partNo;
           pendingRows[idx].partName = partNameFor(partNo);
           await refreshDerived(idx);
+          if (isNpdPart(partNo)) {
+            await autoSaveReadyRow(idx, dateVal);
+            render();
+            return;
+          }
           const availableTool = await pickAvailableTool(pendingRows[idx]);
           if (!availableTool) {
             const blockedTool = String(pendingRows[idx].toolNo || "").trim();
