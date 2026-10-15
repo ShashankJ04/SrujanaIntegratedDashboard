@@ -739,7 +739,7 @@ window.MachinePlanningPage = (() => {
       const list = $('#mpPhoneList');
       if (list) {
         list.hidden = false;
-        list.innerHTML = '<div class="m-list-empty"><p>Loading plan…</p></div>';
+        list.innerHTML = PhoneUI.skeletonHtml(3);
       }
     }
   }
@@ -774,6 +774,18 @@ window.MachinePlanningPage = (() => {
     const phone = $('#mpPhoneMonth');
     if (!desk || !phone) return;
     if (desk.value && phone.value !== desk.value) phone.value = desk.value;
+    const label = $('#mpPhoneMonthLabel');
+    if (label && phone.value) {
+      const [y, m] = phone.value.split('-').map(Number);
+      const mon = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][(m || 1) - 1];
+      if (mon && y) label.textContent = `${mon} ’${String(y).slice(-2)}`;
+    }
+  }
+
+  function _syncPhoneSortBtn() {
+    const btn = $('#mpPhoneSortBtn');
+    if (!btn) return;
+    btn.hidden = !_phone() || !$('#mp-machine-select')?.value;
   }
 
   function _bindPhoneChrome() {
@@ -809,25 +821,82 @@ window.MachinePlanningPage = (() => {
       _closeSheet('#mpMachineSheet');
       machineBtn?.setAttribute('aria-expanded', 'false');
       _syncMachineButton();
+      _syncPhoneSortBtn();
       if ($('#mp-month-input')?.value) loadPlan();
     });
 
+    const monthBtn = $('#mpPhoneMonthBtn');
+    const paintMonthBtn = () => {
+      const label = $('#mpPhoneMonthLabel');
+      if (!month?.value) {
+        if (label) label.textContent = 'Month';
+        return;
+      }
+      const [y, m] = month.value.split('-').map(Number);
+      const mon = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][(m || 1) - 1];
+      if (label) label.textContent = mon && y ? `${mon} ’${String(y).slice(-2)}` : 'Month';
+    };
+    monthBtn?.addEventListener('click', () => {
+      if (!month) return;
+      if (typeof month.showPicker === 'function') month.showPicker();
+      else month.click();
+    });
     month?.addEventListener('change', () => {
       const desk = $('#mp-month-input');
       if (desk) desk.value = month.value;
+      paintMonthBtn();
       if ($('#mp-machine-select')?.value) loadPlan();
     });
+    paintMonthBtn();
 
-    searchBtn?.addEventListener('click', () => {
-      const open = search?.hidden !== false;
-      if (search) search.hidden = !open;
+    const searchLens = $('#mpPhoneSearchLens');
+    const topRow = $('#mpPhoneTopRow');
+    const setSearchOpen = (open) => {
+      if (!searchLens || !searchBtn || !search) return;
+      searchLens.classList.toggle('is-open', open);
+      topRow?.classList.toggle('is-search-open', open);
       searchBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
-      section.classList.toggle('is-search-open', open);
-      if (open) search?.focus();
+      search.setAttribute('aria-hidden', open ? 'false' : 'true');
+      search.tabIndex = open ? 0 : -1;
+      if (open) {
+        requestAnimationFrame(() => search.focus({ preventScroll: true }));
+      } else {
+        search.blur();
+      }
+    };
+    searchBtn?.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const wasOpen = searchLens?.classList.contains('is-open');
+      if (wasOpen) {
+        if (search.value.trim()) {
+          search.value = '';
+          _mpPhoneQuery = '';
+          _renderPhoneList();
+        }
+        setSearchOpen(false);
+        return;
+      }
+      setSearchOpen(true);
     });
     search?.addEventListener('input', () => {
       _mpPhoneQuery = search.value || '';
       _renderPhoneList();
+    });
+    search?.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        search.value = '';
+        _mpPhoneQuery = '';
+        setSearchOpen(false);
+        _renderPhoneList();
+        searchBtn?.focus();
+      }
+    });
+    search?.addEventListener('blur', () => {
+      window.setTimeout(() => {
+        if (!search?.value.trim() && !searchLens?.matches(':focus-within')) setSearchOpen(false);
+      }, 120);
     });
 
     $('#mpPhoneExport')?.addEventListener('click', () => {
@@ -853,6 +922,7 @@ window.MachinePlanningPage = (() => {
     });
 
     window.matchMedia('(max-width: 768px)').addEventListener('change', () => _renderPhoneList());
+    _syncPhoneSortBtn();
   }
 
   function _syncMachineButton() {
@@ -906,6 +976,7 @@ window.MachinePlanningPage = (() => {
     const meta = $('#mpPhoneMeta');
     _syncPhoneMonth();
     _syncMachineButton();
+    _syncPhoneSortBtn();
     if (!list) return;
     if (!_phone()) {
       list.hidden = true;
@@ -918,7 +989,19 @@ window.MachinePlanningPage = (() => {
     });
     if (!_plan) {
       if (meta) meta.hidden = true;
-      list.innerHTML = '<div class="m-list-empty"><p>Pick a machine and month, then load the plan.</p></div>';
+      const hasMachine = !!$('#mp-machine-select')?.value;
+      list.innerHTML = hasMachine
+        ? PhoneUI.emptyHtml('No plan for this machine and month yet.', { icon: 'layers' })
+        : PhoneUI.emptyHtml('Choose a machine and month to load the production plan.', {
+            icon: 'layers',
+            action: 'Choose machine',
+            actionAttr: 'data-mp-empty-machine="1"',
+          });
+      list.querySelector('[data-mp-empty-machine]')?.addEventListener('click', () => {
+        _paintMachineSheet();
+        _openSheet('#mpMachineSheet');
+        $('#mpPhoneMachineBtn')?.setAttribute('aria-expanded', 'true');
+      });
       return;
     }
     if (meta) meta.hidden = false;
@@ -940,26 +1023,50 @@ window.MachinePlanningPage = (() => {
         if (_canEdit()) card.type = 'button';
         card.className = 'm-plan-card';
         const pri = Number(r.priority) || 0;
+        const planQty = Number(r.production_pending) || 0;
+        const madeQty = Number(r.produced_qty) || 0;
+        const pct = planQty > 0 ? Math.min(100, Math.round((madeQty / planQty) * 100)) : 0;
+        const barTone = pct >= 100 ? 'm-bar--good' : pct >= 35 ? '' : 'm-bar--warn';
         card.innerHTML =
           `<span class="m-plan-card__id">${_esc(r.part_number)}</span>` +
           (pri ? `<span class="m-plan-card__pri">P${pri}</span>` : '') +
           `<span class="m-plan-card__name">${_esc(r.part_name || '')}</span>` +
-          `<span class="m-plan-card__metrics">` +
-          `<span>Plan <b>${fmt(r.production_pending)}</b></span>` +
-          `<span>Made <b>${fmt(r.produced_qty)}</b></span>` +
-          `<span>Days <b>${r.days_required ?? '–'}</b></span>` +
-          `</span>`;
+          `<div class="m-bar ${barTone}" aria-hidden="true"><span style="width:${pct}%"></span></div>` +
+          `<div class="m-metrics m-plan-card__metrics">` +
+          `<div><span>Plan</span><b>${fmt(r.production_pending)}</b></div>` +
+          `<div><span>Made</span><b class="${pct >= 100 ? 'is-good' : ''}">${fmt(r.produced_qty)}</b></div>` +
+          `<div><span>Days</span><b>${r.days_required ?? '–'}</b></div>` +
+          `</div>`;
         if (_canEdit()) card.addEventListener('click', () => _openEditSheet(r));
         list.appendChild(card);
       });
+      if (window.PhoneUI) PhoneUI.stagger(list);
     }
-    if (_canEdit()) {
-      const add = document.createElement('button');
-      add.type = 'button';
-      add.className = 'm-sheet-cta m-plan-add';
-      add.textContent = 'Add part';
-      add.addEventListener('click', _openAddSheet);
-      list.appendChild(add);
+    _syncPhoneAddBtn();
+  }
+
+  function _syncPhoneAddBtn() {
+    const nav = document.getElementById('mpPhoneActions');
+    let btn = document.getElementById('mpPhoneAddTop');
+    const show = _phone() && _canEdit() && !!_plan;
+    if (!show) {
+      btn?.remove();
+      return;
+    }
+    if (!btn && nav) {
+      btn = document.createElement('button');
+      btn.type = 'button';
+      btn.id = 'mpPhoneAddTop';
+      btn.className = 'm-plan-icon m-plan-add-top';
+      btn.setAttribute('aria-label', 'Add part');
+      btn.title = 'Add part';
+      if (window.PhoneUI) btn.innerHTML = PhoneUI.icon('plus', { size: 20 });
+      btn.addEventListener('click', _openAddSheet);
+      const actions = document.getElementById('mpPhoneActions');
+      const exportBtn = document.getElementById('mpPhoneExport');
+      if (actions && exportBtn) actions.insertBefore(btn, exportBtn);
+      else if (actions) actions.appendChild(btn);
+      else nav.appendChild(btn);
     }
   }
 
@@ -1045,6 +1152,7 @@ window.MachinePlanningPage = (() => {
           priority,
           remarks,
         });
+        if (window.PhoneUI && PhoneUI.isPhone()) PhoneUI.toast('Plan saved', { tone: 'ok' });
       }
       _closeSheet('#mpEditSheet');
       await loadPlan();

@@ -22,6 +22,28 @@ window.WeighingPage = (() => {
     statusEl.classList.toggle("is-error", !!isError);
   }
 
+  function phoneToast(msg, ok) {
+    if (!window.matchMedia("(max-width: 768px)").matches) return;
+    let el = document.getElementById("m-toast");
+    if (!el) {
+      el = document.createElement("div");
+      el.id = "m-toast";
+      el.setAttribute("role", "status");
+      el.setAttribute("aria-live", "polite");
+      document.body.appendChild(el);
+    }
+    el.className = "m-toast " + (ok ? "m-toast--ok" : "m-toast--err");
+    el.innerHTML = (ok
+      ? '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path class="m-toast__tick" d="m8 12.5 3 3 5-6.5"/></svg>'
+      : '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 8v4"/><path d="M12 16h.01"/></svg>') +
+      "<span>" + esc(msg) + "</span>";
+    void el.offsetWidth;
+    el.classList.add("is-in");
+    if (ok && navigator.vibrate) navigator.vibrate(10);
+    clearTimeout(el._t);
+    el._t = setTimeout(() => el.classList.remove("is-in"), ok ? 2500 : 4000);
+  }
+
   function tokenFrom(raw) {
     const s = String(raw || "").trim();
     const match = s.match(/\/bin\/([^/?#]+)/);
@@ -156,14 +178,20 @@ window.WeighingPage = (() => {
     pendingEl.innerHTML = "";
     postedEl.innerHTML = "";
     if (!waiting.length) {
-      pendingEl.innerHTML = `<p class="weigh-empty">${query ? "No waiting bins match that search." : `Nothing waiting${dateFilter ? " on this date" : ""}.`}</p>`;
+      pendingEl.innerHTML = isPhone()
+        ? `<div class="weigh-empty m-empty"><svg class="m-ico m-ico--40" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-inbox"></use></svg><p>${query ? "No waiting bins match that search." : `Nothing waiting${dateFilter ? " on this date" : ""}.`}</p></div>`
+        : `<p class="weigh-empty">${query ? "No waiting bins match that search." : `Nothing waiting${dateFilter ? " on this date" : ""}.`}</p>`;
     } else {
       renderGroup(pendingEl, waiting, false);
+      if (window.PhoneUI) PhoneUI.stagger(pendingEl, ".weigh-pick");
     }
     if (!done.length) {
-      postedEl.innerHTML = `<p class="weigh-empty">${query ? "No posted bins match that search." : `Nothing posted${dateFilter ? " on this date" : ""}.`}</p>`;
+      postedEl.innerHTML = isPhone()
+        ? `<div class="weigh-empty m-empty"><svg class="m-ico m-ico--40" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check-circle"></use></svg><p>${query ? "No posted bins match that search." : `Nothing posted${dateFilter ? " on this date" : ""}.`}</p></div>`
+        : `<p class="weigh-empty">${query ? "No posted bins match that search." : `Nothing posted${dateFilter ? " on this date" : ""}.`}</p>`;
     } else {
       renderGroup(postedEl, done, true);
+      if (window.PhoneUI) PhoneUI.stagger(postedEl, ".weigh-pick");
     }
   }
 
@@ -189,24 +217,48 @@ window.WeighingPage = (() => {
     renderLists(lastPending, lastPosted);
   }
 
-  function iconButton(className, label, path) {
+  function isPhone() {
+    return window.matchMedia("(max-width: 768px)").matches;
+  }
+
+  function phoneShake(el) {
+    if (!el || !isPhone()) return;
+    if (window.PhoneUI) PhoneUI.shake(el);
+    else {
+      el.classList.remove("m-shake");
+      void el.offsetWidth;
+      el.classList.add("m-shake");
+    }
+  }
+
+  function iconButton(className, label, path, glyph, showLabel = true) {
     const btn = document.createElement("button");
     btn.type = "button";
-    btn.className = className;
+    btn.className = className + (isPhone() && glyph && showLabel ? " m-act" : "");
     btn.setAttribute("aria-label", label);
-    btn.innerHTML = `<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="${path}"/></svg>`;
+    if (isPhone() && glyph) {
+      const word = label.replace(/\s+(card|tag)$/i, "");
+      btn.innerHTML =
+        `<svg class="m-ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-${glyph}"></use></svg>` +
+        (showLabel ? `<span>${esc(word)}</span>` : "");
+    } else {
+      btn.innerHTML = `<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="${path}"/></svg>`;
+    }
     return btn;
   }
 
   function backButton() {
-    const btn = iconButton("weigh-back weigh-icon", "Back to bins", "M15.4 19.4 8 12l7.4-7.4 1.4 1.4L10.8 12l6 6z");
+    const btn = iconButton("weigh-back weigh-icon", "Back to bins", "M15.4 19.4 8 12l7.4-7.4 1.4 1.4L10.8 12l6 6z", "chevron-left", false);
     btn.addEventListener("click", backToList);
     return btn;
   }
 
   function emptyDetail() {
     setCardOpen(false);
-    detailEl.innerHTML = `<p class="weigh-empty">Scan a tag, or search by part, machine, or tag code.</p>`;
+    detailEl.classList.remove("weigh-detail--posted");
+    detailEl.innerHTML = isPhone()
+      ? `<div class="weigh-empty m-empty"><svg class="m-ico m-ico--40" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-scan"></use></svg><p>Scan a tag, or search by part, machine, or tag code.</p></div>`
+      : `<p class="weigh-empty">Scan a tag, or search by part, machine, or tag code.</p>`;
   }
 
   function fact(label, value) {
@@ -215,30 +267,37 @@ window.WeighingPage = (() => {
 
   function postedDetail(card, reasons) {
     detailEl.innerHTML = "";
+    detailEl.classList.add("weigh-detail--posted");
     setCardOpen(true);
     const head = document.createElement("div");
     head.className = "weigh-head";
     const main = document.createElement("div");
     main.className = "weigh-head-main";
+    const top = document.createElement("div");
+    top.className = "weigh-head-top";
     const back = backButton();
     const copy = document.createElement("div");
+    copy.className = "weigh-head-copy";
     copy.innerHTML = `<h2>${esc(card.partName || card.partNo || "")}</h2><p class="weigh-meta"><span>${esc(card.partNo || "")}</span><span>${esc(card.machineLabel || "")}</span><span>${esc(card.operatorLabel || "")}</span></p><p class="weigh-lot">${esc(card.lotNo || "Posted")}</p>`;
+    top.append(back, copy);
     const actions = document.createElement("div");
     actions.className = "weigh-icon-row";
-    const show = iconButton(
+    const viewTag = iconButton(
       "weigh-icon weigh-icon-print",
-      "Show card",
-      "M12 5C7 5 2.7 8.1 1 12c1.7 3.9 6 7 11 7s9.3-3.1 11-7c-1.7-3.9-6-7-11-7zm0 11a4 4 0 1 1 0-8 4 4 0 0 1 0 8z"
+      "View tag",
+      "M12 5C7 5 2.7 8.1 1 12c1.7 3.9 6 7 11 7s9.3-3.1 11-7c-1.7-3.9-6-7-11-7zm0 11a4 4 0 1 1 0-8 4 4 0 0 1 0 8z",
+      "eye"
     );
-    show.addEventListener("click", () => window.open(tagUrl(card), "_blank", "noopener"));
+    viewTag.addEventListener("click", () => window.open(tagUrl(card), "_blank", "noopener"));
     const print = iconButton(
       "weigh-icon weigh-icon-print",
       "Print card",
-      "M7 3h10v4h2a2 2 0 0 1 2 2v6h-4v6H7v-6H3V9a2 2 0 0 1 2-2h2V3zm2 2v2h6V5H9zm6 14v-4H9v4h6zM5 11v2h2v-2H5z"
+      "M7 3h10v4h2a2 2 0 0 1 2 2v6h-4v6H7v-6H3V9a2 2 0 0 1 2-2h2V3zm2 2v2h6V5H9zm6 14v-4H9v4h6zM5 11v2h2v-2H5z",
+      "printer"
     );
     print.addEventListener("click", () => printTag(card));
-    actions.append(show, print);
-    main.append(back, copy, actions);
+    actions.append(viewTag, print);
+    main.append(top, actions);
     head.appendChild(main);
     const body = document.createElement("section");
     body.className = "weigh-section";
@@ -278,6 +337,7 @@ window.WeighingPage = (() => {
   function renderForm(payload) {
     const card = payload.card;
     detailEl.innerHTML = "";
+    detailEl.classList.remove("weigh-detail--posted");
     setCardOpen(true);
     const head = document.createElement("div");
     head.className = "weigh-head";
@@ -331,7 +391,7 @@ window.WeighingPage = (() => {
       </div>
       <div class="weigh-post">
         <label class="weigh-field weigh-bins">Bins<input name="binsCount" type="number" min="1" step="1" value="1" required inputmode="numeric" /></label>
-        <button type="submit">Post production entry</button>
+        <button type="submit"><svg class="m-ico" aria-hidden="true"><use href="#i-check"></use></svg>Post production entry</button>
       </div>
     `;
     detailEl.appendChild(form);
@@ -440,6 +500,28 @@ window.WeighingPage = (() => {
     form.addEventListener("submit", async (ev) => {
       ev.preventDefault();
       const data = new FormData(form);
+      const weightVal = Number(data.get("weightKg"));
+      const qtyVal = Number(data.get("producedQty"));
+      if (!(weightVal > 0)) {
+        phoneShake(weightInput);
+        setStatus("Weight is required", true);
+        return;
+      }
+      if (!(qtyVal > 0)) {
+        phoneShake(qtyInput);
+        setStatus("Quantity is required", true);
+        return;
+      }
+      if (!toolSel.value) {
+        phoneShake(toolSel);
+        setStatus("Tool is required", true);
+        return;
+      }
+      if (!heatSel.value) {
+        phoneShake(heatSel);
+        setStatus("RM batch is required", true);
+        return;
+      }
       const reasons = [];
       reasonsEl.querySelectorAll(".weigh-reason").forEach((row) => {
         const rejectionTypeId = Number(row.querySelector("[name=reasonType]").value);
@@ -463,8 +545,10 @@ window.WeighingPage = (() => {
         const lot = saved.lotNumber || "";
         await openCard((saved.card && saved.card.qrToken) || card.qrToken);
         setStatus(`Posted. Lot ${lot}. Print card when you want the tags.`);
+        phoneToast(`Posted ${Number(data.get("producedQty") || 0).toLocaleString("en-IN")} nos`, true);
       } catch (e) {
         setStatus(e.message || "Could not post the production entry", true);
+        phoneToast(e.message || "Could not post the production entry", false);
       }
     });
   }
@@ -479,7 +563,7 @@ window.WeighingPage = (() => {
       setStatus("");
       if (payload.posted) postedDetail(payload.card, payload.reasons || []);
       else renderForm(payload);
-      await refreshLists();
+      refreshLists().catch((e) => setStatus(e.message || "Could not load bins", true));
     } catch (e) {
       setStatus(e.message || "Tag not found", true);
       emptyDetail();
@@ -580,7 +664,8 @@ window.WeighingPage = (() => {
           const codes = await reader.detect(video);
           const raw = codes[0] && codes[0].rawValue;
           if (raw && session === scanSession) {
-            stopScan().finally(() => openCard(raw));
+            void openCard(raw);
+            void stopScan();
             return;
           }
         }
@@ -644,7 +729,8 @@ window.WeighingPage = (() => {
     });
     const onHit = (text) => {
       if (!text || session !== scanSession) return;
-      stopScan().finally(() => openCard(text));
+      void openCard(text);
+      void stopScan();
     };
     const cameras = [scanConfig("environment", true), scanConfig("environment", false), scanConfig("user", false)];
     let lastError = null;
@@ -721,7 +807,10 @@ window.WeighingPage = (() => {
   document.getElementById("weigh-scan").addEventListener("submit", (ev) => {
     ev.preventDefault();
     const raw = queryEl.value.trim();
-    if (!raw) return;
+    if (!raw) {
+      phoneShake(queryEl);
+      return;
+    }
     if (looksLikeTag(raw)) {
       queryEl.value = "";
       renderLists(lastPending, lastPosted);
@@ -731,7 +820,10 @@ window.WeighingPage = (() => {
     const query = raw.toLowerCase();
     const matches = lastPending.concat(lastPosted).filter((card) => cardMatches(card, query));
     if (matches.length === 1) openCard(matches[0].qrToken);
-    else setStatus(matches.length ? "Pick the bin from the list." : "Nothing matches that search.", !matches.length);
+    else {
+      phoneShake(queryEl);
+      setStatus(matches.length ? "Pick the bin from the list." : "Nothing matches that search.", !matches.length);
+    }
   });
   queryEl.addEventListener("input", () => {
     setStatus("");
@@ -751,13 +843,13 @@ window.WeighingPage = (() => {
   async function boot() {
     emptyDetail();
     queryEl.focus();
+    const initial = new URLSearchParams(location.search).get("card");
+    if (initial) void openCard(initial);
     try {
       await refreshLists();
     } catch (e) {
       setStatus(e.message || "Could not load bins", true);
     }
-    const initial = new URLSearchParams(location.search).get("card");
-    if (initial) openCard(initial);
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
   else boot();

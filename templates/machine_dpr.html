@@ -13,9 +13,11 @@
       rel="stylesheet"
       href="{{ url_for('static', filename='css/styles.css', v='corp-v13') }}"
     />
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/mobile-shell.css') }}" />
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/mobile-shell.css', v='plan-phone-34') }}" />
+    {% include '_phone_skin.html' %}
   </head>
   <body class="machine-dpr-body">
+    {% include '_phone_icons.html' %}
     <header class="mdpr-topbar">
       <span class="mdpr-brand">Machine DPR</span>
       <span class="mdpr-top-actions">
@@ -83,6 +85,7 @@
       window.DPR_POLL_INTERVAL_MS = {{ dpr_poll_interval_ms|tojson }};
     </script>
     <script src="{{ url_for('static', filename='js/api.js', v='3') }}"></script>
-    <script src="{{ url_for('static', filename='js/machine_dpr.js', v='5') }}"></script>
+    <script src="{{ url_for('static', filename='js/phone-ui.js', v='phone-ui-10') }}"></script>
+    <script src="{{ url_for('static', filename='js/machine_dpr.js', v='12') }}"></script>
   </body>
 </html>

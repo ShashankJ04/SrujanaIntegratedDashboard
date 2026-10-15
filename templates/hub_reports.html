@@ -2,27 +2,43 @@
 
 <section class="ti-section ti-hub-section-fill reports-runner" data-section="reports" id="section-reports">
 
-  <!-- ═══ COMPACT TOOLBAR — single strip ═══ -->
-  <div class="rr-toolbar">
-    <div class="m-rr-nav m-phone-only">
-      <button type="button" class="m-rr-report" id="rrPhoneReport" aria-haspopup="dialog" aria-expanded="false" aria-controls="rrReportSheet">Reports</button>
+  <!-- ═══ TOOLBAR — command row + compact params band ═══ -->
+  <div class="rr-toolbar m-rr-toolbar">
+    <div class="m-rr-command">
+      <button type="button" class="m-rr-command__report m-phone-only" id="rrPhoneReport" aria-haspopup="dialog" aria-expanded="false" aria-controls="rrReportSheet">
+        <span id="runReportTitle" class="m-rr-command__title">Reports</span>
+        <svg class="m-rr-command__chev m-ico m-ico--16" aria-hidden="true"><use href="#i-chevron-down"></use></svg>
+      </button>
+      <div class="m-rr-toolbar__meta m-desk-only">
+        <h2 class="rr-toolbar__title" id="runReportTitleDesk">Reports</h2>
+        <span id="runReportSub" class="rr-toolbar__hint">Select a report from the sidebar</span>
+      </div>
+
+      <div class="m-rr-search-expand" id="rrSearchShell" hidden>
+        <button type="button" class="m-rr-search-expand__lens m-icon-btn" id="rrSearchToggle" aria-expanded="false" aria-controls="reportsGridSearch" aria-label="Search columns">
+          <svg class="m-ico" aria-hidden="true"><use href="#i-search"></use></svg>
+        </button>
+        <div class="m-rr-search-expand__panel">
+          <svg class="m-rr-search-expand__panel-ico m-ico" aria-hidden="true"><use href="#i-search"></use></svg>
+          <input type="search" id="reportsGridSearch" class="rr-search sg-search" placeholder="Search columns…" style="display:none" autocomplete="off" aria-label="Search columns" />
+          <span id="reportsGridCount" class="rr-pill sg-count m-search-count" style="display:none" aria-live="polite"></span>
+        </div>
+      </div>
+
+      <button type="button" class="rr-btn rr-btn--run m-icon-btn m-icon-btn--accent m-rr-command__run m-rr-command__icon" id="runExecuteBtn" disabled title="Run report" aria-label="Run report">
+        <span class="m-desk-only">▶ Run</span>
+        <svg class="m-ico m-phone-only" aria-hidden="true"><use href="#i-play"></use></svg>
+      </button>
+      <button type="button" class="rr-btn rr-btn--clear m-icon-btn m-rr-command__icon" id="runBackBtn" style="display:none" title="Back to previous report" aria-label="Back to previous report">
+        <span class="m-desk-only">← Back</span>
+        <svg class="m-ico m-phone-only" aria-hidden="true"><use href="#i-chevron-left"></use></svg>
+      </button>
+      <button type="button" class="rr-btn rr-btn--export m-icon-btn m-rr-command__icon m-rr-export-btn" id="runExportBtn" disabled title="Export to Excel" aria-label="Export to Excel">
+        <span class="m-desk-only">⬇ Export</span>
+        <svg class="m-ico m-phone-only" aria-hidden="true"><use href="#i-download"></use></svg>
+      </button>
     </div>
-    <h2 class="rr-toolbar__title" id="runReportTitle">Reports</h2>
-    <span id="runReportSub" class="rr-toolbar__hint">Select a report from the sidebar</span>
-
-    <!-- Inline variables (hidden until a report with vars is selected) -->
-    <div id="runVarsPanel" class="rr-toolbar__vars" style="display:none"></div>
-
-    <!-- Spacer pushes actions right -->
-    <div class="rr-toolbar__spacer"></div>
-
-    <!-- Actions cluster -->
-    <button type="button" class="rr-btn rr-btn--clear" id="runBackBtn" style="display:none" title="Back to previous report">← Back</button>
-    <button type="button" class="rr-btn rr-btn--run" id="runExecuteBtn" disabled title="Run report">▶ Run</button>
-    <span id="reportsGridCount" class="rr-pill sg-count" style="display:none" aria-live="polite"></span>
-    <input type="search" id="reportsGridSearch" class="rr-search sg-search" placeholder="Search columns…" style="display:none" autocomplete="off" />
-    <button type="button" class="rr-btn rr-btn--clear" id="runClearBtn" style="display:none" title="Clear parameters">✕</button>
-    <button type="button" class="rr-btn rr-btn--export" id="runExportBtn" disabled title="Export to Excel">⬇ Export</button>
+    <div id="runVarsPanel" class="rr-toolbar__vars m-rr-vars-band" style="display:none" aria-label="Report parameters"></div>
   </div>
 
   <!-- ═══ COLOR FILTER BAR (shown when report has row-color rules) ═══ -->
@@ -36,6 +52,11 @@
 
   <!-- ═══ GRID — fills all remaining space ═══ -->
   <div class="rr-grid-host">
+    <div id="runPrompt" class="m-empty m-phone-only">
+      <svg class="m-ico m-ico--40" aria-hidden="true"><use href="#i-play"></use></svg>
+      <p>Set the inputs above, then tap Run to see results.</p>
+    </div>
+    <div id="runPhoneCards" class="m-tool-list m-phone-only" hidden></div>
     <div id="runTable" style="display:none"></div>
     <div id="runEmpty" class="rr-empty" style="display:none">
       <span class="rr-empty__icon">📋</span>
@@ -89,6 +110,20 @@
   let _prevSidebarState = null;
   let _activeNoFormatColumns = new Set();
   let activeColorFilter = null; // null = show all, string = CSS color to filter to
+
+  function setReportTitle(text) {
+    const t = text || 'Reports';
+    const phone = document.getElementById('runReportTitle');
+    const desk = document.getElementById('runReportTitleDesk');
+    if (phone) phone.textContent = t;
+    if (desk) desk.textContent = t;
+  }
+
+  function currentReportTitle() {
+    return document.getElementById('runReportTitle')?.textContent
+      || document.getElementById('runReportTitleDesk')?.textContent
+      || 'Reports';
+  }
 
   /* ── Expansion Manager ─────────────────────────────────────────────── */
   const ExpansionMgr = {
@@ -271,16 +306,32 @@
   window.__hubReportsRefreshPicker = populateReportsPicker;
 
   function setReportsGridToolsVisible(show) {
+    const section = document.getElementById('section-reports');
+    section?.classList.toggle('is-rr-grid', !!show);
     const c = document.getElementById('reportsGridCount');
     const s = document.getElementById('reportsGridSearch');
+    const searchWrap = s?.closest('.m-rr-search-wrap');
+    const searchShell = document.getElementById('rrSearchShell');
     if (c) {
-      c.style.display = show ? 'inline-flex' : 'none';
       if (!show) c.textContent = '';
     }
     if (s) {
       s.style.display = show ? '' : 'none';
       if (!show) s.value = '';
     }
+    if (searchShell) {
+      searchShell.hidden = !show;
+      if (!show) {
+        searchShell.classList.remove('is-open');
+        const toggle = document.getElementById('rrSearchToggle');
+        if (toggle) toggle.setAttribute('aria-expanded', 'false');
+      }
+    }
+    if (searchWrap) {
+      searchWrap.hidden = !show;
+      searchWrap.style.display = show ? '' : 'none';
+    }
+    if (show && window.PhoneUI) PhoneUI.enhance(document.getElementById('section-reports'));
     if (!show) {
       activeColorFilter = null;
       const bar = document.getElementById('rrColorFilterBar');
@@ -359,6 +410,14 @@
 
   function escapeHtml(s) {
     return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  }
+
+  function phoneGlyph(name) {
+    return (window.PhoneUI && PhoneUI.isPhone()) ? PhoneUI.icon(name, { size: 16 }) : '';
+  }
+
+  function rrErrorHtml(message) {
+    return '<div class="rr-error__msg">' + (phoneGlyph('alert-triangle') || '⚠️ ') + escapeHtml(message) + '</div>';
   }
 
   /**
@@ -502,11 +561,21 @@
     return anySum ? row : null;
   }
 
+  function reportVarLabel(v) {
+    return String(v || '').replace(/_/g, ' ').replace(/\b\w/g, function(c) { return c.toUpperCase(); });
+  }
+
+  function reportVarFieldOpen(v, inner) {
+    const lab = attrEscape(reportVarLabel(v));
+    return '<div class="m-cap-field m-cap-field--inset rr-var"><span class="m-cap-field__label m-inset-field__tag">' + lab + '</span>' + inner + '</div>';
+  }
+
   function reportVarControlHtml(v) {
     const id = 'runVar_' + v;
     const u = v.toUpperCase();
     const ph = attrEscape(v);
     const tip = ' title="' + ph + '" aria-label="' + ph + '"';
+    const ctl = 'm-cap-field__control rr-var__ctl';
     const monthNames = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
     if (u === 'MONTH' || u.endsWith('_MONTH')) {
       const cur = new Date().getMonth() + 1;
@@ -514,7 +583,7 @@
       for (let m = 1; m <= 12; m++) {
         opts += '<option value="' + m + '"' + (m === cur ? ' selected' : '') + '>' + m + ' — ' + monthNames[m - 1] + '</option>';
       }
-      return '<div class="rr-var"><select class="ti-select rr-var__ctl" id="' + id + '"' + tip + '>' + opts + '</select></div>';
+      return reportVarFieldOpen(v, '<select class="ti-select ' + ctl + '" id="' + id + '"' + tip + '>' + opts + '</select>');
     }
     if (u === 'YEAR' || u === 'Y' || u.endsWith('_YEAR')) {
       const y0 = new Date().getFullYear();
@@ -522,23 +591,23 @@
       for (let y = y0 - 5; y <= y0 + 1; y++) {
         opts += '<option value="' + y + '"' + (y === y0 ? ' selected' : '') + '>' + y + '</option>';
       }
-      return '<div class="rr-var"><select class="ti-select rr-var__ctl rr-var__ctl--narrow" id="' + id + '"' + tip + '>' + opts + '</select></div>';
+      return reportVarFieldOpen(v, '<select class="ti-select ' + ctl + ' rr-var__ctl--narrow" id="' + id + '"' + tip + '>' + opts + '</select>');
     }
     if (u === 'WEEK' || u.endsWith('_WEEK')) {
       let opts = '';
       for (let w = 1; w <= 5; w++) {
         opts += '<option value="' + w + '">' + w + '</option>';
       }
-      return '<div class="rr-var"><select class="ti-select rr-var__ctl rr-var__ctl--narrow" id="' + id + '"' + tip + '>' + opts + '</select></div>';
+      return reportVarFieldOpen(v, '<select class="ti-select ' + ctl + ' rr-var__ctl--narrow" id="' + id + '"' + tip + '>' + opts + '</select>');
     }
     if (u === 'DAY' || u === 'DOM' || u === 'D') {
-      return '<div class="rr-var"><input type="number" class="ti-input rr-var__ctl rr-var__ctl--narrow" id="' + id + '" min="1" max="31" placeholder="' + ph + '"' + tip + '></div>';
+      return reportVarFieldOpen(v, '<input type="number" class="ti-input ' + ctl + ' rr-var__ctl--narrow" id="' + id + '" min="1" max="31" placeholder="' + ph + '"' + tip + '>');
     }
     if ((u.includes('DATE') || u.endsWith('_DT') || u === 'AS_ON') && !u.endsWith('_MONTH') && !u.endsWith('_YEAR')) {
       const today = new Date().toISOString().slice(0, 10);
-      return '<div class="rr-var"><input type="date" class="ti-input rr-var__ctl" id="' + id + '" value="' + today + '"' + tip + '></div>';
+      return reportVarFieldOpen(v, '<input type="date" class="ti-input ' + ctl + '" id="' + id + '" value="' + today + '"' + tip + '>');
     }
-    return '<div class="rr-var"><input type="text" class="ti-input rr-var__ctl" id="' + id + '" placeholder="' + ph + '" style="min-width:100px;max-width:160px"' + tip + '></div>';
+    return reportVarFieldOpen(v, '<input type="text" class="ti-input ' + ctl + '" id="' + id + '" placeholder="' + ph + '"' + tip + '>');
   }
 
   function fillRunVariableInputs(values) {
@@ -564,11 +633,15 @@
     if (!visible || !vars.length) {
       varsPanel.style.display = 'none';
       varsPanel.innerHTML = '';
+      document.getElementById('section-reports')?.classList.remove('rr-has-vars');
       return;
     }
-    varsPanel.style.display = 'flex';
+    varsPanel.style.display = 'grid';
+    varsPanel.classList.add('m-cap-grid');
     varsPanel.innerHTML = vars.map(reportVarControlHtml).join('');
     fillRunVariableInputs(values);
+    document.getElementById('section-reports')?.classList.add('rr-has-vars');
+    if (window.PhoneUI) PhoneUI.enhance(document.getElementById('section-reports'));
   }
 
   function resetRunVariableInputs() {
@@ -576,6 +649,7 @@
     const vars = currentRunReport.variables || [];
     if (!vars.length) return;
     const varsPanel = document.getElementById('runVarsPanel');
+    varsPanel.classList.add('m-cap-grid');
     varsPanel.innerHTML = vars.map(reportVarControlHtml).join('');
   }
 
@@ -593,7 +667,6 @@
     if (!backBtn) return;
     backBtn.style.display = runViewStack.length ? '' : 'none';
     document.getElementById('runExecuteBtn').disabled = !currentRunReport || runViewStack.length > 0;
-    document.getElementById('runClearBtn').style.display = (currentRunReport && (currentRunReport.variables || []).length && runViewStack.length === 0) ? '' : 'none';
   }
 
   function getDrilldownsForColumn(report, columnName) {
@@ -641,8 +714,7 @@
     });
   }
 
-  function bindDrilldownClicks() {
-    const host = document.getElementById('runTable');
+  function bindDrilldownHost(host) {
     if (!host || host.dataset.drilldownBound === '1') return;
     host.dataset.drilldownBound = '1';
     host.addEventListener('click', async (e) => {
@@ -683,6 +755,11 @@
     });
   }
 
+  function bindDrilldownClicks() {
+    bindDrilldownHost(document.getElementById('runTable'));
+    bindDrilldownHost(document.getElementById('runPhoneCards'));
+  }
+
   function syncReportsGrandTotalSticky() {
     const root = document.getElementById('runTable');
     if (!root) return;
@@ -712,7 +789,7 @@
     const drilldowns = Array.isArray(childReport.drilldowns) ? childReport.drilldowns : [];
 
     let html = '<div class="rr-expansion-panel" style="--rr-depth:' + depth + '">';
-    html += '<div class="rr-expansion-header"><span>📋</span> ' + escapeHtml(label) + ' <span class="rr-expansion-count">(' + rows.length + ' row' + (rows.length !== 1 ? 's' : '') + ')</span></div>';
+    html += '<div class="rr-expansion-header"><span>' + (phoneGlyph('clipboard') || '📋') + '</span> ' + escapeHtml(label) + ' <span class="rr-expansion-count">(' + rows.length + ' row' + (rows.length !== 1 ? 's' : '') + ')</span></div>';
 
     if (!rows.length) {
       html += '<div class="rr-expansion-empty">No data</div></div>';
@@ -807,7 +884,7 @@
           }
         } catch (err) {
           if (cell) {
-            cell.innerHTML = '<div class="rr-expansion-error">⚠️ ' + escapeHtml(err.message) + '</div>';
+            cell.innerHTML = rrErrorHtml(err.message).replace('rr-error__msg', 'rr-expansion-error');
             cell.dataset.loaded = '1';
           }
         }
@@ -916,9 +993,78 @@
   }
 
 
+  const isHubPhone = () => window.matchMedia('(max-width: 768px)').matches;
+  const PHONE_CARD_PAGE = 50;
+  let phoneCardState = null;
+
+  function hidePhoneCards() {
+    phoneCardState = null;
+    const host = document.getElementById('runPhoneCards');
+    if (host) {
+      host.hidden = true;
+      host.innerHTML = '';
+    }
+  }
+
+  function setRunPrompt(show) {
+    document.getElementById('section-reports')?.classList.toggle('is-rr-ready', !!show);
+  }
+
+  // Results with 4 or fewer columns read as cards on phone. Wider results, drilldowns,
+  // row expansion, and row colors keep the table so nothing is lost.
+  function canUsePhoneCards(report, cols, result, hasExpansion) {
+    if (!isHubPhone() || hasExpansion || typeof PhoneUI === 'undefined') return false;
+    if (cols.length < 2 || cols.length > 4) return false;
+    return !(result.rowColors || report.rowColors || []).length;
+  }
+
+  function phoneCardPrimaryHtml(row, col, isTotal) {
+    if (isTotal) return 'Grand total';
+    const text = formatIndianValue(row[col], col);
+    const drilldowns = currentRunReport ? getDrilldownsForColumn(currentRunReport, col) : [];
+    if (drilldowns.length) {
+      const payload = attrEscape(JSON.stringify({ col, row }));
+      return '<button type="button" class="rr-link-btn" data-drilldown="' + payload + '">' + escapeHtml(text) + '</button>';
+    }
+    return escapeHtml(text) || '-';
+  }
+
+  function phoneCardHtml(row, cols, isTotal) {
+    const first = cols[0];
+    const rest = cols.slice(1);
+    const val = (c) => escapeHtml(formatIndianValue(row[c], c));
+    return '<article class="m-tool-row m-rr-card' + (isTotal ? ' is-total' : '') + '">' +
+      '<div class="m-tool-row__top"><div class="m-tool-row__id">' + phoneCardPrimaryHtml(row, first, isTotal) + '</div></div>' +
+      '<div class="m-metrics">' + rest.map((c) => '<div><span>' + escapeHtml(c) + '</span><b>' + (val(c) || '-') + '</b></div>').join('') + '</div>' +
+      '</article>';
+  }
+
+  function paintPhoneCards() {
+    const st = phoneCardState;
+    const host = document.getElementById('runPhoneCards');
+    if (!st || !host) return;
+    const q = (document.getElementById('reportsGridSearch')?.value || '').trim().toLowerCase();
+    const rows = q
+      ? st.rows.filter((r) => st.cols.some((c) => String(r[c] == null ? '' : r[c]).toLowerCase().includes(q)))
+      : st.rows;
+    const count = document.getElementById('reportsGridCount');
+    if (count) count.textContent = formatIndianNumber(rows.length) + (rows.length === 1 ? ' row' : ' rows');
+    if (!rows.length) {
+      host.innerHTML = PhoneUI.emptyHtml('No rows match "' + q + '".', { icon: 'search-x' });
+      return;
+    }
+    const shown = rows.slice(0, st.limit);
+    let html = (!q && st.total) ? phoneCardHtml(st.total, st.cols, true) : '';
+    html += shown.map((r) => phoneCardHtml(r, st.cols, false)).join('');
+    const left = rows.length - shown.length;
+    if (left > 0) html += '<button type="button" class="m-show-more" data-rr-more>Show ' + Math.min(PHONE_CARD_PAGE, left) + ' more</button>';
+    host.innerHTML = html;
+  }
+
   function renderResultGrid(report, result, restoreSearchValue) {
     const runTableEl = document.getElementById('runTable');
     if (runGrid && runGrid.destroy) runGrid.destroy();
+    hidePhoneCards();
     ExpansionMgr.reset();
     const cols = result.columns || (result.rows && result.rows[0] ? Object.keys(result.rows[0]) : []);
     let filteredRows = applyReportsRowFilter(result.rows || []);
@@ -946,6 +1092,26 @@
 
     const expansion = getReportExpansion(report);
     const hasExpansion = !!(expansion && result.expansions && result.expansions.length);
+
+    if (canUsePhoneCards(report, cols, result, hasExpansion)) {
+      runGrid = null;
+      runTableEl.innerHTML = '';
+      runTableEl.style.display = 'none';
+      setReportsGridToolsVisible(true);
+      const searchEl = document.getElementById('reportsGridSearch');
+      if (searchEl) searchEl.value = typeof restoreSearchValue === 'string' ? restoreSearchValue : '';
+      phoneCardState = {
+        cols,
+        rows: filteredRows,
+        total: buildReportsGrandTotalRow(filteredRows, cols),
+        limit: PHONE_CARD_PAGE,
+      };
+      const host = document.getElementById('runPhoneCards');
+      host.hidden = false;
+      paintPhoneCards();
+      PhoneUI.stagger(host);
+      return;
+    }
 
     let dgCols = withDrilldownFormatters(report, filteredRows, cols);
 
@@ -1019,7 +1185,7 @@
                   const html = buildExpansionTableHtml(childReport, childResult, variables, 1);
                   ExpansionMgr.cacheResult(idx, html, childReport, childResult);
                 } catch (err) {
-                  ExpansionMgr.cacheResult(idx, '<div class="rr-expansion-error">⚠️ ' + escapeHtml(err.message) + '</div>', null, null);
+                  ExpansionMgr.cacheResult(idx, rrErrorHtml(err.message).replace('rr-error__msg', 'rr-expansion-error'), null, null);
                 }
                 ExpansionMgr.setLoading(idx, false);
               }
@@ -1127,9 +1293,11 @@
     currentViewMode = 'root';
     runViewStack.length = 0;
     setComponentStockViewerVisible(false);
+    hidePhoneCards();
+    setRunPrompt(false);
     document.getElementById('runExecuteBtn').style.display = '';
     document.getElementById('runExportBtn').style.display = '';
-    document.getElementById('runReportTitle').textContent = 'Reports';
+    setReportTitle('Reports');
     const sub = document.getElementById('runReportSub');
     sub.textContent = 'Select a report from the sidebar';
     sub.style.display = '';
@@ -1146,7 +1314,6 @@
     varsPanel.innerHTML = '';
     document.getElementById('runEmpty').style.display = 'flex';
     document.getElementById('section-reports')?.classList.add('is-rr-pick');
-    document.getElementById('runClearBtn').style.display = 'none';
     document.getElementById('runBackBtn').style.display = 'none';
     syncReportsPicker(null);
   }
@@ -1170,7 +1337,7 @@
     currentRunReport = report;
     currentViewMode = 'root';
     runViewStack.length = 0;
-    document.getElementById('runReportTitle').textContent = report.name;
+    setReportTitle(report.name);
     document.getElementById('runReportSub').style.display = 'none';
     updateReportsRowFilterHint();
     document.getElementById('runExecuteBtn').disabled = false;
@@ -1179,6 +1346,8 @@
     document.getElementById('runTable').innerHTML = '';
     document.getElementById('runError').style.display = 'none';
     setReportsGridToolsVisible(false);
+    hidePhoneCards();
+    setRunPrompt(!isHandlerReport(report));
     lastRunResult = null;
 
     if (isComponentStockReport(report)) {
@@ -1188,7 +1357,6 @@
       varsPanel.innerHTML = '';
       document.getElementById('runEmpty').style.display = 'none';
     document.getElementById('section-reports')?.classList.remove('is-rr-pick');
-      document.getElementById('runClearBtn').style.display = 'none';
       document.getElementById('runExecuteBtn').disabled = true;
       updateBackButtonState();
       syncReportsPicker(report.id);
@@ -1205,7 +1373,6 @@
       varsPanel.innerHTML = '';
       document.getElementById('runEmpty').style.display = 'none';
     document.getElementById('section-reports')?.classList.remove('is-rr-pick');
-      document.getElementById('runClearBtn').style.display = 'none';
       document.getElementById('runExecuteBtn').disabled = true;
       updateBackButtonState();
       syncReportsPicker(report.id);
@@ -1218,13 +1385,10 @@
     setComponentStockViewerVisible(false);
     document.getElementById('runExecuteBtn').style.display = '';
     document.getElementById('runExportBtn').style.display = '';
-    document.getElementById('runClearBtn').style.display = '';
-
     renderRunVarsPanel(report, periodVariablesForReport(report, getPeriodFromLocation()), true);
 
     document.getElementById('runEmpty').style.display = 'none';
     document.getElementById('section-reports')?.classList.remove('is-rr-pick');
-    document.getElementById('runClearBtn').style.display = (report.variables || []).length ? '' : 'none';
     updateBackButtonState();
     syncReportsPicker(report.id);
   }
@@ -1237,6 +1401,8 @@
     document.getElementById('runTable').style.display = 'none';
     document.getElementById('runError').style.display = 'none';
     setReportsGridToolsVisible(false);
+    hidePhoneCards();
+    setRunPrompt(false);
 
     const vars = providedVariables || collectRunVariables();
     const rid = report.id;
@@ -1261,12 +1427,12 @@
         _activeNoFormatColumns = new Set(noFmtList.map(c => String(c).trim().toLowerCase()));
         renderResultGrid(report, result, options.restoreSearchValue);
       }
-      if (options.title) document.getElementById('runReportTitle').textContent = options.title;
+      if (options.title) setReportTitle(options.title);
       updateBackButtonState();
       document.getElementById('runExportBtn').disabled = false;
     } catch (err) {
       if (report && report.id === rid) {
-        document.getElementById('runError').innerHTML = `<div class="rr-error__msg">⚠️ ${err.message}</div>`;
+        document.getElementById('runError').innerHTML = rrErrorHtml(err.message);
         document.getElementById('runError').style.display = 'block';
       }
     } finally {
@@ -1283,7 +1449,7 @@
         report: currentRunReport,
         result: lastRunResult,
         variables: { ...currentRunVariables },
-        title: document.getElementById('runReportTitle').textContent,
+        title: currentReportTitle(),
         searchValue: (document.getElementById('reportsGridSearch') || {}).value || '',
       });
       currentViewMode = 'drilldown';
@@ -1291,7 +1457,7 @@
       updateBackButtonState();
       await runReportExecute(child, variables, { title: `${child.name}` });
     } catch (err) {
-      document.getElementById('runError').innerHTML = `<div class="rr-error__msg">⚠️ ${err.message}</div>`;
+      document.getElementById('runError').innerHTML = rrErrorHtml(err.message);
       document.getElementById('runError').style.display = 'block';
     }
   }
@@ -1306,7 +1472,7 @@
     // Restore no-format columns for the report we're going back to
     const noFmtList = Array.isArray(prev.result && prev.result.noFormatColumns) ? prev.result.noFormatColumns : (Array.isArray(prev.report.noFormatColumns) ? prev.report.noFormatColumns : []);
     _activeNoFormatColumns = new Set(noFmtList.map(c => String(c).trim().toLowerCase()));
-    document.getElementById('runReportTitle').textContent = prev.title || prev.report.name;
+    setReportTitle(prev.title || prev.report.name);
     document.getElementById('runReportSub').style.display = 'none';
     renderRunVarsPanel(
       prev.report,
@@ -1335,17 +1501,13 @@
         await runReportExecute(report, Object.keys(periodVars).length ? periodVars : undefined);
       }
     } catch (err) {
-      document.getElementById('runError').innerHTML = `<div class="rr-error__msg">⚠️ ${err.message || 'Failed to load report'}</div>`;
+      document.getElementById('runError').innerHTML = rrErrorHtml(err.message || 'Failed to load report');
       document.getElementById('runError').style.display = 'block';
       document.getElementById('runEmpty').style.display = 'none';
     document.getElementById('section-reports')?.classList.remove('is-rr-pick');
     }
     document.getElementById('runLoading').style.display = 'none';
   };
-
-  document.getElementById('runClearBtn').addEventListener('click', () => {
-    resetRunVariableInputs();
-  });
 
   document.getElementById('reportsRunnerPicker').addEventListener('change', function() {
     if (pickerIgnoreChange) return;
@@ -1356,6 +1518,19 @@
   });
 
   document.getElementById('runExecuteBtn').addEventListener('click', () => runReportExecute());
+  document.getElementById('reportsGridSearch').addEventListener('input', () => {
+    if (!phoneCardState) return;
+    phoneCardState.limit = PHONE_CARD_PAGE;
+    paintPhoneCards();
+  });
+  document.getElementById('runPhoneCards').addEventListener('click', (e) => {
+    if (!phoneCardState || !e.target.closest('[data-rr-more]')) return;
+    const host = e.currentTarget;
+    const before = host.querySelectorAll('.m-rr-card').length;
+    phoneCardState.limit += PHONE_CARD_PAGE;
+    paintPhoneCards();
+    PhoneUI.stagger(host, '.m-rr-card:nth-child(n+' + (before + 1) + ')');
+  });
   document.getElementById('runBackBtn').addEventListener('click', () => goBackFromDrilldown());
 
   document.getElementById('runExportBtn').addEventListener('click', async () => {
@@ -1374,14 +1549,10 @@
   });
 
   (function bindPhoneReports() {
-    const title = document.getElementById('runReportTitle');
     const btn = document.getElementById('rrPhoneReport');
     const sheet = document.getElementById('rrReportSheet');
     const body = document.getElementById('rrReportSheetBody');
     if (!btn || !sheet || !body) return;
-    const applyTitle = () => { btn.textContent = (title && title.textContent) || 'Reports'; };
-    applyTitle();
-    if (title) new MutationObserver(applyTitle).observe(title, { childList: true, characterData: true, subtree: true });
 
     function closeSheet() {
       sheet.hidden = true;

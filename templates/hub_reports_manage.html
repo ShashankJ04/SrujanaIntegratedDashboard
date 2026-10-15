@@ -249,7 +249,15 @@
       div.style.marginBottom = '10px';
       const ddCount = Array.isArray(r.drilldowns) ? r.drilldowns.length : 0;
       const hasExpansion = Array.isArray(r.expansions) && r.expansions.length > 0;
-      div.innerHTML = `<div style="padding:12px 16px;display:flex;align-items:center;justify-content:space-between;gap:12px"><div class="ti-flex ti-gap-8" style="align-items:center;min-width:0;flex:1"><strong style="font-size:13px;color:var(--ti-text-bright)">📄 ${r.name}</strong><span class="ti-chip ti-chip-neutral">${r.variables.length > 0 ? r.variables.length + ' inputs' : 'No inputs'}</span>${r.pinned ? '<span class="ti-chip ti-chip-primary">Pinned</span>' : ''}${ddCount > 0 ? `<span class="ti-chip ti-chip-neutral">${ddCount} drilldown${ddCount > 1 ? 's' : ''}</span>` : ''}${hasExpansion ? '<span class="ti-chip ti-chip-neutral">▶ expansion</span>' : ''}</div><div class="ti-flex ti-gap-8" style="flex-shrink:0"><button class="ti-btn ti-btn-outline ti-btn-xs" data-edit="${r.id}">✏️ Edit</button><button class="ti-btn ti-btn-primary ti-btn-xs" data-open="${r.id}">▶ Run</button><button class="ti-btn ${r.pinned ? 'ti-btn-primary' : 'ti-btn-outline'} ti-btn-xs" data-pin="${r.id}" title="${r.pinned ? 'Unpin report' : 'Pin report'}">${r.pinned ? '📌' : '📍'}</button><button class="ti-btn ti-btn-danger ti-btn-xs" data-del="${r.id}">🗑️</button></div></div>`;
+      const nInputs = r.variables.length;
+      const phoneMeta = [nInputs === 0 ? 'No inputs' : nInputs === 1 ? '1 input' : nInputs + ' inputs']
+        .concat(r.pinned ? ['Pinned'] : []).join(' · ');
+      const phoneRow = `<div class="m-rpt-row m-phone-only">
+        <div class="m-rpt-row__text"><strong>${PhoneUI.escHtml(r.name)}</strong><small>${phoneMeta}</small></div>
+        <button type="button" class="m-rpt-run" data-phone-open>${PhoneUI.icon('play', { size: 16 })}<span>Run</span></button>
+        <button type="button" class="m-rpt-more" data-phone-more aria-haspopup="dialog" aria-label="More actions for ${PhoneUI.escHtml(r.name)}">${PhoneUI.icon('more', { size: 20 })}</button>
+      </div>`;
+      div.innerHTML = phoneRow + `<div class="m-desk-only" style="padding:12px 16px;display:flex;align-items:center;justify-content:space-between;gap:12px"><div class="ti-flex ti-gap-8" style="align-items:center;min-width:0;flex:1"><strong style="font-size:13px;color:var(--ti-text-bright)">📄 ${r.name}</strong><span class="ti-chip ti-chip-neutral">${r.variables.length > 0 ? r.variables.length + ' inputs' : 'No inputs'}</span>${r.pinned ? '<span class="ti-chip ti-chip-primary">Pinned</span>' : ''}${ddCount > 0 ? `<span class="ti-chip ti-chip-neutral">${ddCount} drilldown${ddCount > 1 ? 's' : ''}</span>` : ''}${hasExpansion ? '<span class="ti-chip ti-chip-neutral">▶ expansion</span>' : ''}</div><div class="ti-flex ti-gap-8" style="flex-shrink:0"><button class="ti-btn ti-btn-outline ti-btn-xs" data-edit="${r.id}">✏️ Edit</button><button class="ti-btn ti-btn-primary ti-btn-xs" data-open="${r.id}">▶ Run</button><button class="ti-btn ${r.pinned ? 'ti-btn-primary' : 'ti-btn-outline'} ti-btn-xs" data-pin="${r.id}" title="${r.pinned ? 'Unpin report' : 'Pin report'}">${r.pinned ? '📌' : '📍'}</button><button class="ti-btn ti-btn-danger ti-btn-xs" data-del="${r.id}">🗑️</button></div></div>`;
       el.appendChild(div);
 
       div.querySelector('[data-edit]').addEventListener('click', () => {
@@ -327,7 +335,16 @@
         document.getElementById('rptDeleteMsg').textContent = `Delete report "${r.name}"?`;
         openModal('rptDeleteModal');
       });
+      div.querySelector('[data-phone-open]').addEventListener('click', () => { goToReportViewer(r.id); });
+      div.querySelector('[data-phone-more]').addEventListener('click', () => {
+        PhoneUI.sheet(r.name, [
+          { label: 'Edit report', icon: 'pencil', onPick: () => div.querySelector('[data-edit]').click() },
+          { label: r.pinned ? 'Unpin' : 'Pin to sidebar', icon: 'pin', onPick: () => div.querySelector('[data-pin]').click() },
+          { label: 'Delete report', icon: 'trash', tone: 'danger', onPick: () => div.querySelector('[data-del]').click() },
+        ]);
+      });
     });
+    if (window.PhoneUI && reports.length) PhoneUI.stagger(el, ':scope > .ti-card');
   }
 
   function updateVarsDisplay() {
@@ -834,6 +851,7 @@
       closeModal('rptReportModal');
       await loadReports();
       if (window.HubRefreshReportsNav) window.HubRefreshReportsNav();
+      if (window.PhoneUI && PhoneUI.isPhone()) PhoneUI.toast('Report saved', { tone: 'ok' });
     } catch (e) { showSnackbar(e.message); }
   });
 
@@ -853,6 +871,7 @@
         if (window.HubRefreshReportsNav) window.HubRefreshReportsNav();
       }
       closeModal('rptDeleteModal');
+      if (window.PhoneUI && PhoneUI.isPhone()) PhoneUI.toast('Deleted', { tone: 'ok' });
     } catch (e) { showSnackbar(e.message); }
   });
 

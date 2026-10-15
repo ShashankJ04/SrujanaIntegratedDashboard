@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import contextvars
+import functools
 import os
 import threading
 import time
 from datetime import date, datetime, timedelta
-from typing import Any, Dict, Iterable, List, Optional, Sequence, Set, Tuple
+from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Set, Tuple
 
 from .config import Config
 from .db import execute, execute_insert, fetch_all, fetch_one, get_cursor
@@ -14,6 +16,47 @@ from . import bo_inventory
 from . import erp_component_stock as erp_stock
 from . import packing_inventory as pack_inv
 from . import lw_packing_materials as pack_mat
+
+# Per-call memo for read-only lookups. Only active inside `_read_memo_scope()`;
+# everywhere else the decorated functions query the database every time.
+_READ_MEMO: contextvars.ContextVar[Optional[Dict[Any, Any]]] = contextvars.ContextVar(
+    "lw_read_memo", default=None
+)
+
+
+def _memo_read(fn: Callable[..., Any]) -> Callable[..., Any]:
+    @functools.wraps(fn)
+    def wrapper(*args: Any, **kwargs: Any) -> Any:
+        memo = _READ_MEMO.get()
+        uses_cursor = any(hasattr(a, "execute") for a in (*args, *kwargs.values()))
+        if memo is None or uses_cursor:
+            return fn(*args, **kwargs)
+        try:
+            key = (fn.__name__, args, tuple(sorted(kwargs.items())))
+            hash(key)
+        except TypeError:
+            return fn(*args, **kwargs)
+        if key not in memo:
+            memo[key] = fn(*args, **kwargs)
+        return memo[key]
+
+    return wrapper
+
+
+def _with_read_memo(fn: Callable[..., Any]) -> Callable[..., Any]:
+    """Run a read-only report with `_memo_read` lookups cached for the call."""
+
+    @functools.wraps(fn)
+    def wrapper(*args: Any, **kwargs: Any) -> Any:
+        if _READ_MEMO.get() is not None:
+            return fn(*args, **kwargs)
+        token = _READ_MEMO.set({})
+        try:
+            return fn(*args, **kwargs)
+        finally:
+            _READ_MEMO.reset(token)
+
+    return wrapper
 
 LINE_PART_INSPECTION = "Part_Inspection"
 LINE_ASSEMBLY_INSPECTION = "Assembly_Inspection"
@@ -151,6 +194,7 @@ def _produced_qty_from_consume_lines(
     return min(produced) if produced else 0
 
 
+@_memo_read
 def _all_packing_material_codes() -> Set[str]:
     return pack_mat.all_packing_material_codes()
 
@@ -526,6 +570,7 @@ def _insert_line_batch(cursor: Any, specs: List[Dict[str, Any]]) -> int:
     return int(cd_line_id or 0)
 
 
+@_memo_read
 def _bom_no_for_id(bom_id: Any) -> str:
     bid = str(bom_id or "").strip()
     if not bid:
@@ -642,6 +687,7 @@ def _validate_operator_ids_csv(ids_csv: str) -> None:
             raise ValueError("Invalid operator — select active laser-welding operators")
 
 
+@_memo_read
 def _fetch_operators_detail(ids_csv: Any) -> List[Dict[str, Any]]:
     csv = _operator_ids_csv(ids_csv)
     if not csv:
@@ -694,6 +740,7 @@ def _default_sa_machine_type() -> int:
     return int(getattr(Config, "LW_SUB_ASSEMBLY_MACHINE_TYPE", 4))
 
 
+@_memo_read
 def _fetch_lw_machine(
     machine_id: Any,
     cursor: Any = None,
@@ -738,6 +785,7 @@ def _row_machine_from_lines(line_dicts: List[Dict[str, Any]]) -> Dict[str, Any]:
     }
 
 
+@_memo_read
 def _part_name(part_number: str) -> str:
     row = fetch_one(
         "SELECT TRIM(CO_PARTNAME) AS part_name FROM components "
@@ -2935,6 +2983,31 @@ def get_lot_by_id(lot_id: int) -> Optional[Dict[str, Any]]:
     return _fetch_lot(lot_id)
 
 
+@_memo_read
+def _lot_row(lot_id: int) -> Optional[Dict[str, Any]]:
+    return fetch_one("SELECT * FROM laser_welding_lot WHERE lot_id = %s", (int(lot_id),))
+
+
+def _prefetch_lot_rows(lot_ids: Iterable[Any]) -> None:
+    """Seed the read memo for `_lot_row` with one query per 500 lots."""
+    memo = _READ_MEMO.get()
+    if memo is None:
+        return
+    ids = sorted({int(x) for x in lot_ids if x is not None})
+    ids = [i for i in ids if ("_lot_row", (i,), ()) not in memo]
+    for start in range(0, len(ids), 500):
+        chunk = ids[start:start + 500]
+        placeholders = ",".join(["%s"] * len(chunk))
+        found = fetch_all(
+            f"SELECT * FROM laser_welding_lot WHERE lot_id IN ({placeholders})",
+            tuple(chunk),
+        )
+        by_id = {int(r["lot_id"]): r for r in found}
+        for i in chunk:
+            memo[("_lot_row", (i,), ())] = by_id.get(i)
+
+
+@_memo_read
 def _lot_consume_trace_lines(lot_id: int) -> List[Dict[str, Any]]:
     lot = fetch_one(
         """
@@ -2974,10 +3047,7 @@ def _enrich_packing_product_lines(
         lot_id = out.get("lotId")
         if lot_id:
             out["sourceTrace"] = _lot_consume_trace_lines(int(lot_id))
-            lot = fetch_one(
-                "SELECT part_number, product_name, bom_id FROM laser_welding_lot WHERE lot_id = %s",
-                (int(lot_id),),
-            )
+            lot = _lot_row(int(lot_id))
             if lot:
                 out["sourcePartNumber"] = str(lot.get("part_number") or "").strip()
                 out["sourceProductName"] = str(lot.get("product_name") or "").strip()
@@ -2995,10 +3065,7 @@ def _enrich_consume_lines_with_nested_sa(
         out = dict(ln)
         child_lot_id = out.get("childLotId")
         if child_lot_id:
-            child_lot = fetch_one(
-                "SELECT * FROM laser_welding_lot WHERE lot_id = %s",
-                (int(child_lot_id),),
-            )
+            child_lot = _lot_row(int(child_lot_id))
             if child_lot and _is_sub_assembly_lot_row(child_lot):
                 nested = fetch_all(
                     """
@@ -4350,6 +4417,7 @@ def get_boms(cust_id: Optional[int] = None) -> List[Dict[str, Any]]:
     ]
 
 
+@_memo_read
 def _sa_rows_for_bom(bom_id: str) -> List[Dict[str, Any]]:
     bid = str(bom_id or "").strip()
     if not bid:
@@ -4374,6 +4442,7 @@ def _sa_item_ids_for_bom(bom_id: str) -> List[int]:
     return ids
 
 
+@_memo_read
 def _sa_item_id_for_part(bom_id: str, part_no: str) -> int:
     bid = str(bom_id or "").strip()
     pn = str(part_no or "").strip()
@@ -4394,6 +4463,7 @@ def _sa_item_id_for_part(bom_id: str, part_no: str) -> int:
     return int(row["ITEM_ID"])
 
 
+@_memo_read
 def bom_has_sub_assembly(bom_id: str) -> bool:
     bid = str(bom_id or "").strip()
     if not bid:
@@ -4414,6 +4484,7 @@ def bom_has_sub_assembly(bom_id: str) -> bool:
     return bool(row)
 
 
+@_memo_read
 def get_sub_assembly_children(
     bom_id: str,
     sub_assembly_part_no: str,
@@ -4458,6 +4529,7 @@ def get_sub_assembly_parts(bom_id: str) -> List[Dict[str, Any]]:
     ]
 
 
+@_memo_read
 def get_laser_welding_bom_children(bom_id: str) -> List[Dict[str, Any]]:
     bid = str(bom_id or "").strip()
     if not bid:
@@ -7903,10 +7975,7 @@ def _history_consume_from_row(r: Dict[str, Any]) -> Dict[str, Any]:
     child_lot_id = r.get("child_lot_id")
     row_class = "Part"
     if child_lot_id:
-        child_lot = fetch_one(
-            "SELECT * FROM laser_welding_lot WHERE lot_id = %s",
-            (int(child_lot_id),),
-        )
+        child_lot = _lot_row(int(child_lot_id))
         if child_lot and _is_sub_assembly_lot_row(child_lot):
             row_class = "SA"
     lot_no = str(r.get("child_lot_no") or r.get("source_lot_no") or "").strip()
@@ -8268,6 +8337,7 @@ def _history_matches_search(item: Dict[str, Any], search_q: str) -> bool:
     return search_q in " ".join(parts).lower()
 
 
+@_with_read_memo
 def get_action_history(
     date_from: str,
     date_to: str,
@@ -8351,6 +8421,9 @@ def get_action_history(
         LIMIT %s
         """,
         (d_from, d_to, SESSION_SOURCE_LOT, cap),
+    )
+    _prefetch_lot_rows(
+        [r.get("lot_id") for r in rows] + [r.get("child_lot_id") for r in rows]
     )
 
     consume_groups: Dict[Any, List[Dict[str, Any]]] = {}
@@ -8716,6 +8789,7 @@ def _pack_material_stock_catalog(
     return catalog
 
 
+@_with_read_memo
 def get_stock_report(
     cust_id: Optional[int] = None,
     q: str = "",
@@ -9162,6 +9236,7 @@ def _report_entry_matches_search(item: Dict[str, Any], search_q: str) -> bool:
     return search_q in hay
 
 
+@_with_read_memo
 def get_qa_history(
     date_from: str,
     date_to: str,
@@ -9233,6 +9308,7 @@ def get_qa_history(
     }
 
 
+@_with_read_memo
 def get_scrap_history(
     date_from: str,
     date_to: str,

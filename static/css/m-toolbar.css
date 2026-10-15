@@ -1,0 +1,1289 @@
+/* Floorboard mobile toolbars — shared search rows, cap fields, icon actions */
+
+@media (max-width: 768px) {
+  .m-toolbar-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .m-toolbar-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    min-width: 0;
+  }
+
+  .m-cap-field {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--m-muted, var(--muted, #6b645b));
+  }
+
+  .m-cap-field__control {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    min-height: 44px;
+    padding: 8px 12px;
+    border: 1px solid var(--m-line, var(--line, #e4ddd0));
+    border-radius: 12px;
+    background: var(--m-board, var(--field, #fff));
+    color: var(--m-ink, var(--ink, #1c1914));
+    font: inherit;
+    font-size: 15px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .m-cap-field input[type="date"],
+  .m-cap-field input[type="month"] {
+    appearance: none;
+    -webkit-appearance: none;
+  }
+
+  .m-cap-field input[type="date"]::-webkit-calendar-picker-indicator {
+    opacity: 0.55;
+    margin-left: 4px;
+  }
+
+  .m-search-row {
+    display: flex;
+    align-items: flex-end;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .m-search-row .m-cap-field {
+    flex: 1 1 auto;
+  }
+
+  .m-search-input-wrap {
+    position: relative;
+    display: flex;
+    align-items: center;
+    min-width: 0;
+  }
+
+  .m-search-input-wrap .m-ico {
+    position: absolute;
+    left: 12px;
+    width: 18px;
+    height: 18px;
+    color: var(--m-muted, var(--muted, #6b645b));
+    pointer-events: none;
+  }
+
+  .m-search-input-wrap input {
+    width: 100%;
+    min-height: 44px;
+    padding: 8px 12px 8px 38px;
+    border: 1px solid var(--m-line, var(--line, #e4ddd0));
+    border-radius: 12px;
+    background: var(--m-board, var(--field, #fff));
+    color: var(--m-ink, var(--ink, #1c1914));
+    font: inherit;
+    font-size: 16px;
+  }
+
+  .m-icon-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 44px;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 1px solid var(--m-line, var(--line, #e4ddd0));
+    border-radius: 12px;
+    background: var(--m-board, var(--card, #f6f3ec));
+    color: var(--m-ink, var(--ink, #1c1914));
+    cursor: pointer;
+  }
+
+  .m-icon-btn--accent {
+    border-color: transparent;
+    background: var(--m-accent, var(--accent, #c4511a));
+    color: var(--m-on-accent, #fff);
+  }
+
+  .m-icon-btn .m-ico {
+    width: 22px;
+    height: 22px;
+  }
+
+  .m-btn-run {
+    min-height: 44px;
+    padding: 0 18px;
+    border: 0;
+    border-radius: 12px;
+    background: var(--m-accent, var(--accent, #c4511a));
+    color: var(--m-on-accent, #fff);
+    font: inherit;
+    font-size: 15px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+
+  .m-cap-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    width: 100%;
+  }
+
+  .m-cap-grid--3 {
+    grid-template-columns: 1fr 1fr auto;
+    align-items: end;
+  }
+
+  .m-cap-field__label {
+    display: block;
+  }
+
+  .m-search-input-wrap input[type="search"] {
+    padding-right: 72px;
+  }
+
+  .m-search-count {
+    position: absolute;
+    right: 8px;
+    top: 50%;
+    transform: translateY(-50%);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    min-height: 26px;
+    padding: 0 8px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--m-line) 55%, var(--m-board));
+    color: var(--m-ink);
+    font-size: 11px;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    pointer-events: none;
+  }
+
+  .m-search-count:not(:empty) {
+    display: inline-flex;
+  }
+
+  .ti-hub-inventory .m-inv-toolbar {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .ti-hub-inventory .m-inv-search-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .m-inv-month {
+    width: 100%;
+    min-height: 44px;
+    padding: 8px 12px;
+    border: 1px solid var(--m-line, var(--line, #e4ddd0));
+    border-radius: 12px;
+    background: var(--m-board, var(--field, #fff));
+    color: var(--m-ink, var(--ink, #1c1914));
+    font: inherit;
+    font-size: 15px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+
+  #section-machine-planning .m-plan-toolbar {
+    flex: 0 0 100%;
+    width: 100%;
+    min-width: 0;
+  }
+
+  #section-machine-planning .m-plan-toolbar__row {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 6px;
+    width: 100%;
+    min-width: 0;
+  }
+
+  #section-machine-planning .m-plan-toolbar__icons {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 6px;
+    flex: 0 0 auto;
+  }
+
+  #section-machine-planning .m-plan-toolbar__row .m-plan-machine {
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 44px;
+    padding: 0 10px;
+    border: 1px solid var(--m-line);
+    border-radius: 12px;
+    background: var(--m-board);
+    color: var(--m-ink);
+    font-size: 12px;
+    font-weight: 700;
+    text-align: left;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  #section-machine-planning .m-plan-month-sr {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  /* Month chip — icon + label in one control (machine planning + scheduler) */
+  #section-machine-planning .m-month-chip,
+  #section-production-scheduler .m-month-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex: 0 0 auto;
+    min-width: 0;
+    max-width: 104px;
+    min-height: 44px;
+    padding: 0 10px 0 8px;
+    border: 1px solid var(--m-line);
+    border-radius: 12px;
+    background: var(--m-board);
+    color: var(--m-ink);
+    font: inherit;
+    font-size: 12px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  #section-machine-planning .m-month-chip:active,
+  #section-production-scheduler .m-month-chip:active {
+    transform: scale(0.98);
+  }
+
+  #section-machine-planning .m-month-chip .m-ico,
+  #section-production-scheduler .m-month-chip .m-ico {
+    flex: 0 0 16px;
+    width: 16px;
+    height: 16px;
+    color: var(--m-muted);
+  }
+
+  #section-machine-planning .m-month-chip__label,
+  #section-production-scheduler .m-month-chip__label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  #section-machine-planning .m-plan-toolbar__icons .m-sort-menu,
+  #section-machine-planning .m-plan-toolbar__icons .m-sort-menu[hidden] {
+    display: none !important;
+  }
+
+  #section-machine-planning .m-plan-toolbar__icons .m-sort-btn.m-plan-icon {
+    padding: 0;
+  }
+
+  #section-machine-planning .m-plan-meta .m-sort-trigger {
+    display: none !important;
+  }
+
+  #section-production-scheduler .m-ps-actions .m-ps-month-chip {
+    flex: 0 0 auto;
+    max-width: 96px;
+  }
+
+  /* Orphan calendar wrap from older enhanceDateFields runs */
+  #section-machine-planning .m-plan-toolbar__row > .m-date-wrap,
+  #section-production-scheduler .m-ps-actions > .m-date-wrap,
+  #section-production-scheduler .m-ps-cockpit > .m-date-wrap {
+    display: none !important;
+  }
+
+  /* Expanding search lens → field (width only; no flex grow / scaleX) */
+  #section-machine-planning .m-plan-search-lens {
+    position: relative;
+    flex: 0 0 44px;
+    width: 44px;
+    height: 44px;
+    border: 1px solid var(--m-line);
+    border-radius: 12px;
+    background: var(--m-board);
+    overflow: hidden;
+    transition: width 0.28s cubic-bezier(0.33, 1, 0.68, 1), border-color 0.2s ease, box-shadow 0.2s ease;
+  }
+
+  #section-machine-planning .m-plan-toolbar__row.is-search-open .m-plan-machine {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
+  #section-machine-planning .m-plan-toolbar__row.is-search-open .m-month-chip {
+    max-width: 76px;
+  }
+
+  #section-machine-planning .m-plan-search-lens.is-open {
+    flex: 0 0 148px;
+    width: 148px;
+    border-color: color-mix(in srgb, var(--m-accent) 40%, var(--m-line));
+    box-shadow: 0 4px 14px color-mix(in srgb, var(--m-accent) 10%, transparent);
+  }
+
+  #section-machine-planning .m-plan-search-lens__btn {
+    position: absolute;
+    left: 0;
+    top: 0;
+    z-index: 2;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--m-ink);
+    cursor: pointer;
+    transition: color 0.2s ease;
+  }
+
+  #section-machine-planning .m-plan-search-lens.is-open .m-plan-search-lens__btn {
+    color: var(--m-accent);
+    pointer-events: none;
+  }
+
+  #section-machine-planning .m-plan-search-lens__input {
+    display: block;
+    width: 100%;
+    height: 44px;
+    padding: 0 8px 0 44px;
+    border: 0;
+    background: transparent;
+    color: var(--m-ink);
+    font: inherit;
+    font-size: 16px;
+    font-weight: 600;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.22s ease 0.06s;
+  }
+
+  #section-machine-planning .m-plan-search-lens.is-open .m-plan-search-lens__input {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  #section-machine-planning .m-plan-search-lens__input::placeholder {
+    color: var(--m-muted);
+  }
+
+  #section-machine-planning .m-plan-search-lens__input:focus {
+    outline: none;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    #section-machine-planning .m-plan-search-lens,
+    #section-machine-planning .m-plan-search-lens__input,
+    #section-dispatch-calendar .m-cal-search-lens,
+    #section-dispatch-calendar .m-cal-search-lens .m-plan-search-lens__input,
+    #section-production-calendar .m-cal-search-lens,
+    #section-production-calendar .m-cal-search-lens .m-plan-search-lens__input {
+      transition: none;
+    }
+  }
+
+  /* Dispatch + production calendar: expanding search in top nav */
+  #section-dispatch-calendar .m-cal-search-lens,
+  #section-production-calendar .m-cal-search-lens {
+    position: relative;
+    flex: 0 0 40px;
+    width: 40px;
+    height: 40px;
+    border: 1px solid var(--m-line);
+    border-radius: 12px;
+    background: var(--m-board);
+    overflow: hidden;
+    transition:
+      flex-basis 0.28s cubic-bezier(0.33, 1, 0.68, 1),
+      width 0.28s cubic-bezier(0.33, 1, 0.68, 1),
+      border-color 0.2s ease,
+      box-shadow 0.2s ease;
+  }
+
+  #section-dispatch-calendar .m-cal-nav.is-search-open .m-cal-scope,
+  #section-production-calendar .m-cal-nav.is-search-open .m-cal-scope,
+  #section-dispatch-calendar .m-cal-nav.is-search-open .m-cal-pick,
+  #section-production-calendar .m-cal-nav.is-search-open .m-cal-pick {
+    display: none !important;
+  }
+
+  #section-dispatch-calendar .m-cal-nav.is-search-open .m-cal-search-lens,
+  #section-production-calendar .m-cal-nav.is-search-open .m-cal-search-lens,
+  #section-dispatch-calendar .m-cal-search-lens.is-open,
+  #section-production-calendar .m-cal-search-lens.is-open {
+    flex: 1 1 auto;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    height: 40px;
+    border-color: color-mix(in srgb, var(--m-accent) 40%, var(--m-line));
+    box-shadow: 0 4px 14px color-mix(in srgb, var(--m-accent) 10%, transparent);
+  }
+
+  #section-dispatch-calendar .m-cal-search-lens .m-plan-search-lens__btn,
+  #section-production-calendar .m-cal-search-lens .m-plan-search-lens__btn {
+    position: absolute;
+    left: 0;
+    top: 0;
+    z-index: 4;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--m-ink);
+    cursor: pointer;
+    transition: color 0.2s ease;
+  }
+
+  #section-dispatch-calendar .m-cal-search-lens .m-plan-search-lens__input,
+  #section-production-calendar .m-cal-search-lens .m-plan-search-lens__input,
+  #section-dispatch-calendar .m-cal-search-lens .ti-dc-toolbar-search,
+  #section-production-calendar .m-cal-search-lens .ti-dc-toolbar-search {
+    display: block;
+    width: 100%;
+    height: 40px;
+    padding: 0 10px 0 40px;
+    border: 0;
+    background: transparent;
+    color: var(--m-ink);
+    font: inherit;
+    font-size: 15px;
+    font-weight: 600;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.22s ease 0.06s;
+  }
+
+  #section-dispatch-calendar .m-cal-search-lens.is-open .m-plan-search-lens__input,
+  #section-production-calendar .m-cal-search-lens.is-open .m-plan-search-lens__input,
+  #section-dispatch-calendar .m-cal-search-lens.is-open .ti-dc-toolbar-search,
+  #section-production-calendar .m-cal-search-lens.is-open .ti-dc-toolbar-search {
+    position: relative;
+    z-index: 3;
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  #section-dispatch-calendar .m-cal-search-lens .m-plan-search-lens__input::placeholder,
+  #section-production-calendar .m-cal-search-lens .m-plan-search-lens__input::placeholder {
+    color: var(--m-muted);
+  }
+
+  #section-dispatch-calendar .m-cal-search-lens .m-plan-search-lens__input:focus,
+  #section-production-calendar .m-cal-search-lens .m-plan-search-lens__input:focus {
+    outline: none;
+  }
+
+  #section-dispatch-calendar .m-cal-search-lens.is-open .m-plan-search-lens__btn,
+  #section-production-calendar .m-cal-search-lens.is-open .m-plan-search-lens__btn {
+    color: var(--m-accent);
+    pointer-events: none;
+  }
+
+  #section-machine-planning .m-plan-card .m-bar {
+    grid-column: 1 / -1;
+    margin-top: 8px;
+    height: 8px;
+  }
+
+  #section-machine-planning .m-plan-card .m-metrics.m-plan-card__metrics {
+    grid-column: 1 / -1;
+    margin-top: 8px;
+  }
+
+  /* Production scheduler — phone nav (2 rows: scope+filters, cockpit) */
+  #section-production-scheduler .m-ps-nav {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    width: 100%;
+    min-width: 0;
+  }
+
+  #section-production-scheduler .m-ps-head {
+    display: flex;
+    align-items: stretch;
+    gap: 8px;
+    width: 100%;
+    min-width: 0;
+  }
+
+  #section-production-scheduler .m-ps-scope {
+    flex: 1 1 auto;
+    min-width: 0;
+    max-width: none;
+    width: auto;
+  }
+
+  #section-production-scheduler .m-ps-filters {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 4px;
+    flex: 0 0 auto;
+  }
+
+  #section-production-scheduler .m-ps-filter-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    min-height: 18px;
+    padding: 2px 8px 2px 6px;
+    border: 1px solid var(--m-line);
+    border-radius: 999px;
+    background: var(--m-board);
+    color: var(--m-muted);
+    font-size: 9px;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    white-space: nowrap;
+    transition:
+      background 0.2s ease,
+      border-color 0.2s ease,
+      color 0.2s ease,
+      transform 0.15s ease;
+  }
+
+  #section-production-scheduler .m-ps-filter-chip:active {
+    transform: scale(0.97);
+  }
+
+  #section-production-scheduler .m-ps-filter-chip .ti-dc-swatch {
+    width: 7px;
+    height: 7px;
+    flex: 0 0 7px;
+  }
+
+  #section-production-scheduler .m-ps-filter-chip.is-active {
+    border-color: color-mix(in srgb, var(--m-accent) 35%, var(--m-line));
+    background: color-mix(in srgb, var(--m-accent) 8%, var(--m-board));
+    color: var(--m-ink);
+  }
+
+  #section-production-scheduler .m-ps-cockpit {
+    display: flex;
+    align-items: stretch;
+    gap: 6px;
+    width: 100%;
+    min-width: 0;
+    padding: 4px;
+    border-radius: 16px;
+    border: 1px solid color-mix(in srgb, var(--m-line) 85%, var(--m-accent));
+    background:
+      linear-gradient(145deg, color-mix(in srgb, var(--m-board) 92%, #fff) 0%, var(--m-board) 55%, color-mix(in srgb, var(--m-canvas) 40%, var(--m-board)) 100%);
+    box-shadow: 0 1px 0 color-mix(in srgb, #fff 50%, transparent);
+  }
+
+  #section-production-scheduler .m-ps-pick {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 40px;
+    padding: 2px 4px;
+    border-radius: 12px;
+    background: color-mix(in srgb, var(--m-canvas) 35%, var(--m-board));
+  }
+
+  #section-production-scheduler .m-ps-pick[hidden] {
+    display: none !important;
+  }
+
+  #section-production-scheduler .m-ps-pick__arrow {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    flex: 0 0 32px;
+    border: 0;
+    border-radius: 10px;
+    background: transparent;
+    color: var(--m-ink);
+    font-size: 20px;
+    line-height: 1;
+    font-weight: 600;
+  }
+
+  #section-production-scheduler .m-ps-pick__arrow:disabled {
+    opacity: 0.35;
+  }
+
+  #section-production-scheduler .m-ps-pick__label,
+  #section-production-scheduler .m-ps-pick__date {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    text-align: center;
+    font-size: 13px;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+    color: var(--m-ink);
+  }
+
+  #section-production-scheduler .m-ps-pick__date {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 32px;
+    padding: 0 8px;
+    border: 0;
+    border-radius: 10px;
+    background: transparent;
+    cursor: pointer;
+  }
+
+  #section-production-scheduler .m-ps-actions {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex: 0 0 auto;
+    min-width: 0;
+  }
+
+  #section-production-scheduler .m-ps-nav[data-ps-scope="month"] .m-ps-actions {
+    flex: 1 1 auto;
+  }
+
+  #section-production-scheduler .m-ps-nav[data-ps-scope="month"] .m-ps-month-chip {
+    flex: 1 1 auto;
+    max-width: none;
+  }
+
+  #section-production-scheduler .m-ps-actions .m-ps-month-chip {
+    min-height: 40px;
+    max-width: 88px;
+    padding: 0 8px;
+    font-size: 11px;
+  }
+
+  #section-production-scheduler .m-ps-run {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    flex: 0 0 auto;
+    min-height: 40px;
+    padding: 0 14px;
+    border: 0;
+    border-radius: 12px;
+    background: linear-gradient(165deg, color-mix(in srgb, var(--m-accent) 92%, #fff) 0%, var(--m-accent) 48%, color-mix(in srgb, var(--m-accent) 88%, #000) 100%);
+    color: var(--m-on-accent);
+    font-size: 13px;
+    font-weight: 800;
+    white-space: nowrap;
+    overflow: hidden;
+    box-shadow:
+      0 1px 0 color-mix(in srgb, #fff 25%, transparent),
+      0 6px 16px color-mix(in srgb, var(--m-accent) 28%, transparent);
+    transition: transform 0.15s ease, box-shadow 0.2s ease;
+  }
+
+  #section-production-scheduler .m-ps-run:active {
+    transform: scale(0.97);
+  }
+
+  #section-production-scheduler .m-ps-run .m-ico {
+    width: 16px;
+    height: 16px;
+  }
+
+  #section-production-scheduler .m-ps-run__glow {
+    position: absolute;
+    inset: -40%;
+    background: radial-gradient(circle at 30% 50%, color-mix(in srgb, #fff 35%, transparent), transparent 55%);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.3s ease;
+  }
+
+  #section-production-scheduler:not(.ps-has-run) .m-ps-run__glow {
+    opacity: 1;
+    animation: m-ps-run-shimmer 2.8s ease-in-out infinite;
+  }
+
+  @keyframes m-ps-run-shimmer {
+    0%, 100% { transform: translateX(-8%) scale(1); opacity: 0.35; }
+    50% { transform: translateX(12%) scale(1.05); opacity: 0.85; }
+  }
+
+  #section-production-scheduler .m-ps-more {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    flex: 0 0 40px;
+    padding: 0;
+    border: 1px solid var(--m-line);
+    border-radius: 12px;
+    background: var(--m-board);
+    color: var(--m-ink);
+  }
+
+  #section-production-scheduler .m-ps-more[aria-expanded="true"] {
+    background: var(--m-select-bg);
+    color: var(--m-select-ink);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    #section-production-scheduler .m-ps-run__glow {
+      animation: none !important;
+    }
+  }
+
+  #section-production-scheduler .m-ps-kpi-card {
+    width: 100%;
+    padding: 10px 12px;
+    border: 1px solid var(--m-line);
+    border-radius: 14px;
+    background: var(--m-board);
+  }
+
+  #section-production-scheduler .m-ps-kpi-metrics {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0;
+    align-items: center;
+  }
+
+  #section-production-scheduler .m-ps-kpi-metric {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    min-width: 0;
+    padding: 0 4px;
+    text-align: center;
+  }
+
+  #section-production-scheduler .m-ps-kpi-metric:not(:last-child) {
+    border-right: 1px solid var(--m-line);
+  }
+
+  #section-production-scheduler .m-ps-kpi-label {
+    font-size: 9px;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--m-muted);
+  }
+
+  #section-production-scheduler .m-ps-kpi-value {
+    font-size: 16px;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+    color: var(--m-ink);
+  }
+
+  #section-production-scheduler .m-ps-unsched-btn {
+    min-height: 32px;
+    padding: 0 10px;
+    border: 0;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--m-bad, #ba1a1a) 12%, var(--m-board));
+    color: var(--m-bad, #9a3b32);
+    font: inherit;
+    font-size: 11px;
+    font-weight: 800;
+    white-space: nowrap;
+  }
+
+  #section-production-scheduler .m-ps-meta {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  .m-empty__action--accent {
+    border-color: transparent;
+    background: var(--m-accent);
+    color: var(--m-on-accent);
+  }
+
+  .m-empty--hint {
+    padding: 28px 20px 16px;
+  }
+
+  .m-empty--hint p strong {
+    color: var(--m-accent);
+    font-weight: 800;
+  }
+
+  #section-production-scheduler .m-ps-empty-phone {
+    min-height: 0;
+  }
+
+  #section-machine-planning .m-plan-toolbar__icons .m-plan-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 44px !important;
+    height: 44px !important;
+    min-width: 44px;
+    max-width: 44px;
+    flex: 0 0 44px !important;
+    padding: 0;
+    border: 1px solid var(--m-line);
+    border-radius: 12px;
+    background: var(--m-board);
+    color: var(--m-ink);
+    font-size: inherit;
+    line-height: 1;
+  }
+
+  #section-machine-planning .m-plan-toolbar__icons .m-plan-icon.m-plan-add-top {
+    border-color: transparent;
+    background: var(--m-accent);
+    color: var(--m-on-accent);
+  }
+
+  #section-machine-planning .m-plan-kpi-card {
+    width: 100%;
+    min-width: 0;
+    padding: 8px 10px;
+    border: 1px solid var(--m-line);
+    border-radius: 14px;
+    background: var(--m-board);
+  }
+
+  #section-machine-planning .m-plan-meta {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 8px;
+    width: 100%;
+  }
+
+  #section-machine-planning .m-plan-kpi-metrics {
+    display: grid !important;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0;
+    width: 100%;
+    padding: 0 !important;
+    border: 0 !important;
+    background: transparent !important;
+  }
+
+  #section-machine-planning .m-plan-kpi-metrics .ti-dc-kpi-inline-metric {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    min-width: 0;
+    padding: 2px 4px;
+    text-align: center;
+  }
+
+  #section-machine-planning .m-plan-kpi-metrics .ti-dc-kpi-inline-metric:not(.ti-dc-kpi-inline-metric--last) {
+    border-right: 1px solid var(--m-line);
+  }
+
+  #section-machine-planning .m-plan-meta {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    width: 100%;
+  }
+
+  #section-machine-planning .m-plan-kpi-metrics .ti-dc-kpi-inline-label {
+    font-size: 9px;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--m-muted);
+  }
+
+  #section-machine-planning .m-plan-kpi-metrics .ti-dc-kpi-inline-value {
+    font-size: 15px;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+    color: var(--m-ink);
+  }
+
+  /* Hub: reports — command row + inset params */
+  .m-rr-toolbar {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    width: 100%;
+    min-width: 0;
+  }
+
+  #section-reports .m-rr-command {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    width: 100%;
+    min-width: 0;
+  }
+
+  #section-reports .m-rr-command__report {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 44px;
+    max-height: 44px;
+    padding: 0 10px 0 12px;
+    border: 0;
+    border-radius: 12px;
+    background: transparent;
+    color: var(--m-ink);
+    font: inherit;
+    text-align: left;
+  }
+
+  #section-reports .m-rr-command__title {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-family: var(--m-display, var(--ti-font));
+    font-size: 15px;
+    font-weight: 700;
+    line-height: 1.2;
+  }
+
+  #section-reports .m-rr-command__chev {
+    flex: 0 0 auto;
+    color: var(--m-muted);
+  }
+
+  #section-reports .m-rr-search-expand {
+    display: flex;
+    align-items: center;
+    flex: 0 0 44px;
+    width: 44px;
+    min-width: 44px;
+    max-width: 44px;
+    height: 44px;
+    overflow: hidden;
+    border-radius: 12px;
+    border: 1px solid var(--m-line);
+    background: var(--m-board);
+    transition:
+      flex-basis var(--m-dur-fast) var(--m-ease-out),
+      max-width var(--m-dur-fast) var(--m-ease-out),
+      width var(--m-dur-fast) var(--m-ease-out),
+      border-color var(--m-dur-quick) var(--m-ease-out),
+      box-shadow var(--m-dur-quick) var(--m-ease-out);
+  }
+
+  #section-reports .m-rr-search-expand.is-open {
+    flex: 1 1 0;
+    width: auto;
+    min-width: 0;
+    max-width: none;
+    border-color: color-mix(in srgb, var(--m-accent) 35%, var(--m-line));
+    box-shadow: 0 0 0 3px var(--m-accent-soft);
+  }
+
+  #section-reports .m-rr-search-expand__lens {
+    flex: 0 0 44px;
+    width: 44px;
+    height: 44px;
+    border: 0;
+    border-radius: 12px;
+    background: transparent;
+    color: var(--m-ink);
+    transition: opacity var(--m-dur-quick) var(--m-ease-out), transform var(--m-dur-quick) var(--m-ease-out);
+  }
+
+  #section-reports .m-rr-search-expand.is-open .m-rr-search-expand__lens {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  #section-reports .m-rr-search-expand {
+    position: relative;
+  }
+
+  #section-reports .m-rr-search-expand__panel {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex: 1 1 auto;
+    min-width: 0;
+    width: 0;
+    opacity: 0;
+    padding: 0;
+    pointer-events: none;
+    transition:
+      width var(--m-dur-fast) var(--m-ease-out),
+      opacity var(--m-dur-quick) var(--m-ease-out),
+      padding var(--m-dur-fast) var(--m-ease-out);
+  }
+
+  #section-reports .m-rr-search-expand.is-open .m-rr-search-expand__panel {
+    width: 100%;
+    opacity: 1;
+    padding: 0 8px 0 4px;
+    pointer-events: auto;
+  }
+
+  #section-reports .m-rr-search-expand__panel-ico {
+    flex: 0 0 auto;
+    width: 18px;
+    height: 18px;
+    color: var(--m-muted);
+  }
+
+  #section-reports .m-rr-search-expand__panel #reportsGridSearch {
+    flex: 1 1 auto;
+    min-width: 0;
+    width: 100% !important;
+    max-width: none !important;
+    height: 40px !important;
+    min-height: 40px !important;
+    padding: 0 4px !important;
+    border: 0 !important;
+    background: transparent !important;
+    font-size: 16px !important;
+    box-shadow: none !important;
+  }
+
+  #section-reports .m-rr-search-expand .m-search-count:not(:empty) {
+    display: inline-flex;
+    position: static;
+    transform: none;
+    flex: 0 0 auto;
+    min-height: 24px;
+    padding: 0 7px;
+    font-size: 10px;
+    background: color-mix(in srgb, var(--m-line) 55%, var(--m-board));
+  }
+
+  #section-reports:not(.is-rr-grid) .m-rr-search-expand {
+    display: none !important;
+  }
+
+  #section-reports .m-rr-command__run {
+    flex: 0 0 44px;
+    width: 44px;
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0;
+    border: 0;
+    border-radius: 12px !important;
+    background: var(--m-accent) !important;
+    color: var(--m-on-accent) !important;
+    box-shadow: none !important;
+  }
+
+  #section-reports .m-rr-command__run .m-ico {
+    width: 22px;
+    height: 22px;
+  }
+
+  #section-reports .m-rr-command__icon {
+    flex: 0 0 44px;
+    width: 44px;
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0;
+    border-radius: 12px !important;
+    background: var(--m-board) !important;
+    border: 1px solid var(--m-line) !important;
+    color: var(--m-ink) !important;
+    box-shadow: none !important;
+  }
+
+  #section-reports .m-rr-command__icon .m-ico {
+    width: 22px;
+    height: 22px;
+  }
+
+  #section-reports #runExecuteBtn:disabled,
+  #section-reports #runExportBtn:disabled {
+    opacity: 0.45;
+  }
+
+  #section-reports #runVarsPanel.m-cap-grid {
+    display: grid !important;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    width: 100%;
+  }
+
+  #section-reports #runVarsPanel.m-cap-grid:has(.m-cap-field:only-child) {
+    grid-template-columns: 1fr;
+  }
+
+  #section-reports #runVarsPanel .m-cap-field--inset {
+    position: relative;
+    display: block;
+    min-width: 0;
+  }
+
+  #section-reports #runVarsPanel .m-inset-field__tag {
+    position: absolute;
+    left: 12px;
+    top: 7px;
+    z-index: 1;
+    font-size: 9px;
+    font-weight: 800;
+    letter-spacing: 0.07em;
+    text-transform: uppercase;
+    color: var(--m-muted);
+    pointer-events: none;
+    line-height: 1;
+  }
+
+  #section-reports #runVarsPanel .m-cap-field--inset select,
+  #section-reports #runVarsPanel .m-cap-field--inset input {
+    width: 100% !important;
+    min-height: 48px !important;
+    height: auto !important;
+    padding: 18px 12px 8px !important;
+    border-radius: 12px !important;
+    background: var(--m-board) !important;
+    border: 1px solid var(--m-line) !important;
+    font-size: 15px !important;
+    font-weight: 600 !important;
+  }
+
+  .rr-toolbar__vars .m-cap-grid,
+  .rr-toolbar__vars {
+    width: 100%;
+  }
+
+  .rr-toolbar.m-rr-toolbar {
+    flex-direction: column;
+    align-items: stretch !important;
+    gap: 8px !important;
+    padding: 0 !important;
+    border: 0 !important;
+    background: transparent !important;
+    backdrop-filter: none !important;
+  }
+
+  .ti-hub-inventory__toolbar .ti-dc-field {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--m-muted);
+  }
+
+  .ti-hub-inventory__toolbar .ti-input,
+  .ti-hub-inventory__toolbar select {
+    min-height: 44px;
+    border-radius: 12px !important;
+    background: var(--m-board) !important;
+    border-color: var(--m-line) !important;
+    font-weight: 600 !important;
+  }
+
+  .ti-dc-toolbar-search {
+    border-radius: 12px !important;
+    background: var(--m-board) !important;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    #section-reports .m-rr-search-expand,
+    #section-reports .m-rr-search-expand__panel,
+    #section-reports .m-rr-search-expand__lens {
+      transition: none !important;
+    }
+  }
+
+  .rr-toolbar .rr-btn--primary,
+  .ti-hub-inventory__toolbar .ti-btn--primary,
+  #dispatch-calendar-run,
+  #prod-run-btn {
+    border-radius: 12px !important;
+    background: var(--m-accent) !important;
+    color: var(--m-on-accent) !important;
+    font-weight: 700 !important;
+    box-shadow: none !important;
+  }
+}
+
+@media (min-width: 769px) {
+  .ti-hub-inventory__toolbar {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .ti-hub-inventory .m-inv-toolbar {
+    flex: 1 1 auto;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 12px;
+  }
+
+  .ti-hub-inventory .m-inv-search-row {
+    flex: 1 1 280px;
+    max-width: 560px;
+  }
+
+  .ti-hub-inventory .m-inv-search-row #export-btn.m-icon-btn,
+  .ti-hub-inventory .m-inv-search-row #hard-refresh-btn.m-icon-btn {
+    flex: 0 0 auto;
+    width: auto;
+    min-width: 0;
+    padding: 0 12px;
+  }
+}

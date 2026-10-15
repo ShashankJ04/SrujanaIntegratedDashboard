@@ -14,11 +14,41 @@ window.MachineDprPage = (() => {
     return d === todayIso();
   }
 
+  function phoneShake(el) {
+    if (!el || !isPhone()) return;
+    if (window.PhoneUI) PhoneUI.shake(el);
+    else {
+      el.classList.remove("m-shake");
+      void el.offsetWidth;
+      el.classList.add("m-shake");
+    }
+  }
+
   function setStatus(msg, isError) {
     const el = document.getElementById("machine-dpr-status");
     if (!el) return;
     el.textContent = msg || "";
     el.style.color = isError ? "#b91c1c" : "";
+  }
+
+  function phoneToast(msg) {
+    if (!window.matchMedia("(max-width: 768px)").matches) return;
+    let el = document.getElementById("m-toast");
+    if (!el) {
+      el = document.createElement("div");
+      el.id = "m-toast";
+      el.setAttribute("role", "status");
+      el.setAttribute("aria-live", "polite");
+      document.body.appendChild(el);
+    }
+    el.className = "m-toast m-toast--ok";
+    el.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path class="m-toast__tick" d="m8 12.5 3 3 5-6.5"/></svg><span></span>';
+    el.querySelector("span").textContent = msg;
+    void el.offsetWidth;
+    el.classList.add("is-in");
+    if (navigator.vibrate) navigator.vibrate(10);
+    clearTimeout(el._t);
+    el._t = setTimeout(() => el.classList.remove("is-in"), 2500);
   }
 
   function getSelectedDate() {
@@ -140,8 +170,8 @@ window.MachineDprPage = (() => {
     sel.value = row.operatorId == null ? "" : String(row.operatorId);
   }
 
-  const eyePath = "M12 5C7 5 2.7 8.1 1 12c1.7 3.9 6 7 11 7s9.3-3.1 11-7c-1.7-3.9-6-7-11-7zm0 11a4 4 0 1 1 0-8 4 4 0 0 1 0 8z";
   const printPath = "M7 3h10v4h2a2 2 0 0 1 2 2v6h-4v6H7v-6H3V9a2 2 0 0 1 2-2h2V3zm2 2v2h6V5H9zm6 14v-4H9v4h6zM5 11v2h2v-2H5z";
+  const qrPath = "M3 3h8v8H3V3zm2 2v4h4V5H5zm8-2h8v8h-8V3zm2 2v4h4V5h-4zM3 13h8v8H3v-8zm2 2v4h4v-4H5zm13-2h3v3h-3v-3zm-5 0h3v3h-3v-3zm2 2h3v3h-3v-3zm3 3h3v3h-3v-3zm-5 0h3v3h-3v-3z";
 
   function binTagUrl(bin) {
     const params = new URLSearchParams();
@@ -150,12 +180,22 @@ window.MachineDprPage = (() => {
     return `/bin/${encodeURIComponent(bin.qrToken)}/tag${qs ? `?${qs}` : ""}`;
   }
 
-  function tagIcon(label, path, onClick) {
+  function isPhone() {
+    return window.matchMedia("(max-width: 768px)").matches;
+  }
+
+  function tagIcon(label, path, onClick, glyph) {
     const btn = document.createElement("button");
     btn.type = "button";
-    btn.className = "mdpr-tag-icon";
+    btn.className = "mdpr-tag-icon" + (isPhone() ? " m-act" : "");
     btn.setAttribute("aria-label", label);
-    btn.innerHTML = `<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="${path}"/></svg>`;
+    if (isPhone() && glyph) {
+      const word = label.replace(/\s+tag$/i, "");
+      btn.innerHTML =
+        `<svg class="m-ico" aria-hidden="true"><use href="#i-${glyph}"></use></svg><span>${word}</span>`;
+    } else {
+      btn.innerHTML = `<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="${path}"/></svg>`;
+    }
     btn.addEventListener("click", onClick);
     return btn;
   }
@@ -223,8 +263,8 @@ window.MachineDprPage = (() => {
       if (bin.qrToken) {
         const actions = document.createElement("div");
         actions.className = "mdpr-tag-actions";
-        actions.append(tagIcon("Show tag", eyePath, () => window.open(binTagUrl(bin), "_blank", "noopener")));
-        actions.append(tagIcon("Print tag", printPath, () => printBinTag(bin)));
+        actions.append(tagIcon("Bin tag", qrPath, () => window.open(binTagUrl(bin), "_blank", "noopener"), "qr"));
+        actions.append(tagIcon("Print tag", printPath, () => printBinTag(bin), "printer"));
         line.appendChild(actions);
       }
       wrap.appendChild(line);
@@ -335,6 +375,7 @@ window.MachineDprPage = (() => {
     const partNo = document.getElementById("mdpr-sheet-part").value.trim();
     if (!partNo) {
       setSheetHint("Enter a part number.", true);
+      phoneShake(document.getElementById("mdpr-sheet-part"));
       return;
     }
     const opRaw = document.getElementById("mdpr-sheet-op").value;
@@ -367,6 +408,7 @@ window.MachineDprPage = (() => {
       closePartModal();
       await load();
       setStatus("Saved.");
+      phoneToast("Saved");
     } catch (err) {
       setSheetHint(err.message || "Could not save", true);
     }
@@ -388,6 +430,7 @@ window.MachineDprPage = (() => {
       });
       await load();
       setStatus("Added to bin. Print the tag and drop it in.");
+      phoneToast("Added to bin");
     } catch (e) {
       setStatus(e.message || "Could not add to the bin", true);
     }
@@ -399,16 +442,20 @@ window.MachineDprPage = (() => {
 
     cards.innerHTML = "";
     renderMachineSelect(res);
+    const board = window.matchMedia("(max-width: 768px)").matches
+      ? document.querySelector(".mdpr-toolbar")
+      : null;
+    board?.querySelector(".mdpr-part-actions")?.remove();
     if (canEdit(res)) {
       const actions = document.createElement("div");
       actions.className = "mdpr-part-actions";
       const add = document.createElement("button");
       add.type = "button";
       add.className = "mdpr-add-part";
-      add.textContent = "Add part";
+      add.innerHTML = '<svg class="m-ico m-phone-only" aria-hidden="true"><use href="#i-plus"></use></svg><span>Add part</span>';
       add.addEventListener("click", () => openPartModal(null, res));
       actions.appendChild(add);
-      cards.appendChild(actions);
+      (board || cards).appendChild(actions);
     }
 
     const rows = res.rows || [];
@@ -416,11 +463,17 @@ window.MachineDprPage = (() => {
       const empty = document.createElement("div");
       empty.className = "mdpr-empty";
       const shown = displayDate(res.date);
-      empty.textContent = `No parts saved for ${shown}.`;
+      if (isPhone()) {
+        empty.innerHTML =
+          '<svg class="m-ico m-ico--40" aria-hidden="true"><use href="#i-inbox"></use></svg>' +
+          `<p>No parts saved for ${shown}.</p>`;
+      } else {
+        empty.textContent = `No parts saved for ${shown}.`;
+      }
       const latest = String(res.latestDate || "");
       if (latest && latest !== String(res.date || "")) {
-        empty.appendChild(document.createElement("br"));
-        const note = document.createElement("span");
+        if (!isPhone()) empty.appendChild(document.createElement("br"));
+        const note = document.createElement(isPhone() ? "p" : "span");
         note.textContent = `Parts for this machine were last saved on ${displayDate(latest)}.`;
         empty.appendChild(note);
         const jump = document.createElement("button");
@@ -553,6 +606,10 @@ window.MachineDprPage = (() => {
           <span class="mdpr-detail-value mdpr-detail-value--text">${escapeHtml(formatAny(row.toolNo))}</span>
         </div>
       `;
+      auxMetrics.querySelectorAll(".mdpr-detail-card").forEach((tile) => {
+        const v = tile.querySelector(".mdpr-detail-value")?.textContent.trim();
+        if (!v || v === "—" || v === "-") tile.classList.add("is-empty");
+      });
 
       const remWrap = document.createElement("div");
       remWrap.className = "mdpr-remarks-box";
@@ -564,6 +621,7 @@ window.MachineDprPage = (() => {
       remField.className = "mdpr-remarks-read";
       remField.textContent = row.remarks ? String(row.remarks) : "—";
       remWrap.appendChild(remField);
+      if (!row.remarks) remWrap.classList.add("is-empty");
 
       const opField = document.createElement("label");
       opField.className = "mdpr-field";
@@ -585,6 +643,7 @@ window.MachineDprPage = (() => {
       syncBadge();
       cards.appendChild(card);
     });
+    if (window.PhoneUI) PhoneUI.stagger(cards, ".mdpr-card");
   }
 
   function applyViewOnlyStatus(res) {

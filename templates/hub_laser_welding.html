@@ -52,51 +52,63 @@
         </label>
         <button type="button" class="ti-btn ti-btn-sm" id="lw-track-refresh">Refresh</button>
       </div>
-      <div id="lw-reports-toolbar-tools" class="lw-reports-toolbar-tools" hidden>
-        <label class="lw-track-filter lw-track-filter--inline">
-          <span>Report</span>
-          <select id="lw-report-view" class="ti-input lw-track-select" aria-label="Report view">
-            <!-- <option value="pipeline">Pipeline</option> -->
-            <!-- <option value="capacity">Capacity</option> -->
-            <!-- <option value="actions">Actions</option> -->
-            <option value="history">Activity</option>
-            <option value="stock">Stock</option>
-            <option value="qa">QA</option>
-            <option value="scrap">Scrap</option>
-          </select>
-        </label>
-        <div id="lw-history-toolbar-filters" class="lw-history-toolbar-filters" hidden>
-          <label id="lw-report-date-from" class="lw-track-filter lw-track-filter--inline">
-            <span>From</span>
-            <input type="date" id="lw-history-from" class="ti-input" />
-          </label>
-          <label id="lw-report-date-to" class="lw-track-filter lw-track-filter--inline">
-            <span>To</span>
-            <input type="date" id="lw-history-to" class="ti-input" />
-          </label>
-          <label id="lw-report-step-filter" class="lw-track-filter lw-track-filter--inline">
-            <span>Step</span>
-            <select id="lw-history-step" class="ti-input lw-track-select">
-              <option value="">All steps</option>
-              <option value="inspection">Inspection</option>
-              <option value="sub_assembly">Sub-Assembly</option>
-              <option value="sa_cleaning">SA Inspection</option>
-              <option value="sa_rework">SA Re-Work</option>
-              <option value="laser_welding">Laser Welding</option>
-              <option value="lw_cleaning">LW Cleaning</option>
-              <option value="lw_inspection">LW Inspection</option>
-              <option value="lw_rework">LW Re-Work</option>
-              <option value="packing">Packing</option>
+      <div id="lw-reports-toolbar-tools" class="lw-reports-toolbar-tools m-lw-rpt-bar" hidden>
+        <div class="m-lw-rpt-grid">
+          <label class="m-lw-rpt-field m-lw-rpt-field--report lw-track-filter lw-track-filter--inline">
+            <span class="m-lw-rpt-label">Report</span>
+            <select id="lw-report-view" class="ti-input lw-track-select m-lw-rpt-control" aria-label="Report view">
+              <!-- <option value="pipeline">Pipeline</option> -->
+              <!-- <option value="capacity">Capacity</option> -->
+              <!-- <option value="actions">Actions</option> -->
+              <option value="history">Activity</option>
+              <option value="stock">Stock</option>
               <option value="qa">QA</option>
+              <option value="scrap">Scrap</option>
             </select>
           </label>
-          <label class="lw-track-filter lw-track-filter--inline lw-track-filter--search">
-            <span>Search</span>
-            <input type="search" id="lw-history-search" class="ti-input" placeholder="Part, lot, operator…" autocomplete="off" />
-          </label>
-          <button type="button" class="ti-btn ti-btn-sm" id="lw-history-refresh">Refresh</button>
-          <button type="button" class="ti-btn ti-btn-sm" id="lw-history-export" title="Export report">Export</button>
-          <span id="lw-report-count" class="lw-track-history-count"></span>
+          <div id="lw-history-toolbar-filters" class="lw-history-toolbar-filters m-lw-rpt-filters" hidden>
+            <label id="lw-report-step-filter" class="m-lw-rpt-field m-lw-rpt-field--step lw-track-filter lw-track-filter--inline">
+              <span class="m-lw-rpt-label">Step</span>
+              <select id="lw-history-step" class="ti-input lw-track-select m-lw-rpt-control">
+                <option value="">All steps</option>
+                <option value="inspection">Inspection</option>
+                <option value="sub_assembly">Sub-Assembly</option>
+                <option value="sa_cleaning">SA Inspection</option>
+                <option value="sa_rework">SA Re-Work</option>
+                <option value="laser_welding">Laser Welding</option>
+                <option value="lw_cleaning">LW Cleaning</option>
+                <option value="lw_inspection">LW Inspection</option>
+                <option value="lw_rework">LW Re-Work</option>
+                <option value="packing">Packing</option>
+                <option value="qa">QA</option>
+              </select>
+            </label>
+            <label id="lw-report-date-from" class="m-lw-rpt-field m-lw-rpt-field--from lw-track-filter lw-track-filter--inline">
+              <span class="m-lw-rpt-label">From</span>
+              <input type="date" id="lw-history-from" class="ti-input m-lw-rpt-control" />
+            </label>
+            <label id="lw-report-date-to" class="m-lw-rpt-field m-lw-rpt-field--to lw-track-filter lw-track-filter--inline">
+              <span class="m-lw-rpt-label">To</span>
+              <input type="date" id="lw-history-to" class="ti-input m-lw-rpt-control" />
+            </label>
+            <div class="m-lw-rpt-search-row">
+              <label class="m-lw-rpt-field m-lw-rpt-field--search" for="lw-history-search">
+                <span class="m-lw-rpt-search-wrap">
+                  <svg class="m-lw-rpt-search-ico" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+                  <input type="search" id="lw-history-search" class="ti-input m-lw-rpt-control m-lw-rpt-search-input" placeholder="Part, lot, operator…" autocomplete="off" />
+                </span>
+              </label>
+              <button type="button" class="ti-btn ti-btn-sm m-lw-rpt-btn m-lw-rpt-btn--run" id="lw-history-refresh" title="Refresh report" aria-label="Refresh report">
+                <svg class="m-ico m-ico--16" aria-hidden="true" focusable="false"><use href="#i-refresh"/></svg>
+                <span class="m-lw-rpt-btn-text">Refresh</span>
+              </button>
+              <button type="button" class="ti-btn ti-btn-sm m-lw-rpt-btn m-lw-rpt-btn--export" id="lw-history-export" title="Export report" aria-label="Export report">
+                <svg class="m-ico m-ico--16" aria-hidden="true" focusable="false"><use href="#i-download"/></svg>
+                <span class="m-lw-rpt-btn-text">Export</span>
+              </button>
+            </div>
+            <span id="lw-report-count" class="lw-track-history-count m-lw-rpt-count"></span>
+          </div>
         </div>
       </div>
       <label class="lw-date-label" for="lw-work-date">Date</label>

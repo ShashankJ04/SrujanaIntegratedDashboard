@@ -5211,6 +5211,7 @@ window.LaserWeldingPage = (() => {
     if (fromInput) fromInput.disabled = isStock;
     if (toInput) toInput.disabled = isStock;
     if (stepInput) stepInput.disabled = isStock;
+    if (onReports && !isStock) ensureHistoryDateDefaults();
   }
 
   const LW_REPORT_EXPORT_NAMES = {
@@ -5387,6 +5388,30 @@ window.LaserWeldingPage = (() => {
     host.innerHTML = reportGridLoadingHtml(message);
   }
 
+  const REPORT_TIMEOUT_MS = 15000;
+
+  function fetchReport(url) {
+    let timer;
+    const timeout = new Promise((_, reject) => {
+      timer = setTimeout(
+        () => reject(new Error('The report is taking too long to load. Check the connection, then try again.')),
+        REPORT_TIMEOUT_MS,
+      );
+    });
+    return Promise.race([apiFetch(url), timeout]).finally(() => clearTimeout(timer));
+  }
+
+  function showReportGridError(hostSel, message) {
+    const host = typeof hostSel === 'string' ? $(hostSel) : hostSel;
+    if (!host) return;
+    const ico = (name, size) => (window.PhoneUI ? window.PhoneUI.icon(name, { size, cls: 'm-phone-only' }) : '');
+    host.innerHTML = `<div class="lw-track-empty lw-report-error" role="alert">
+      ${ico('alert-circle', 40)}
+      <p>${escapeHtml(message)}</p>
+      <button type="button" class="ti-btn ti-btn-outline ti-btn-sm lw-report-retry" data-lw-report-retry>${ico('refresh', 16)}Retry</button>
+    </div>`;
+  }
+
   function ensureHistoryDateDefaults() {
     const fromEl = $('#lw-history-from');
     const toEl = $('#lw-history-to');
@@ -5424,7 +5449,7 @@ window.LaserWeldingPage = (() => {
     destroyHistoryGrid();
     showReportGridLoading(host, 'Loading activity report…');
     try {
-      const data = await apiFetch('/api/laser-welding/reports/action-history?' + historyQueryParams());
+      const data = await fetchReport('/api/laser-welding/reports/action-history?' + historyQueryParams());
       if (seq !== _historyLoadSeq) return;
       if (_tab !== 'reports' || _trackReportView !== 'history') return;
       _actionHistoryRows = data.rows || [];
@@ -5432,11 +5457,8 @@ window.LaserWeldingPage = (() => {
     } catch (err) {
       if (seq !== _historyLoadSeq) return;
       console.error(err);
-      setTrackError(err.message || 'Failed to load action history');
       destroyHistoryGrid();
-      if (host) {
-        host.innerHTML = '<div class="lw-track-empty">Failed to load history</div>';
-      }
+      showReportGridError(host, err.message || 'Could not load the activity report.');
     } finally {
       if (seq === _historyLoadSeq) _historyLoading = false;
     }
@@ -5599,15 +5621,13 @@ window.LaserWeldingPage = (() => {
       const params = new URLSearchParams();
       if (_historySearch.trim()) params.set('q', _historySearch.trim());
       const qs = params.toString();
-      const data = await apiFetch('/api/laser-welding/reports/stock' + (qs ? '?' + qs : ''));
+      const data = await fetchReport('/api/laser-welding/reports/stock' + (qs ? '?' + qs : ''));
       _stockRows = data.rows || [];
       renderStockReportGrid();
     } catch (err) {
       console.error(err);
-      setTrackError(err.message || 'Failed to load stock report');
       _stockGrid = destroyLwReportGrid(_stockGrid, '#lw-track-stock-grid');
-      const stockHost = $('#lw-track-stock-grid');
-      if (stockHost) stockHost.innerHTML = '<div class="lw-track-empty">Failed to load stock</div>';
+      showReportGridError('#lw-track-stock-grid', err.message || 'Could not load the stock report.');
     } finally {
       _stockLoading = false;
     }
@@ -5636,15 +5656,13 @@ window.LaserWeldingPage = (() => {
     _qaGrid = destroyLwReportGrid(_qaGrid, '#lw-track-qa-grid');
     showReportGridLoading('#lw-track-qa-grid', 'Loading QA report…');
     try {
-      const data = await apiFetch('/api/laser-welding/reports/qa-history?' + historyQueryParams());
+      const data = await fetchReport('/api/laser-welding/reports/qa-history?' + historyQueryParams());
       _qaRows = (data.rows || []).map(mapDatedReportRowForGrid);
       renderQaHistoryGrid();
     } catch (err) {
       console.error(err);
-      setTrackError(err.message || 'Failed to load QA history');
       _qaGrid = destroyLwReportGrid(_qaGrid, '#lw-track-qa-grid');
-      const qaHost = $('#lw-track-qa-grid');
-      if (qaHost) qaHost.innerHTML = '<div class="lw-track-empty">Failed to load QA history</div>';
+      showReportGridError('#lw-track-qa-grid', err.message || 'Could not load the QA report.');
     } finally {
       _qaLoading = false;
     }
@@ -5673,15 +5691,13 @@ window.LaserWeldingPage = (() => {
     _scrapGrid = destroyLwReportGrid(_scrapGrid, '#lw-track-scrap-grid');
     showReportGridLoading('#lw-track-scrap-grid', 'Loading scrap report…');
     try {
-      const data = await apiFetch('/api/laser-welding/reports/scrap-history?' + historyQueryParams());
+      const data = await fetchReport('/api/laser-welding/reports/scrap-history?' + historyQueryParams());
       _scrapRows = (data.rows || []).map(mapDatedReportRowForGrid);
       renderScrapHistoryGrid();
     } catch (err) {
       console.error(err);
-      setTrackError(err.message || 'Failed to load scrap history');
       _scrapGrid = destroyLwReportGrid(_scrapGrid, '#lw-track-scrap-grid');
-      const scrapHost = $('#lw-track-scrap-grid');
-      if (scrapHost) scrapHost.innerHTML = '<div class="lw-track-empty">Failed to load scrap history</div>';
+      showReportGridError('#lw-track-scrap-grid', err.message || 'Could not load the scrap report.');
     } finally {
       _scrapLoading = false;
     }
@@ -6784,6 +6800,32 @@ window.LaserWeldingPage = (() => {
     return isGridTab() || SA_TABS.has(_tab) || ASM_TABS.has(_tab) || _tab === 'trays_carton';
   }
 
+  function syncPhoneAddBtn(work) {
+    const nav = document.querySelector('#lw-root .m-lw-nav');
+    let btn = document.getElementById('lwPhoneAddTop');
+    const show = work && canPhoneAdd() && phoneLw();
+    if (!show) {
+      btn?.remove();
+      return;
+    }
+    const label = _tab === 'trays_carton' ? 'Add mapping' : 'Add part';
+    if (!btn && nav) {
+      btn = document.createElement('button');
+      btn.type = 'button';
+      btn.id = 'lwPhoneAddTop';
+      btn.className = 'm-lw-icon m-lw-add-top';
+      btn.setAttribute('aria-label', label);
+      nav.appendChild(btn);
+    }
+    if (btn) {
+      btn.setAttribute('aria-label', label);
+      btn.title = label;
+      if (!btn.querySelector('.m-ico') && window.PhoneUI) {
+        btn.innerHTML = PhoneUI.icon('plus', { size: 20 });
+      }
+    }
+  }
+
   function renderPhoneList() {
     const list = $('#lwPhoneList');
     const root = $('#lw-root');
@@ -6810,6 +6852,7 @@ window.LaserWeldingPage = (() => {
     const deskSearch = $('#lw-grid-search');
     if (search && deskSearch && document.activeElement !== search) search.value = deskSearch.value || '';
     if (searchBtn) searchBtn.hidden = !work;
+    if (stepBtn) stepBtn.hidden = false;
     if (!work && search) {
       search.hidden = true;
       searchBtn?.setAttribute('aria-expanded', 'false');
@@ -6817,6 +6860,7 @@ window.LaserWeldingPage = (() => {
     }
     const meta = $('#lwPhoneMeta');
     if (meta) meta.hidden = !work;
+    syncPhoneAddBtn(work);
     const count = $('#lwPhoneCount');
     const src = $('#lw-item-count');
     if (count && src) count.textContent = src.textContent || '—';
@@ -6930,20 +6974,15 @@ window.LaserWeldingPage = (() => {
     }
 
     if ((_loading || _saLoading || _asmLoading) && !cards.length) {
-      list.innerHTML = '<p class="m-list-empty">Loading…</p>';
+      list.innerHTML = PhoneUI.skeletonHtml(3);
       return;
     }
     list.innerHTML = cards.length
       ? cards.join('')
-      : '<p class="m-list-empty">Nothing for this step yet.</p>';
-    if (canPhoneAdd()) {
-      const add = document.createElement('button');
-      add.type = 'button';
-      add.className = 'm-sheet-cta m-lw-add';
-      add.id = 'lwPhoneAdd';
-      add.textContent = _tab === 'trays_carton' ? 'Add mapping' : 'Add part';
-      list.appendChild(add);
-    }
+      : PhoneUI.emptyHtml(canPhoneAdd()
+        ? 'Nothing at this step for the selected date. Add a part to start.'
+        : 'Nothing at this step for the selected date.');
+    if (cards.length && window.PhoneUI) PhoneUI.stagger(list);
   }
 
   function stampPhoneLabels(root) {
@@ -7100,7 +7139,7 @@ window.LaserWeldingPage = (() => {
   }
 
   function onPhoneListClick(e) {
-    if (e.target.closest('#lwPhoneAdd')) {
+    if (e.target.closest('#lwPhoneAdd, #lwPhoneAddTop')) {
       openPhoneAdd();
       return;
     }
@@ -7173,7 +7212,7 @@ window.LaserWeldingPage = (() => {
       desk.value = search.value || '';
       desk.dispatchEvent(new Event('input', { bubbles: true }));
     });
-    $('#lwPhoneList')?.addEventListener('click', onPhoneListClick);
+    root.addEventListener('click', onPhoneListClick);
     $('#lwPhoneSheetClose')?.addEventListener('click', () => closeLwSheet('#lwPhoneSheet'));
     $('#lwPhoneSheetBackdrop')?.addEventListener('click', () => closeLwSheet('#lwPhoneSheet'));
     window.matchMedia('(max-width: 768px)').addEventListener('change', () => renderPhoneList());
@@ -7281,6 +7320,9 @@ window.LaserWeldingPage = (() => {
     });
     $('#lw-report-view')?.addEventListener('change', e => setTrackReportView(e.target.value));
     $('#lw-history-refresh')?.addEventListener('click', () => reloadActiveReport({ force: true }));
+    $('#lw-reports-panel')?.addEventListener('click', e => {
+      if (e.target.closest('[data-lw-report-retry]')) reloadActiveReport({ force: true });
+    });
     $('#lw-history-export')?.addEventListener('click', () => exportActiveReportExcel());
     $('#lw-history-from')?.addEventListener('change', e => {
       _historyFrom = e.target.value || '';

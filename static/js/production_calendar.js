@@ -273,7 +273,7 @@
       if (on) {
         if (root) root.hidden = true;
         list.hidden = false;
-        list.innerHTML = '<div class="m-list-empty">Loading…</div>';
+        list.innerHTML = PhoneUI.skeletonHtml(3);
         return;
       }
       return;
@@ -894,10 +894,21 @@
     }
   }
 
+  function paintCalKpiPct(pct) {
+    const n = Math.max(0, Math.min(100, Number(pct) || 0));
+    const label = (Number.isFinite(pct) ? Number(pct).toFixed(1) : '0') + '%';
+    const pctEl = document.getElementById('dc-kpi-dispatch-pct');
+    const fillEl = document.getElementById('dc-kpi-progress-fill');
+    if (pctEl) pctEl.textContent = label;
+    document.querySelectorAll('[data-cal-kpi-pct]').forEach((el) => {
+      el.textContent = label;
+    });
+    if (fillEl) fillEl.style.width = n + '%';
+  }
+
   function updateProductionKpi(payload) {
     const plannedEl = document.getElementById('dc-kpi-dispatch-total-so');
     const producedEl = document.getElementById('dc-kpi-dispatch-qty');
-    const pctEl = document.getElementById('dc-kpi-dispatch-pct');
     const balanceEl = document.getElementById('dc-kpi-production-balance');
     if (!plannedEl || typeof window.Hub === 'undefined' || !window.Hub.utils) return;
 
@@ -910,7 +921,7 @@
       const pct = planned > 0 ? (produced / planned) * 100 : 0;
       plannedEl.textContent = fmt(planned);
       if (producedEl) producedEl.textContent = fmt(produced);
-      if (pctEl) pctEl.textContent = (Number.isFinite(pct) ? pct.toFixed(1) : '0') + '%';
+      paintCalKpiPct(pct);
       if (balanceEl) balanceEl.textContent = fmt(balance);
       return;
     }
@@ -927,7 +938,7 @@
         const pct = planned > 0 ? (produced / planned) * 100 : 0;
         plannedEl.textContent = fmt(planned);
         if (producedEl) producedEl.textContent = fmt(produced);
-        if (pctEl) pctEl.textContent = (Number.isFinite(pct) ? pct.toFixed(1) : '0') + '%';
+        paintCalKpiPct(pct);
         if (balanceEl) balanceEl.textContent = fmt(balance);
         break;
       }
@@ -1212,7 +1223,6 @@
   function bindPhoneChrome(reload) {
     const section = document.getElementById('section-production-calendar');
     if (!section) return;
-    const searchBtn = section.querySelector('#calSearchBtn');
     const sortMenu = section.querySelector('#calSortMenu');
     const scope = section.querySelector('#calScope');
     if (scope && scope.dataset.bound !== '1') {
@@ -1226,15 +1236,7 @@
         if (root && _lastPayload) renderCalendar(root, _lastPayload);
       });
     }
-    if (searchBtn && searchBtn.dataset.bound !== '1') {
-      searchBtn.dataset.bound = '1';
-      searchBtn.addEventListener('click', () => {
-        const open = !section.classList.contains('is-search-open');
-        section.classList.toggle('is-search-open', open);
-        searchBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
-        if (open) section.querySelector('#dispatch-calendar-search')?.focus();
-      });
-    }
+    if (window.PhoneUI?.bindCalSearchLens) window.PhoneUI.bindCalSearchLens(section);
     if (sortMenu && sortMenu.dataset.bound !== '1') {
       sortMenu.dataset.bound = '1';
       sortMenu.addEventListener('click', (e) => {
@@ -1460,11 +1462,9 @@
       month.className = 'm-cal-month';
       month.textContent = `Month ${fmtNum(planned) || '—'} planned · ${fmtNum(row[PRODUCED_QTY]) || '—'} produced`;
       article.appendChild(month);
-      const moreBtn = document.createElement('button');
-      moreBtn.type = 'button';
-      moreBtn.className = 'm-cal-details';
-      moreBtn.setAttribute('aria-expanded', 'false');
-      moreBtn.textContent = 'Part & RM';
+      const moreTpl = document.createElement('template');
+      moreTpl.innerHTML = PhoneUI.detailsBtnHtml(false);
+      const moreBtn = moreTpl.content.firstElementChild;
       const moreWrap = document.createElement('div');
       moreWrap.className = 'm-tool-more-wrap';
       const more = document.createElement('dl');
@@ -1492,13 +1492,16 @@
         const open = !article.classList.contains('is-open');
         article.classList.toggle('is-open', open);
         moreBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
-        moreBtn.textContent = open ? 'Hide details' : 'Part & RM';
       });
-      article.appendChild(moreBtn);
+      const foot = document.createElement('div');
+      foot.className = 'm-tool-row__foot';
+      foot.appendChild(moreBtn);
+      article.appendChild(foot);
       article.appendChild(moreWrap);
       list.appendChild(article);
     });
     list.scrollTop = scroll;
+    if (window.PhoneUI) PhoneUI.stagger(list);
   }
 
   function renderCalendar(root, payload) {

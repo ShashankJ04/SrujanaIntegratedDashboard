@@ -1,15 +1,15 @@
 <!-- Hub Inventory — scroll inside grid so horizontal bar stays at bottom of view -->
 <div class="ti-hub-section-fill ti-hub-inventory">
   <div class="ti-flex-between ti-mb-12 ti-hub-inventory__toolbar" style="flex-wrap:wrap;gap:12px;flex-shrink:0">
-    <div class="ti-flex ti-gap-12" style="align-items:center">
+    <div class="ti-flex ti-gap-12 ti-hub-inventory__toolbar-head m-desk-only" style="align-items:center">
       <span style="font-size:24px">📦</span>
       <h2 style="font-size:18px;font-weight:800;color:var(--ti-text-bright);margin:0">Inventory Report</h2>
-      <span id="inventory-pending-hint" class="ti-inventory-pending-hint" hidden>Pending parts only (balance production qty &gt; 0)</span>
-      <span id="inventory-excess-hint" class="ti-inventory-pending-hint" hidden>Excess production parts only (balance production qty &lt; 0 and produced qty &gt; 0)</span>
-      <button id="hard-refresh-btn" type="button" class="ti-btn-icon" title="Hard refresh data" style="font-size:18px">⟳</button>
     </div>
-    <div class="ti-flex ti-gap-12 ti-hub-inventory__actions" style="align-items:center">
-      <div class="ti-hub-inventory__period" id="inventory-period-filters">
+    <span id="inventory-pending-hint" class="ti-inventory-pending-hint m-inv-hint" hidden>Pending parts only (balance production qty &gt; 0)</span>
+    <span id="inventory-excess-hint" class="ti-inventory-pending-hint m-inv-hint" hidden>Excess production parts only (balance production qty &lt; 0 and produced qty &gt; 0)</span>
+    <div class="m-inv-toolbar">
+      <input type="month" id="invPhoneMonth" class="m-inv-month m-phone-only" tabindex="-1" aria-hidden="true" hidden />
+      <div class="ti-hub-inventory__period m-desk-only" id="inventory-period-filters">
         <div class="ti-dc-week-filter" role="group" aria-label="Inventory month">
           <span class="ti-dc-week-filter-label" id="inventory-month-lbl">Month</span>
           <div class="ti-period-select">
@@ -60,14 +60,23 @@
           </div>
         </div>
       </div>
-      <span id="inventory-archive-hint" class="ti-inventory-pending-hint" hidden>Archived snapshot — read only</span>
-      <input id="global-search" class="ti-input sg-search ti-dc-toolbar-search" type="search" placeholder="Search all columns…" autocomplete="off" aria-label="Search all columns">
-      <button id="export-btn" class="ti-btn ti-btn-success ti-btn-sm"><span class="m-export-long">Export to Excel</span><span class="m-export-short">Export</span></button>
-      <div class="m-phone-only" id="invSortWrap">
-        <button type="button" class="m-sort-btn" id="invSortBtn" aria-expanded="false" aria-controls="invSortMenu" aria-label="Sort">
-          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4v16"/><path d="M3 8l4-4 4 4"/><path d="M17 20V4"/><path d="M13 16l4 4 4-4"/></svg>
+      <span id="inventory-archive-hint" class="ti-inventory-pending-hint m-inv-hint" hidden>Archived snapshot — read only</span>
+      <div class="m-inv-search-row">
+        <input id="global-search" class="ti-input sg-search ti-dc-toolbar-search" type="search" placeholder="Search all columns…" autocomplete="off" aria-label="Search all columns">
+        <div class="m-phone-only" id="invSortWrap">
+          <button type="button" class="m-sort-btn m-icon-btn" id="invSortBtn" aria-expanded="false" aria-controls="invSortMenu" aria-label="Sort">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4v16"/><path d="M3 8l4-4 4 4"/><path d="M17 20V4"/><path d="M13 16l4 4 4-4"/></svg>
+          </button>
+          <div class="m-sort-menu" id="invSortMenu" hidden role="group" aria-label="Sort inventory"></div>
+        </div>
+        <button type="button" id="invPeriodBtn" class="m-icon-btn m-phone-only" aria-haspopup="dialog" aria-controls="invPeriodSheet" aria-expanded="false" aria-label="Month and year" title="Month & year">
+          <svg class="m-ico" aria-hidden="true"><use href="#i-calendar"></use></svg>
         </button>
-        <div class="m-sort-menu" id="invSortMenu" hidden role="group" aria-label="Sort inventory"></div>
+        <button id="export-btn" class="ti-btn ti-btn-success ti-btn-sm m-export-btn m-icon-btn" aria-label="Export to Excel"><span class="m-export-long">Export to Excel</span><span class="m-export-short m-desk-only">Export</span><svg class="m-ico m-phone-only" aria-hidden="true"><use href="#i-download"></use></svg></button>
+        <button id="hard-refresh-btn" type="button" class="m-icon-btn" title="Hard refresh data" aria-label="Hard refresh data">
+          <svg class="m-ico m-phone-only" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-refresh"/></svg>
+          <span class="m-desk-only" aria-hidden="true">⟳</span>
+        </button>
       </div>
     </div>
   </div>
@@ -80,7 +89,28 @@
   <div id="invPhoneList" class="m-tool-list" hidden></div>
 </div>
 
-
+<div id="invPeriodSheet" class="m-sheet dpr-hidden" hidden>
+  <button type="button" class="m-sheet__backdrop" id="invPeriodSheetBackdrop" aria-label="Close period picker"></button>
+  <div class="m-sheet__panel" role="dialog" aria-modal="true" aria-labelledby="invPeriodSheetTitle">
+    <div class="m-sheet__grab" aria-hidden="true"></div>
+    <div class="m-sheet__head">
+      <h3 id="invPeriodSheetTitle">Month &amp; year</h3>
+      <button type="button" class="m-sheet-x" id="invPeriodSheetClose" aria-label="Close">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+    </div>
+    <div class="m-sheet__body m-inv-period-body">
+      <div class="m-inv-period-cal">
+        <div class="m-inv-period-cal__year">
+          <button type="button" class="m-inv-period-cal__nav" id="invPeriodYearPrev" aria-label="Previous year">‹</button>
+          <span class="m-inv-period-cal__year-lbl" id="invPeriodYearLabel" aria-live="polite">2026</span>
+          <button type="button" class="m-inv-period-cal__nav" id="invPeriodYearNext" aria-label="Next year">›</button>
+        </div>
+        <div class="m-inv-period-months" id="invPeriodMonthGrid" role="grid" aria-label="Month"></div>
+      </div>
+    </div>
+  </div>
+</div>
 
 <script>
 (function() {
@@ -192,8 +222,7 @@
           o.classList.toggle('is-selected', o === opt);
         });
         closeAllInventoryPeriodMenus();
-        DataTable.setExternalState({ page: 1 });
-        reload();
+        applyInventoryPeriod(year, month);
       });
     });
   }
@@ -217,6 +246,178 @@
       }
       inventoryPeriodDefaultsSet = true;
     }
+    bindInvPhoneMonth();
+    bindInvPeriodSheet();
+    updateInvPeriodBtnLabel();
+  }
+
+  function syncInvPhoneMonthFromPickers() {
+    const phone = document.getElementById('invPhoneMonth');
+    const p = getInventoryPeriod();
+    if (!phone || !p) return;
+    const val = p.year + '-' + String(p.month).padStart(2, '0');
+    if (phone.value !== val) phone.value = val;
+  }
+
+  function bindInvPhoneMonth() {
+    const phone = document.getElementById('invPhoneMonth');
+    if (!phone || phone.dataset.bound === '1') return;
+    phone.dataset.bound = '1';
+    syncInvPhoneMonthFromPickers();
+    phone.addEventListener('change', function() {
+      if (!phone.value) return;
+      const parts = phone.value.split('-').map(Number);
+      const year = parts[0];
+      const month = parts[1];
+      if (!month || !year || isFutureInventoryPeriod(year, month)) {
+        syncInvPhoneMonthFromPickers();
+        return;
+      }
+      applyInventoryPeriod(year, month);
+    });
+  }
+
+  const INV_MONTH_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+  function getInventoryPeriodMenus() {
+    const root = document.getElementById('inventory-period-filters');
+    if (!root) return { yearMenu: null, monthMenu: null };
+    return {
+      yearMenu: root.querySelector('ul.ti-period-select__menu[aria-labelledby="inventory-year-lbl"]'),
+      monthMenu: root.querySelector('ul.ti-period-select__menu[aria-labelledby="inventory-month-lbl"]'),
+    };
+  }
+
+  function inventoryMonthOptions(monthMenu) {
+    const months = monthMenu
+      ? [...monthMenu.querySelectorAll('.ti-period-select__option')].map((o) => ({
+          value: Number(o.dataset.value),
+          label: o.textContent.trim(),
+        }))
+      : [];
+    if (months.length) return months;
+    return INV_MONTH_SHORT.map((label, i) => ({ value: i + 1, label }));
+  }
+
+  function invPeriodYearBounds() {
+    const { yearMenu } = getInventoryPeriodMenus();
+    const years = yearMenu
+      ? [...yearMenu.querySelectorAll('.ti-period-select__option')].map((o) => Number(o.dataset.value)).filter(Number.isFinite)
+      : [];
+    const nowY = new Date().getFullYear();
+    const min = years.length ? Math.min(...years) : 2020;
+    const max = Math.min(years.length ? Math.max(...years) : nowY, nowY);
+    return { min, max };
+  }
+
+  function ensureInvPeriodSheetPortaled() {
+    const sheet = document.getElementById('invPeriodSheet');
+    if (sheet && sheet.parentElement !== document.body) document.body.appendChild(sheet);
+  }
+
+  function updateInvPeriodBtnLabel() {
+    const btn = document.getElementById('invPeriodBtn');
+    const p = getInventoryPeriod();
+    if (!btn || !p) return;
+    const label = (INV_MONTH_SHORT[p.month - 1] || String(p.month)) + ' ' + p.year;
+    btn.title = label;
+    btn.setAttribute('aria-label', 'Period: ' + label);
+  }
+
+  function applyInventoryPeriod(year, month) {
+    if (!month || !year || isFutureInventoryPeriod(year, month)) return;
+    setInventoryPeriodValue('inventory-month', month);
+    setInventoryPeriodValue('inventory-year', year);
+    syncInvPhoneMonthFromPickers();
+    updateInvPeriodBtnLabel();
+    DataTable.setExternalState({ page: 1 });
+    reload();
+  }
+
+  let invPeriodSheetYear = null;
+
+  function closeInvPeriodSheet() {
+    const sheet = document.getElementById('invPeriodSheet');
+    const btn = document.getElementById('invPeriodBtn');
+    if (!sheet) return;
+    sheet.hidden = true;
+    sheet.classList.add('dpr-hidden');
+    if (btn) btn.setAttribute('aria-expanded', 'false');
+  }
+
+  function openInvPeriodSheet() {
+    const sheet = document.getElementById('invPeriodSheet');
+    const btn = document.getElementById('invPeriodBtn');
+    if (!sheet) return;
+    ensureInvPeriodSheetPortaled();
+    const { monthMenu } = getInventoryPeriodMenus();
+    const p = getInventoryPeriod() || { year: new Date().getFullYear(), month: new Date().getMonth() + 1 };
+    invPeriodSheetYear = p.year;
+    renderInvPeriodSheet(monthMenu, p.year, p.month);
+    sheet.hidden = false;
+    sheet.classList.remove('dpr-hidden');
+    if (btn) btn.setAttribute('aria-expanded', 'true');
+  }
+
+  function renderInvPeriodSheet(monthMenu, year, selectedMonth) {
+    const months = inventoryMonthOptions(monthMenu);
+    const monthGrid = document.getElementById('invPeriodMonthGrid');
+    const yearLbl = document.getElementById('invPeriodYearLabel');
+    const prevBtn = document.getElementById('invPeriodYearPrev');
+    const nextBtn = document.getElementById('invPeriodYearNext');
+    if (!monthGrid) return;
+    const bounds = invPeriodYearBounds();
+    if (yearLbl) yearLbl.textContent = String(year);
+    if (prevBtn) prevBtn.disabled = year <= bounds.min;
+    if (nextBtn) nextBtn.disabled = year >= bounds.max;
+    monthGrid.innerHTML = months.map((m) => {
+      const disabled = isFutureInventoryPeriod(year, m.value);
+      const on = m.value === selectedMonth ? ' is-on' : '';
+      const dis = disabled ? ' disabled' : '';
+      return '<button type="button" class="m-inv-period-month' + on + '"' + dis + ' data-month="' + m.value + '" role="gridcell" aria-selected="' + (on ? 'true' : 'false') + '">' + m.label + '</button>';
+    }).join('');
+  }
+
+  function shiftInvPeriodSheetYear(delta) {
+    const bounds = invPeriodYearBounds();
+    const next = (invPeriodSheetYear || bounds.max) + delta;
+    if (next < bounds.min || next > bounds.max) return;
+    invPeriodSheetYear = next;
+    const { monthMenu } = getInventoryPeriodMenus();
+    const p = getInventoryPeriod();
+    renderInvPeriodSheet(monthMenu, invPeriodSheetYear, p ? p.month : 1);
+  }
+
+  function bindInvPeriodSheet() {
+    const sheet = document.getElementById('invPeriodSheet');
+    const openBtn = document.getElementById('invPeriodBtn');
+    if (!sheet || !openBtn || openBtn.dataset.invPeriodBound === '1') return;
+    openBtn.dataset.invPeriodBound = '1';
+    ensureInvPeriodSheetPortaled();
+
+    openBtn.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      openInvPeriodSheet();
+    });
+    document.getElementById('invPeriodSheetClose')?.addEventListener('click', closeInvPeriodSheet);
+    document.getElementById('invPeriodSheetBackdrop')?.addEventListener('click', closeInvPeriodSheet);
+
+    document.getElementById('invPeriodYearPrev')?.addEventListener('click', () => shiftInvPeriodSheetYear(-1));
+    document.getElementById('invPeriodYearNext')?.addEventListener('click', () => shiftInvPeriodSheetYear(1));
+
+    document.getElementById('invPeriodMonthGrid')?.addEventListener('click', (e) => {
+      const pick = e.target.closest('[data-month]');
+      if (!pick || pick.disabled) return;
+      const month = Number(pick.getAttribute('data-month'));
+      const year = invPeriodSheetYear || (getInventoryPeriod() && getInventoryPeriod().year) || new Date().getFullYear();
+      applyInventoryPeriod(year, month);
+      closeInvPeriodSheet();
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && sheet && !sheet.hidden) closeInvPeriodSheet();
+    });
   }
 
   function updateInventoryPeriodUi(meta) {
@@ -316,10 +517,11 @@
     const names = new Set(cols.map((c) => c.name));
     paintInvSort(cols);
     if (!rows || !rows.length) {
-      list.innerHTML = '<div class="m-list-empty">No parts for this month. Change period or clear search.</div>';
+      list.innerHTML = window.PhoneUI
+        ? PhoneUI.emptyHtml('No parts for this month. Change period or clear search.', { icon: 'inbox' })
+        : '<div class="m-list-empty">No parts for this month. Change period or clear search.</div>';
       return;
     }
-    const moreIcon = '<svg class="m-more-chev" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>';
     list.innerHTML = rows.map((row) => {
       const st = invStatus(row);
       const metrics = [
@@ -342,7 +544,7 @@
         ? `<div class="m-tool-row__sub">${invEscape(row.part_name || '—')}</div>`
         : '';
       const more = details
-        ? `<button type="button" class="m-more-btn" data-more aria-expanded="false"><span>Details</span>${moreIcon}</button><div class="m-tool-more-wrap"><dl class="m-tool-more">${details}</dl></div>`
+        ? `<div class="m-tool-row__foot">${PhoneUI.detailsBtnHtml(false)}</div><div class="m-tool-more-wrap"><dl class="m-tool-more">${details}</dl></div>`
         : '';
       return `<article class="m-tool-row">
         <div class="m-tool-row__top">
@@ -354,6 +556,7 @@
         ${more}
       </article>`;
     }).join('');
+    if (window.PhoneUI) PhoneUI.stagger(list, ':scope > .m-tool-row');
   }
 
   function showInvPhoneMessage(text) {
@@ -361,6 +564,14 @@
     if (!list) return;
     list.hidden = false;
     list.innerHTML = `<div class="m-list-empty">${invEscape(text)}</div>`;
+  }
+
+  function showInvPhoneError(text) {
+    const list = document.getElementById('invPhoneList');
+    if (!list) return;
+    list.hidden = false;
+    list.innerHTML = PhoneUI.errorHtml(text, 'inv');
+    list.querySelector('[data-retry]')?.addEventListener('click', () => reload());
   }
 
   function bindInvSort() {
@@ -524,7 +735,7 @@
     } catch (err) {
       console.error(err);
       document.getElementById('table-container').innerHTML = '<div class="ti-placeholder">Failed to load table metadata.</div>';
-      if (hubPhone()) showInvPhoneMessage('Could not load inventory. Try refresh.');
+      if (hubPhone()) showInvPhoneError('Could not load inventory.');
     }
   }
 
@@ -532,7 +743,7 @@
     const c = document.getElementById('table-container');
     if (c) c.classList.add('loading');
     try { await ApiClient.refreshDashboard(); await reload(); }
-    catch (err) { console.error(err); if (c) c.innerHTML = '<div class="ti-placeholder">Error loading data.</div>'; if (hubPhone()) showInvPhoneMessage('Could not load inventory. Try refresh.'); }
+    catch (err) { console.error(err); if (c) c.innerHTML = '<div class="ti-placeholder">Error loading data.</div>'; if (hubPhone()) showInvPhoneError('Could not load inventory.'); }
     finally { if (c) c.classList.remove('loading'); }
   }
 
@@ -540,7 +751,7 @@
     const state = DataTable.getState();
     const c = document.getElementById('table-container');
     if (c) c.classList.add('loading');
-    if (hubPhone()) showInvPhoneMessage('Loading data…');
+    if (hubPhone()) PhoneUI.skeleton(document.getElementById('invPhoneList'));
     try {
       const rf = inventoryRowFilter();
       const period = getInventoryPeriod();
@@ -568,7 +779,7 @@
     } catch (err) {
       console.error(err);
       if (c) c.innerHTML = '<div class="ti-placeholder">Error loading data.</div>';
-      if (hubPhone()) showInvPhoneMessage('Could not load inventory. Try refresh.');
+      if (hubPhone()) showInvPhoneError('Could not load inventory.');
     }
     finally { if (c) c.classList.remove('loading'); }
   }

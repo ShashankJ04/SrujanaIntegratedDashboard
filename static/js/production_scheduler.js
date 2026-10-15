@@ -16,6 +16,8 @@ window.ProductionSchedulerPage = (() => {
   let _psMachineFocus = null;
   const _machineSort = { key: 'machine_name', dir: 'asc' };
   const _toolSort = { key: 'tool_no', dir: 'asc' };
+  const fmtQty = (n) => Number(n).toLocaleString(
+    window.matchMedia('(max-width: 768px)').matches ? 'en-IN' : undefined);
 
   const MACHINE_COLS = [
     { key: 'machine_name', label: 'Machine' },
@@ -535,10 +537,13 @@ window.ProductionSchedulerPage = (() => {
     const empty = $('#ps-empty');
     const loading = $('#ps-loading');
     if (empty) empty.style.display = 'none';
-    if (loading) loading.style.display = '';
+    if (loading) loading.style.display = phoneLayout() ? 'none' : '';
     if (workspace) workspace.style.display = 'none';
     const phoneList = $('#psPhoneList');
-    if (phoneList) phoneList.hidden = true;
+    if (phoneLayout() && phoneList && window.PhoneUI) {
+      phoneList.hidden = false;
+      PhoneUI.skeleton(phoneList, 4);
+    } else if (phoneList) phoneList.hidden = true;
     closeAllDrawers();
 
     try {
@@ -554,8 +559,13 @@ window.ProductionSchedulerPage = (() => {
       if (loading) loading.style.display = 'none';
       if (empty) {
         empty.style.display = '';
-        empty.innerHTML = `<p style="color:#ba1a1a">${e.message || 'Scheduler failed'}</p>`;
+        if (phoneLayout() && window.PhoneUI) {
+          empty.innerHTML = PhoneUI.errorHtml(e.message || 'Scheduler failed', 'ps-run');
+        } else {
+          empty.innerHTML = `<p style="color:#ba1a1a">${esc(e.message || 'Scheduler failed')}</p>`;
+        }
       }
+      if (phoneList) phoneList.hidden = true;
       toast(e.message, 'error');
     }
   }
@@ -665,7 +675,7 @@ window.ProductionSchedulerPage = (() => {
     const isActual = a.is_actual;
     const bg = partColor(a.part_no);
     const qty = Math.round(a.qty);
-    const title = `${a.part_no}: ${qty.toLocaleString()} pcs, ${Math.round(a.run_minutes)} min${isActual ? ' (Produced)' : ''}`;
+    const title = `${a.part_no}: ${fmtQty(qty)} pcs, ${Math.round(a.run_minutes)} min${isActual ? ' (Produced)' : ''}`;
     const cls = ganttBlockClasses(isActual);
     const dataAttr = isActual
       ? ` data-actual-idx="${a._actualIdx}"`
@@ -843,7 +853,7 @@ window.ProductionSchedulerPage = (() => {
     if (empty) empty.style.display = 'none';
     tbody.innerHTML = items.map((u) =>
       `<tr><td><strong>${u.part_no}</strong></td><td>${u.part_name || ''}</td>` +
-      `<td class="ps-mono" style="text-align:right">${Math.round(u.qty_remaining).toLocaleString()}</td>` +
+      `<td class="ps-mono" style="text-align:right">${fmtQty(Math.round(u.qty_remaining))}</td>` +
       `<td>${u.reason}</td></tr>`
     ).join('');
   }
@@ -926,7 +936,7 @@ window.ProductionSchedulerPage = (() => {
             <strong>${a.part_no}</strong>${a.part_name ? ` — ${a.part_name}` : ''}<br>
             Machine: <strong>${a.machine_name || a.machine_id}</strong> &middot; Day: <strong>${a.day}</strong><br>
             ${a.tool_no ? `Tool: <strong class="ps-mono">${a.tool_no}</strong> &middot; ` : ''}
-            Qty: <strong class="ps-mono">${qty.toLocaleString()}</strong> &middot;
+            Qty: <strong class="ps-mono">${fmtQty(qty)}</strong> &middot;
             Time: <strong class="ps-mono">${Math.round(a.run_minutes || 0)} min</strong>
           </div>
           <p class="ps-section-title">Source</p>
@@ -954,7 +964,7 @@ window.ProductionSchedulerPage = (() => {
           <strong>${a.part_no}</strong>${a.part_name ? ` — ${a.part_name}` : ''}<br>
           Machine: <strong>${a.machine_name}</strong> &middot; Day: <strong>${a.day}</strong><br>
           ${a.tool_no ? `Tool: <strong class="ps-mono">${a.tool_no}</strong> &middot; ` : ''}
-          Qty: <strong class="ps-mono">${Math.round(a.qty).toLocaleString()}</strong> &middot;
+          Qty: <strong class="ps-mono">${fmtQty(Math.round(a.qty))}</strong> &middot;
           Time: <strong class="ps-mono">${Math.round(a.run_minutes)} min</strong> &middot;
           Strokes: <strong class="ps-mono">${a.strokes}</strong>
         </div>
@@ -1389,8 +1399,7 @@ window.ProductionSchedulerPage = (() => {
       if (workspace) workspace.style.display = 'none';
       if (empty) {
         empty.style.display = '';
-        const note = empty.querySelector('.m-ps-empty-phone');
-        if (note) note.textContent = 'Choose a month and run the schedule.';
+        resetPhoneEmpty();
       }
       paintPhoneMonthBtn();
       renderPhoneSchedule();
@@ -1411,11 +1420,16 @@ window.ProductionSchedulerPage = (() => {
     paintPhoneMonthBtn();
 
     $('#psPhoneRun')?.addEventListener('click', runScheduler);
+    document.addEventListener('click', (e) => {
+      const retry = e.target.closest('[data-retry="ps-run"]');
+      if (retry) runScheduler();
+    });
     $('#psScope')?.addEventListener('click', (e) => {
       const btn = e.target.closest('[data-ps-scope]');
       if (!btn) return;
       _psScope = btn.getAttribute('data-ps-scope') || 'week';
       _psMachineFocus = null;
+      resetPhoneEmpty();
       renderPhoneSchedule();
     });
     $('#psPick')?.addEventListener('click', onPsPickClick);
@@ -1473,6 +1487,7 @@ window.ProductionSchedulerPage = (() => {
     pinOverlayClose('#ps-calendar-panel', '#ps-calendar-btn');
 
     window.matchMedia('(max-width: 768px)').addEventListener('change', () => renderPhoneSchedule());
+    resetPhoneEmpty();
   }
 
   function pinOverlayClose(panelSel, toggleSel) {
@@ -1555,13 +1570,16 @@ window.ProductionSchedulerPage = (() => {
 
   function paintPhoneMonthBtn() {
     const phoneMonth = $('#psPhoneMonth');
-    const monthBtn = $('#psPhoneMonthBtn');
+    const label = $('#psPhoneMonthLabel');
     const desk = $('#ps-month-input');
     if (phoneMonth && desk && desk.value && phoneMonth.value !== desk.value) phoneMonth.value = desk.value;
-    if (!monthBtn || !phoneMonth?.value) return;
+    if (!label || !phoneMonth?.value) {
+      if (label) label.textContent = 'Month';
+      return;
+    }
     const [y, m] = phoneMonth.value.split('-').map(Number);
     const mon = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][(m || 1) - 1];
-    monthBtn.textContent = `${mon} ${String(y).slice(2)}`;
+    label.textContent = mon && y ? `${mon} ’${String(y).slice(-2)}` : 'Month';
   }
 
   function paintPsPick() {
@@ -1572,6 +1590,8 @@ window.ProductionSchedulerPage = (() => {
       btn.classList.toggle('is-on', on);
       btn.setAttribute('aria-pressed', on ? 'true' : 'false');
     });
+    const monthBtn = $('#psPhoneMonthBtn');
+    if (monthBtn) monthBtn.hidden = false;
     if (!strip) return;
     if (_psScope === 'month') {
       strip.hidden = true;
@@ -1596,14 +1616,31 @@ window.ProductionSchedulerPage = (() => {
       const idx = Math.max(0, weeks.findIndex((w) => w.id === _psFocus));
       const w = weeks[idx] || weeks[0];
       strip.innerHTML =
-        `<button type="button" class="m-ps-arrow" data-ps-week-nav="-1" aria-label="Previous week"${idx <= 0 ? ' disabled' : ''}>‹</button>` +
-        `<span class="m-ps-label">${w ? w.label : ''}</span>` +
-        `<button type="button" class="m-ps-arrow" data-ps-week-nav="1" aria-label="Next week"${idx >= weeks.length - 1 ? ' disabled' : ''}>›</button>`;
+        `<button type="button" class="m-ps-pick__arrow" data-ps-week-nav="-1" aria-label="Previous week"${idx <= 0 ? ' disabled' : ''}>‹</button>` +
+        `<span class="m-ps-pick__label">${w ? w.label : ''}</span>` +
+        `<button type="button" class="m-ps-pick__arrow" data-ps-week-nav="1" aria-label="Next week"${idx >= weeks.length - 1 ? ' disabled' : ''}>›</button>`;
       return;
     }
     const day = parseInt(String(_psFocus).slice(1), 10) || 1;
     const wd = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][new Date(year, month - 1, day).getDay()];
-    strip.innerHTML = `<button type="button" class="m-ps-date" data-ps-open-date="1" aria-label="Choose day">${wd} ${day}</button>`;
+    strip.innerHTML = `<button type="button" class="m-ps-pick__date" data-ps-open-date="1" aria-label="Choose day">${wd} ${day}</button>`;
+  }
+
+  function phoneEmptyCopy() {
+    const scope = _psScope === 'day' ? 'day' : _psScope === 'month' ? 'month' : 'week';
+    const labels = { day: 'this day', week: 'this week', month: 'this month' };
+    return `Tap <strong>Run</strong> above to see machine loads for ${labels[scope] || 'this period'}.`;
+  }
+
+  function resetPhoneEmpty() {
+    const text = $('#psPhoneEmptyText');
+    if (text) text.innerHTML = phoneEmptyCopy();
+  }
+
+  function paintPhoneMeta() {
+    const meta = $('#psPhoneMeta');
+    if (!meta) return;
+    meta.hidden = !phoneLayout() || !_runData;
   }
 
   function paintPhoneKpis() {
@@ -1611,12 +1648,17 @@ window.ProductionSchedulerPage = (() => {
     const machines = (kpi.per_machine || []).length;
     const util = kpi.overall_utilization_pct;
     const unsched = kpi.unscheduled_count ?? (_runData?.unscheduled || []).length;
+    const card = $('#psPhoneKpiCard');
     const mEl = $('#psPhoneMachines');
     const uEl = $('#psPhoneUtil');
     const sEl = $('#psPhoneUnsched');
-    if (mEl) mEl.textContent = _runData ? `${machines} mach` : '– mach';
-    if (uEl) uEl.textContent = _runData && util != null ? `${util}%` : '–%';
-    if (sEl) sEl.textContent = _runData ? `Unsched ${unsched}` : 'Unsched –';
+    if (card) card.hidden = !_runData;
+    if (mEl) mEl.textContent = machines ? String(machines) : '–';
+    if (uEl) uEl.textContent = util != null ? `${util}%` : '–';
+    if (sEl) {
+      sEl.textContent = unsched ? `Unscheduled (${unsched})` : 'Unscheduled';
+      sEl.hidden = !_runData || !unsched;
+    }
   }
 
   function paintUnscheduledSheet() {
@@ -1640,11 +1682,12 @@ window.ProductionSchedulerPage = (() => {
     btn.type = 'button';
     btn.className = 'm-ps-job';
     const tag = item.is_actual ? 'Produced' : `Day ${item.day}`;
+    const tagCls = item.is_actual ? 'm-ps-tag m-ps-tag--produced' : 'm-ps-tag m-ps-tag--scheduled';
     btn.innerHTML =
       `<span class="m-ps-job__part">${esc(item.part_no)}</span>` +
+      `<span class="${tagCls}">${esc(tag)}</span>` +
       `<span class="m-ps-job__name">${esc(item.part_name || '')}</span>` +
-      `<b class="m-ps-job__qty">${formatQty(item.qty)}</b>` +
-      `<span class="m-ps-job__meta">${esc(tag)}</span>`;
+      `<b class="m-ps-job__qty">${formatQty(item.qty)}</b>`;
     btn.addEventListener('click', () => {
       if (item.is_actual) showProducedDetail(item._actualIdx);
       else showExplanation(item._assignIdx);
@@ -1654,9 +1697,18 @@ window.ProductionSchedulerPage = (() => {
 
   function renderPhoneSchedule() {
     const list = $('#psPhoneList');
+    const section = $('#section-production-scheduler');
+    const nav = $('#psPhoneNav');
+    if (section) {
+      section.classList.toggle('ps-has-run', Boolean(_runData));
+      section.dataset.psScope = _psScope;
+    }
+    if (nav) nav.dataset.psScope = _psScope;
     paintPhoneMonthBtn();
     paintPsPick();
     paintPhoneKpis();
+    paintPhoneMeta();
+    if (!_runData && phoneLayout()) resetPhoneEmpty();
     const desk = $('#ps-month-input');
     const phone = $('#psPhoneMonth');
     if (desk && phone && desk.value && phone.value !== desk.value) phone.value = desk.value;
@@ -1752,6 +1804,7 @@ window.ProductionSchedulerPage = (() => {
         .forEach((item) => block.appendChild(jobButton(item)));
       list.appendChild(block);
     });
+    if (window.PhoneUI) PhoneUI.stagger(list);
   }
 
   return { init };

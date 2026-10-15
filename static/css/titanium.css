@@ -531,9 +531,9 @@ body {
     row-gap: 8px;
   }
 
-  .rr-toolbar > #runExecuteBtn,
-  .rr-toolbar > #runExportBtn {
-    order: -1;
+  .m-rr-command #runExecuteBtn,
+  .m-rr-command #runExportBtn {
+    order: unset;
   }
 
   .rr-toolbar__vars {
@@ -5370,7 +5370,78 @@ body.dpr-col-resizing {
   color: #0f172a;
 }
 
-/* ── Toolbar: single compact strip ─────────────────────────── */
+/* ── Toolbar: two bands (context + actions), max 2 rows ─── */
+.rr-toolbar.m-rr-toolbar {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  flex-wrap: nowrap;
+  gap: 8px;
+  padding: 8px 16px;
+  min-height: 40px;
+  flex-shrink: 0;
+  border-bottom: 1px solid var(--ti-border);
+  background: var(--ti-glass);
+  backdrop-filter: blur(12px);
+}
+
+.m-rr-command {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 10px;
+  min-width: 0;
+  width: 100%;
+}
+
+.m-rr-toolbar__meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 0 1 auto;
+}
+
+.m-rr-search-expand {
+  display: flex;
+  align-items: center;
+  flex: 1 1 220px;
+  min-width: 0;
+  max-width: 480px;
+}
+
+.m-rr-search-expand__lens {
+  display: none;
+}
+
+.m-rr-search-expand__panel {
+  display: flex;
+  align-items: center;
+  flex: 1 1 auto;
+  min-width: 0;
+  width: 100%;
+  gap: 8px;
+}
+
+.m-rr-search-expand__panel-ico {
+  display: none;
+}
+
+.m-rr-search-expand__panel .rr-search {
+  flex: 1 1 auto;
+  width: 100%;
+  max-width: none;
+}
+
+.m-rr-vars-band {
+  flex: 1 1 100%;
+  width: 100%;
+}
+
+#section-reports:not(.is-rr-grid) .m-rr-search-expand {
+  display: none;
+}
+
 .rr-toolbar {
   display: flex;
   align-items: center;
@@ -10278,6 +10349,13 @@ body.sg-resizing {
   margin-right: 8px;
 }
 
+.ti-laser-welding .lw-reports-toolbar-tools.m-lw-rpt-bar {
+  display: block;
+  flex: 1 1 100%;
+  width: 100%;
+  margin-right: 0;
+}
+
 .ti-laser-welding .lw-track-toolbar-tools[hidden],
 .ti-laser-welding .lw-reports-toolbar-tools[hidden] {
   display: none !important;
@@ -10315,6 +10393,144 @@ body.sg-resizing {
 
 .ti-laser-welding .lw-history-toolbar-filters[hidden] {
   display: none !important;
+}
+
+/* Reports filter bar — compact labeled fields */
+.ti-laser-welding .m-lw-rpt-bar {
+  flex: 1 1 100%;
+  min-width: 0;
+  margin-right: 0;
+}
+
+.ti-laser-welding .m-lw-rpt-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px 10px;
+  align-items: end;
+  width: 100%;
+}
+
+.ti-laser-welding .m-lw-rpt-filters:not([hidden]) {
+  display: contents;
+}
+
+.ti-laser-welding .m-lw-rpt-field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  margin: 0;
+  padding: 6px 10px 8px;
+  border: 1px solid var(--ti-border);
+  border-radius: 10px;
+  background: var(--ti-surface);
+}
+
+.ti-laser-welding .m-lw-rpt-field[hidden] {
+  display: none !important;
+}
+
+.ti-laser-welding .m-lw-rpt-label {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ti-text-muted);
+}
+
+.ti-laser-welding .m-lw-rpt-field .m-lw-rpt-control,
+.ti-laser-welding .m-lw-rpt-field .ti-input,
+.ti-laser-welding .m-lw-rpt-field .lw-track-select {
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.ti-laser-welding .m-lw-rpt-search-row {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.ti-laser-welding .m-lw-rpt-search-row.lw-track-filter {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.ti-laser-welding .m-lw-rpt-field--search {
+  flex: 1 1 220px;
+  min-width: 160px;
+}
+
+.ti-laser-welding .m-lw-rpt-search-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.ti-laser-welding .m-lw-rpt-search-ico {
+  flex-shrink: 0;
+  color: var(--ti-text-muted);
+}
+
+.ti-laser-welding .m-lw-rpt-search-input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.ti-laser-welding .m-lw-rpt-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex: 0 0 auto;
+  min-height: 36px;
+  padding: 0 12px;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.ti-laser-welding .m-lw-rpt-btn .m-ico {
+  flex-shrink: 0;
+  color: inherit;
+}
+
+.ti-laser-welding .m-lw-rpt-btn--run {
+  background: var(--ti-accent);
+  border-color: var(--ti-accent);
+  color: #fff;
+}
+
+.ti-laser-welding .m-lw-rpt-btn--export {
+  background: var(--ti-surface);
+  color: var(--ti-text);
+  border: 1px solid var(--ti-border);
+}
+
+.ti-laser-welding .m-lw-rpt-count {
+  grid-column: 1 / -1;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ti-text-muted);
+}
+
+.ti-laser-welding .m-lw-rpt-count:empty {
+  display: none;
 }
 
 .ti-laser-welding .lw-history-toolbar-filters .lw-track-history-count {

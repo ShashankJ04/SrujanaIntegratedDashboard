@@ -62,16 +62,62 @@
         text-align: right;
         font-weight: 700;
       }
+      .print-bar .m-ico { display: none; }
       @media print {
         .print-bar { display: none; }
         body { margin: 0 2%; }
         .tag { width: 420px; }
       }
+      @media screen and (max-width: 768px) {
+        html { --canvas: #ebe6dc; --ink: #1c1914; --accent: #c4511a; --on-accent: #fff; }
+        html[data-m-skin="night"] { --canvas: #101218; --ink: #f4f1ea; --accent: #e4a853; --on-accent: #1a1206; }
+        html[data-m-skin="light"] { --canvas: #f1f5f9; --ink: #334155; --accent: #2563eb; --on-accent: #fff; }
+        html, body { margin: 0; background: var(--canvas); color: var(--ink); }
+        body { padding: 0 16px 24px; font-family: "IBM Plex Sans", "Segoe UI", sans-serif; }
+        .print-bar {
+          position: sticky;
+          top: 0;
+          z-index: 2;
+          margin: 0 -16px 12px;
+          padding: max(12px, env(safe-area-inset-top)) 16px 12px;
+          background: var(--canvas);
+        }
+        .print-bar button {
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          gap: 8px;
+          width: 100%;
+          min-height: 48px;
+          border: 0;
+          border-radius: 12px;
+          background: var(--accent);
+          color: var(--on-accent);
+          font-size: 16px;
+        }
+        .print-bar .m-ico {
+          display: inline-block;
+          width: 20px;
+          height: 20px;
+          fill: none;
+          stroke: currentColor;
+          stroke-width: 1.75;
+          stroke-linecap: round;
+          stroke-linejoin: round;
+        }
+        .tag {
+          background: #fff;
+          color: #111;
+          font-family: Arial, Helvetica, sans-serif;
+        }
+      }
     </style>
+    {% include '_phone_skin.html' %}
   </head>
   <body>
+    {% include '_phone_icons.html' %}
     <div class="print-bar">
-      <button type="button" onclick="window.print()">Print</button>
+      <button type="button" onclick="window.print()"><svg class="m-ico" aria-hidden="true"><use href="#i-printer"></use></svg>Print</button>
     </div>
     {% for copy in copies %}
     {% set qty = card.producedQty if posted else card.machineQty %}
@@ -140,6 +186,23 @@
       </table>
     </div>
     {% endfor %}
+    <script>
+      (function () {
+        var mq = window.matchMedia("screen and (max-width: 768px)");
+        function fit() {
+          var scale = mq.matches ? Math.min(1, (document.documentElement.clientWidth - 32) / 420) : 1;
+          document.querySelectorAll(".tag").forEach(function (tag) {
+            tag.style.zoom = scale === 1 ? "" : String(scale);
+          });
+        }
+        fit();
+        window.addEventListener("resize", fit);
+        window.addEventListener("beforeprint", function () {
+          document.querySelectorAll(".tag").forEach(function (tag) { tag.style.zoom = ""; });
+        });
+        window.addEventListener("afterprint", fit);
+      })();
+    </script>
     {% if autoprint %}
     <script>
       window.addEventListener("load", function () { window.print(); });

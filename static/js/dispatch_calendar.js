@@ -494,7 +494,7 @@
       if (loading) {
         if (root) root.hidden = true;
         list.hidden = false;
-        list.innerHTML = '<div class="m-list-empty">Loading…</div>';
+        list.innerHTML = PhoneUI.skeletonHtml(3);
         return;
       }
       return;
@@ -1104,6 +1104,14 @@
     if (!elTotal || typeof window.Hub === 'undefined' || !window.Hub.api || !window.Hub.utils) return;
     try {
       const period = activePeriod();
+      const scopeEl = document.getElementById('dc-kpi-scope');
+      if (scopeEl) {
+        const now = new Date();
+        const isCurrent = Number(period.month) === now.getMonth() + 1 && Number(period.year) === now.getFullYear();
+        scopeEl.textContent = isCurrent
+          ? 'This month'
+          : new Date(period.year, period.month - 1, 1).toLocaleString('en-IN', { month: 'short', year: 'numeric' });
+      }
       const summary = await window.Hub.api.getReportSummary(period.month, period.year);
       const dispatchKpi = summary.dispatch_kpi || {};
       const dispatchScheduled = Number(dispatchKpi.scheduled) || 0;
@@ -1113,7 +1121,13 @@
       const qEl = document.getElementById('dc-kpi-dispatch-qty');
       const pEl = document.getElementById('dc-kpi-dispatch-pct');
       if (qEl) qEl.textContent = window.Hub.utils.formatIndian(dispatchQtyMtd);
-      if (pEl) pEl.textContent = `${dispatchPct}%`;
+      const label = `${dispatchPct}%`;
+      if (pEl) pEl.textContent = label;
+      document.querySelectorAll('[data-cal-kpi-pct]').forEach((el) => {
+        el.textContent = label;
+      });
+      const fillEl = document.getElementById('dc-kpi-progress-fill');
+      if (fillEl) fillEl.style.width = Math.max(0, Math.min(100, dispatchPct)) + '%';
     } catch (e) {
       console.error('Dispatch MTD KPI:', e);
     }
@@ -1392,7 +1406,6 @@
   function bindPhoneChrome(reload) {
     const section = document.getElementById('section-dispatch-calendar');
     if (!section) return;
-    const searchBtn = section.querySelector('#calSearchBtn');
     const sortMenu = section.querySelector('#calSortMenu');
     const scope = section.querySelector('#calScope');
     if (scope && scope.dataset.bound !== '1') {
@@ -1406,15 +1419,7 @@
         if (root && _lastPayload) renderCalendar(root, _lastPayload);
       });
     }
-    if (searchBtn && searchBtn.dataset.bound !== '1') {
-      searchBtn.dataset.bound = '1';
-      searchBtn.addEventListener('click', () => {
-        const open = !section.classList.contains('is-search-open');
-        section.classList.toggle('is-search-open', open);
-        searchBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
-        if (open) section.querySelector('#dispatch-calendar-search')?.focus();
-      });
-    }
+    if (window.PhoneUI?.bindCalSearchLens) window.PhoneUI.bindCalSearchLens(section);
     if (sortMenu && sortMenu.dataset.bound !== '1') {
       sortMenu.dataset.bound = '1';
       sortMenu.addEventListener('click', (e) => {
@@ -1633,11 +1638,9 @@
       month.className = 'm-cal-month';
       month.textContent = `Month ${fmtNum(row[TOTAL_QTY]) || '—'} scheduled · ${fmtNum(row[TOTAL_DISPATCHED_QTY]) || '—'} dispatched`;
       article.appendChild(month);
-      const moreBtn = document.createElement('button');
-      moreBtn.type = 'button';
-      moreBtn.className = 'm-cal-details';
-      moreBtn.setAttribute('aria-expanded', 'false');
-      moreBtn.textContent = 'Stock & remaining';
+      const moreTpl = document.createElement('template');
+      moreTpl.innerHTML = PhoneUI.detailsBtnHtml(false);
+      const moreBtn = moreTpl.content.firstElementChild;
       const moreWrap = document.createElement('div');
       moreWrap.className = 'm-tool-more-wrap';
       const more = document.createElement('dl');
@@ -1663,13 +1666,16 @@
         const open = !article.classList.contains('is-open');
         article.classList.toggle('is-open', open);
         moreBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
-        moreBtn.textContent = open ? 'Hide stock' : 'Stock & remaining';
       });
-      article.appendChild(moreBtn);
+      const foot = document.createElement('div');
+      foot.className = 'm-tool-row__foot';
+      foot.appendChild(moreBtn);
+      article.appendChild(foot);
       article.appendChild(moreWrap);
       list.appendChild(article);
     });
     list.scrollTop = scroll;
+    if (window.PhoneUI) PhoneUI.stagger(list);
   }
 
   function renderCalendar(root, payload) {

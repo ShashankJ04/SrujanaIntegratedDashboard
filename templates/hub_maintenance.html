@@ -12,7 +12,7 @@
   <div class="ti-tabs__inline ti-tabs__inline--pm" id="maint-inline-pm" hidden>
     <span id="pmStatusCount" style="font-size:11px;font-weight:800;color:var(--ti-text-muted);border:1px solid var(--ti-border);border-radius:4px;padding:4px 8px;letter-spacing:0.05em"></span>
     <input type="text" class="ti-input" id="pmSearch" placeholder="Search tool / part no…" style="width:min(240px,36vw)">
-    <button class="ti-btn ti-btn-outline ti-btn-sm" id="pmExportBtn">⬇ Export</button>
+    <button class="ti-btn ti-btn-outline ti-btn-sm m-export-btn" id="pmExportBtn" aria-label="Export to Excel"><span class="m-desk-only">⬇ Export</span><svg class="m-ico m-phone-only" aria-hidden="true"><use href="#i-download"></use></svg></button>
     <div class="m-pm-chips" id="pmChipRow">
       <button class="ti-filter-btn safe" id="pmSafeBtn">Safe <span id="pmSafeCount">0</span></button>
       <button class="ti-filter-btn warning" id="pmWarnBtn">Warning <span id="pmWarnCount">0</span></button>
@@ -109,7 +109,7 @@
       </div>
     </div>
     <input type="text" class="ti-input" id="breakdownSearch" placeholder="Search tool / part…" autocomplete="off">
-    <button type="button" class="ti-btn ti-btn-outline ti-btn-sm" id="breakdownExportBtn">⬇ Export</button>
+    <button type="button" class="ti-btn ti-btn-outline ti-btn-sm m-export-btn" id="breakdownExportBtn" aria-label="Export to Excel"><span class="m-desk-only">⬇ Export</span><svg class="m-ico m-phone-only" aria-hidden="true"><use href="#i-download"></use></svg></button>
     <span id="breakdownCount" style="font-size:11px;font-weight:800;color:var(--ti-text-muted);border:1px solid var(--ti-border);border-radius:999px;padding:4px 10px;letter-spacing:0.05em;margin-left:8px;min-width:36px;text-align:center">Total 0</span>
     <div class="m-phone-only" id="bdSortWrap">
       <button type="button" class="m-sort-btn" id="bdSortBtn" aria-expanded="false" aria-controls="bdSortMenu" aria-label="Sort">
@@ -202,7 +202,7 @@
 
   <div id="pmGrid" class="ti-hub-section-fill__grid" style="display:none"></div>
   <div id="pmPhoneList" class="m-tool-list" hidden></div>
-  <div id="pmEmpty" class="ti-empty" style="display:none"><div class="ti-empty-icon">🛠️</div><div class="ti-empty-text">No tools match</div></div>
+  <div id="pmEmpty" class="ti-empty" style="display:none"><div class="ti-empty-icon"><span class="m-desk-only">🛠️</span><svg class="m-ico m-ico--40 m-phone-only" aria-hidden="true"><use href="#i-wrench"/></svg></div><div class="ti-empty-text">No tools match</div></div>
 </div>
 
 <!-- ════════════════════════════════════════════════════════════════════
@@ -226,7 +226,7 @@
     <div id="breakdownActiveGrid" class="ti-hub-section-fill__grid"></div>
     <div id="breakdownActivePhone" class="m-tool-list" hidden></div>
     <div id="breakdownActiveEmpty" class="ti-empty" style="display:none">
-      <div class="ti-empty-icon">🧯</div>
+      <div class="ti-empty-icon"><span class="m-desk-only">🧯</span><svg class="m-ico m-ico--40 m-phone-only" aria-hidden="true"><use href="#i-alert-triangle"/></svg></div>
       <div class="ti-empty-text">No active tooldowns</div>
     </div>
   </div>
@@ -235,7 +235,7 @@
     <div id="breakdownClosedGrid" class="ti-hub-section-fill__grid"></div>
     <div id="breakdownClosedPhone" class="m-tool-list" hidden></div>
     <div id="breakdownClosedEmpty" class="ti-empty" style="display:none">
-      <div class="ti-empty-icon">✅</div>
+      <div class="ti-empty-icon"><span class="m-desk-only">✅</span><svg class="m-ico m-ico--40 m-phone-only" aria-hidden="true"><use href="#i-check-circle"/></svg></div>
       <div class="ti-empty-text">No closed tooldowns</div>
     </div>
   </div>
@@ -296,7 +296,7 @@
     </div>
     <div class="ti-modal-footer">
       <button class="ti-btn ti-btn-outline" onclick="closePmModal('pmConfirmModal')">Cancel</button>
-      <button class="ti-btn ti-btn-success" id="pmConfirmSubmit">✓ Confirm</button>
+      <button class="ti-btn ti-btn-success" id="pmConfirmSubmit"><span class="m-desk-only">✓ </span><svg class="m-ico m-phone-only" aria-hidden="true"><use href="#i-check"/></svg>Confirm</button>
     </div>
   </div>
 </div>
@@ -308,7 +308,7 @@
     <div class="ti-modal-body"><p style="font-size:13px">Remove tool <strong id="pmDeleteToolNo"></strong> from PM tracking?</p></div>
     <div class="ti-modal-footer">
       <button class="ti-btn ti-btn-outline" onclick="closePmModal('pmDeleteModal')">Cancel</button>
-      <button class="ti-btn ti-btn-danger" id="pmDeleteSubmit">🗑 Delete</button>
+      <button class="ti-btn ti-btn-danger" id="pmDeleteSubmit"><span class="m-desk-only">🗑 </span><svg class="m-ico m-phone-only" aria-hidden="true"><use href="#i-trash"/></svg>Delete</button>
     </div>
   </div>
 </div>
@@ -358,7 +358,7 @@
     </div>
     <div class="ti-modal-footer">
       <button class="ti-btn ti-btn-outline" onclick="closeBreakdownModal('breakdownCompleteModal')">Cancel</button>
-      <button class="ti-btn ti-btn-success" id="breakdownCompleteSubmit">✓ Sign off</button>
+      <button class="ti-btn ti-btn-success" id="breakdownCompleteSubmit"><span class="m-desk-only">✓ </span><svg class="m-ico m-phone-only" aria-hidden="true"><use href="#i-check"/></svg>Sign off</button>
     </div>
   </div>
 </div>
@@ -573,6 +573,7 @@ function openBreakdownModal(id) { document.getElementById(id).classList.add('ope
 
   async function loadTools() {
     loading.style.display='flex'; columns.style.display='none';
+    PhoneUI.pendingCounts(['mDayToday', 'mDayFuture', 'mDayMaint']);
     try {
       const [todayData, futureData, pmStatus, pmAll, toolsCount] = await Promise.all([
         apiFetch('/api/tools/today'), apiFetch('/api/tools/for-date/'+dateOffset(futureOffset)),
@@ -683,6 +684,7 @@ async function pmRefreshConfirmStroke(toolId, dateStr) {
 async function loadPmData() {
   const loader = document.getElementById('pmLoading');
   if (loader) loader.style.display='flex';
+  PhoneUI.pendingCounts(['pmSafeCount', 'pmWarnCount', 'pmCritCount']);
   try {
     [_pmEntries, _pmAllTools, _pmStatusAll] = await Promise.all([
       apiFetch('/api/pm/'),
@@ -841,13 +843,14 @@ function phoneDetailValue(v) {
   return String(v);
 }
 
-function phoneDetailParts(pairs) {
+function phoneDetailParts(pairs, dangerHtml) {
   const rows = pairs.map(([label, value, wide]) =>
     `<div class="${wide ? 'is-wide' : ''}"><dt>${breakdownEscape(label)}</dt><dd>${breakdownEscape(phoneDetailValue(value))}</dd></div>`
   ).join('');
+  const dl = `<dl class="m-tool-more">${rows}</dl>`;
   return {
-    btn: `<button type="button" class="m-more-btn" data-more aria-expanded="false"><span>Details</span><svg class="m-more-chev" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>`,
-    wrap: `<div class="m-tool-more-wrap"><dl class="m-tool-more">${rows}</dl></div>`,
+    btn: PhoneUI.detailsBtnHtml(false),
+    wrap: `<div class="m-tool-more-wrap">${dangerHtml ? `<div class="m-more-body">${dl}${dangerHtml}</div>` : dl}</div>`,
   };
 }
 
@@ -856,9 +859,26 @@ function phoneDetailHtml(pairs) {
   return p.btn + p.wrap;
 }
 
-function phoneCardFoot(pairs, actionsHtml) {
-  const p = phoneDetailParts(pairs);
+function phoneCardFoot(pairs, actionsHtml, dangerHtml) {
+  const p = phoneDetailParts(pairs, dangerHtml);
   return `<div class="m-tool-row__foot">${p.btn}${actionsHtml ? `<div class="m-tool-row__actions">${actionsHtml}</div>` : ''}</div>${p.wrap}`;
+}
+
+function pmPhoneActions(r) {
+  if (!r.toolId) {
+    return {
+      actions: PhoneUI.actions([{ icon: 'plus', label: 'Configure', attrs: `data-configure="${breakdownEscape(r.toolNo)}"` }]),
+      danger: '',
+    };
+  }
+  return {
+    actions: PhoneUI.actions([
+      { icon: 'pencil', label: 'Edit', attrs: `data-edit="${r.toolId}"` },
+      { icon: 'clock', label: 'History', attrs: `data-history="${r.toolId}"` },
+      { icon: 'check', label: 'Confirm', title: 'Confirm PM', attrs: `data-confirm="${r.toolId}"` },
+    ]),
+    danger: PhoneUI.dangerHtml('Delete PM setup', `data-delete="${r.toolId}"`),
+  };
 }
 
 function pmTone(pct) {
@@ -882,12 +902,13 @@ function renderPmPhoneList(gridRows) {
   const countEl = document.getElementById('pmStatusCount');
   if (countEl) countEl.textContent = gridRows.length + (gridRows.length === 1 ? ' tool' : ' tools');
   list.hidden = false;
-  list.innerHTML = gridRows.map(r => {
+  PhoneUI.paged(list, gridRows, r => {
     const pct = r.pmPct;
     const tone = pmTone(pct);
     const color = pmToneColor(pct);
     const label = tone === 'bad' ? 'Critical' : tone === 'warn' ? 'Warning' : 'Safe';
     const width = pct == null ? 0 : Math.min(pct, 100);
+    const act = pmPhoneActions(r);
     return `<article class="m-tool-row">
       <div class="m-tool-row__top">
         <div class="m-tool-row__id">${breakdownEscape(r.toolNo)}</div>
@@ -905,9 +926,9 @@ function renderPmPhoneList(gridRows) {
         ['Next PM', r.nextPm],
         ['Last Maint.', r.lastMaint],
         ['PM Count', r.pmCount],
-      ], r.actionsHtml || '')}
+      ], act.actions, act.danger)}
     </article>`;
-  }).join('');
+  });
   return true;
 }
 
@@ -986,6 +1007,7 @@ function renderPmTable() {
       actionsHtml = `<button class="ti-btn ti-btn-outline ti-btn-xs" data-configure="${t.toolNo}">+ Configure</button>`;
     }
     return {
+      toolId: e ? e.toolId : null,
       toolNo: t.toolNo,
       partNo: t.partNo||'-',
       toolLife: e?e.toolLife:null,
@@ -1121,7 +1143,7 @@ function renderLifePhone(gridRows) {
   }
   if (empty) empty.style.display = 'none';
   list.hidden = false;
-  list.innerHTML = gridRows.map(r => {
+  PhoneUI.paged(list, gridRows, r => {
     const pmWidth = Math.min(r.pmPct || 0, 100);
     return `<article class="m-tool-row">
       <div class="m-tool-row__top">
@@ -1135,7 +1157,7 @@ function renderLifePhone(gridRows) {
         <div class="ti-progress ti-progress-sm"><div class="ti-progress-bar" style="width:${r.pmRange > 0 ? pmWidth : 0}%;background:${r.pmColor}"></div></div>
       </div>
     </article>`;
-  }).join('');
+  });
 }
 
 function renderLifeGrid() {
@@ -1524,7 +1546,15 @@ function renderBreakdownPhone(activeRows) {
     } else {
       if (activeEmpty) activeEmpty.style.display = 'none';
       activeList.hidden = false;
-      activeList.innerHTML = filteredActive.map(r => breakdownPhoneCard(r, r.actionsHtml)).join('');
+      PhoneUI.paged(activeList, filteredActive, r => {
+        const canComplete = String(r.rootCause || '').trim() && String(r.actionTaken || '').trim();
+        const acts = _breakdownCanEdit ? PhoneUI.actions([
+          { icon: 'pencil', label: 'Edit', attrs: `data-edit="${r.id}"` },
+          { icon: 'check-circle', label: 'Complete', attrs: `data-complete="${r.id}"`, disabled: !canComplete,
+            title: canComplete ? 'Complete' : 'Add root cause and action first' },
+        ]) : '';
+        return breakdownPhoneCard(r, acts);
+      });
       activeList.onclick = function(e) {
         if (togglePhoneMore(e)) return;
         const btn = e.target.closest('button[data-edit], button[data-complete]');
@@ -1561,7 +1591,7 @@ function renderBreakdownPhone(activeRows) {
     } else {
       if (closedEmpty) closedEmpty.style.display = 'none';
       closedList.hidden = false;
-      closedList.innerHTML = filteredClosed.map(r => breakdownPhoneCard(r, '', true)).join('');
+      PhoneUI.paged(closedList, filteredClosed, r => breakdownPhoneCard(r, '', true));
       closedList.onclick = function(e) { togglePhoneMore(e); };
     }
   }
@@ -1670,6 +1700,7 @@ async function loadBreakdownData(opts) {
     if (closedGrid) closedGrid.classList.add('breakdown-grid-loading');
   } else if (loader) {
     loader.style.display = 'flex';
+    PhoneUI.pendingCounts(['breakdownCount']);
   }
   try {
     await Promise.all([loadBreakdownOperators(), loadBreakdownCompleteOperators()]);

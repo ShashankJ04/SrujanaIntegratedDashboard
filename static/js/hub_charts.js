@@ -40,9 +40,110 @@ const HubCharts = (() => {
     return window.matchMedia('(max-width: 768px)').matches;
   }
 
+  function phoneTokens() {
+    const cs = getComputedStyle(document.documentElement);
+    const v = (name, fallback) => cs.getPropertyValue(name).trim() || fallback;
+    return {
+      ink: v('--m-ink', '#1c1914'),
+      muted: v('--m-muted', '#6b645b'),
+      line: v('--m-line', '#e4ddd0'),
+      lineStrong: v('--m-line-strong', '#d4cbbd'),
+      board: v('--m-board', '#f6f3ec'),
+      font: v('--ti-font', 'sans-serif'),
+    };
+  }
+
+  function isVerticalCategoryBar(t) {
+    return t.type === 'bar' && t.orientation !== 'h' && Array.isArray(t.x) && t.x.some((v) => typeof v === 'string');
+  }
+
+  // Vertical category bars become horizontal on phone so long labels read without rotation.
+  function toHorizontal(traces, layout) {
+    const bars = traces.filter((t) => t && t.type === 'bar');
+    if (!bars.length || !bars.every(isVerticalCategoryBar)) return null;
+    const flipped = traces.map((t) => {
+      const isTextLabels = t.type === 'scatter' && t.mode === 'text';
+      if (t.type !== 'bar' && !isTextLabels) return t;
+      const next = { ...t, x: t.y, y: t.x };
+      if (t.type === 'bar') next.orientation = 'h';
+      else next.textposition = 'middle right';
+      return next;
+    });
+    const xa = layout.xaxis || {};
+    const ya = layout.yaxis || {};
+    return {
+      traces: flipped,
+      layout: {
+        ...layout,
+        xaxis: { ...ya, side: 'top' },
+        yaxis: { ...xa, tickangle: 0, automargin: true, autorange: 'reversed' },
+      },
+    };
+  }
+
+  function phoneLayout(layout, traces) {
+    const t = phoneTokens();
+    const tick = { size: 12, color: t.muted };
+    const horizontal = traces.some((tr) => tr && tr.type === 'bar' && tr.orientation === 'h');
+    const axis = (a, isValueAxis) => ({
+      ...a,
+      title: a && a.title ? { text: a.title.text || a.title, font: { size: 12, color: t.muted } } : a && a.title,
+      tickfont: { ...(a && a.tickfont), ...tick },
+      gridcolor: t.line,
+      zerolinecolor: t.lineStrong,
+      automargin: true,
+      ...(isValueAxis ? { nticks: 5 } : {}),
+    });
+    const cats = horizontal
+      ? Math.max(...traces.filter((tr) => tr && tr.type === 'bar').map((tr) => (tr.y || []).length), 0)
+      : 0;
+    const m = layout.margin || {};
+    const legend = layout.legend
+      ? {
+        ...layout.legend,
+        orientation: 'h',
+        x: 0,
+        xanchor: 'left',
+        y: horizontal ? -0.04 : -0.2,
+        yanchor: 'top',
+        font: { size: 12, color: t.muted },
+      }
+      : layout.legend;
+    const xa = { ...layout.xaxis };
+    if (!horizontal) {
+      xa.tickangle = 0;
+      if (Array.isArray(xa.tickvals)) {
+        xa.tickvals = xa.tickvals.filter((v, i, all) => i === all.length - 1 || all[i + 1] - v >= 3 || typeof v !== 'number');
+      }
+    }
+    const annotations = (layout.annotations || []).map((a) => ({
+      ...a,
+      font: { ...(a.font || {}), size: 12, color: t.ink },
+      bgcolor: t.board,
+    }));
+    return {
+      ...layout,
+      height: horizontal ? Math.max(220, cats * 32 + (layout.legend ? 110 : 70)) : (layout.legend ? 300 : 260),
+      font: { family: t.font, size: 12, color: t.muted },
+      hoverlabel: { bgcolor: t.board, bordercolor: t.line, font: { color: t.ink, size: 12 } },
+      xaxis: axis(horizontal ? { ...xa, side: 'top' } : xa, horizontal),
+      yaxis: axis(layout.yaxis, !horizontal),
+      legend,
+      annotations,
+      margin: {
+        l: horizontal ? 8 : Math.min(m.l || 48, 72),
+        r: horizontal ? 60 : 12,
+        t: horizontal ? 40 : Math.min(m.t || 16, 28),
+        b: horizontal ? (layout.legend ? 48 : 8) : (layout.legend ? 72 : Math.min(m.b || 32, 48)),
+      },
+    };
+  }
+
   function compactTrace(trace) {
-    if (!trace || trace.type === 'pie' || trace.type === 'treemap' || trace.type === 'scatter') return trace;
-    const catKey = trace.orientation === 'h' ? 'y' : 'x';
+    if (!trace || trace.type === 'pie' || trace.type === 'treemap') return trace;
+    if (trace.type === 'scatter' && trace.mode !== 'text') return trace;
+    const xHasLabels = Array.isArray(trace.x) && trace.x.some((v) => typeof v === 'string');
+    const catKey = trace.orientation === 'h' || !xHasLabels ? 'y' : 'x';
     const cats = trace[catKey];
     if (!Array.isArray(cats) || !cats.some((v) => typeof v === 'string') || cats.length <= 8) {
       if (!Array.isArray(cats)) return trace;
@@ -65,19 +166,19 @@ const HubCharts = (() => {
     let traces = data;
     let lay = layout;
     if (isPhoneChart()) {
-      traces = (data || []).map(compactTrace);
-      const m = (layout && layout.margin) || {};
-      lay = {
-        ...layout,
-        height: 260,
-        font: { ...(layout && layout.font), size: 10 },
-        margin: {
-          l: Math.min(m.l || 48, 72),
-          r: 10,
-          t: Math.min(m.t || 16, 28),
-          b: Math.min(m.b || 32, 48),
-        },
-      };
+      const flipped = toHorizontal(data || [], layout || {});
+      const ink = phoneTokens().ink;
+      traces = (flipped ? flipped.traces : data || []).map(compactTrace).map((tr) => {
+        if (!tr || !tr.textfont) return tr;
+        const onBar = tr.type === 'pie' || tr.type === 'treemap';
+        const textfont = { ...tr.textfont, size: 12, ...(onBar ? {} : { color: ink }) };
+        return onBar ? { ...tr, textfont } : { ...tr, cliponaxis: false, textfont };
+      });
+      lay = phoneLayout(flipped ? flipped.layout : layout || {}, traces);
+      if (gd && !gd._mRevealed) {
+        gd._mRevealed = true;
+        return Plotly.newPlot(gd, traces, lay, CFG).then((r) => { gd.classList.add('m-chart-reveal'); return r; });
+      }
     }
     return Plotly.newPlot(gd, traces, lay, CFG);
   }

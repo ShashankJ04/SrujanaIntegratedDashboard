@@ -226,7 +226,8 @@ window.DprPage = (() => {
 
   function notify(msg, isError) {
     if (typeof window.showSnackbar === "function") {
-      window.showSnackbar(msg || (isError ? "Something went wrong" : "Done"));
+      const phoneTone = window.PhoneUI && PhoneUI.isPhone() ? (isError ? "error" : "success") : undefined;
+      window.showSnackbar(msg || (isError ? "Something went wrong" : "Done"), phoneTone);
     } else if (msg) {
       console.log(msg);
     }
@@ -1471,10 +1472,6 @@ window.DprPage = (() => {
   }
 
   const DPR_ICO = {
-    edit: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4 12.5-12.5z"/></svg>',
-    qr: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4z"/><path d="M14 14h2v2h-2zM18 14h2v2h-2zM14 18h2v2h-2zM18 18h2v2h-2z"/></svg>',
-    tool: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L4 17v3h3l5.3-5.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.5-2.5 2.5-2.5z"/></svg>',
-    trash: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/></svg>',
     plus: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
     minus: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14"/></svg>',
   };
@@ -1819,12 +1816,10 @@ window.DprPage = (() => {
     await deleteRow(pending.index, pending.id, { skipConfirm: true });
   }
 
-  function makeIconBtn(cls, label, svg, onClick) {
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = cls;
-    btn.setAttribute("aria-label", label);
-    btn.innerHTML = `${svg}<span>${label}</span>`;
+  function makePhoneAct(cls, iconName, label, onClick) {
+    const tpl = document.createElement("template");
+    tpl.innerHTML = PhoneUI.actions([{ icon: iconName, label, cls }]);
+    const btn = tpl.content.firstElementChild;
     btn.addEventListener("click", onClick);
     return btn;
   }
@@ -2010,38 +2005,27 @@ window.DprPage = (() => {
     metrics.appendChild(producedWrap);
 
     const actions = document.createElement("div");
-    actions.className = "m-dpr-actions";
+    actions.className = "m-tool-row__actions";
     if (editable) {
-      actions.appendChild(
-        makeIconBtn("m-dpr-action", "Edit", DPR_ICO.edit, () => openDprLineSheet(idx))
-      );
+      actions.appendChild(makePhoneAct("", "pencil", "Edit", () => openDprLineSheet(idx)));
     }
     if (qinfo) {
-      actions.appendChild(
-        makeIconBtn("m-dpr-action", "QR", DPR_ICO.qr, () => openQrModal(qinfo))
-      );
+      actions.appendChild(makePhoneAct("", "qr", "QR", () => openQrModal(qinfo)));
     }
     if (editable && breakdownAccess) {
-      const brBtn = makeIconBtn("m-dpr-action m-dpr-action--warn dpr-breakdown-btn", "Tooldown", DPR_ICO.tool, () =>
-        openBreakdownModal(pendingRows[idx])
-      );
-      actions.appendChild(brBtn);
-    }
-    if (editable) {
       actions.appendChild(
-        makeIconBtn("m-dpr-action m-dpr-action--danger", "Delete", DPR_ICO.trash, () =>
-          openDprDeleteSheet(idx, row.id, machineText)
-        )
+        makePhoneAct("dpr-breakdown-btn", "wrench", "Tool down", () => openBreakdownModal(pendingRows[idx]))
       );
     }
 
-    const moreBtn = document.createElement("button");
-    moreBtn.type = "button";
-    moreBtn.className = "m-more-btn";
-    moreBtn.setAttribute("data-more", "");
-    moreBtn.setAttribute("aria-expanded", "false");
-    moreBtn.innerHTML =
-      '<span>RM & tool</span><svg class="m-more-chev" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>';
+    const foot = document.createElement("div");
+    foot.className = "m-tool-row__foot";
+    const tpl = document.createElement("template");
+    tpl.innerHTML = PhoneUI.detailsBtnHtml(false);
+    const moreBtn = tpl.content.firstElementChild;
+    foot.appendChild(moreBtn);
+    if (actions.childNodes.length) foot.appendChild(actions);
+
     const moreWrap = document.createElement("div");
     moreWrap.className = "m-tool-more-wrap";
     const more = document.createElement("dl");
@@ -2065,7 +2049,21 @@ window.DprPage = (() => {
       if (label === "PM due") pair.dd.dataset.colName = "pm_due";
       more.appendChild(pair.wrap);
     });
-    moreWrap.appendChild(more);
+    if (editable) {
+      const body = document.createElement("div");
+      body.className = "m-more-body";
+      body.appendChild(more);
+      const danger = document.createElement("template");
+      danger.innerHTML = PhoneUI.dangerHtml("Delete line");
+      const dangerRow = danger.content.firstElementChild;
+      dangerRow.querySelector("button").addEventListener("click", () =>
+        openDprDeleteSheet(idx, row.id, machineText)
+      );
+      body.appendChild(dangerRow);
+      moreWrap.appendChild(body);
+    } else {
+      moreWrap.appendChild(more);
+    }
 
     function refreshMeter() {
       const next = producedPctNumber(pendingRows[idx].plannedQty, pendingRows[idx].producedQty);
@@ -2111,8 +2109,7 @@ window.DprPage = (() => {
     article.appendChild(meta);
     article.appendChild(meter);
     article.appendChild(metrics);
-    if (actions.childNodes.length) article.appendChild(actions);
-    article.appendChild(moreBtn);
+    article.appendChild(foot);
     article.appendChild(moreWrap);
     if (editable && breakdownAccess) syncBreakdownButton(article, row);
     return article;
@@ -2143,6 +2140,7 @@ window.DprPage = (() => {
     }
     indexed.forEach(({ row, idx }) => list.appendChild(buildDprPhoneCard(row, idx, editable, dateVal)));
     list.scrollTop = scroll;
+    if (window.PhoneUI) PhoneUI.stagger(list);
     updateKpiStrip();
   }
 
@@ -2504,6 +2502,7 @@ window.DprPage = (() => {
       sortPendingRowsByMachine();
       suppressRealtimeReloadUntil = Date.now() + 1500;
       setStatus(silent ? "Auto-saved." : "Saved.");
+      if (!silent && hubPhone()) window.PhoneUI?.toast("Line saved", { tone: "ok" });
       if (!silent) {
         await loadRows(dateVal);
       } else {
@@ -2513,6 +2512,7 @@ window.DprPage = (() => {
     } catch (e) {
       console.error(e);
       setStatus(e.message || (silent ? "Auto-save failed" : "Save failed"), true);
+      if (hubPhone()) window.PhoneUI?.toast(e.message || "Save failed", { tone: "err" });
       return false;
     }
   }
@@ -2614,10 +2614,14 @@ window.DprPage = (() => {
     }, DPR_POLL_MS);
   }
 
-  async function loadRows(dateVal) {
+  async function loadRows(dateVal, opts = {}) {
     const container = document.getElementById("dpr-table-container");
     if (container) container.classList.add("loading");
-    setStatus("Loading…");
+    const skelList = opts.skeleton && window.PhoneUI && PhoneUI.isPhone()
+      ? document.getElementById("dprPhoneList")
+      : null;
+    if (skelList) PhoneUI.skeleton(skelList);
+    setStatus(skelList ? "" : "Loading…");
     dprSortBy = null;
     dprSortDir = "asc";
     try {
@@ -2671,7 +2675,7 @@ window.DprPage = (() => {
     dateInput.addEventListener("change", () => {
       lastVersionToken = null;
       applyEditabilityForDate(dateInput.value);
-      loadRows(dateInput.value);
+      loadRows(dateInput.value, { skeleton: true });
       startDprPollingFallback(dateInput.value);
     });
 
@@ -2822,7 +2826,7 @@ window.DprPage = (() => {
       });
     }
 
-    await loadRows(dateInput.value);
+    await loadRows(dateInput.value, { skeleton: true });
     if (gen !== dprMountGen) return;
     if (breakdownAccess) {
       loadBreakdownOperators().catch(() => {});

@@ -14,9 +14,11 @@
       rel="stylesheet"
       href="{{ url_for('static', filename='css/styles.css', v='corp-v2') }}"
     />
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/mobile-shell.css') }}" />
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/mobile-shell.css', v='plan-phone-34') }}" />
+    {% include '_phone_skin.html' %}
   </head>
   <body class="login-body">
+    {% include '_phone_icons.html' %}
     <div class="login-container">
       <div class="login-card">
         <div class="login-brand">
@@ -46,6 +48,7 @@
               required
               autofocus
             />
+            <svg class="m-ico m-phone-only m-field-ico" aria-hidden="true"><use href="#i-user"/></svg>
           </div>
           <div class="form-group t-input-wrap" id="login-pass-wrap">
             <label for="password" class="form-label">Password</label>
@@ -58,6 +61,7 @@
                 placeholder="Enter your password"
                 required
               />
+              <svg class="m-ico m-phone-only m-field-ico" aria-hidden="true"><use href="#i-lock"/></svg>
             </div>
           </div>
           <button type="submit" class="login-btn">Sign In</button>

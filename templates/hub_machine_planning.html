@@ -2,28 +2,51 @@
 <section class="ti-section ti-hub-section-fill" data-section="machine-planning" id="section-machine-planning">
   <!-- ── Selector bar ── -->
   <div class="ti-dc-toolbar ti-dc-toolbar--all-in-one">
-    <div class="m-plan-nav m-phone-only">
-      <button type="button" class="m-plan-machine" id="mpPhoneMachineBtn" aria-haspopup="dialog" aria-expanded="false" aria-controls="mpMachineSheet">Machine</button>
-      <input type="month" id="mpPhoneMonth" class="m-plan-month" aria-label="Month" />
-      <button type="button" class="m-plan-icon" id="mpPhoneSearchBtn" aria-label="Search parts" aria-expanded="false" aria-controls="mpPhoneSearch">
-        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
-      </button>
-      <button type="button" class="m-plan-icon" id="mpPhoneExport" aria-label="Export to Excel" title="Export to Excel">
-        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="M7 11l5 5 5-5"/><path d="M5 21h14"/></svg>
-      </button>
-      <input type="search" id="mpPhoneSearch" class="m-plan-search" placeholder="Search parts" autocomplete="off" hidden />
+    <div class="m-plan-toolbar m-phone-only">
+      <div class="m-plan-toolbar__row" id="mpPhoneTopRow" data-mp-search-row>
+        <button type="button" class="m-plan-machine" id="mpPhoneMachineBtn" aria-haspopup="dialog" aria-expanded="false" aria-controls="mpMachineSheet">Machine</button>
+        <button type="button" class="m-month-chip" id="mpPhoneMonthBtn" aria-label="Choose month">
+          <svg class="m-ico m-ico--16" aria-hidden="true"><use href="#i-calendar"></use></svg>
+          <span class="m-month-chip__label" id="mpPhoneMonthLabel">Month</span>
+        </button>
+        <input type="month" id="mpPhoneMonth" class="m-plan-month-sr" tabindex="-1" aria-hidden="true" data-m-date="1" />
+        <div class="m-plan-search-lens" id="mpPhoneSearchLens">
+          <button type="button" class="m-plan-search-lens__btn" id="mpPhoneSearchBtn" aria-label="Search parts" aria-expanded="false" aria-controls="mpPhoneSearch">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+          </button>
+          <input type="search" id="mpPhoneSearch" class="m-plan-search-lens__input" placeholder="Search parts…" autocomplete="off" aria-hidden="true" tabindex="-1" />
+        </div>
+        <div class="m-plan-toolbar__icons" id="mpPhoneActions">
+          <button type="button" class="m-plan-icon m-sort-btn" id="mpPhoneSortBtn" hidden aria-expanded="false" aria-controls="mpPhoneSort" aria-label="Sort parts">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4v16"/><path d="M3 8l4-4 4 4"/><path d="M17 20V4"/><path d="M13 16l4 4 4-4"/></svg>
+          </button>
+          <div class="m-sort-menu" id="mpPhoneSort" hidden role="group" aria-label="Sort parts">
+            <button type="button" class="is-on" data-mp-sort="priority">Priority</button>
+            <button type="button" data-mp-sort="qty">Qty</button>
+            <button type="button" data-mp-sort="part">Part</button>
+          </div>
+          <button type="button" class="m-plan-icon" id="mpPhoneExport" aria-label="Export to Excel" title="Export to Excel">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="M7 11l5 5 5-5"/><path d="M5 21h14"/></svg>
+          </button>
+        </div>
+      </div>
     </div>
     <div class="m-plan-meta m-phone-only" id="mpPhoneMeta" hidden>
-      <div class="m-plan-kpis" aria-label="Plan summary">
-        <span><small>Days</small><b id="mpPhoneDays">–</b></span>
-        <span><small>Parts</small><b id="mpPhoneParts">–</b></span>
-        <span><small>Ton</small><b id="mpPhoneTon">–</b></span>
-      </div>
-      <div class="m-plan-sort" id="mpPhoneSort" role="group" aria-label="Sort parts">
-        <span>Sort</span>
-        <button type="button" data-mp-sort="priority">Priority</button>
-        <button type="button" data-mp-sort="qty">Qty</button>
-        <button type="button" data-mp-sort="part">Part</button>
+      <div class="m-plan-kpi-card m-cal-kpi-card" aria-label="Plan summary">
+        <div class="m-plan-kpi-metrics m-cal-kpi-metrics m-cal-kpi-metrics--3">
+          <div class="ti-dc-kpi-inline-metric">
+            <span class="ti-dc-kpi-inline-label">Days</span>
+            <span class="ti-dc-kpi-inline-value" id="mpPhoneDays">–</span>
+          </div>
+          <div class="ti-dc-kpi-inline-metric">
+            <span class="ti-dc-kpi-inline-label">Parts</span>
+            <span class="ti-dc-kpi-inline-value" id="mpPhoneParts">–</span>
+          </div>
+          <div class="ti-dc-kpi-inline-metric ti-dc-kpi-inline-metric--last">
+            <span class="ti-dc-kpi-inline-label">Ton</span>
+            <span class="ti-dc-kpi-inline-value" id="mpPhoneTon">–</span>
+          </div>
+        </div>
       </div>
     </div>
     <div class="ti-dc-toolbar-left">

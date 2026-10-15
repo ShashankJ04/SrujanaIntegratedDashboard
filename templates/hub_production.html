@@ -8,11 +8,19 @@
     <input type="date" class="ti-input" id="prodDate" style="width:160px">
     <button class="ti-btn ti-btn-primary" id="prodSearchBtn">🔍 Search</button>
   </div>
+  <div class="m-prod-filter m-phone-only">
+    <label class="m-search-field">
+      <svg class="m-ico m-ico--16" aria-hidden="true"><use href="#i-search"></use></svg>
+      <input type="search" class="ti-input" id="prodPhoneSearch" placeholder="Search part or customer" autocomplete="off" enterkeyhint="search">
+    </label>
+    <span class="m-count" id="prodPhoneCount">-</span>
+  </div>
 </div>
 
 <div id="prodLoading" class="ti-loading" style="display:none"><div class="ti-spinner"></div></div>
 <div id="prodError" style="display:none"></div>
 <div id="prodGrid"></div>
+<div id="prodPhoneList" class="m-tool-list m-phone-only" hidden></div>
 <div id="prodEmpty" class="ti-empty"><div class="ti-empty-icon">🏭</div><div class="ti-empty-text">Select a date and click Search</div></div>
 
 <script>
@@ -21,6 +29,9 @@
   const today = new Date().toISOString().split('T')[0];
   dateInput.value = today;
   let grid = null;
+  let phoneRows = [];
+  const phoneOpen = {};
+  const isPhone = () => window.matchMedia('(max-width: 768px)').matches;
 
   const columns = [
     { key:'customer', label:'Customer', width: 140 },
@@ -42,37 +53,156 @@
     { key:'totalStock', label:'Total Stk', align:'right', width: 100, format: v => formatIndianNumber(v) },
   ];
 
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
+  const num = (v) => formatIndianNumber(Number(v) || 0);
+
+  function fmtDay(iso) {
+    const d = new Date(iso + 'T00:00:00');
+    return isNaN(d) ? iso : d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+  }
+
+  function shiftDate(iso, days) {
+    const d = new Date(iso + 'T00:00:00');
+    d.setDate(d.getDate() + days);
+    const p = (n) => String(n).padStart(2, '0');
+    return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate());
+  }
+
+  function statusOf(r) {
+    const plan = Number(r.planQty) || 0;
+    const prod = Number(r.prodQty) || 0;
+    if (plan > 0 && prod >= plan) return { cls: 'good', label: 'Done', icon: 'check-circle' };
+    if (prod > 0) return { cls: 'warn', label: 'Partial', icon: 'clock' };
+    return { cls: 'bad', label: 'Not started', icon: 'alert-circle' };
+  }
+
+  function phoneCard(r, i) {
+    const key = String(r.partno || '') + '|' + i;
+    const open = !!phoneOpen[key];
+    const st = statusOf(r);
+    const variance = Number(r.variance) || 0;
+    const plan = Number(r.planQty) || 0;
+    const pct = plan > 0 ? Math.min(100, Math.round((Number(r.prodQty) || 0) / plan * 100)) : 0;
+    const more = [
+      ['RM', esc(r.rm || '-')],
+      ['Plan date', esc(r.planDate || '-')],
+      ['SW', esc(r.sw ?? '-')],
+      ['SF', esc(r.sf ?? '-')],
+      ['GRS qty', num(r.grsQty)],
+      ['RM issued', Number(r.rmIssue || 0).toFixed(2)],
+      ['RM rod', Number(r.rmRod || 0).toFixed(2)],
+      ['FG', num(r.fg)],
+      ['WIP', num(r.wip)],
+      ['Total stock', num(r.totalStock)],
+    ].map(([k, v]) => '<div><dt>' + k + '</dt><dd>' + v + '</dd></div>').join('');
+    return '<article class="m-tool-row' + (open ? ' is-open' : '') + '" data-key="' + esc(key) + '">' +
+      '<div class="m-tool-row__top"><div class="m-tool-row__id">' + esc(r.partno || '-') + '</div>' +
+      '<span class="m-status m-status--' + st.cls + '">' + PhoneUI.icon(st.icon, { size: 16 }) + st.label + '</span></div>' +
+      '<div class="m-tool-row__sub">' + esc(r.partname || '') + (r.customer ? ' · ' + esc(r.customer) : '') + '</div>' +
+      '<div class="m-metrics"><div><span>Planned</span><b>' + num(r.planQty) + '</b></div>' +
+      '<div><span>Produced</span><b class="is-accent">' + num(r.prodQty) + '</b></div>' +
+      '<div><span>Variance</span><b class="' + (variance < 0 ? 'is-bad' : 'is-good') + '">' + (variance > 0 ? '+' : '') + num(variance) + '</b></div></div>' +
+      (plan > 0 ? '<div class="m-bar m-bar--' + st.cls + '"><span style="width:' + pct + '%"></span></div>' : '') +
+      '<div class="m-tool-row__foot"><button type="button" class="m-more-btn" aria-expanded="' + open + '">Details' +
+      '<svg class="m-ico m-ico--16 m-more-chev" aria-hidden="true"><use href="#i-chevron-down"></use></svg></button></div>' +
+      '<div class="m-tool-more-wrap"><dl class="m-tool-more">' + more + '</dl></div>' +
+      '</article>';
+  }
+
+  function emptyHtml(date) {
+    const prev = shiftDate(date, -1);
+    return '<div class="m-empty">' + PhoneUI.icon('calendar-x', { size: 40 }) +
+      '<p>No production entries for ' + esc(fmtDay(date)) + '.</p>' +
+      '<button type="button" class="m-empty__action" data-prod-date="' + prev + '">Show ' + esc(fmtDay(prev)) + '</button></div>';
+  }
+
+  function renderPhone() {
+    const list = document.getElementById('prodPhoneList');
+    const q = (document.getElementById('prodPhoneSearch').value || '').trim().toLowerCase();
+    const rows = q
+      ? phoneRows.filter((r) => [r.partno, r.partname, r.customer, r.rm].some((v) => String(v || '').toLowerCase().includes(q)))
+      : phoneRows;
+    document.getElementById('prodPhoneCount').textContent = rows.length + (rows.length === 1 ? ' part' : ' parts');
+    list.hidden = false;
+    if (!phoneRows.length) {
+      list.innerHTML = emptyHtml(dateInput.value);
+      return;
+    }
+    if (!rows.length) {
+      list.innerHTML = '<div class="m-empty">' + PhoneUI.icon('search-x', { size: 40 }) + '<p>No parts match "' + esc(q) + '".</p></div>';
+      return;
+    }
+    list.innerHTML = rows.map(phoneCard).join('');
+    PhoneUI.stagger(list);
+  }
+
   async function search() {
     const date = dateInput.value;
     if (!date) return;
-    document.getElementById('prodLoading').style.display = 'flex';
+    const phone = isPhone();
+    document.getElementById('prodLoading').style.display = phone ? 'none' : 'flex';
     document.getElementById('prodGrid').style.display = 'none';
     document.getElementById('prodEmpty').style.display = 'none';
     document.getElementById('prodError').style.display = 'none';
+    if (phone) {
+      document.getElementById('prodPhoneCount').textContent = '-';
+      PhoneUI.skeleton(document.getElementById('prodPhoneList'));
+    }
 
     try {
       const data = await apiFetch('/api/production/' + date);
       const rows = Array.isArray(data) ? data : (data.items || []);
-      document.getElementById('prodGrid').style.display = 'block';
-
-      grid = SuperGrid.create(document.getElementById('prodGrid'), {
-        columns,
-        rows,
-        options: {
-          search: true,
-          exportBtn: false,
-          emptyText: 'No production data for this date',
-          countLabel: 'items',
-        },
-      });
+      if (phone) {
+        phoneRows = rows;
+        renderPhone();
+      } else {
+        document.getElementById('prodGrid').style.display = 'block';
+        grid = SuperGrid.create(document.getElementById('prodGrid'), {
+          columns,
+          rows,
+          options: {
+            search: true,
+            exportBtn: false,
+            emptyText: 'No production data for this date',
+            countLabel: 'items',
+          },
+        });
+      }
     } catch(err) {
-      document.getElementById('prodError').innerHTML = `<div class="ti-alert ti-alert-error">${err.message}</div>`;
-      document.getElementById('prodError').style.display = 'block';
+      if (phone) {
+        document.getElementById('prodPhoneList').innerHTML = PhoneUI.errorHtml('Could not load production for ' + fmtDay(date) + '.', 'prod-retry');
+      } else {
+        document.getElementById('prodError').innerHTML = `<div class="ti-alert ti-alert-error">${err.message}</div>`;
+        document.getElementById('prodError').style.display = 'block';
+      }
     }
     document.getElementById('prodLoading').style.display = 'none';
   }
 
   document.getElementById('prodSearchBtn').addEventListener('click', search);
   dateInput.addEventListener('keydown', e => { if (e.key === 'Enter') search(); });
+  dateInput.addEventListener('change', () => { if (isPhone()) search(); });
+  document.getElementById('prodPhoneSearch').addEventListener('input', renderPhone);
+  document.getElementById('prodPhoneList').addEventListener('click', (e) => {
+    const jump = e.target.closest('[data-prod-date]');
+    if (jump) {
+      dateInput.value = jump.dataset.prodDate;
+      search();
+      return;
+    }
+    if (e.target.closest('[data-retry="prod-retry"]')) {
+      search();
+      return;
+    }
+    const more = e.target.closest('.m-more-btn');
+    if (!more) return;
+    const row = more.closest('.m-tool-row');
+    const open = !row.classList.contains('is-open');
+    row.classList.toggle('is-open', open);
+    more.setAttribute('aria-expanded', String(open));
+    phoneOpen[row.dataset.key] = open;
+  });
+
+  if (isPhone()) search();
 })();
 </script>

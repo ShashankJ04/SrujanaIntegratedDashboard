@@ -9,17 +9,22 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet"/>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/titanium.css') }}"/>
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/mobile-shell.css', v='plan-phone-20') }}"/>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/m-toolbar.css', v='10') }}"/>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/mobile-shell.css', v='plan-phone-55') }}"/>
   <script>
     (function () {
       var mq = window.matchMedia('(max-width: 768px)');
       function apply() { document.documentElement.toggleAttribute('data-phone', mq.matches); }
       if (mq.addEventListener) mq.addEventListener('change', apply);
       apply();
+      try {
+        document.documentElement.dataset.mSkin = localStorage.getItem('hub_phone_skin') || 'floorboard';
+      } catch (e) {}
     })();
   </script>
 </head>
 <body>
+  {% include '_phone_icons.html' %}
   <div class="ti-shell">
     <!-- ═══ SIDEBAR ═══ -->
     <aside class="ti-sidebar" id="sidebar" data-open="false">
@@ -31,36 +36,52 @@
           <h2>Operations</h2>
           <small>Command Center</small>
         </div>
+        <div class="m-skin-head m-phone-only" id="m-skin-head" role="group" aria-label="Look">
+          <button type="button" class="m-skin-ico" data-skin="light" aria-label="Day" title="Day">
+            <svg class="m-ico m-ico--20" aria-hidden="true"><use href="#i-sun"/></svg>
+          </button>
+          <button type="button" class="m-skin-ico" data-skin="floorboard" aria-label="Dusk" title="Dusk">
+            <svg class="m-ico m-ico--20" aria-hidden="true"><use href="#i-sunset"/></svg>
+          </button>
+          <button type="button" class="m-skin-ico" data-skin="night" aria-label="Night" title="Night">
+            <svg class="m-ico m-ico--20" aria-hidden="true"><use href="#i-moon"/></svg>
+          </button>
+        </div>
       </div>
 
       <ul class="ti-nav">
         <li class="ti-nav-section">
           <li class="ti-nav-item">
             <a class="ti-nav-link active" data-section="overview" href="/app">
+              <svg class="m-ico m-phone-only m-nav-ico" aria-hidden="true"><use href="#i-grid"/></svg>
               <span class="ti-nav-icon">📊</span>
               <span class="ti-nav-label">Overview</span>
             </a>
           </li>
           <li class="ti-nav-item">
             <a class="ti-nav-link" data-section="production" href="/app?section=production">
+              <svg class="m-ico m-phone-only m-nav-ico" aria-hidden="true"><use href="#i-factory"/></svg>
               <span class="ti-nav-icon">🏭</span>
               <span class="ti-nav-label">Production</span>
             </a>
           </li>
           <li class="ti-nav-item">
             <a class="ti-nav-link" data-section="inventory" href="/app?section=inventory">
+              <svg class="m-ico m-phone-only m-nav-ico" aria-hidden="true"><use href="#i-boxes"/></svg>
               <span class="ti-nav-icon">📦</span>
               <span class="ti-nav-label">Inventory</span>
             </a>
           </li>
           <li class="ti-nav-item">
             <a class="ti-nav-link" data-section="maintenance" href="/app?section=maintenance">
+              <svg class="m-ico m-phone-only m-nav-ico" aria-hidden="true"><use href="#i-wrench"/></svg>
               <span class="ti-nav-icon">🔧</span>
               <span class="ti-nav-label">Tools</span>
             </a>
           </li>
           <li class="ti-nav-item">
             <a class="ti-nav-link" data-section="rm-correction" href="/app?section=rm-correction">
+              <svg class="m-ico m-phone-only m-nav-ico" aria-hidden="true"><use href="#i-pencil"/></svg>
               <span class="ti-nav-icon">✏️</span>
               <span class="ti-nav-label">RM Correction</span>
             </a>
@@ -68,6 +89,7 @@
           {% if has_rept %}
           <li class="ti-nav-item">
             <a class="ti-nav-link" data-section="rm-calculator" href="/app?section=rm-calculator">
+              <svg class="m-ico m-phone-only m-nav-ico" aria-hidden="true"><use href="#i-calculator"/></svg>
               <span class="ti-nav-icon">⚖️</span>
               <span class="ti-nav-label">RM Calculator</span>
             </a>
@@ -75,6 +97,7 @@
           {% endif %}
           <li class="ti-nav-item">
             <a class="ti-nav-link" data-section="dpr" href="/app?section=dpr">
+              <svg class="m-ico m-phone-only m-nav-ico" aria-hidden="true"><use href="#i-clipboard"/></svg>
               <span class="ti-nav-icon">📝</span>
               <span class="ti-nav-label">DPR</span>
             </a>
@@ -82,18 +105,21 @@
           {% if has_rept %}
           <li class="ti-nav-item">
             <a class="ti-nav-link" data-section="dispatch-calendar" href="/app?section=dispatch-calendar">
+              <svg class="m-ico m-phone-only m-nav-ico" aria-hidden="true"><use href="#i-truck"/></svg>
               <span class="ti-nav-icon">📅</span>
               <span class="ti-nav-label">Dispatch Calendar</span>
             </a>
           </li>
           <li class="ti-nav-item">
             <a class="ti-nav-link" data-section="production-calendar" href="/app?section=production-calendar">
+              <svg class="m-ico m-phone-only m-nav-ico" aria-hidden="true"><use href="#i-calendar"/></svg>
               <span class="ti-nav-icon">⏱️</span>
               <span class="ti-nav-label">Production Calendar</span>
             </a>
           </li>
           <li class="ti-nav-item">
             <a class="ti-nav-link" data-section="machine-planning" href="/app?section=machine-planning">
+              <svg class="m-ico m-phone-only m-nav-ico" aria-hidden="true"><use href="#i-layers"/></svg>
               <span class="ti-nav-icon">⚒️</span>
               <span class="ti-nav-label">Machine Planning</span>
             </a>
@@ -102,6 +128,7 @@
           {% if has_scdl %}
           <li class="ti-nav-item">
             <a class="ti-nav-link" data-section="production-scheduler" href="/app?section=production-scheduler">
+              <svg class="m-ico m-phone-only m-nav-ico" aria-hidden="true"><use href="#i-calendar-check"/></svg>
               <span class="ti-nav-icon">🗓️</span>
               <span class="ti-nav-label">Production Scheduler</span>
             </a>
@@ -110,6 +137,7 @@
           {% if has_lw %}
           <li class="ti-nav-item">
             <a class="ti-nav-link" data-section="laser-welding" href="/app?section=laser-welding">
+              <svg class="m-ico m-phone-only m-nav-ico" aria-hidden="true"><use href="#i-zap"/></svg>
               <span class="ti-nav-icon ti-nav-icon--img">
                 <img src="{{ url_for('static', filename='img/laser-welding-icon.png') }}" alt="" width="20" height="20" />
               </span>
@@ -124,6 +152,7 @@
           <li class="ti-nav-item ti-nav-expandable t-acc" id="ti-nav-reports-wrap" data-open="false">
             <div class="ti-nav-row">
               <a class="ti-nav-link ti-nav-link--grow" data-section="reports" href="/app?section=reports">
+              <svg class="m-ico m-phone-only m-nav-ico" aria-hidden="true"><use href="#i-file-text"/></svg>
                 <span class="ti-nav-icon">📋</span>
                 <span class="ti-nav-label">Reports</span>
               </a>
@@ -140,6 +169,7 @@
           {% if has_rept_plus %}
           <li class="ti-nav-item">
             <a class="ti-nav-link" data-section="reports-manage" href="/app?section=reports-manage">
+              <svg class="m-ico m-phone-only m-nav-ico" aria-hidden="true"><use href="#i-sliders"/></svg>
               <span class="ti-nav-icon">🗂️</span>
               <span class="ti-nav-label">Report management</span>
             </a>
@@ -150,26 +180,20 @@
         <li class="ti-nav-section">
           <li class="ti-nav-item">
             <a class="ti-nav-link" data-section="admin" href="/app?section=admin">
+              <svg class="m-ico m-phone-only m-nav-ico" aria-hidden="true"><use href="#i-shield"/></svg>
               <span class="ti-nav-icon">⚙️</span>
               <span class="ti-nav-label">Admin</span>
             </a>
           </li>
           <li class="ti-nav-item">
             <a class="ti-nav-link" href="/logout">
+              <svg class="m-ico m-phone-only m-nav-ico" aria-hidden="true"><use href="#i-log-out"/></svg>
               <span class="ti-nav-icon">🚪</span>
               <span class="ti-nav-label">Logout</span>
             </a>
           </li>
         </li>
       </ul>
-
-      <div class="m-skin-row" id="m-skin-row">
-        <span class="m-skin-row__label">Look</span>
-        <div class="m-skin-row__opts" role="group" aria-label="Phone look">
-          <button type="button" data-skin="floorboard">Floorboard</button>
-          <button type="button" data-skin="night">Night</button>
-        </div>
-      </div>
 
       <div class="ti-sidebar-footer">
         <button class="ti-collapse-btn" title="Toggle sidebar">
@@ -193,7 +217,10 @@
     <div class="ti-main">
       <!-- Mobile: menu control + section title (desktop top bar is hidden) -->
       <header class="ti-mobile-app-bar">
-        <h1 class="ti-section-title">Overview</h1>
+        <h1 class="ti-section-title">
+          <svg class="m-ico m-ico--20 m-phone-only m-appbar-ico" aria-hidden="true"><use href="#i-grid"></use></svg>
+          <span class="ti-section-title__text">Overview</span>
+        </h1>
       </header>
 
       <!-- Top Bar (temporarily hidden)
@@ -274,24 +301,25 @@
     window.CURRENT_USER = {{ user|tojson }};
     window.CURRENT_PERMISSIONS = {{ effective_permissions|tojson }};
     window.HUB_LAZY_SRC = {
-      "production-scheduler": "{{ url_for('static', filename='js/production_scheduler.js', v='plan-phone-10') }}",
-      "laser-welding": "{{ url_for('static', filename='js/laser_welding.js', v='plan-phone-7') }}"
+      "production-scheduler": "{{ url_for('static', filename='js/production_scheduler.js', v='plan-phone-14') }}",
+      "laser-welding": "{{ url_for('static', filename='js/laser_welding.js', v='plan-phone-11') }}"
     };
   </script>
   <script src="{{ url_for('static', filename='js/supergrid.js') }}"></script>
   <script src="{{ url_for('static', filename='js/excel_display.js') }}"></script>
   <script src="{{ url_for('static', filename='js/datagrid.js') }}"></script>
-  <script src="{{ url_for('static', filename='js/hub.js', v='reports-catalog-1') }}"></script>
+  <script src="{{ url_for('static', filename='js/phone-ui.js', v='phone-ui-18') }}"></script>
+  <script src="{{ url_for('static', filename='js/hub.js', v='plan-phone-34') }}"></script>
   <script src="{{ url_for('static', filename='js/hub-sections.js', v='shell-v1') }}"></script>
   <script src="{{ url_for('static', filename='js/sections/overview.js', v='shell-v3') }}"></script>
-  <script src="{{ url_for('static', filename='js/hub_charts.js', v='shell-v2') }}"></script>
+  <script src="{{ url_for('static', filename='js/hub_charts.js', v='shell-v6') }}"></script>
   <script src="{{ url_for('static', filename='js/table.js') }}"></script>
   <script src="{{ url_for('static', filename='js/pagination.js') }}"></script>
-  <script src="{{ url_for('static', filename='js/dpr.js', v='dpr-phone-10') }}"></script>
-  <script src="{{ url_for('static', filename='js/dispatch_calendar.js', v='cal-phone-12') }}"></script>
+  <script src="{{ url_for('static', filename='js/dpr.js', v='dpr-phone-13') }}"></script>
+  <script src="{{ url_for('static', filename='js/dispatch_calendar.js', v='cal-phone-15') }}"></script>
   <script src="{{ url_for('static', filename='js/component_stock.js') }}"></script>
   <script src="{{ url_for('static', filename='js/nr_dc_stock.js') }}"></script>
-  <script src="{{ url_for('static', filename='js/production_calendar.js', v='cal-phone-12') }}"></script>
-  <script src="{{ url_for('static', filename='js/machine_planning.js', v='plan-phone-3') }}"></script>
+  <script src="{{ url_for('static', filename='js/production_calendar.js', v='cal-phone-15') }}"></script>
+  <script src="{{ url_for('static', filename='js/machine_planning.js', v='plan-phone-9') }}"></script>
 </body>
 </html>

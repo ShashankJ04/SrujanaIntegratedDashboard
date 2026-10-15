@@ -5,23 +5,31 @@
     <title>Weighing</title>
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#0f2744" />
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/weighing.css', v='13') }}" />
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/m-toolbar.css', v='1') }}" />
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/weighing.css', v='21') }}" />
+    {% include '_phone_skin.html' %}
   </head>
   <body>
-    <header class="weigh-top">
-      <div class="weigh-brand">
-        <span class="weigh-kicker">Scale</span>
-        <strong>Weighing</strong>
-      </div>
-      <form id="weigh-scan" class="weigh-scan">
-        <label for="weigh-query">Find a bin</label>
-        <div class="weigh-scan-row">
-          <input id="weigh-query" name="query" type="search" enterkeyhint="search" autocomplete="off" placeholder="Part, machine, or tag code" />
-          <button type="button" id="weigh-cam">Scan</button>
-          <input id="weigh-photo" type="file" accept="image/*" capture="environment" hidden />
+    {% include '_phone_icons.html' %}
+    <header class="weigh-top m-toolbar-stack">
+      <div class="m-toolbar-head weigh-top-bar">
+        <div class="weigh-brand">
+          <span class="weigh-kicker">Scale</span>
+          <strong>Weighing</strong>
         </div>
+        <a class="weigh-logout" href="/logout">Log out</a>
+      </div>
+      <form id="weigh-scan" class="weigh-scan m-search-row">
+        <label class="m-cap-field" for="weigh-query">
+          <span class="m-cap-field__label">Find a bin</span>
+          <span class="m-search-input-wrap">
+            <svg class="m-ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-search"></use></svg>
+            <input id="weigh-query" name="query" type="search" enterkeyhint="search" autocomplete="off" placeholder="Part, machine, or tag code" />
+          </span>
+        </label>
+        <button type="button" id="weigh-cam" class="m-icon-btn m-icon-btn--accent" aria-label="Scan tag"><svg class="m-ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-scan"></use></svg></button>
+        <input id="weigh-photo" type="file" accept="image/*" capture="environment" hidden />
       </form>
-      <a class="weigh-logout" href="/logout">Log out</a>
     </header>
     <div id="weigh-cam-panel" class="weigh-cam" hidden>
       <div class="weigh-cam-card" role="dialog" aria-modal="true" aria-label="Scan tag">
@@ -34,8 +42,10 @@
     <div class="weigh-layout">
       <aside class="weigh-rail">
         <div class="weigh-rail-head">
-          <h2>Waiting</h2>
-          <input id="weigh-date" type="date" aria-label="Production date" />
+          <label class="m-cap-field weigh-date-field" for="weigh-date">
+            <span class="m-cap-field__label">Waiting</span>
+            <input id="weigh-date" class="m-cap-field__control" type="date" aria-label="Production date" />
+          </label>
         </div>
         <div id="weigh-pending"></div>
         <h2 class="weigh-posted-title">Posted</h2>
@@ -45,6 +55,7 @@
     </div>
     <script src="{{ url_for('static', filename='js/html5-qrcode.min.js', v='1') }}"></script>
     <script src="{{ url_for('static', filename='js/api.js', v='4') }}"></script>
-    <script src="{{ url_for('static', filename='js/weighing.js', v='23') }}"></script>
+    <script src="{{ url_for('static', filename='js/phone-ui.js', v='phone-ui-11') }}"></script>
+    <script src="{{ url_for('static', filename='js/weighing.js', v='30') }}"></script>
   </body>
 </html>

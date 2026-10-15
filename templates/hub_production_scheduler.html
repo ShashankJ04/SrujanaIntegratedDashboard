@@ -3,27 +3,60 @@
 <section class="ti-section ti-hub-section-fill" data-section="production-scheduler" id="section-production-scheduler">
   <!-- Toolbar -->
   <div class="ti-dc-toolbar ti-dc-toolbar--all-in-one ps-toolbar">
-    <div class="m-ps-nav m-phone-only">
-      <div class="m-ps-scope" id="psScope" role="group" aria-label="Show">
-        <button type="button" data-ps-scope="day">Day</button>
-        <button type="button" data-ps-scope="week">Week</button>
-        <button type="button" data-ps-scope="month">Month</button>
+    <div class="m-ps-nav m-phone-only" id="psPhoneNav">
+      <div class="m-ps-head">
+        <div class="m-ps-scope" id="psScope" role="group" aria-label="Show">
+          <button type="button" data-ps-scope="day">Day</button>
+          <button type="button" class="is-on" data-ps-scope="week">Week</button>
+          <button type="button" data-ps-scope="month">Month</button>
+        </div>
+        <div class="m-ps-filters" role="group" aria-label="Highlight">
+          <button type="button" class="ps-legend-filter m-ps-filter-chip" data-filter="scheduled" aria-pressed="false" title="Scheduled">
+            <span class="ti-dc-swatch ps-swatch-scheduled" aria-hidden="true"></span>
+            <span class="m-ps-filter-chip__txt">Sched</span>
+          </button>
+          <button type="button" class="ps-legend-filter m-ps-filter-chip" data-filter="produced" aria-pressed="false" title="Produced">
+            <span class="ti-dc-swatch ps-swatch-produced" aria-hidden="true"></span>
+            <span class="m-ps-filter-chip__txt">Prod</span>
+          </button>
+        </div>
       </div>
-      <div class="m-ps-pick" id="psPick" role="group" aria-label="Pick a day or week"></div>
-      <button type="button" class="m-ps-monthbtn" id="psPhoneMonthBtn" aria-label="Month">Month</button>
-      <input type="month" id="psPhoneMonth" class="m-ps-month-sr" tabindex="-1" aria-hidden="true" />
-      <button type="button" class="m-ps-run" id="psPhoneRun">Run</button>
-      <button type="button" class="m-plan-icon" id="psMoreBtn" aria-label="More" aria-expanded="false" aria-controls="psMoreSheet">
-        <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><circle cx="6" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="18" cy="12" r="1.6"/></svg>
-      </button>
+      <div class="m-ps-cockpit">
+        <div class="m-ps-pick" id="psPick" role="group" aria-label="Pick a day or week"></div>
+        <div class="m-ps-actions">
+          <button type="button" class="m-month-chip m-ps-month-chip" id="psPhoneMonthBtn" aria-label="Change month">
+            <svg class="m-ico m-ico--16" aria-hidden="true"><use href="#i-calendar"></use></svg>
+            <span class="m-month-chip__label" id="psPhoneMonthLabel">Month</span>
+          </button>
+          <input type="month" id="psPhoneMonth" class="m-ps-month-sr" tabindex="-1" aria-hidden="true" data-m-date="1" />
+          <button type="button" class="m-ps-run m-btn-run" id="psPhoneRun" aria-label="Run schedule">
+            <span class="m-ps-run__glow" aria-hidden="true"></span>
+            <svg class="m-ico m-ico--18" aria-hidden="true"><use href="#i-play"></use></svg>
+            <span class="m-ps-run__label">Run</span>
+          </button>
+          <button type="button" class="m-ps-more" id="psMoreBtn" aria-label="More" aria-expanded="false" aria-controls="psMoreSheet">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><circle cx="6" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="18" cy="12" r="1.6"/></svg>
+          </button>
+        </div>
+      </div>
       <div class="m-ps-pop" id="psMonthPop" hidden></div>
     </div>
-    <div class="m-ps-meta m-phone-only" id="psPhoneMeta">
-      <button type="button" class="ps-legend-filter" data-filter="scheduled" aria-pressed="false"><span class="ti-dc-swatch ps-swatch-scheduled" aria-hidden="true"></span> Scheduled</button>
-      <button type="button" class="ps-legend-filter" data-filter="produced" aria-pressed="false"><span class="ti-dc-swatch ps-swatch-produced" aria-hidden="true"></span> Produced</button>
-      <span class="m-ps-kpi" id="psPhoneMachines">– mach</span>
-      <span class="m-ps-kpi" id="psPhoneUtil">–%</span>
-      <button type="button" class="m-ps-kpi m-ps-kpi--btn" id="psPhoneUnsched">Unsched –</button>
+    <div class="m-ps-meta m-phone-only" id="psPhoneMeta" hidden>
+      <div class="m-ps-kpi-card" id="psPhoneKpiCard" aria-label="Run summary">
+        <div class="m-ps-kpi-metrics">
+          <div class="m-ps-kpi-metric">
+            <span class="m-ps-kpi-label">Machines</span>
+            <span class="m-ps-kpi-value" id="psPhoneMachines">–</span>
+          </div>
+          <div class="m-ps-kpi-metric">
+            <span class="m-ps-kpi-label">Utilization</span>
+            <span class="m-ps-kpi-value" id="psPhoneUtil">–</span>
+          </div>
+          <div class="m-ps-kpi-metric m-ps-kpi-metric--action">
+            <button type="button" class="m-ps-unsched-btn" id="psPhoneUnsched" hidden>Unscheduled</button>
+          </div>
+        </div>
+      </div>
     </div>
     <div class="ti-dc-toolbar-left">
       <button type="button" id="ps-kpi-trigger" class="ti-dc-icon ps-kpi-trigger" aria-label="View performance summary" title="Performance summary">&#128197;</button>
@@ -81,8 +114,11 @@
     <p style="margin-top:12px;color:var(--ps-muted)">Running scheduler…</p>
   </div>
   <div id="ps-empty" class="ps-empty-state">
-    Select month and click <strong>Run Schedule</strong> to generate an optimized production plan.
-    <p class="m-ps-empty-phone m-phone-only">Choose a month and run the schedule.</p>
+    <p class="m-desk-only">Select month and click <strong>Run Schedule</strong> to generate an optimized production plan.</p>
+    <div class="m-empty m-empty--hint m-ps-empty-phone m-phone-only" id="psPhoneEmpty" role="status">
+      <svg class="m-ico m-ico--40" aria-hidden="true"><use href="#i-calendar"></use></svg>
+      <p id="psPhoneEmptyText">Tap <strong>Run</strong> above to see machine loads for this week.</p>
+    </div>
   </div>
   <div id="psPhoneList" class="m-ps-list" hidden></div>
 

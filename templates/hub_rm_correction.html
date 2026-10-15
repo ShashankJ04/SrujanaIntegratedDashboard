@@ -22,7 +22,7 @@
 
   <div id="rmcLoading" class="ti-loading" style="display:none"><div class="ti-spinner"></div></div>
   <div id="rmcError" class="ti-alert ti-alert-error" style="display:none;margin:16px 4px"></div>
-  <div id="rmcEmpty" class="ti-empty" style="display:none"><div class="ti-empty-icon">📋</div><div class="ti-empty-text">No records found.</div></div>
+  <div id="rmcEmpty" class="ti-empty" style="display:none"><div class="ti-empty-icon"><span class="m-desk-only">📋</span><svg class="m-ico m-ico--40 m-phone-only" aria-hidden="true"><use href="#i-clipboard"/></svg></div><div class="ti-empty-text">No records found.</div></div>
 
   <div id="rmcGridHost">
     <div id="rmcGrid" class="ti-hub-section-fill__grid"></div>
@@ -283,15 +283,19 @@
         '<div class="m-metrics"><div><span>Theo remaining</span><b class="is-accent">' + fmt2(entry.rmRemaining) + '</b></div>' +
         '<div><span>Scrap</span><b>' + fmt2(entry.scrap) + '</b></div></div>' +
         '<div class="m-tool-row__sub">Inwarded ' + fmt2(entry.totalInwarded) + ' · RM given ' + fmt2(entry.rmGiven) + '</div>' +
+        '<div class="m-tool-row__foot">' +
+        PhoneUI.detailsBtnHtml(open, 'data-row-key="' + escapeAttr(key) + '"', 'rmc-act-detail') +
         '<div class="m-tool-row__actions">' +
-        '<button type="button" class="ti-btn ti-btn-outline ti-btn-sm rmc-act-edit" data-row-key="' + escapeAttr(key) + '"' + (canEdit ? '' : ' disabled') + '>Edit</button>' +
-        '<button type="button" class="ti-btn ti-btn-outline ti-btn-sm rmc-act-detail' + (open ? ' is-expanded' : '') + '" data-row-key="' + escapeAttr(key) + '" aria-expanded="' + (open ? 'true' : 'false') + '">Details</button>' +
-        '<button type="button" class="ti-btn ti-btn-outline ti-btn-sm rmc-act-history" data-row-key="' + escapeAttr(key) + '">History</button>' +
-        '</div>' +
+        PhoneUI.actions([
+          { icon: 'pencil', label: 'Edit', cls: 'rmc-act-edit', attrs: 'data-row-key="' + escapeAttr(key) + '"', disabled: !canEdit },
+          { icon: 'clock', label: 'History', cls: 'rmc-act-history', attrs: 'data-row-key="' + escapeAttr(key) + '"' },
+        ]) +
+        '</div></div>' +
         '<div class="m-tool-more-wrap"><div class="m-rmc-detail rmc-phone-detail" data-batch="' + escapeAttr(entry.batch) + '"></div></div>' +
         '</article>';
     }).join('');
     list.scrollTop = top;
+    if (window.PhoneUI) PhoneUI.stagger(list);
     list.querySelectorAll('.m-tool-row.is-open .rmc-phone-detail').forEach(function(el) {
       const batch = el.getAttribute('data-batch');
       if (batch) loadBatchDetail(batch, el);

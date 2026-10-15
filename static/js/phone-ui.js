@@ -1,0 +1,745 @@
+/* Phone-only UI helpers (max-width 768px). Desktop never runs the DOM changes here. */
+const PhoneUI = (() => {
+  const phoneMq = window.matchMedia('(max-width: 768px)');
+  const motionMq = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+  const isPhone = () => phoneMq.matches;
+  const reducedMotion = () => motionMq.matches;
+
+  function icon(name, opts = {}) {
+    const size = opts.size || 20;
+    const cls = ['m-ico', `m-ico--${size}`, opts.cls || ''].join(' ').trim();
+    return `<svg class="${cls}" aria-hidden="true" focusable="false"><use href="#i-${name}"></use></svg>`;
+  }
+
+  const escHtml = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  // ── List entrance: first 8 cards rise in 40ms apart; the rest appear at once ──
+  function stagger(list, selector = ':scope > *', max = 8) {
+    if (!list || !isPhone() || reducedMotion()) return;
+    const items = [...list.querySelectorAll(selector)].slice(0, max);
+    items.forEach((el, i) => {
+      el.classList.remove('m-enter');
+      el.style.setProperty('--m-i', i);
+    });
+    void list.offsetWidth;
+    items.forEach((el) => el.classList.add('m-enter'));
+  }
+
+  // `items` must already be filtered and sorted; this only slices what is shown.
+  function paged(list, items, toHtml, step = 50) {
+    if (!list) return;
+    let shown = 0;
+    const next = () => {
+      const old = list.querySelector(':scope > .m-page-more');
+      if (old) old.remove();
+      const batch = items.slice(shown, shown + step);
+      list.insertAdjacentHTML('beforeend', batch.map(toHtml).join(''));
+      shown += batch.length;
+      if (shown < items.length) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'm-page-more';
+        btn.innerHTML = icon('chevron-down', { size: 16 }) + 'Show ' + Math.min(step, items.length - shown) + ' more' +
+          '<span>' + shown.toLocaleString('en-IN') + ' of ' + items.length.toLocaleString('en-IN') + '</span>';
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const from = list.children.length;
+          next();
+          stagger(list, ':scope > :nth-child(n+' + from + '):not(.m-page-more)');
+        });
+        list.appendChild(btn);
+      }
+    };
+    const first = !list._mPaged;
+    list._mPaged = true;
+    list.innerHTML = '';
+    next();
+    if (first) stagger(list, ':scope > :not(.m-page-more)');
+  }
+
+  // ── Loading, empty, and error states ──
+  function skeletonHtml(count = 3) {
+    const card =
+      '<div class="m-skel-card" aria-hidden="true">' +
+      '<div class="m-skel-head"><span class="m-skel m-skel--title"></span><span class="m-skel m-skel--chip"></span></div>' +
+      '<span class="m-skel m-skel--line"></span>' +
+      '<div class="m-skel-row"><span class="m-skel"></span><span class="m-skel"></span><span class="m-skel"></span></div>' +
+      '</div>';
+    return '<div class="m-skel-list" role="status" aria-label="Loading">' + card.repeat(count) + '</div>';
+  }
+
+  function skeleton(el, count = 3) {
+    if (!el) return;
+    el.hidden = false;
+    el.innerHTML = skeletonHtml(count);
+  }
+
+  function pendingCounts(ids) {
+    if (!isPhone()) return;
+    ids.forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = '-';
+    });
+  }
+
+  function emptyHtml(message, opts = {}) {
+    const action = opts.action
+      ? '<button type="button" class="m-empty__action"' + (opts.actionAttr ? ' ' + opts.actionAttr : '') + '>' + escHtml(opts.action) + '</button>'
+      : '';
+    return '<div class="m-empty">' + icon(opts.icon || 'inbox', { size: 40 }) + '<p>' + escHtml(message) + '</p>' + action + '</div>';
+  }
+
+  function errorHtml(message, retryKey) {
+    return '<div class="m-empty m-empty--error" role="alert">' + icon('alert-circle', { size: 40 }) +
+      '<p>' + escHtml(message) + '</p>' +
+      '<button type="button" class="m-empty__action" data-retry="' + escHtml(retryKey || '') + '">' +
+      icon('refresh', { size: 16 }) + 'Retry</button></div>';
+  }
+
+  // ── Card action row: up to three labeled line icons; destructive goes in Details ──
+  function actions(list) {
+    return (list || []).filter(Boolean).slice(0, 3).map((a) =>
+      '<button type="button" class="m-act' + (a.tone ? ' m-act--' + a.tone : '') + (a.cls ? ' ' + a.cls : '') + '"' +
+      (a.attrs ? ' ' + a.attrs : '') + (a.disabled ? ' disabled' : '') +
+      (a.title ? ' title="' + escHtml(a.title) + '"' : '') + '>' +
+      icon(a.icon, { size: 20 }) + '<span>' + escHtml(a.label) + '</span></button>'
+    ).join('');
+  }
+
+  function dangerHtml(label, attrs) {
+    return '<div class="m-card-danger"><button type="button" class="m-act m-act--danger"' + (attrs ? ' ' + attrs : '') + '>' +
+      icon('trash', { size: 16 }) + '<span>' + escHtml(label) + '</span></button></div>';
+  }
+
+  function detailsBtnHtml(open, attrs, cls) {
+    return '<button type="button" class="m-more-btn' + (cls ? ' ' + cls : '') + '"' + (attrs ? ' ' + attrs : ' data-more') +
+      ' aria-expanded="' + (open ? 'true' : 'false') + '"><span>Details</span>' +
+      icon('chevron-down', { size: 16, cls: 'm-more-chev' }) + '</button>';
+  }
+
+  // ── Bottom-sheet dialogs: x close in every .ti-modal header ──
+  function closeModal(overlay) {
+    if (overlay._mClose) return overlay._mClose();
+    const footBtns = [...overlay.querySelectorAll('.ti-modal-footer button')];
+    const dismiss = footBtns.find((b) => /^(cancel|close|no)\b/i.test(b.textContent.trim()));
+    if (dismiss) dismiss.click();
+    else overlay.classList.remove('open');
+  }
+
+  function enhanceModal(overlay) {
+    if (overlay.dataset.mSheet) return;
+    const header = overlay.querySelector('.ti-modal-header');
+    if (!header) return;
+    overlay.dataset.mSheet = '1';
+    if (header.querySelector('.m-modal-x, .m-sheet-x, [aria-label="Close"]')) return;
+    const x = document.createElement('button');
+    x.type = 'button';
+    x.className = 'm-sheet-x m-modal-x m-phone-only';
+    x.setAttribute('aria-label', 'Close');
+    x.innerHTML = icon('x', { size: 20 });
+    x.addEventListener('click', () => closeModal(overlay));
+    header.appendChild(x);
+  }
+
+  // ── Sort: an inline strip of sort buttons becomes "Sort: X" + a bottom sheet ──
+  const SORT_GROUPS = '#calSortMenu';
+
+  // items: [{ label, icon?, tone?, selected?, onPick }]. `selected` (true/false) shows a trailing check.
+  function sheet(title, items) {
+    const overlay = document.createElement('div');
+    overlay.className = 'ti-modal-overlay m-sort-overlay';
+    overlay.innerHTML =
+      '<div class="ti-modal" role="dialog" aria-modal="true" aria-label="' + escHtml(title) + '">' +
+      '<div class="ti-modal-header"><h3>' + escHtml(title) + '</h3></div>' +
+      '<div class="ti-modal-body"><div class="m-sort-opts">' +
+      items.map((it, i) => {
+        const pick = typeof it.selected === 'boolean';
+        const cls = 'm-sort-opt' + (it.selected ? ' is-on' : '') + (it.tone ? ' m-sort-opt--' + it.tone : '');
+        return '<button type="button" class="' + cls + '"' + (pick ? ' aria-pressed="' + it.selected + '"' : '') + ' data-i="' + i + '">' +
+          (it.icon ? icon(it.icon, { size: 20, cls: 'm-sort-opt__lead' }) : '') +
+          '<span>' + escHtml(it.label) + '</span>' + (pick ? icon('check', { size: 20 }) : '') + '</button>';
+      }).join('') +
+      '</div></div></div>';
+    document.body.appendChild(overlay);
+    enhanceModal(overlay);
+
+    const onKey = (e) => { if (e.key === 'Escape') close(); };
+    function close() {
+      document.removeEventListener('keydown', onKey);
+      overlay.classList.remove('open');
+      setTimeout(() => overlay.remove(), 300);
+    }
+    overlay._mClose = close;
+    overlay.addEventListener('click', (e) => {
+      if (e.target === overlay) return close();
+      const opt = e.target.closest('.m-sort-opt');
+      if (!opt) return;
+      const it = items[Number(opt.dataset.i)];
+      close();
+      if (it && it.onPick) it.onPick();
+    });
+    document.addEventListener('keydown', onKey);
+    void overlay.offsetWidth;
+    overlay.classList.add('open');
+    const first = overlay.querySelector('.m-sort-opt.is-on') || overlay.querySelector('.m-sort-opt');
+    if (first) first.focus({ preventScroll: true });
+  }
+
+  function openSortSheet(group, title) {
+    sheet(title, [...group.querySelectorAll('button')].map((b) => ({
+      label: b.textContent.trim(),
+      selected: b.classList.contains('is-on'),
+      onPick: () => { if (b.isConnected) b.click(); },
+    })));
+  }
+
+  function sortSheet(group, title) {
+    if (!group || group.dataset.mSortSheet) return;
+    group.dataset.mSortSheet = '1';
+    group.classList.add('m-sort-src');
+    const trigger = document.createElement('button');
+    trigger.type = 'button';
+    trigger.className = 'm-sort-trigger';
+    trigger.setAttribute('aria-haspopup', 'dialog');
+    group.before(trigger);
+    const paint = () => {
+      const on = group.querySelector('button.is-on') || group.querySelector('button');
+      const label = on ? on.textContent.trim() : '';
+      trigger.innerHTML = icon('sort', { size: 16 }) + '<span>Sort: ' + escHtml(label) + '</span>';
+      trigger.setAttribute('aria-label', 'Sort by ' + label);
+    };
+    paint();
+    new MutationObserver(paint).observe(group, { subtree: true, childList: true, attributes: true, attributeFilter: ['class'] });
+    trigger.addEventListener('click', () => openSortSheet(group, title || 'Sort by'));
+  }
+
+  // Spinner blocks keep their show/hide logic; on phone they also carry skeleton cards.
+  function enhanceLoader(el) {
+    if (el.classList.contains('m-skel-host')) return;
+    el.classList.add('m-skel-host');
+    el.insertAdjacentHTML('beforeend', skeletonHtml(3));
+  }
+
+  // ── Feedback: toast above the dock, field shake, number count-up ──
+  function toast(message, opts = {}) {
+    const tone = opts.tone || 'info';
+    let el = document.getElementById('m-toast');
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'm-toast';
+      el.setAttribute('role', 'status');
+      el.setAttribute('aria-live', 'polite');
+      document.body.appendChild(el);
+    }
+    const glyph = tone === 'ok'
+      ? '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path class="m-toast__tick" d="m8 12.5 3 3 5-6.5"/></svg>'
+      : icon(tone === 'err' ? 'alert-circle' : 'info', { size: 20 });
+    el.className = 'm-toast m-toast--' + tone;
+    el.innerHTML = glyph + '<span>' + escHtml(message) + '</span>';
+    void el.offsetWidth;
+    el.classList.add('is-in');
+    if (tone === 'ok' && navigator.vibrate) navigator.vibrate(10);
+    clearTimeout(el._t);
+    el._t = setTimeout(() => el.classList.remove('is-in'), opts.duration || (tone === 'err' ? 4000 : 2500));
+  }
+
+  function shake(el) {
+    if (!el || reducedMotion()) return;
+    el.classList.remove('m-shake');
+    void el.offsetWidth;
+    el.classList.add('m-shake');
+    el.addEventListener('animationend', () => el.classList.remove('m-shake'), { once: true });
+  }
+
+  function writeNum(el, text) {
+    el._mLast = text;
+    el.textContent = text;
+  }
+
+  function countUp(el, to, format) {
+    if (!el) return;
+    const fmt = format || ((n) => Math.round(n).toLocaleString('en-IN'));
+    const from = typeof el._mVal === 'number' ? el._mVal : 0;
+    el._mVal = to;
+    if (!isPhone() || reducedMotion() || from === to || !Number.isFinite(to)) { writeNum(el, fmt(to)); return; }
+    el.classList.add('m-countup');
+    writeNum(el, fmt(from));
+    const run = () => {
+      const t0 = performance.now();
+      const dur = 500;
+      const step = (now) => {
+        if (el._mVal !== to) return;
+        const p = Math.min(1, Math.max(0, (now - t0) / dur));
+        writeNum(el, fmt(from + (to - from) * (1 - Math.pow(1 - p, 3))));
+        if (p < 1) requestAnimationFrame(step);
+      };
+      requestAnimationFrame(step);
+    };
+    const r = el.getBoundingClientRect();
+    if (r.bottom > 0 && r.top < innerHeight) return run();
+    const io = new IntersectionObserver((entries) => {
+      if (!entries.some((e) => e.isIntersecting)) return;
+      io.disconnect();
+      run();
+    });
+    io.observe(el);
+  }
+
+  // KPI tiles count up whenever app code writes a plain number into them.
+  const KPI_VALUES = '#hub-content :is(.ti-monitor-metric-value, .ti-kpi-value)';
+  function onKpiMutations(records) {
+    if (!isPhone() || reducedMotion()) return;
+    const seen = new Set();
+    records.forEach((r) => {
+      const el = r.target.nodeType === 1 ? r.target : r.target.parentElement;
+      if (!el || seen.has(el)) return;
+      seen.add(el);
+      if (el.classList.contains('m-count')) {
+        const chip = el.textContent.trim();
+        if (!chip || chip === '-' || chip === el._mLast) return;
+        el._mLast = chip;
+        el.classList.remove('is-pop');
+        void el.offsetWidth;
+        el.classList.add('is-pop');
+        return;
+      }
+      if (!el.matches(KPI_VALUES)) return;
+      const text = el.textContent.trim();
+      if (text === el._mLast) return;
+      if (!/^[\d,]+(\.\d+)?$/.test(text)) { el._mVal = undefined; return; }
+      const dec = (text.split('.')[1] || '').length;
+      const grouped = text.includes(',');
+      countUp(el, parseFloat(text.replace(/,/g, '')), (n) => grouped
+        ? n.toLocaleString('en-IN', { minimumFractionDigits: dec, maximumFractionDigits: dec })
+        : n.toFixed(dec));
+    });
+  }
+
+  // ── Segmented tracks: one indicator slides under the selected button ──
+  const SEG_TRACKS = '.ti-tabs__nav, .m-day-switch, .m-cal-scope, .m-ps-scope, .ti-rmc-mode-selector, .ti-breakdown-status-tabs, .m-tabbar';
+  function segIndicator(track) {
+    if (track._mSeg) return;
+    const ind = document.createElement('span');
+    ind.className = 'm-seg-ind' + (track.classList.contains('m-tabbar') ? ' m-seg-ind--dock' : '');
+    ind.setAttribute('aria-hidden', 'true');
+    track._mSeg = ind;
+    const place = (animate) => {
+      const on = track.classList.contains('m-tabbar')
+        ? track.querySelector(':scope > a.m-tabbar__link.active, :scope > .m-tabbar__link.active')
+        : track.querySelector(':scope > button:is(.active, .is-on)');
+      if (!on || !on.offsetWidth) { ind.style.opacity = '0'; return; }
+      if (!animate) ind.style.transition = 'none';
+      if (track.classList.contains('m-tabbar')) {
+        const w = Math.min(28, Math.max(16, on.offsetWidth * 0.35));
+        ind.style.width = w + 'px';
+        ind.style.height = '3px';
+        ind.style.borderRadius = '2px';
+        const y = track.clientHeight - 6;
+        ind.style.transform = 'translate(' + (on.offsetLeft + (on.offsetWidth - w) / 2) + 'px, ' + y + 'px)';
+      } else {
+        ind.style.width = on.offsetWidth + 'px';
+        ind.style.height = on.offsetHeight + 'px';
+        ind.style.borderRadius = getComputedStyle(on).borderRadius;
+        ind.style.transform = 'translate(' + on.offsetLeft + 'px, ' + on.offsetTop + 'px)';
+      }
+      ind.style.opacity = '1';
+      if (!animate) { void ind.offsetWidth; ind.style.transition = ''; }
+    };
+    track.appendChild(ind);
+    track.classList.add('m-seg-ready');
+    place(false);
+    new MutationObserver(() => place(true)).observe(track, { subtree: true, attributes: true, attributeFilter: ['class'] });
+    new ResizeObserver(() => place(false)).observe(track);
+  }
+
+  // Overview KPI label → sprite glyph (phone only).
+  const KPI_GLYPHS = {
+    Scheduled: 'calendar-check',
+    Planned: 'layers',
+    Produced: 'factory',
+    Dispatched: 'truck',
+    'RM Inward': 'package',
+    'Tool BreakDown': 'wrench',
+    Comp: 'boxes',
+    Tool: 'wrench',
+    Cust: 'users',
+    RM: 'package',
+    'Balance Qty': 'scale',
+    'Actual Produced': 'check-circle',
+    'Excess Production': 'trending-up',
+    'Total Scheduled': 'calendar',
+    'Dispatched Qty': 'truck',
+    'Total Parts': 'boxes',
+    'Parts Completed': 'check-circle',
+    'Parts Pending': 'clock',
+    Delivered: 'send',
+    Balance: 'scale',
+    'Balance Production Qty': 'scale',
+    'Balance Dispatch Qty': 'scale',
+    'Balance Delivery Qty': 'scale',
+  };
+
+  function enhanceKpiLabels(root) {
+    root.querySelectorAll('.ti-monitor-metric-label').forEach((el) => {
+      if (el.querySelector('.m-ico') || el.dataset.mKpiIco) return;
+      const key = (el.getAttribute('title') || el.textContent || '').trim();
+      const glyph = KPI_GLYPHS[key] || KPI_GLYPHS[el.textContent.trim()];
+      if (!glyph) return;
+      el.dataset.mKpiIco = '1';
+      el.insertAdjacentHTML('afterbegin', icon(glyph, { size: 16, cls: 'm-kpi-ico m-phone-only' }));
+    });
+  }
+
+  function enhanceExportBtns(root) {
+    root.querySelectorAll('#dispatch-calendar-export, #lw-history-export, #mp-export-btn, #btn-export-rm-shortage').forEach((btn) => {
+      if (btn.dataset.mExportIco) return;
+      if (btn.querySelector('use[href="#i-download"], .m-ico, svg')) {
+        btn.dataset.mExportIco = '1';
+        return;
+      }
+      btn.dataset.mExportIco = '1';
+      btn.insertAdjacentHTML('afterbegin', icon('download', { size: 16, cls: 'm-phone-only' }));
+    });
+  }
+
+  function initOverviewChartDock(root) {
+    const card = root.querySelector('#rm-shortage-chart-card');
+    const intro = card?.querySelector('.m-chart-head__intro');
+    if (!card || !intro || !isPhone() || intro.dataset.mDockIo) return;
+    intro.dataset.mDockIo = '1';
+    const io = new IntersectionObserver(
+      ([entry]) => { card.classList.toggle('is-chart-docked', !entry.isIntersecting); },
+      { threshold: 0, rootMargin: '-4px 0px 0px 0px' },
+    );
+    io.observe(intro);
+  }
+
+  const SEARCH_WRAP_IDS = '#global-search, #reportsGridSearch, #mpPhoneSearch, #dispatch-calendar-search';
+
+  /** Expanding search lens in dispatch / production calendar nav (mobile). */
+  function bindCalSearchLens(section) {
+    if (!section) return;
+    const lens = section.querySelector('#calSearchLens');
+    const searchBtn = section.querySelector('#calSearchBtn');
+    const search = section.querySelector('#dispatch-calendar-search');
+    const nav = section.querySelector('.m-cal-nav');
+    const slot = section.querySelector('#calSearchToolbarSlot');
+    if (!lens || !searchBtn || !search || lens.dataset.bound === '1') return;
+    lens.dataset.bound = '1';
+
+    const placeSearch = () => {
+      if (!slot) return;
+      if (isPhone()) {
+        if (search.parentElement !== lens) lens.appendChild(search);
+        search.classList.add('m-plan-search-lens__input');
+        search.setAttribute('aria-hidden', lens.classList.contains('is-open') ? 'false' : 'true');
+        search.tabIndex = lens.classList.contains('is-open') ? 0 : -1;
+      } else {
+        lens.classList.remove('is-open');
+        nav?.classList.remove('is-search-open');
+        section.classList.remove('is-search-open');
+        searchBtn.setAttribute('aria-expanded', 'false');
+        if (search.parentElement !== slot) slot.appendChild(search);
+        search.classList.remove('m-plan-search-lens__input');
+        search.removeAttribute('aria-hidden');
+        search.tabIndex = 0;
+      }
+    };
+
+    const setSearchOpen = (open) => {
+      if (!isPhone()) return;
+      lens.classList.toggle('is-open', open);
+      nav?.classList.toggle('is-search-open', open);
+      section.classList.remove('is-search-open');
+      searchBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+      search.setAttribute('aria-hidden', open ? 'false' : 'true');
+      search.tabIndex = open ? 0 : -1;
+      if (open) requestAnimationFrame(() => search.focus({ preventScroll: true }));
+      else search.blur();
+    };
+
+    placeSearch();
+    phoneMq.addEventListener?.('change', placeSearch);
+
+    searchBtn.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (!isPhone()) return;
+      const wasOpen = lens.classList.contains('is-open');
+      if (wasOpen) {
+        if (search.value.trim()) {
+          search.value = '';
+          search.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+        setSearchOpen(false);
+        return;
+      }
+      setSearchOpen(true);
+    });
+
+    search.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape' || !isPhone()) return;
+      e.preventDefault();
+      search.value = '';
+      search.dispatchEvent(new Event('input', { bubbles: true }));
+      setSearchOpen(false);
+      searchBtn.focus();
+    });
+
+    search.addEventListener('blur', () => {
+      if (!isPhone()) return;
+      window.setTimeout(() => {
+        if (document.activeElement === search) return;
+        if (!search.value.trim() && !lens.matches(':focus-within')) setSearchOpen(false);
+      }, 200);
+    });
+  }
+
+  function wrapSearchInput(input) {
+    if (!input || !isPhone() || input.closest('.m-search-input-wrap')) return;
+    /* Calendars use #calSearchBtn; wrapping leaves a stray lens when the field is display:none. */
+    if (input.id === 'dispatch-calendar-search') return;
+    if (input.id === 'reportsGridSearch' && input.closest('.m-rr-search-expand')) return;
+    const wrap = document.createElement('span');
+    wrap.className = 'm-search-input-wrap' + (input.id === 'reportsGridSearch' ? ' m-rr-search-wrap' : '');
+    if (input.id === 'reportsGridSearch') {
+      wrap.hidden = input.style.display === 'none' || input.offsetParent === null;
+      if (wrap.hidden) wrap.style.display = 'none';
+    }
+    input.parentNode.insertBefore(wrap, input);
+    wrap.insertAdjacentHTML('afterbegin', icon('search', { size: 18 }));
+    wrap.appendChild(input);
+    if (input.id === 'reportsGridSearch') {
+      const count = document.getElementById('reportsGridCount');
+      if (count) {
+        count.classList.add('m-search-count', 'rr-pill', 'sg-count');
+        wrap.appendChild(count);
+      }
+    }
+    input.dataset.mSearchWrap = '1';
+  }
+
+  function enhanceSearchFields(root) {
+    if (!isPhone()) return;
+    root.querySelectorAll(SEARCH_WRAP_IDS).forEach(wrapSearchInput);
+  }
+
+  function enhanceReportsSearchExpand(root) {
+    const shell = root.querySelector('#rrSearchShell');
+    if (!shell || shell.dataset.mRrSearch === '1' || !isPhone()) return;
+    shell.dataset.mRrSearch = '1';
+    const toggle = shell.querySelector('#rrSearchToggle');
+    const input = shell.querySelector('#reportsGridSearch');
+    if (!toggle || !input) return;
+
+    const open = () => {
+      shell.classList.add('is-open');
+      toggle.setAttribute('aria-expanded', 'true');
+      requestAnimationFrame(() => input.focus());
+    };
+    const close = () => {
+      if ((input.value || '').trim()) return;
+      shell.classList.remove('is-open');
+      toggle.setAttribute('aria-expanded', 'false');
+    };
+
+    toggle.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (shell.classList.contains('is-open')) {
+        if (!(input.value || '').trim()) close();
+        else input.focus();
+      } else open();
+    });
+
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        input.value = '';
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        close();
+        toggle.focus();
+      }
+    });
+
+    document.addEventListener('click', (e) => {
+      if (!shell.classList.contains('is-open')) return;
+      if (e.target.closest('#rrSearchShell')) return;
+      close();
+    });
+
+    input.addEventListener('input', () => {
+      if ((input.value || '').trim()) shell.classList.add('is-open');
+    });
+
+    if (window.matchMedia('(hover: hover)').matches) {
+      shell.addEventListener('mouseenter', () => {
+        if (!shell.hidden) open();
+      });
+      shell.addEventListener('mouseleave', () => close());
+    }
+  }
+
+  function enhanceDateFields(root) {
+    root.querySelectorAll('input[type="date"], input[type="month"]').forEach((inp) => {
+      if (inp.closest('#lw-root') || inp.classList.contains('m-lw-date') || inp.classList.contains('m-plan-month')) return;
+      if (
+        inp.id === 'weigh-date' || inp.id === 'invPhoneMonth' || inp.id === 'mpPhoneMonth' || inp.id === 'psPhoneMonth' ||
+        inp.classList.contains('m-inv-month') || inp.classList.contains('m-plan-month-sr') || inp.classList.contains('m-ps-month-sr') ||
+        inp.closest('.m-cap-field') || inp.closest('.m-date-wrap') || inp.closest('.m-month-chip') || inp.dataset.mDate
+      ) return;
+      inp.dataset.mDate = '1';
+      const wrap = document.createElement('span');
+      wrap.className = 'm-date-wrap';
+      inp.parentNode.insertBefore(wrap, inp);
+      wrap.appendChild(inp);
+      wrap.insertAdjacentHTML('afterbegin', icon('calendar', { size: 16, cls: 'm-date-ico m-phone-only' }));
+    });
+  }
+
+  function enhance(root = document) {
+    root.querySelectorAll('.ti-modal-overlay').forEach(enhanceModal);
+    root.querySelectorAll(SORT_GROUPS).forEach((g) => sortSheet(g));
+    if (isPhone()) {
+      root.querySelectorAll('#hub-content .ti-loading, #hub-content .ti-dc-loading').forEach(enhanceLoader);
+      root.querySelectorAll(SEG_TRACKS).forEach(segIndicator);
+      enhanceKpiLabels(root);
+      enhanceExportBtns(root);
+      enhanceSearchFields(root);
+      enhanceReportsSearchExpand(root);
+      enhanceDateFields(root);
+      root.querySelectorAll('#section-dispatch-calendar, #section-production-calendar').forEach(bindCalSearchLens);
+      if (root.querySelector('[data-section-root="overview"]')) initOverviewChartDock(root);
+    }
+  }
+
+  let pending = false;
+  function scheduleEnhance() {
+    if (pending) return;
+    pending = true;
+    requestAnimationFrame(() => {
+      pending = false;
+      enhance();
+    });
+  }
+
+  // Dropdown sort menus (.m-sort-btn + aria-controls menu) open as the sort sheet instead.
+  function onSortMenuClick(e) {
+    if (!isPhone()) return;
+    const btn = e.target.closest('.m-sort-btn[aria-controls]');
+    if (!btn) return;
+    const menu = document.getElementById(btn.getAttribute('aria-controls'));
+    const opts = menu ? [...menu.querySelectorAll('button')] : [];
+    if (!opts.length) return;
+    e.stopImmediatePropagation();
+    e.preventDefault();
+    menu.hidden = true;
+    btn.setAttribute('aria-expanded', 'false');
+    sheet('Sort by', opts.map((b) => ({
+      label: b.textContent.trim(),
+      selected: b.classList.contains('is-on'),
+      onPick: () => b.click(),
+    })));
+  }
+
+  // Swipe down from a sheet's grabber or header to dismiss it.
+  function dragTarget(e) {
+    const t = e.target;
+    if (t.closest('button, input, select, textarea, a, label')) return null;
+    const modal = t.closest('.ti-modal-overlay.open .ti-modal');
+    if (modal) {
+      if (!t.closest('.ti-modal-header') && e.clientY - modal.getBoundingClientRect().top > 28) return null;
+      const overlay = modal.closest('.ti-modal-overlay');
+      return { panel: modal, close: () => (overlay._mClose ? overlay._mClose() : closeModal(overlay)) };
+    }
+    const panel = t.closest('.m-sheet__panel');
+    if (panel && t.closest('.m-sheet__grab, .m-sheet__head')) {
+      const sheet = panel.closest('.m-sheet');
+      const closer = sheet && (sheet.querySelector('.m-sheet-x') || sheet.querySelector('.m-sheet__backdrop'));
+      return closer ? { panel, close: () => closer.click() } : null;
+    }
+    const side = document.body.dataset.drawer === 'nav' && t.closest('aside#sidebar');
+    if (side && e.clientY - side.getBoundingClientRect().top < 76) {
+      return { panel: side, close: () => document.getElementById('mobile-overlay')?.click() };
+    }
+    return null;
+  }
+
+  function onDragStart(e) {
+    if (!isPhone() || e.button > 0) return;
+    const d = dragTarget(e);
+    if (!d) return;
+    const y0 = e.clientY;
+    const t0 = performance.now();
+    let dy = 0;
+    d.panel.style.transition = 'none';
+    const move = (ev) => {
+      dy = Math.max(0, ev.clientY - y0);
+      d.panel.style.transform = 'translateY(' + dy + 'px)';
+    };
+    const end = () => {
+      document.removeEventListener('pointermove', move);
+      document.removeEventListener('pointerup', end);
+      document.removeEventListener('pointercancel', end);
+      d.panel.style.transition = '';
+      d.panel.style.transform = '';
+      const fast = dy / Math.max(1, performance.now() - t0) > 0.5;
+      if (dy > 90 || (fast && dy > 24)) d.close();
+    };
+    document.addEventListener('pointermove', move);
+    document.addEventListener('pointerup', end);
+    document.addEventListener('pointercancel', end);
+  }
+
+  function pinDock() {
+    const bar = document.querySelector('.m-tabbar');
+    if (!bar || !isPhone()) return;
+    if (bar.parentElement !== document.body) document.body.appendChild(bar);
+  }
+
+  function initAppBarReveal() {
+    if (!isPhone()) return;
+    const root = document.documentElement;
+    root.classList.remove('m-appbar-visible');
+    let lastY = 0;
+    const readY = (t) => {
+      if (t === window || t === document || t === document.documentElement || t === document.body) {
+        return window.scrollY || document.documentElement.scrollTop || 0;
+      }
+      return t.scrollTop || 0;
+    };
+    const onScroll = (e) => {
+      const t = e.target;
+      const y = readY(t);
+      if (y <= 8) {
+        root.classList.remove('m-appbar-visible');
+      } else if (y > lastY + 10 && y > 72) {
+        root.classList.add('m-appbar-visible');
+      } else if (y < lastY - 14) {
+        root.classList.remove('m-appbar-visible');
+      }
+      lastY = y;
+    };
+    document.addEventListener('scroll', onScroll, { passive: true, capture: true });
+    window.addEventListener('scroll', onScroll, { passive: true });
+  }
+
+  function init() {
+    document.addEventListener('pointerdown', onDragStart);
+    document.addEventListener('click', onSortMenuClick, true);
+    document.addEventListener('invalid', (e) => { if (isPhone()) shake(e.target); }, true);
+    pinDock();
+    initAppBarReveal();
+    phoneMq.addEventListener?.('change', pinDock);
+    enhance();
+    new MutationObserver(scheduleEnhance).observe(document.body, { childList: true, subtree: true });
+    new MutationObserver(onKpiMutations).observe(document.body, { childList: true, subtree: true, characterData: true });
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+  else init();
+
+  return { isPhone, reducedMotion, icon, escHtml, enhance, stagger, paged, toast, shake, countUp, skeleton, skeletonHtml, pendingCounts, emptyHtml, errorHtml, sortSheet, sheet, actions, dangerHtml, detailsBtnHtml, bindCalSearchLens };
+})();
+
+window.PhoneUI = PhoneUI;

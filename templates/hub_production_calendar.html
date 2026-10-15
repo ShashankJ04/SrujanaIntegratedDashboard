@@ -8,9 +8,11 @@
         <button type="button" data-cal-scope="month">Month</button>
       </div>
       <div class="m-cal-pick" id="calWeekStrip" role="group" aria-label="Pick a day or week"></div>
-      <button type="button" class="m-cal-icon" id="calSearchBtn" aria-label="Search" aria-expanded="false">
-        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
-      </button>
+      <div class="m-cal-search-lens m-plan-search-lens" id="calSearchLens">
+        <button type="button" class="m-plan-search-lens__btn" id="calSearchBtn" aria-label="Search parts" aria-expanded="false" aria-controls="dispatch-calendar-search">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+        </button>
+      </div>
       <div class="m-cal-monthpop" id="calMonthPop" hidden></div>
     </div>
     <div class="ti-dc-toolbar-left">
@@ -20,23 +22,31 @@
         <p class="ti-dc-subtitle" id="dispatch-calendar-subtitle">Loading…</p>
       </div>
     </div>
-    <div class="ti-dc-toolbar-kpi" aria-label="Production month to date">
-      <div class="ti-dc-kpi-inline-metrics">
-        <div class="ti-dc-kpi-inline-metric">
-          <span class="ti-dc-kpi-inline-label">Planned</span>
-          <span class="ti-dc-kpi-inline-value" id="dc-kpi-dispatch-total-so">–</span>
+    <div class="ti-dc-toolbar-kpi m-cal-kpi-strip" aria-label="Production month to date">
+      <div class="m-cal-kpi-card">
+        <div class="m-cal-kpi-progress m-phone-only" role="group" aria-label="Production progress">
+          <div class="m-cal-kpi-progress__track" aria-hidden="true">
+            <div class="m-cal-kpi-progress__fill" id="dc-kpi-progress-fill"></div>
+          </div>
+          <span class="m-cal-kpi-progress__pct" id="dc-kpi-dispatch-pct">–</span>
         </div>
-        <div class="ti-dc-kpi-inline-metric">
-          <span class="ti-dc-kpi-inline-label">Produced</span>
-          <span class="ti-dc-kpi-inline-value ti-dc-kpi-inline-value--success" id="dc-kpi-dispatch-qty">–</span>
-        </div>
-        <div class="ti-dc-kpi-inline-metric">
-          <span class="ti-dc-kpi-inline-label">Percentage</span>
-          <span class="ti-dc-kpi-inline-value" id="dc-kpi-dispatch-pct">–</span>
-        </div>
-        <div class="ti-dc-kpi-inline-metric">
-          <span class="ti-dc-kpi-inline-label">Balance</span>
-          <span class="ti-dc-kpi-inline-value" id="dc-kpi-production-balance">–</span>
+        <div class="ti-dc-kpi-inline-metrics m-cal-kpi-metrics m-cal-kpi-metrics--3">
+          <div class="ti-dc-kpi-inline-metric ti-dc-kpi-inline-metric--pct m-kpi-pct-desktop">
+            <span class="ti-dc-kpi-inline-label">Progress</span>
+            <span class="ti-dc-kpi-inline-value" data-cal-kpi-pct>–</span>
+          </div>
+          <div class="ti-dc-kpi-inline-metric">
+            <span class="ti-dc-kpi-inline-label">Planned</span>
+            <span class="ti-dc-kpi-inline-value" id="dc-kpi-dispatch-total-so">–</span>
+          </div>
+          <div class="ti-dc-kpi-inline-metric">
+            <span class="ti-dc-kpi-inline-label">Produced</span>
+            <span class="ti-dc-kpi-inline-value ti-dc-kpi-inline-value--success" id="dc-kpi-dispatch-qty">–</span>
+          </div>
+          <div class="ti-dc-kpi-inline-metric ti-dc-kpi-inline-metric--last">
+            <span class="ti-dc-kpi-inline-label">Balance</span>
+            <span class="ti-dc-kpi-inline-value" id="dc-kpi-production-balance">–</span>
+          </div>
         </div>
       </div>
     </div>
@@ -65,7 +75,9 @@
         </select>
       </div>
       <span id="dispatch-calendar-count" class="ti-dc-toolbar-count sg-count" aria-live="polite"></span>
-      <input type="search" id="dispatch-calendar-search" class="ti-input sg-search ti-dc-toolbar-search" placeholder="Search parts…" autocomplete="off" />
+      <span class="cal-search-toolbar-slot" id="calSearchToolbarSlot">
+        <input type="search" id="dispatch-calendar-search" class="ti-input sg-search ti-dc-toolbar-search" placeholder="Search parts…" autocomplete="off" />
+      </span>
       <button type="button" id="dispatch-calendar-refresh" class="ti-btn ti-btn-outline ti-btn-sm" title="Reload current month">Refresh</button>
     </div>
   </div>

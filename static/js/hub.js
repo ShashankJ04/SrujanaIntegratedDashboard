@@ -164,6 +164,15 @@ const Hub = (() => {
       }
       if (typeof durOverride === 'number') dur = durOverride;
 
+      if (window.PhoneUI && PhoneUI.isPhone()) {
+        const text = String(msg || '');
+        const looksOk = !type && /\b(saved|updated|added|deleted|created|posted|completed|confirmed|submitted|successfully)\b/i.test(text) &&
+          !/\b(fail|failed|error|could not|cannot|unable|invalid|not)\b/i.test(text);
+        const tone = type === 'success' || looksOk ? 'ok' : type === 'info' ? 'info' : 'err';
+        PhoneUI.toast(msg, { tone, duration: tone === 'ok' ? 2500 : dur });
+        return;
+      }
+
       let el = document.getElementById('ti-snackbar');
       if (!el) {
         el = document.createElement('div');
@@ -200,23 +209,27 @@ const Hub = (() => {
   const RM_VARIANCE_HUB_ENABLED = false;
 
   const SECTIONS = {
-    overview:    { title: 'Overview',        icon: '📊' },
-    production:  { title: 'Production',      icon: '🏭' },
-    inventory:   { title: 'Inventory',       icon: '📦' },
-    maintenance: { title: 'Maintenance',     icon: '🔧' },
-    'rm-variance':{ title: 'RM Variance',    icon: '📈' },
-    'rm-correction':{ title: 'RM Correction', icon: '✏️' },
-    'rm-calculator': { title: 'RM Calculator', icon: '⚖️' },
-    dpr:         { title: 'Daily Production Review',             icon: '📝' },
-    'dispatch-calendar': { title: 'Dispatch Calendar', icon: '📅' },
-    'production-calendar': { title: 'Production Calendar', icon: '⏱️' },
-    'machine-planning': { title: 'Machine Planning', icon: '⚒️' },
-    'production-scheduler': { title: 'Production Scheduler', icon: '🗓️' },
-    'laser-welding': { title: 'Laser Welding', icon: '⚡' },
-    reports:     { title: 'Reports',         icon: '📋' },
-    'reports-manage': { title: 'Report management', icon: '🗂️' },
-    admin:       { title: 'Administration',  icon: '⚙️' },
+    overview:    { title: 'Overview',        icon: '📊', glyph: 'grid' },
+    production:  { title: 'Production',      icon: '🏭', glyph: 'factory' },
+    inventory:   { title: 'Inventory',       icon: '📦', glyph: 'boxes' },
+    maintenance: { title: 'Maintenance',     icon: '🔧', glyph: 'wrench' },
+    'rm-variance':{ title: 'RM Variance',    icon: '📈', glyph: 'trending-up' },
+    'rm-correction':{ title: 'RM Correction', icon: '✏️', glyph: 'pencil' },
+    'rm-calculator': { title: 'RM Calculator', icon: '⚖️', glyph: 'calculator' },
+    dpr:         { title: 'Daily Production Review', icon: '📝', glyph: 'clipboard' },
+    'dispatch-calendar': { title: 'Dispatch Calendar', icon: '📅', glyph: 'truck' },
+    'production-calendar': { title: 'Production Calendar', icon: '⏱️', glyph: 'calendar' },
+    'machine-planning': { title: 'Machine Planning', icon: '⚒️', glyph: 'layers' },
+    'production-scheduler': { title: 'Production Scheduler', icon: '🗓️', glyph: 'calendar-check' },
+    'laser-welding': { title: 'Laser Welding', icon: '⚡', glyph: 'zap' },
+    reports:     { title: 'Reports',         icon: '📋', glyph: 'file-text' },
+    'reports-manage': { title: 'Report management', icon: '🗂️', glyph: 'sliders' },
+    admin:       { title: 'Administration',  icon: '⚙️', glyph: 'shield' },
   };
+
+  function phoneMark(glyph, emoji) {
+    return (window.PhoneUI && PhoneUI.isPhone()) ? PhoneUI.icon(glyph, { size: 20 }) : emoji;
+  }
   let ACCESS = new Set();
   let PLUS_ACCESS = new Set();
 
@@ -571,9 +584,20 @@ const Hub = (() => {
     }
   }
 
-  function setSectionTitle(text) {
+  function setSectionTitle(text, sectionKey) {
     const t = String(text || '');
-    utils.$$('.ti-section-title').forEach((el) => { el.textContent = t; });
+    const key = sectionKey || currentSection;
+    const glyph = (key && SECTIONS[key] && SECTIONS[key].glyph) || 'grid';
+    utils.$$('.ti-section-title').forEach((el) => {
+      const label = el.querySelector('.ti-section-title__text');
+      const use = el.querySelector('.m-appbar-ico use');
+      if (label) {
+        label.textContent = t;
+        if (use) use.setAttribute('href', '#i-' + glyph);
+      } else {
+        el.textContent = t;
+      }
+    });
   }
 
   function parsePeriod(month, year) {
@@ -667,7 +691,7 @@ const Hub = (() => {
       highlightReportInTree(reportId);
       expandReportGroupForReportId(reportId);
       expandReportsNav(true);
-      setSectionTitle(SECTIONS[section].title);
+      setSectionTitle(SECTIONS[section].title, section);
       if (isMobileViewport()) setDrawer('');
       return;
     }
@@ -702,15 +726,17 @@ const Hub = (() => {
     }
 
     updateNavActive(section);
-    setSectionTitle(SECTIONS[section].title);
-    if (isMobileViewport()) setDrawer('');
+    setSectionTitle(SECTIONS[section].title, section);
+    if (isMobileViewport()) {
+      setDrawer('');
+      document.documentElement.classList.remove('m-appbar-visible');
+    }
 
     if (section === 'reports') expandReportsNav(true);
 
     const content = utils.$('#hub-content');
     if (!content) return;
     const myGen = ++navGen;
-    content.innerHTML = sectionLoadingHtml();
 
     try {
       await ensureLazyScript(section);
@@ -720,7 +746,12 @@ const Hub = (() => {
       if (!res.ok) throw new Error(`Failed to load section: ${res.status}`);
       const html = await res.text();
       if (myGen !== navGen) return;
-      content.innerHTML = html;
+      const applyHtml = () => { content.innerHTML = html; };
+      if (isMobileViewport() && document.startViewTransition && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        await document.startViewTransition(applyHtml).updateCallbackDone.catch(applyHtml);
+      } else {
+        applyHtml();
+      }
 
       content.querySelectorAll('script').forEach(oldScript => {
         const newScript = document.createElement('script');
@@ -750,14 +781,23 @@ const Hub = (() => {
         expandReportGroupForReportId(rid);
       }
       document.body.dispatchEvent(new Event('hub:section-ready'));
+      if (isMobileViewport() && window.PhoneUI) {
+        content.querySelectorAll('.m-prod-list, .m-dpr-list, .m-tool-list, #calPhoneList, #dprPhoneList, #rmcPhoneList, #prodPhoneList, #invPhoneList, #mpPhoneList').forEach(list => {
+          if (list.children.length) PhoneUI.stagger(list);
+        });
+      }
     } catch (err) {
       if (myGen !== navGen) return;
       console.error(err);
       const raw = err && err.message ? err.message : `Failed to load ${SECTIONS[section]?.title || section}`;
-      const detail = String(raw).replace(/[&<>"']/g, (ch) => ({
-        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
-      }[ch]));
-      content.innerHTML = `<div class="ti-empty"><div class="ti-empty-icon">⚠️</div><div class="ti-empty-text">${detail}</div></div>`;
+      if (window.PhoneUI && PhoneUI.isPhone()) {
+        content.innerHTML = PhoneUI.errorHtml(raw);
+      } else {
+        const detail = String(raw).replace(/[&<>"']/g, (ch) => ({
+          '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+        }[ch]));
+        content.innerHTML = `<div class="ti-empty"><div class="ti-empty-icon">⚠️</div><div class="ti-empty-text">${detail}</div></div>`;
+      }
     }
 
   }
@@ -904,7 +944,7 @@ const Hub = (() => {
     const items = Object.entries(SECTIONS)
       .filter(([key]) => canAccessSection(key))
       .map(([key, info]) => ({
-      key, label: info.title, icon: info.icon, type: 'section'
+      key, label: info.title, icon: phoneMark(info.glyph, info.icon), type: 'section'
       }));
 
     const q = query.toLowerCase();
@@ -944,17 +984,17 @@ const Hub = (() => {
       }
       
       const iconByType = {
-        Part: '🏭',
-        Tag: '📦',
-        Order: '🧾',
-        Report: '📋',
-        'DPR Machine': '🛠️',
-        'DPR Part': '📝',
+        Part: phoneMark('factory', '🏭'),
+        Tag: phoneMark('package', '📦'),
+        Order: phoneMark('file-text', '🧾'),
+        Report: phoneMark('file-text', '📋'),
+        'DPR Machine': phoneMark('wrench', '🛠️'),
+        'DPR Part': phoneMark('clipboard', '📝'),
       };
 
       container.innerHTML = results.map(i => `
         <div class="ti-cmdpal-item" data-type="${i.type}" data-link="${i.link}">
-          <span class="ti-cmdpal-item-icon">${iconByType[i.type] || '⚙️'}</span>
+          <span class="ti-cmdpal-item-icon">${iconByType[i.type] || phoneMark('sliders', '⚙️')}</span>
           <span class="ti-cmdpal-item-label">${i.label}</span>
           <span class="ti-cmdpal-item-hint">${i.type}</span>
         </div>
@@ -997,23 +1037,25 @@ const Hub = (() => {
   }
 
   const PHONE_SKINS = [
+    { id: 'light', label: 'Light' },
     { id: 'floorboard', label: 'Floorboard' },
     { id: 'night', label: 'Night' },
   ];
 
   function applyPhoneSkin(id) {
-    const skin = PHONE_SKINS.find((item) => item.id === id) || PHONE_SKINS[0];
+    const skin = PHONE_SKINS.find((item) => item.id === id) || PHONE_SKINS[1];
     document.documentElement.dataset.mSkin = skin.id;
     localStorage.setItem('hub_phone_skin', skin.id);
-    document.querySelectorAll('#m-skin-row [data-skin]').forEach((btn) => {
+    document.querySelectorAll('#m-skin-head [data-skin]').forEach((btn) => {
       btn.classList.toggle('is-active', btn.dataset.skin === skin.id);
+      btn.setAttribute('aria-pressed', btn.dataset.skin === skin.id ? 'true' : 'false');
     });
   }
 
   function initPhoneSkins() {
     const saved = localStorage.getItem('hub_phone_skin');
     applyPhoneSkin(saved || 'floorboard');
-    document.getElementById('m-skin-row')?.addEventListener('click', (event) => {
+    document.getElementById('m-skin-head')?.addEventListener('click', (event) => {
       const btn = event.target.closest('[data-skin]');
       if (!btn) return;
       event.preventDefault();
