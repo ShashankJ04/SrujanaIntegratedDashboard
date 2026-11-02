@@ -565,7 +565,19 @@
     return String(v || '').replace(/_/g, ' ').replace(/\b\w/g, function(c) { return c.toUpperCase(); });
   }
 
+  function reportsUsePhoneFields() {
+    return !!(window.PhoneUI && PhoneUI.isPhone());
+  }
+
+  function reportVarCtlClass(narrow) {
+    const base = reportsUsePhoneFields() ? 'm-cap-field__control rr-var__ctl' : 'rr-var__ctl';
+    return narrow ? base + ' rr-var__ctl--narrow' : base;
+  }
+
   function reportVarFieldOpen(v, inner) {
+    if (!reportsUsePhoneFields()) {
+      return '<div class="rr-var">' + inner + '</div>';
+    }
     const lab = attrEscape(reportVarLabel(v));
     return '<div class="m-cap-field m-cap-field--inset rr-var"><span class="m-cap-field__label m-inset-field__tag">' + lab + '</span>' + inner + '</div>';
   }
@@ -575,7 +587,8 @@
     const u = v.toUpperCase();
     const ph = attrEscape(v);
     const tip = ' title="' + ph + '" aria-label="' + ph + '"';
-    const ctl = 'm-cap-field__control rr-var__ctl';
+    const ctl = reportVarCtlClass(false);
+    const ctlNarrow = reportVarCtlClass(true);
     const monthNames = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
     if (u === 'MONTH' || u.endsWith('_MONTH')) {
       const cur = new Date().getMonth() + 1;
@@ -591,17 +604,17 @@
       for (let y = y0 - 5; y <= y0 + 1; y++) {
         opts += '<option value="' + y + '"' + (y === y0 ? ' selected' : '') + '>' + y + '</option>';
       }
-      return reportVarFieldOpen(v, '<select class="ti-select ' + ctl + ' rr-var__ctl--narrow" id="' + id + '"' + tip + '>' + opts + '</select>');
+      return reportVarFieldOpen(v, '<select class="ti-select ' + ctlNarrow + '" id="' + id + '"' + tip + '>' + opts + '</select>');
     }
     if (u === 'WEEK' || u.endsWith('_WEEK')) {
       let opts = '';
       for (let w = 1; w <= 5; w++) {
         opts += '<option value="' + w + '">' + w + '</option>';
       }
-      return reportVarFieldOpen(v, '<select class="ti-select ' + ctl + ' rr-var__ctl--narrow" id="' + id + '"' + tip + '>' + opts + '</select>');
+      return reportVarFieldOpen(v, '<select class="ti-select ' + ctlNarrow + '" id="' + id + '"' + tip + '>' + opts + '</select>');
     }
     if (u === 'DAY' || u === 'DOM' || u === 'D') {
-      return reportVarFieldOpen(v, '<input type="number" class="ti-input ' + ctl + ' rr-var__ctl--narrow" id="' + id + '" min="1" max="31" placeholder="' + ph + '"' + tip + '>');
+      return reportVarFieldOpen(v, '<input type="number" class="ti-input ' + ctlNarrow + '" id="' + id + '" min="1" max="31" placeholder="' + ph + '"' + tip + '>');
     }
     if ((u.includes('DATE') || u.endsWith('_DT') || u === 'AS_ON') && !u.endsWith('_MONTH') && !u.endsWith('_YEAR')) {
       const today = new Date().toISOString().slice(0, 10);
@@ -636,8 +649,8 @@
       document.getElementById('section-reports')?.classList.remove('rr-has-vars');
       return;
     }
-    varsPanel.style.display = 'grid';
-    varsPanel.classList.add('m-cap-grid');
+    varsPanel.style.display = reportsUsePhoneFields() ? 'grid' : 'flex';
+    varsPanel.classList.toggle('m-cap-grid', reportsUsePhoneFields());
     varsPanel.innerHTML = vars.map(reportVarControlHtml).join('');
     fillRunVariableInputs(values);
     document.getElementById('section-reports')?.classList.add('rr-has-vars');
@@ -649,7 +662,7 @@
     const vars = currentRunReport.variables || [];
     if (!vars.length) return;
     const varsPanel = document.getElementById('runVarsPanel');
-    varsPanel.classList.add('m-cap-grid');
+    varsPanel.classList.toggle('m-cap-grid', reportsUsePhoneFields());
     varsPanel.innerHTML = vars.map(reportVarControlHtml).join('');
   }
 

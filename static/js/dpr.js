@@ -269,7 +269,12 @@ window.DprPage = (() => {
     return key === "npd1" || key === "npd001"
       || key === "npd2" || key === "npd002"
       || key === "npd3" || key === "npd003"
-      || key === "npd4" || key === "npd004";
+      || key === "npd4" || key === "npd004"
+      || key === "npdxxx";
+  }
+
+  function npdToolHint() {
+    return "NPD part — tool not required.";
   }
 
   async function toolHasActiveBreakdown(toolNo) {
@@ -1614,6 +1619,11 @@ window.DprPage = (() => {
     }
     const partName = partNameFor(partNo);
     setLineSheetHint(nameEl, partName || "");
+    if (isNpdPart(partNo)) {
+      paintDprLineToolSelect([], null);
+      setLineSheetHint(hint, npdToolHint());
+      return;
+    }
     setLineSheetHint(hint, "Loading tools…");
     paintDprLineToolSelect([], null);
     try {
@@ -1700,11 +1710,12 @@ window.DprPage = (() => {
     paintDprLineToolSelect(tools, row.toolNo);
     const hint = document.getElementById("dprLineToolHint");
     if (!row.partNo) setLineSheetHint(hint, "Choose a part to load tools.");
+    else if (isNpdPart(row.partNo)) setLineSheetHint(hint, npdToolHint());
     else if (!tools.length) setLineSheetHint(hint, "Loading tools…");
     else if (tools.length > 1) setLineSheetHint(hint, `${tools.length} tools — pick one.`);
     else setLineSheetHint(hint, "Tool loaded.");
     openSheet(sheet);
-    if (row.partNo && !tools.length) {
+    if (row.partNo && !tools.length && !isNpdPart(row.partNo)) {
       onDprLinePartChange().catch((e) => console.error(e));
     }
   }
@@ -1756,6 +1767,11 @@ window.DprPage = (() => {
       }
       pendingRows[idx].partNo = nextPart;
       pendingRows[idx].partName = partNameFor(nextPart);
+      if (isNpdPart(nextPart)) {
+        await refreshDerived(idx);
+        if (await commitPhoneLine(idx, dateVal)) closeDprLineSheet();
+        return;
+      }
       await refreshDerived(idx, { selectedToolNo: toolNo || undefined });
       const tools = Array.isArray(pendingRows[idx].tools) ? pendingRows[idx].tools : [];
       const available = await pickAvailableTool(pendingRows[idx]);
@@ -1879,6 +1895,11 @@ window.DprPage = (() => {
     pendingRows[idx].partNo = partNo;
     pendingRows[idx].partName = partNameFor(partNo);
     await refreshDerived(idx);
+    if (isNpdPart(partNo)) {
+      await autoSaveReadyRow(idx, dateVal);
+      render();
+      return;
+    }
     const availableTool = await pickAvailableTool(pendingRows[idx]);
     if (!availableTool) {
       const blockedTool = String(pendingRows[idx].toolNo || "").trim();

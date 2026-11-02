@@ -5370,19 +5370,135 @@ body.dpr-col-resizing {
   color: #0f172a;
 }
 
-/* ── Toolbar: two bands (context + actions), max 2 rows ─── */
-.rr-toolbar.m-rr-toolbar {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  flex-wrap: nowrap;
-  gap: 8px;
-  padding: 8px 16px;
-  min-height: 40px;
-  flex-shrink: 0;
-  border-bottom: 1px solid var(--ti-border);
-  background: var(--ti-glass);
-  backdrop-filter: blur(12px);
+/* ── Toolbar: phone uses two bands; desktop keeps single-row runner strip ─── */
+@media (max-width: 768px) {
+  .rr-toolbar.m-rr-toolbar {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    flex-wrap: nowrap;
+    gap: 8px;
+    padding: 8px 16px;
+    min-height: 40px;
+    flex-shrink: 0;
+    border-bottom: 1px solid var(--ti-border);
+    background: var(--ti-glass);
+    backdrop-filter: blur(12px);
+  }
+
+  .m-rr-vars-band {
+    flex: 1 1 100%;
+    width: 100%;
+  }
+
+  #section-reports:not(.is-rr-grid) .m-rr-search-expand {
+    display: none;
+  }
+}
+
+@media (min-width: 769px) {
+  #section-reports.reports-runner .rr-toolbar.m-rr-toolbar {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 10px;
+    padding: 6px 16px;
+  }
+
+  #section-reports .m-rr-command {
+    display: contents;
+  }
+
+  #section-reports .m-rr-toolbar__meta {
+    order: 1;
+  }
+
+  #section-reports #runVarsPanel.rr-toolbar__vars {
+    order: 2;
+    flex: 0 1 auto;
+    width: auto;
+    max-width: none;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 8px;
+  }
+
+  #section-reports #runVarsPanel.m-cap-grid {
+    display: flex !important;
+  }
+
+  #section-reports #runVarsPanel .m-cap-field--inset {
+    display: inline-flex;
+    position: static;
+    align-items: center;
+  }
+
+  #section-reports #runVarsPanel .m-cap-field__label,
+  #section-reports #runVarsPanel .m-inset-field__tag {
+    position: static;
+    display: none;
+  }
+
+  #section-reports #runVarsPanel .m-cap-field__control,
+  #section-reports #runVarsPanel .rr-var__ctl {
+    height: 26px !important;
+    min-height: 26px !important;
+    padding: 3px 8px !important;
+    font-size: 12px !important;
+  }
+
+  #section-reports .m-rr-search-expand {
+    order: 4;
+    flex: 0 1 200px;
+    min-width: 160px;
+    max-width: 220px;
+    margin-left: auto;
+  }
+
+  #section-reports:not(.is-rr-grid) .m-rr-search-expand {
+    display: none;
+  }
+
+  #section-reports #runExecuteBtn {
+    order: 5;
+  }
+
+  #section-reports #runBackBtn {
+    order: 6;
+  }
+
+  #section-reports #runExportBtn {
+    order: 7;
+  }
+
+  #section-reports .m-rr-command__run.m-icon-btn,
+  #section-reports .m-rr-command__icon.m-icon-btn {
+    flex: 0 0 auto;
+    width: auto;
+    min-width: 0;
+    min-height: 28px;
+    height: 28px;
+    padding: 4px 12px;
+    border-radius: 6px !important;
+  }
+
+  #section-reports .m-rr-command__run.m-icon-btn {
+    background: var(--ti-blue) !important;
+    color: #fff !important;
+    border: 1px solid var(--ti-blue) !important;
+  }
+
+  #section-reports .m-rr-command__icon.m-icon-btn {
+    background: transparent !important;
+    border: 1px solid var(--ti-border-strong) !important;
+    color: var(--ti-text-muted) !important;
+  }
+
+  #section-reports .m-rr-command__icon.m-rr-export-btn.m-icon-btn {
+    background: var(--ti-emerald) !important;
+    color: #fff !important;
+    border-color: var(--ti-emerald) !important;
+  }
 }
 
 .m-rr-command {
@@ -5431,15 +5547,6 @@ body.dpr-col-resizing {
   flex: 1 1 auto;
   width: 100%;
   max-width: none;
-}
-
-.m-rr-vars-band {
-  flex: 1 1 100%;
-  width: 100%;
-}
-
-#section-reports:not(.is-rr-grid) .m-rr-search-expand {
-  display: none;
 }
 
 .rr-toolbar {

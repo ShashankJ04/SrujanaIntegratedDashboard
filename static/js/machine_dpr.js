@@ -70,6 +70,15 @@ window.MachineDprPage = (() => {
     return s === "" ? "—" : s;
   }
 
+  function isNpdPart(partNo) {
+    const key = String(partNo || "").trim().toLowerCase().replace(/[\s_-]+/g, "");
+    return key === "npd1" || key === "npd001"
+      || key === "npd2" || key === "npd002"
+      || key === "npd3" || key === "npd003"
+      || key === "npd4" || key === "npd004"
+      || key === "npdxxx";
+  }
+
   function formatPct(planned, produced) {
     const p = Number(planned);
     if (!Number.isFinite(p) || p <= 0) return { text: "—", low: false, achieved: false };
@@ -324,6 +333,11 @@ window.MachineDprPage = (() => {
     if (!partNo) {
       paintSheetTools([], null);
       setSheetHint("Choose a part to load tools.");
+      return;
+    }
+    if (isNpdPart(partNo)) {
+      paintSheetTools([], null);
+      setSheetHint("NPD part — tool not required.");
       return;
     }
     setSheetHint("Loading tools…");
