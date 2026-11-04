@@ -1,0 +1,815 @@
+<section class="ti-section ti-hub-section-fill" id="section-bom">
+  <div class="ti-bom-shell">
+    <header class="ti-bom-header">
+      <div class="ti-bom-header-text">
+        <h2 class="ti-bom-title">BOM</h2>
+        <p class="ti-bom-subtitle">Bill of Material — enter assembly qty to explode leaf child parts and total input RM</p>
+      </div>
+      <div class="ti-bom-header-total" id="bomHeaderTotal" hidden>
+        <span class="ti-bom-header-total-label">Grand total input RM (Kg)</span>
+        <span class="ti-bom-header-total-value" id="bomGrandRmHeader">—</span>
+      </div>
+    </header>
+
+    <div class="ti-bom-toolbar" role="group" aria-label="BOM filters and actions">
+      <div class="ti-bom-filter">
+        <label class="ti-bom-label" for="bomCustomer">Customer</label>
+        <select id="bomCustomer" class="ti-bom-select">
+          <option value="">All customers</option>
+        </select>
+      </div>
+      <div class="ti-bom-filter ti-bom-filter--search">
+        <label class="ti-bom-label" for="bomSearch">Search BOM</label>
+        <input type="search" id="bomSearch" class="ti-bom-input"
+          placeholder="BOM no or product name" autocomplete="off" />
+      </div>
+      <div class="ti-bom-actions">
+        <button type="button" class="ti-bom-btn ti-bom-btn--secondary" id="bomClearQty">Clear qtys</button>
+        <button type="button" class="ti-bom-btn ti-bom-btn--primary" id="bomExport" disabled>Export Excel</button>
+      </div>
+    </div>
+
+    <p id="bomError" class="ti-bom-error" hidden></p>
+
+    <div class="ti-bom-workspace">
+      <div class="ti-bom-pane-head ti-bom-pane-head--inputs">
+        <div class="ti-bom-pane-head-text">
+          <h3 class="ti-bom-pane-title">BOM quantities</h3>
+          <p class="ti-bom-pane-hint">Qty (nos) per BOM</p>
+        </div>
+      </div>
+      <div class="ti-bom-pane-head ti-bom-pane-head--results">
+        <div class="ti-bom-pane-head-text">
+          <h3 class="ti-bom-pane-title">Child parts rollup</h3>
+          <p class="ti-bom-pane-hint" id="bomResultsMeta">Enter quantities to see totals</p>
+        </div>
+      </div>
+
+      <div class="ti-bom-table-wrap" id="bomTableWrap" aria-label="BOM quantities">
+        <table class="ti-bom-table" id="bomTable">
+          <colgroup>
+            <col class="ti-bom-col-bom" />
+            <col class="ti-bom-col-product" />
+            <col class="ti-bom-col-customer" />
+            <col class="ti-bom-col-qty" />
+          </colgroup>
+          <thead>
+            <tr>
+              <th>BOM No</th>
+              <th>Product</th>
+              <th>Customer</th>
+              <th class="ti-bom-num">Qty (nos)</th>
+            </tr>
+          </thead>
+          <tbody id="bomTableBody">
+            <tr>
+              <td colspan="4" class="ti-bom-muted">Loading BOMs…</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div id="bomResultsWrap" class="ti-bom-table-wrap ti-bom-table-wrap--results" aria-label="Child parts rollup" hidden>
+        <table class="ti-bom-table ti-bom-table--results">
+          <colgroup>
+            <col class="ti-bom-col-part" />
+            <col class="ti-bom-col-name" />
+            <col class="ti-bom-col-total-qty" />
+            <col class="ti-bom-col-total-rm" />
+          </colgroup>
+          <thead>
+            <tr>
+              <th>Part No</th>
+              <th>Part Name</th>
+              <th class="ti-bom-num">Total Qty</th>
+              <th class="ti-bom-num">Total RM (Kg)</th>
+            </tr>
+          </thead>
+          <tbody id="bomResultsBody"></tbody>
+        </table>
+      </div>
+      <p id="bomEmpty" class="ti-bom-empty">Enter quantity on one or more BOMs to calculate child part totals.</p>
+    </div>
+  </div>
+</section>
+
+<style>
+  #section-bom {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    max-width: none;
+    padding: 4px 0 28px;
+    overflow: visible;
+  }
+
+  .ti-bom-shell {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    min-width: 0;
+    width: 100%;
+    flex: 1;
+  }
+
+  .ti-bom-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 12px 20px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--ti-border);
+  }
+
+  .ti-bom-title {
+    margin: 0;
+    font-size: 22px;
+    font-weight: 700;
+    color: var(--ti-text-bright);
+    letter-spacing: -0.025em;
+  }
+
+  .ti-bom-subtitle {
+    margin: 6px 0 0;
+    font-size: 13px;
+    font-weight: 400;
+    color: var(--ti-text-muted);
+    line-height: 1.45;
+    max-width: 56ch;
+  }
+
+  .ti-bom-header-total {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 4px;
+    padding: 10px 14px;
+    border-radius: 10px;
+    border: 1.5px solid color-mix(in srgb, var(--ti-blue) 55%, var(--ti-border));
+    background: color-mix(in srgb, var(--ti-blue) 8%, var(--ti-bg-subtle));
+    min-width: 168px;
+  }
+
+  .ti-bom-header-total-label {
+    font-size: 10px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.07em;
+    color: var(--ti-text-dim);
+  }
+
+  .ti-bom-header-total-value {
+    font-size: 24px;
+    font-weight: 700;
+    color: var(--ti-blue);
+    font-variant-numeric: tabular-nums;
+    line-height: 1.1;
+    letter-spacing: -0.02em;
+  }
+
+  .ti-bom-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    align-items: flex-end;
+    padding: 12px 14px;
+    border: 1px solid var(--ti-border);
+    border-radius: 12px;
+    background: var(--ti-bg-subtle);
+  }
+
+  .ti-bom-filter {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 180px;
+  }
+
+  .ti-bom-filter--search {
+    flex: 1 1 240px;
+  }
+
+  .ti-bom-label {
+    font-size: 10px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.07em;
+    color: var(--ti-text-dim);
+    line-height: 1;
+  }
+
+  .ti-bom-select,
+  .ti-bom-input {
+    width: 100%;
+    border: 1px solid var(--ti-border-strong);
+    border-radius: 8px;
+    padding: 8px 10px;
+    background: var(--ti-bg-subtle);
+    color: var(--ti-text);
+    font-size: 13px;
+    font-weight: 500;
+  }
+
+  .ti-bom-select:focus,
+  .ti-bom-input:focus {
+    outline: none;
+    border-color: color-mix(in srgb, var(--ti-blue) 55%, var(--ti-border));
+    box-shadow: 0 0 0 3px var(--ti-blue-soft);
+  }
+
+  .ti-bom-actions {
+    display: flex;
+    gap: 8px;
+    margin-left: auto;
+  }
+
+  .ti-bom-btn {
+    border: 1px solid var(--ti-border-strong);
+    border-radius: 8px;
+    padding: 8px 14px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    background: var(--ti-bg-subtle);
+    color: var(--ti-text);
+  }
+
+  .ti-bom-btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+
+  .ti-bom-btn--primary {
+    background: var(--ti-blue);
+    border-color: var(--ti-blue);
+    color: #fff;
+    font-weight: 600;
+  }
+
+  .ti-bom-btn--primary:hover:not(:disabled) {
+    filter: brightness(1.05);
+  }
+
+  .ti-bom-btn--secondary:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--ti-border) 35%, var(--ti-bg-subtle));
+    color: var(--ti-text-bright);
+  }
+
+  .ti-bom-error {
+    margin: 0;
+    padding: 10px 12px;
+    border-radius: 8px;
+    font-size: 13px;
+    color: var(--ti-danger, #c62828);
+    background: color-mix(in srgb, var(--ti-danger, #c62828) 10%, transparent);
+    border: 1px solid color-mix(in srgb, var(--ti-danger, #c62828) 25%, transparent);
+  }
+
+  .ti-bom-workspace {
+    --ti-bom-table-h: min(62vh, 640px);
+    --ti-bom-card-bg: var(--ti-bg-subtle);
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: auto var(--ti-bom-table-h);
+    column-gap: 14px;
+    row-gap: 0;
+    align-items: stretch;
+    flex: 1;
+    min-height: 0;
+  }
+
+  .ti-bom-pane-head--inputs { grid-column: 1; grid-row: 1; }
+  .ti-bom-pane-head--results { grid-column: 2; grid-row: 1; }
+  #bomTableWrap { grid-column: 1; grid-row: 2; }
+  #bomResultsWrap,
+  #bomEmpty { grid-column: 2; grid-row: 2; }
+
+  .ti-bom-pane-head {
+    display: flex;
+    align-items: center;
+    min-height: 52px;
+    overflow: hidden;
+    padding: 12px 14px 10px;
+    box-sizing: border-box;
+    background: var(--ti-bom-card-bg);
+    border: 1px solid var(--ti-border);
+    border-bottom: none;
+    border-radius: 12px 12px 0 0;
+  }
+
+  .ti-bom-pane-head-text {
+    min-width: 0;
+  }
+
+  .ti-bom-pane-title {
+    margin: 0;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--ti-text-bright);
+    line-height: 1.25;
+    letter-spacing: -0.01em;
+  }
+
+  .ti-bom-pane-hint {
+    margin: 3px 0 0;
+    font-size: 12px;
+    font-weight: 400;
+    color: var(--ti-text-dim);
+    line-height: 1.3;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .ti-bom-table-wrap {
+    --ti-bom-scroll-size: 5px;
+    border: 1px solid var(--ti-border);
+    border-radius: 0 0 12px 12px;
+    overflow-x: hidden;
+    overflow-y: auto;
+    min-width: 0;
+    min-height: 0;
+    height: 100%;
+    box-sizing: border-box;
+    background: var(--ti-bom-card-bg);
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, var(--ti-text-muted) 45%, transparent) transparent;
+  }
+
+  .ti-bom-table-wrap::-webkit-scrollbar {
+    width: var(--ti-bom-scroll-size);
+    height: 0;
+  }
+
+  .ti-bom-table-wrap::-webkit-scrollbar:horizontal {
+    display: none;
+  }
+
+  .ti-bom-table-wrap::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  .ti-bom-table-wrap::-webkit-scrollbar-thumb {
+    background: color-mix(in srgb, var(--ti-text-muted) 40%, transparent);
+    border-radius: 999px;
+  }
+
+  .ti-bom-table-wrap::-webkit-scrollbar-thumb:hover {
+    background: color-mix(in srgb, var(--ti-text-muted) 65%, transparent);
+  }
+
+  .ti-bom-table-wrap::-webkit-scrollbar-corner {
+    background: transparent;
+  }
+
+  .ti-bom-empty {
+    margin: 0;
+    font-size: 13px;
+    font-weight: 400;
+    color: var(--ti-text-dim);
+    text-align: center;
+    padding: 28px 12px;
+    border: 1px solid var(--ti-border);
+    border-radius: 0 0 12px 12px;
+    background: var(--ti-bom-card-bg);
+    min-height: 0;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+  }
+
+  .ti-bom-table {
+    width: 100%;
+    max-width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+    table-layout: fixed;
+    font-size: 13px;
+    color: var(--ti-text);
+  }
+
+  .ti-bom-col-bom { width: 16%; }
+  .ti-bom-col-product { width: 46%; }
+  .ti-bom-col-customer { width: 20%; }
+  .ti-bom-col-qty { width: 18%; }
+
+  .ti-bom-col-part { width: 18%; }
+  .ti-bom-col-name { width: 52%; }
+  .ti-bom-col-total-qty { width: 15%; }
+  .ti-bom-col-total-rm { width: 15%; }
+
+  .ti-bom-table th,
+  .ti-bom-table td {
+    padding: 9px 12px;
+    border-bottom: 1px solid var(--ti-border);
+    text-align: left;
+    vertical-align: middle;
+  }
+
+  .ti-bom-table tbody tr:hover td {
+    background: color-mix(in srgb, var(--ti-blue) 5%, transparent);
+  }
+
+  .ti-bom-table thead th {
+    position: sticky;
+    top: 0;
+    z-index: 3;
+    /* Opaque solid — --ti-surface-* tokens are translucent rgba */
+    background-color: var(--ti-bg-subtle);
+    background-image: linear-gradient(
+      color-mix(in srgb, var(--ti-border) 70%, transparent),
+      color-mix(in srgb, var(--ti-border) 70%, transparent)
+    );
+    font-size: 10px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--ti-text-dim);
+    box-shadow: 0 1px 0 var(--ti-border);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .ti-bom-table .ti-bom-num {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  .ti-bom-table td.ti-bom-cell-code {
+    font-weight: 600;
+    color: var(--ti-text-bright);
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.01em;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .ti-bom-table td.ti-bom-cell-name {
+    font-weight: 400;
+    color: var(--ti-text);
+    white-space: normal;
+    word-break: break-word;
+    overflow-wrap: anywhere;
+  }
+
+  .ti-bom-table td.ti-bom-cell-meta {
+    font-weight: 500;
+    color: var(--ti-text-muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .ti-bom-table td.ti-bom-cell-qty {
+    font-weight: 600;
+    color: var(--ti-text-bright);
+  }
+
+  .ti-bom-table td.ti-bom-cell-rm {
+    font-weight: 700;
+    color: var(--ti-blue);
+  }
+
+  .ti-bom-table td.ti-bom-cell-rm.is-empty {
+    font-weight: 500;
+    color: var(--ti-text-dim);
+  }
+
+  .ti-bom-qty {
+    display: block;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+    border: 1px solid var(--ti-border-strong);
+    border-radius: 6px;
+    padding: 6px 8px;
+    text-align: right;
+    font-size: 13px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    background: color-mix(in srgb, var(--ti-blue) 4%, var(--ti-bg-subtle));
+    color: var(--ti-text-bright);
+  }
+
+  .ti-bom-qty:focus {
+    outline: none;
+    border-color: color-mix(in srgb, var(--ti-blue) 55%, var(--ti-border));
+    box-shadow: 0 0 0 3px var(--ti-blue-soft);
+  }
+
+  .ti-bom-muted {
+    color: var(--ti-text-dim);
+    font-weight: 400;
+    text-align: center;
+  }
+
+  #section-bom:has(#bomResultsWrap:not([hidden])) #bomEmpty {
+    display: none;
+  }
+
+  @media (max-width: 980px) {
+    .ti-bom-workspace {
+      grid-template-columns: 1fr;
+      grid-template-rows: auto var(--ti-bom-table-h) auto var(--ti-bom-table-h);
+      --ti-bom-table-h: min(46vh, 420px);
+      row-gap: 14px;
+    }
+
+    .ti-bom-pane-head--inputs { grid-column: 1; grid-row: 1; }
+    #bomTableWrap { grid-column: 1; grid-row: 2; }
+    .ti-bom-pane-head--results { grid-column: 1; grid-row: 3; }
+    #bomResultsWrap,
+    #bomEmpty { grid-column: 1; grid-row: 4; }
+
+    .ti-bom-header-total {
+      align-items: flex-start;
+      width: 100%;
+    }
+
+    .ti-bom-actions {
+      margin-left: 0;
+      width: 100%;
+    }
+  }
+</style>
+
+<script>
+  (function () {
+    'use strict';
+
+    let _boms = [];
+    let _bomQty = {};
+    let _lastBomLines = [];
+    let _debounceTimer = null;
+
+    function fmtKg(v, maxFrac) {
+      if (v === null || v === undefined || v === '') return '—';
+      const n = Number(v);
+      if (!Number.isFinite(n)) return String(v);
+      return n.toLocaleString('en-IN', {
+        minimumFractionDigits: 0,
+        maximumFractionDigits: maxFrac == null ? 6 : maxFrac,
+      });
+    }
+
+    function fmtQty(v) {
+      if (v === null || v === undefined || v === '') return '—';
+      const n = Number(v);
+      if (!Number.isFinite(n)) return String(v);
+      return n.toLocaleString('en-IN', {
+        minimumFractionDigits: 0,
+        maximumFractionDigits: 4,
+      });
+    }
+
+    function showError(msg) {
+      const el = document.getElementById('bomError');
+      if (!el) return;
+      if (msg) {
+        el.textContent = msg;
+        el.hidden = false;
+      } else {
+        el.textContent = '';
+        el.hidden = true;
+      }
+    }
+
+    function setResultsVisible(visible) {
+      const out = document.getElementById('bomResultsWrap');
+      const empty = document.getElementById('bomEmpty');
+      const headerTotal = document.getElementById('bomHeaderTotal');
+      const grandHeader = document.getElementById('bomGrandRmHeader');
+      const exportBtn = document.getElementById('bomExport');
+      if (out) out.hidden = !visible;
+      if (empty) empty.hidden = visible;
+      if (headerTotal) headerTotal.hidden = !visible;
+      if (!visible && grandHeader) grandHeader.textContent = '—';
+      if (exportBtn) exportBtn.disabled = !visible || !_lastBomLines.length;
+    }
+
+    function collectBomLines() {
+      const lines = [];
+      Object.keys(_bomQty).forEach((bomId) => {
+        const raw = String(_bomQty[bomId] || '').trim();
+        if (!raw) return;
+        const n = Number(raw);
+        if (!Number.isFinite(n) || n <= 0) return;
+        lines.push({ bomId: bomId, quantity: n });
+      });
+      return lines;
+    }
+
+    function filteredBoms() {
+      const cust = String(document.getElementById('bomCustomer').value || '').trim();
+      const q = String(document.getElementById('bomSearch').value || '').trim().toLowerCase();
+      return _boms.filter((b) => {
+        if (cust && String(b.custId || '') !== cust) return false;
+        if (!q) return true;
+        const hay = (
+          String(b.bomNo || '') + ' ' +
+          String(b.productName || '') + ' ' +
+          String(b.customerName || '')
+        ).toLowerCase();
+        return hay.includes(q);
+      });
+    }
+
+    function renderBomTable() {
+      const tbody = document.getElementById('bomTableBody');
+      if (!tbody) return;
+      const rows = filteredBoms();
+      if (!_boms.length) {
+        tbody.innerHTML = '<tr><td colspan="4" class="ti-bom-muted">No BOMs found.</td></tr>';
+        return;
+      }
+      if (!rows.length) {
+        tbody.innerHTML = '<tr><td colspan="4" class="ti-bom-muted">No BOMs match the current filter.</td></tr>';
+        return;
+      }
+      tbody.innerHTML = '';
+      rows.forEach((b) => {
+        const tr = document.createElement('tr');
+        const bomId = String(b.bomId || '');
+        const qtyVal = _bomQty[bomId] != null ? _bomQty[bomId] : '';
+
+        const tdBom = document.createElement('td');
+        tdBom.className = 'ti-bom-cell-code';
+        tdBom.textContent = b.bomNo || '—';
+        tdBom.title = b.bomNo || '';
+        const tdProd = document.createElement('td');
+        tdProd.className = 'ti-bom-cell-name';
+        tdProd.textContent = b.productName || '—';
+        tdProd.title = b.productName || '';
+        const tdCust = document.createElement('td');
+        tdCust.className = 'ti-bom-cell-meta';
+        tdCust.textContent = b.customerName || '—';
+        tdCust.title = b.customerName || '';
+        const tdQty = document.createElement('td');
+        tdQty.className = 'ti-bom-num';
+        const input = document.createElement('input');
+        input.type = 'number';
+        input.min = '0';
+        input.step = 'any';
+        input.className = 'ti-bom-qty';
+        input.value = qtyVal;
+        input.dataset.bomId = bomId;
+        input.setAttribute('aria-label', 'Quantity for ' + (b.bomNo || bomId));
+        input.addEventListener('input', onBomQtyInput);
+        input.addEventListener('change', onBomQtyInput);
+        tdQty.appendChild(input);
+
+        tr.appendChild(tdBom);
+        tr.appendChild(tdProd);
+        tr.appendChild(tdCust);
+        tr.appendChild(tdQty);
+        tbody.appendChild(tr);
+      });
+    }
+
+    function onBomQtyInput(e) {
+      const el = e.target;
+      const bomId = el.dataset.bomId;
+      if (!bomId) return;
+      _bomQty[bomId] = el.value;
+      scheduleRollup();
+    }
+
+    function scheduleRollup() {
+      if (_debounceTimer) clearTimeout(_debounceTimer);
+      _debounceTimer = setTimeout(runRollup, 280);
+    }
+
+    async function runRollup() {
+      showError('');
+      const lines = collectBomLines();
+      _lastBomLines = lines;
+      if (!lines.length) {
+        setResultsVisible(false);
+        const meta = document.getElementById('bomResultsMeta');
+        if (meta) meta.textContent = 'Enter quantities to see totals';
+        return;
+      }
+      try {
+        const res = await Hub.api.post('/api/rm-calculator/bom-rollup', { lines: lines });
+        renderResults(res);
+        setResultsVisible(true);
+      } catch (e) {
+        setResultsVisible(false);
+        showError(e.message || 'BOM rollup failed');
+      }
+    }
+
+    function renderResults(res) {
+      const body = document.getElementById('bomResultsBody');
+      const meta = document.getElementById('bomResultsMeta');
+      const grandHeader = document.getElementById('bomGrandRmHeader');
+      if (!body) return;
+
+      const parts = Array.isArray(res.parts) ? res.parts : [];
+      const bomCount = Array.isArray(res.bomInputs) ? res.bomInputs.length : 0;
+      if (meta) {
+        meta.textContent = bomCount + ' BOM(s) · ' + parts.length + ' distinct child part(s)';
+      }
+      if (grandHeader) grandHeader.textContent = fmtKg(res.grandTotalInputRmKg, 4);
+
+      body.innerHTML = '';
+      parts.forEach((p) => {
+        const tr = document.createElement('tr');
+        const partNo = p.partNo || '—';
+        const partName = p.partName || '—';
+        const cells = [
+          { text: partNo, title: partNo, cls: 'ti-bom-cell-code' },
+          { text: partName, title: partName, cls: 'ti-bom-cell-name' },
+          { text: fmtQty(p.totalQty), cls: 'ti-bom-num ti-bom-cell-qty' },
+          {
+            text: p.totalInputRmKg == null ? '—' : fmtKg(p.totalInputRmKg, 4),
+            cls: 'ti-bom-num ti-bom-cell-rm' + (p.totalInputRmKg == null ? ' is-empty' : ''),
+          },
+        ];
+        cells.forEach((cell) => {
+          const td = document.createElement('td');
+          td.className = cell.cls;
+          td.textContent = cell.text;
+          if (cell.title) td.title = cell.title;
+          tr.appendChild(td);
+        });
+        body.appendChild(tr);
+      });
+    }
+
+    async function loadBomCustomers() {
+      const sel = document.getElementById('bomCustomer');
+      if (!sel) return;
+      const data = await Hub.api.get('/api/rm-calculator/bom-customers');
+      const customers = (data && data.customers) || [];
+      const current = sel.value;
+      sel.innerHTML = '<option value="">All customers</option>';
+      customers.forEach((c) => {
+        const opt = document.createElement('option');
+        opt.value = String(c.custId);
+        opt.textContent = c.customerName || ('Customer ' + c.custId);
+        sel.appendChild(opt);
+      });
+      if (current) sel.value = current;
+    }
+
+    async function loadBoms() {
+      const cust = String(document.getElementById('bomCustomer').value || '').trim();
+      let url = '/api/rm-calculator/boms';
+      if (cust) url += '?custId=' + encodeURIComponent(cust);
+      const data = await Hub.api.get(url);
+      _boms = (data && data.boms) || [];
+      renderBomTable();
+    }
+
+    async function exportBomRollup() {
+      const lines = collectBomLines();
+      if (!lines.length) {
+        showError('Enter quantity on at least one BOM before exporting.');
+        return;
+      }
+      showError('');
+      try {
+        await Hub.api.download(
+          '/api/rm-calculator/bom-rollup/export',
+          { lines: lines },
+          'bom_child_parts_rollup.xlsx'
+        );
+      } catch (e) {
+        showError(e.message || 'Export failed');
+      }
+    }
+
+    document.getElementById('bomCustomer').addEventListener('change', () => {
+      loadBoms().catch((e) => showError(e.message || 'Failed to load BOMs'));
+    });
+    document.getElementById('bomSearch').addEventListener('input', renderBomTable);
+    document.getElementById('bomClearQty').addEventListener('click', () => {
+      if (_debounceTimer) {
+        clearTimeout(_debounceTimer);
+        _debounceTimer = null;
+      }
+      _bomQty = {};
+      _lastBomLines = [];
+      renderBomTable();
+      setResultsVisible(false);
+      const meta = document.getElementById('bomResultsMeta');
+      if (meta) meta.textContent = 'Enter quantities to see totals';
+      showError('');
+    });
+    document.getElementById('bomExport').addEventListener('click', exportBomRollup);
+
+    Promise.all([loadBomCustomers(), loadBoms()]).catch((e) => {
+      showError(e.message || 'Failed to load BOMs');
+    });
+  })();
+</script>

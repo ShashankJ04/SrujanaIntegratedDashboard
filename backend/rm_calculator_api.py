@@ -1,4 +1,4 @@
-"""RM Calculator API — part lookup and Input RM from quantity × conval."""
+"""RM Calculator API — part lookup, Input RM, and BOM child-part rollup."""
 
 from __future__ import annotations
 
@@ -11,6 +11,12 @@ from .auth import api_login_required
 from . import rbac
 from .db import fetch_one
 from .models import get_rm_calculator_part_options
+from . import laser_welding as lw
+from .bom_requirements import (
+    build_bom_rollup_excel,
+    parse_rollup_lines,
+    rollup_bom_quantities,
+)
 
 rm_calculator_bp = Blueprint("rm_calculator_bp", __name__, url_prefix="/api/rm-calculator")
 
@@ -38,7 +44,8 @@ def _require_rept_access(f):
     return decorated
 
 
-def _part_conval_row(part_no: str) -> Optional[Dict[str, Any]]:
+def part_conval_row(part_no: str) -> Optional[Dict[str, Any]]:
+    """Shared conval lookup used by single-part calculate and BOM rollup."""
     key = str(part_no or "").strip()
     if not key:
         return None
@@ -77,6 +84,10 @@ def _part_conval_row(part_no: str) -> Optional[Dict[str, Any]]:
     )
 
 
+def _part_conval_row(part_no: str) -> Optional[Dict[str, Any]]:
+    return part_conval_row(part_no)
+
+
 @rm_calculator_bp.get("/parts")
 @_require_rept_access
 def list_parts():
@@ -91,7 +102,7 @@ def calculate():
     if not part_no:
         return jsonify({"error": "partNo is required"}), 400
 
-    row = _part_conval_row(part_no)
+    row = part_conval_row(part_no)
     if not row:
         return jsonify({"error": "Part not found or missing active PPC tool data"}), 404
 
@@ -142,3 +153,59 @@ def calculate():
         }
     )
 
+
+@rm_calculator_bp.get("/bom-customers")
+@_require_rept_access
+def bom_customers():
+    try:
+        rows = lw.get_bom_customers()
+    except Exception as exc:
+        return jsonify({"error": str(exc)}), 500
+    return jsonify({"count": len(rows), "customers": rows})
+
+
+@rm_calculator_bp.get("/boms")
+@_require_rept_access
+def boms():
+    cust_raw = str(request.args.get("custId") or "").strip()
+    cust_id = int(cust_raw) if cust_raw else None
+    try:
+        rows = lw.get_boms(cust_id)
+    except Exception as exc:
+        return jsonify({"error": str(exc)}), 500
+    return jsonify({"count": len(rows), "boms": rows})
+
+
+def _compute_rollup_from_request():
+    data = request.get_json(silent=True) or {}
+    lines, err = parse_rollup_lines(data.get("lines"))
+    if err:
+        return None, (jsonify({"error": err}), 400)
+    try:
+        payload = rollup_bom_quantities(lines, part_conval_row)
+    except LookupError as exc:
+        return None, (jsonify({"error": str(exc)}), 404)
+    except Exception as exc:
+        return None, (jsonify({"error": str(exc)}), 500)
+    return payload, None
+
+
+@rm_calculator_bp.post("/bom-rollup")
+@_require_rept_access
+def bom_rollup():
+    payload, err_response = _compute_rollup_from_request()
+    if err_response is not None:
+        return err_response
+    return jsonify(payload)
+
+
+@rm_calculator_bp.post("/bom-rollup/export")
+@_require_rept_access
+def bom_rollup_export():
+    payload, err_response = _compute_rollup_from_request()
+    if err_response is not None:
+        return err_response
+    try:
+        return build_bom_rollup_excel(payload)
+    except Exception as exc:
+        return jsonify({"error": str(exc)}), 500

@@ -200,7 +200,7 @@ def create_app() -> Flask:
 
     VALID_SECTIONS = {
         "overview", "production", "inventory", "maintenance",
-        "rm-variance", "rm-correction", "rm-calculator", "reports", "reports-manage",
+        "rm-variance", "rm-correction", "rm-calculator", "bom", "reports", "reports-manage",
         "admin", "dpr",         "dispatch-calendar", "production-calendar", "machine-planning",
         "laser-welding", "production-scheduler",
     }
@@ -261,6 +261,7 @@ def create_app() -> Flask:
             "dispatch-calendar": "rept",
             "production-calendar": "rept",
             "rm-calculator": "rept",
+            "bom": "rept",
             "machine-planning": "rept",
             "production-scheduler": "scdl",
             "laser-welding": "lw",

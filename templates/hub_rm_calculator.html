@@ -4,7 +4,7 @@
       <span class="ti-rmc-icon" aria-hidden="true">⚖️</span>
       <div class="ti-rmc-header-text">
         <h2 class="ti-rmc-title">RM Calculator</h2>
-        <p class="ti-rmc-subtitle">Total input RM (Kg) = quantity × RM per component (Kg)</p>
+        <p class="ti-rmc-subtitle" id="rmcSubtitle">Total input RM (Kg) = quantity × RM per component (Kg)</p>
       </div>
     </header>
 
@@ -149,7 +149,6 @@
     box-shadow: 0 1px 2px rgba(0, 0, 0, 0.1);
   }
 
-  /* Unified input bar — Part No + Quantity */
   .ti-rmc-input-strip {
     display: flex;
     align-items: stretch;
@@ -411,13 +410,11 @@
       if (!key) return '';
       const keyLc = key.toLowerCase();
 
-      // 1. Direct match on partNo / part_no
       let hit = _parts.find(
         (p) => String(p.part_no || p.partNo || '').trim().toLowerCase() === keyLc
       );
       if (hit) return String(hit.part_no || hit.partNo || '').trim();
 
-      // 2. Match on combined "partNo - partName" format
       hit = _parts.find((p) => {
         const pNo = String(p.part_no || p.partNo || '').trim();
         const pName = String(p.part_name || p.partName || '').trim();
@@ -425,7 +422,6 @@
       });
       if (hit) return String(hit.part_no || hit.partNo || '').trim();
 
-      // 3. Match on partName / part_name directly
       hit = _parts.find(
         (p) => String(p.part_name || p.partName || '').trim().toLowerCase() === keyLc
       );
@@ -500,7 +496,7 @@
 
       const inputLabel = document.getElementById('rmcInputLabel');
       const inputEl = document.getElementById('rmcQuantity');
-      const subtitleEl = document.querySelector('.ti-rmc-subtitle');
+      const subtitleEl = document.getElementById('rmcSubtitle');
       const emptyEl = document.getElementById('rmcEmpty');
 
       if (mode === 'reverse') {

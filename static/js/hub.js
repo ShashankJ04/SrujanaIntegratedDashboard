@@ -180,6 +180,7 @@ const Hub = (() => {
     'rm-variance':{ title: 'RM Variance',    icon: '📈' },
     'rm-correction':{ title: 'RM Correction', icon: '✏️' },
     'rm-calculator': { title: 'RM Calculator', icon: '⚖️' },
+    bom:         { title: 'BOM (Bill of Material)', icon: '🧩' },
     dpr:         { title: 'Daily Production Review',             icon: '📝' },
     'dispatch-calendar': { title: 'Dispatch Calendar', icon: '📅' },
     'production-calendar': { title: 'Production Calendar', icon: '⏱️' },
@@ -208,6 +209,7 @@ const Hub = (() => {
     if (section === 'laser-welding') return ACCESS.has('lw');
     if (section === 'inventory') return ACCESS.has('rept');
     if (section === 'rm-calculator') return ACCESS.has('rept');
+    if (section === 'bom') return ACCESS.has('rept');
     if (section === 'rm-variance') return RM_VARIANCE_HUB_ENABLED && ACCESS.has('rm_variance');
     if (section === 'rm-correction') return ACCESS.has('rm_correction') || ACCESS.has('rm_variance');
     if (section === 'reports') return ACCESS.has('rept');
