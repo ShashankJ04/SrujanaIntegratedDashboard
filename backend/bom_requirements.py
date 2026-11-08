@@ -1,8 +1,13 @@
-"""BOM leaf explosion and multi-BOM child-part rollup for RM Calculator."""
+"""BOM child-part rollup for RM Calculator.
+
+Child parts follow laser welding: direct SS parts on the assembly (including
+intermediate SS parts), and the individual parts inside each sub-assembly.
+"""
 
 from __future__ import annotations
 
 import io
+import re
 from collections import defaultdict
 from typing import Any, Callable, Dict, List, Optional, Set, Tuple
 
@@ -11,7 +16,7 @@ from openpyxl import Workbook
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 
-from .db import fetch_all, fetch_one
+from .db import fetch_one
 
 _FILL_HEADER = PatternFill(start_color="E2E8F0", end_color="E2E8F0", fill_type="solid")
 _FONT_HEADER = Font(bold=True, size=12, color="0E2039")
@@ -21,101 +26,58 @@ _EXCEL_QTY_FORMAT = "#,##0.####"
 _EXCEL_KG_FORMAT = "#,##0.0000"
 
 
-def fetch_bom_line_items(bom_id: str) -> List[Dict[str, Any]]:
-    bid = str(bom_id or "").strip()
-    if not bid:
-        return []
-    return fetch_all(
-        """
-        SELECT
-            ITEM_ID,
-            PARENT_ITEM_ID,
-            TRIM(PART_NO) AS PART_NO,
-            TRIM(PART_NAME) AS PART_NAME,
-            qty,
-            TRIM(CATEGORY_CODE) AS CATEGORY_CODE
-        FROM bom_lin_item
-        WHERE bom_id = %s
-        ORDER BY ITEM_ID
-        """,
-        (bid,),
+def explode_bom_per_unit(bom_id: str) -> List[Dict[str, Any]]:
+    """Direct assembly parts, with each sub-assembly replaced by its own child parts.
+
+    Direct parts match the assembly weld list, except the sub-assembly header.
+    Parts inside a sub-assembly match that sub-assembly's weld list, multiplied
+    by how many of the sub-assembly the BOM uses.
+    """
+    from .laser_welding import (
+        get_laser_welding_bom_children,
+        get_sub_assembly_children,
+        get_sub_assembly_parts,
     )
 
+    sa_qty: Dict[str, float] = {}
+    for sa in get_sub_assembly_parts(bom_id):
+        part_no = str(sa.get("partNo") or "").strip()
+        if part_no and part_no not in sa_qty:
+            sa_qty[part_no] = float(sa.get("qty") or 0)
 
-def _parent_key(parent_item_id: Any) -> Optional[int]:
-    if parent_item_id is None:
-        return None
-    try:
-        pid = int(parent_item_id)
-    except (TypeError, ValueError):
-        return None
-    return None if pid == 0 else pid
+    totals: Dict[str, float] = defaultdict(float)
+    names: Dict[str, str] = {}
 
+    def add(part_no: str, part_name: str, qty: float) -> None:
+        pn = str(part_no or "").strip()
+        if not pn:
+            return
+        totals[pn] += qty
+        name = str(part_name or "").strip()
+        if name and pn not in names:
+            names[pn] = name
 
-def explode_bom_per_unit(bom_id: str) -> List[Dict[str, Any]]:
-    """Full leaf explosion: SA headers are not counted; children use parent_mult × qty."""
-    rows = fetch_bom_line_items(bom_id)
-    if not rows:
-        return []
-
-    by_id: Dict[int, Dict[str, Any]] = {}
-    children: Dict[Optional[int], List[Dict[str, Any]]] = defaultdict(list)
-
-    for r in rows:
-        item_id = r.get("ITEM_ID")
-        if item_id is None:
+    for child in get_laser_welding_bom_children(bom_id):
+        part_no = str(child.get("partNo") or "").strip()
+        if part_no in sa_qty:
             continue
-        try:
-            iid = int(item_id)
-        except (TypeError, ValueError):
-            continue
-        by_id[iid] = r
-        children[_parent_key(r.get("PARENT_ITEM_ID"))].append(r)
+        add(part_no, str(child.get("partName") or ""), float(child.get("qty") or 0))
 
-    leaf_qty: Dict[str, float] = defaultdict(float)
-    leaf_name: Dict[str, str] = {}
-
-    def walk(node: Dict[str, Any], parent_mult: float) -> None:
-        try:
-            node_qty = float(node.get("qty") or 0)
-        except (TypeError, ValueError):
-            node_qty = 0.0
-        mult = parent_mult * node_qty
-        try:
-            iid = int(node["ITEM_ID"])
-        except (TypeError, ValueError, KeyError):
-            return
-        kids = children.get(iid) or []
-        if kids:
-            for child in kids:
-                walk(child, mult)
-            return
-        part_no = str(node.get("PART_NO") or "").strip()
-        if not part_no:
-            return
-        leaf_qty[part_no] += mult
-        name = str(node.get("PART_NAME") or "").strip()
-        if name and part_no not in leaf_name:
-            leaf_name[part_no] = name
-
-    for root in children.get(None) or []:
-        walk(root, 1.0)
-
-    # Orphan nodes whose parent id is missing from this BOM still explode as roots
-    known_ids = set(by_id.keys())
-    for r in rows:
-        parent = _parent_key(r.get("PARENT_ITEM_ID"))
-        if parent is not None and parent not in known_ids:
-            walk(r, 1.0)
+    for part_no, per_assembly in sa_qty.items():
+        for child in get_sub_assembly_children(bom_id, part_no):
+            add(
+                str(child.get("partNo") or ""),
+                str(child.get("partName") or ""),
+                per_assembly * float(child.get("qty") or 0),
+            )
 
     return [
         {
             "partNo": pn,
-            "partName": leaf_name.get(pn, ""),
-            "qtyPerUnit": float(qty),
+            "partName": names.get(pn, ""),
+            "qtyPerUnit": qty,
         }
-        for pn, qty in sorted(leaf_qty.items(), key=lambda x: x[0])
-        if qty != 0
+        for pn, qty in sorted(totals.items())
     ]
 
 
@@ -157,9 +119,6 @@ def parse_rollup_lines(raw_lines: Any) -> Tuple[List[Dict[str, Any]], Optional[s
     for idx, item in enumerate(raw_lines):
         if not isinstance(item, dict):
             return [], f"lines[{idx}] must be an object"
-        bom_id = str(item.get("bomId") or "").strip()
-        if not bom_id:
-            return [], f"lines[{idx}].bomId is required"
         qty_raw = item.get("quantity")
         if qty_raw in (None, ""):
             return [], f"lines[{idx}].quantity is required"
@@ -171,18 +130,78 @@ def parse_rollup_lines(raw_lines: Any) -> Tuple[List[Dict[str, Any]], Optional[s
             return [], f"lines[{idx}].quantity cannot be negative"
         if quantity == 0:
             continue
+        set_raw = item.get("setId")
+        if set_raw not in (None, ""):
+            try:
+                set_id = int(set_raw)
+            except (TypeError, ValueError):
+                return [], f"lines[{idx}].setId is invalid"
+            normalized.append({"setId": set_id, "quantity": quantity})
+            continue
+        bom_id = str(item.get("bomId") or "").strip()
+        if not bom_id:
+            return [], f"lines[{idx}].bomId is required"
         normalized.append({"bomId": bom_id, "quantity": quantity})
     if not normalized:
         return [], "at least one line must have quantity > 0"
     return normalized, None
 
 
+def expand_rollup_entries(
+    lines: List[Dict[str, Any]],
+) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
+    """Turn set quantities into BOM lines and direct child-part lines."""
+    from .bom_sets import get_bom_set
+
+    bom_entries: List[Dict[str, Any]] = []
+    direct_parts: List[Dict[str, Any]] = []
+    for line in lines:
+        if line.get("setId") is None:
+            bom_entries.append(line)
+            continue
+        payload = get_bom_set(int(line["setId"]))
+        if not payload:
+            raise LookupError(f"BOM set not found: {line['setId']}")
+        components = payload.get("lines") or []
+        if not components:
+            raise ValueError(f"{payload.get('name') or 'Set'} has no components")
+        multiplier = float(line.get("quantity") or 0)
+        added = False
+        for component in components:
+            qty = float(component.get("qtyPerSet") or 0) * multiplier
+            if qty <= 0:
+                continue
+            if component.get("lineType") == "CP":
+                part_no = str(component.get("partNo") or "").strip()
+                if not part_no:
+                    continue
+                direct_parts.append(
+                    {
+                        "partNo": part_no,
+                        "partName": component.get("partName") or "",
+                        "quantity": qty,
+                        "sourceName": payload.get("name") or "Set",
+                    }
+                )
+                added = True
+                continue
+            bom_id = str(component.get("bomId") or "").strip()
+            if not bom_id:
+                continue
+            bom_entries.append({"bomId": bom_id, "quantity": qty})
+            added = True
+        if not added:
+            raise ValueError(f"{payload.get('name') or 'Set'} has no components")
+    return bom_entries, direct_parts
+
+
 def rollup_bom_quantities(
     entries: List[Dict[str, Any]],
     part_conval_lookup: Callable[[str], Optional[Dict[str, Any]]],
+    direct_parts: Optional[List[Dict[str, Any]]] = None,
 ) -> Dict[str, Any]:
     """
-    Explode each BOM × quantity, aggregate leaf parts, enrich with RM conval.
+    Roll up each BOM × quantity. Direct SS parts stay, and each sub-assembly is expanded to its child parts. Enrich with RM conval.
 
     part_conval_lookup(part_no) should return a row with rmConvalGrams (or None).
     """
@@ -198,8 +217,7 @@ def rollup_bom_quantities(
         if not bom_id or quantity <= 0:
             continue
         if bom_id in seen_boms:
-            # Merge duplicate bomId entries by summing qty earlier would be nicer;
-            # here we allow multiple entries and sum contribution per leaf.
+            # Duplicate bomId rows are kept; their child qty is summed below.
             pass
         seen_boms.add(bom_id)
 
@@ -228,6 +246,22 @@ def rollup_bom_quantities(
                     "quantity": leaf_total,
                 }
             )
+
+    for extra in direct_parts or []:
+        part_no = str(extra.get("partNo") or "").strip()
+        quantity = float(extra.get("quantity") or 0)
+        if not part_no or quantity <= 0:
+            continue
+        part_totals[part_no] += quantity
+        if extra.get("partName") and part_no not in part_names:
+            part_names[part_no] = str(extra.get("partName") or "")
+        contributors[part_no].append(
+            {
+                "bomId": "",
+                "bomNo": extra.get("sourceName") or "Child part",
+                "quantity": quantity,
+            }
+        )
 
     conval_cache: Dict[str, Optional[Dict[str, Any]]] = {}
 
@@ -383,5 +417,139 @@ def build_bom_rollup_excel(payload: Dict[str, Any]) -> Response:
     )
     response.headers["Content-Disposition"] = (
         'attachment; filename="rm_calculator_bom_rollup.xlsx"'
+    )
+    return response
+
+
+def _excel_download_name(name: str) -> str:
+    cleaned = re.sub(r"[^A-Za-z0-9._ -]+", "", str(name or "")).strip()
+    cleaned = re.sub(r"\s+", "_", cleaned)[:80] or "bom_set"
+    return f"{cleaned}.xlsx"
+
+
+def _style_header_row(ws, headers: List[str]) -> None:
+    for col_idx, label in enumerate(headers, start=1):
+        cell = ws.cell(row=1, column=col_idx, value=label)
+        cell.font = _FONT_HEADER
+        cell.fill = _FILL_HEADER
+        cell.alignment = Alignment(horizontal="center", vertical="center")
+
+
+def _autosize(ws, headers: List[str]) -> None:
+    for col_idx, label in enumerate(headers, start=1):
+        max_len = len(label)
+        for row in ws.iter_rows(min_row=2, min_col=col_idx, max_col=col_idx):
+            for cell in row:
+                if cell.value is not None:
+                    max_len = max(max_len, len(str(cell.value)))
+        ws.column_dimensions[get_column_letter(col_idx)].width = min(max_len + 2, 48)
+
+
+def build_bom_set_excel(set_payload: Dict[str, Any], rollup: Dict[str, Any]) -> Response:
+    """Excel for one set: exploded components, then the child-part RM rollup."""
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Set"
+    headers = ["Type", "Component", "Qty", "Part No", "Part Name", "RM", "Qty in set"]
+    _style_header_row(ws, headers)
+
+    row_idx = 2
+    for line in set_payload.get("lines") or []:
+        is_cp = line.get("lineType") == "CP"
+        kind = "Child part" if is_cp else "BOM"
+        if is_cp:
+            label = str(line.get("partNo") or "")
+            if line.get("partName"):
+                label = f"{label} — {line.get('partName')}"
+        else:
+            label = str(line.get("bomNo") or line.get("bomId") or "")
+            if line.get("productName"):
+                label = f"{label} — {line.get('productName')}"
+        qty = float(line.get("qtyPerSet") or 0)
+        parts = line.get("parts") or []
+        if not parts:
+            ws.cell(row=row_idx, column=1, value=kind).font = _FONT_DEFAULT
+            ws.cell(row=row_idx, column=2, value=label).font = _FONT_DEFAULT
+            qty_cell = ws.cell(row=row_idx, column=3, value=qty)
+            qty_cell.font = _FONT_DEFAULT
+            qty_cell.number_format = _EXCEL_QTY_FORMAT
+            row_idx += 1
+            continue
+        for part in parts:
+            ws.cell(row=row_idx, column=1, value=kind).font = _FONT_DEFAULT
+            ws.cell(row=row_idx, column=2, value=label).font = _FONT_DEFAULT
+            qty_cell = ws.cell(row=row_idx, column=3, value=qty)
+            qty_cell.font = _FONT_DEFAULT
+            qty_cell.number_format = _EXCEL_QTY_FORMAT
+            ws.cell(row=row_idx, column=4, value=part.get("partNo") or "").font = _FONT_DEFAULT
+            ws.cell(row=row_idx, column=5, value=part.get("partName") or "").font = _FONT_DEFAULT
+            ws.cell(row=row_idx, column=6, value=part.get("rmCode") or "").font = _FONT_DEFAULT
+            part_qty = ws.cell(row=row_idx, column=7, value=float(part.get("qty") or 0))
+            part_qty.font = _FONT_DEFAULT
+            part_qty.number_format = _EXCEL_QTY_FORMAT
+            row_idx += 1
+    _autosize(ws, headers)
+    ws.freeze_panes = "A2"
+    title = set_payload.get("name") or "bom_set"
+    ws.cell(row=row_idx + 1, column=1, value="Customer").font = _FONT_TOTAL
+    ws.cell(row=row_idx + 1, column=2, value=set_payload.get("customerName") or "").font = _FONT_DEFAULT
+    ws.cell(row=row_idx + 2, column=1, value="Set").font = _FONT_TOTAL
+    ws.cell(row=row_idx + 2, column=2, value=set_payload.get("name") or "").font = _FONT_DEFAULT
+
+    ws_parts = wb.create_sheet("Child parts rollup")
+    headers_parts = [
+        "Part No",
+        "Part Name",
+        "Total Qty",
+        "RM per component (Kg)",
+        "Total input RM (Kg)",
+    ]
+    _style_header_row(ws_parts, headers_parts)
+    parts = rollup.get("parts") or []
+    for part_row, part in enumerate(parts, start=2):
+        ws_parts.cell(row=part_row, column=1, value=part.get("partNo") or "").font = _FONT_DEFAULT
+        ws_parts.cell(row=part_row, column=2, value=part.get("partName") or "").font = _FONT_DEFAULT
+        qty_cell = ws_parts.cell(row=part_row, column=3, value=float(part.get("totalQty") or 0))
+        qty_cell.font = _FONT_DEFAULT
+        qty_cell.number_format = _EXCEL_QTY_FORMAT
+        conval = part.get("rmConvalKg")
+        conval_cell = ws_parts.cell(
+            row=part_row,
+            column=4,
+            value=float(conval) if conval is not None else None,
+        )
+        conval_cell.font = _FONT_DEFAULT
+        if conval is not None:
+            conval_cell.number_format = _EXCEL_KG_FORMAT
+        total_rm = part.get("totalInputRmKg")
+        rm_cell = ws_parts.cell(
+            row=part_row,
+            column=5,
+            value=float(total_rm) if total_rm is not None else None,
+        )
+        rm_cell.font = _FONT_DEFAULT
+        if total_rm is not None:
+            rm_cell.number_format = _EXCEL_KG_FORMAT
+    footer_row = len(parts) + 2
+    ws_parts.cell(row=footer_row, column=2, value="Grand total input RM (Kg)").font = _FONT_TOTAL
+    grand_cell = ws_parts.cell(
+        row=footer_row,
+        column=5,
+        value=float(rollup.get("grandTotalInputRmKg") or 0),
+    )
+    grand_cell.font = _FONT_TOTAL
+    grand_cell.number_format = _EXCEL_KG_FORMAT
+    _autosize(ws_parts, headers_parts)
+    ws_parts.freeze_panes = "A2"
+
+    buffer = io.BytesIO()
+    wb.save(buffer)
+    buffer.seek(0)
+    response = Response(
+        buffer.getvalue(),
+        mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    )
+    response.headers["Content-Disposition"] = (
+        f'attachment; filename="{_excel_download_name(title)}"'
     )
     return response

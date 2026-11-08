@@ -534,6 +534,10 @@ const Hub = (() => {
       if (section === 'reports' && reportId) {
         url += '&report=' + encodeURIComponent(reportId);
       }
+      if (section === 'bom') {
+        const bomTab = opts.bomTab || new URLSearchParams(window.location.search).get('bomTab');
+        if (bomTab === 'sets') url += '&bomTab=sets';
+      }
       if ((section === 'inventory' || section === 'dispatch-calendar' || section === 'reports') && opts.rowFilter) {
         url += '&rowFilter=' + encodeURIComponent(opts.rowFilter);
       }

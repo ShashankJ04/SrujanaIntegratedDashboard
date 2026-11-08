@@ -3,7 +3,7 @@
     <header class="ti-bom-header">
       <div class="ti-bom-header-text">
         <h2 class="ti-bom-title">BOM</h2>
-        <p class="ti-bom-subtitle">Bill of Material — enter assembly qty to explode leaf child parts and total input RM</p>
+        <p class="ti-bom-subtitle" id="bomSubtitle">Bill of Material — enter assembly qty to roll up child parts and total input RM</p>
       </div>
       <div class="ti-bom-header-total" id="bomHeaderTotal" hidden>
         <span class="ti-bom-header-total-label">Grand total input RM (Kg)</span>
@@ -11,6 +11,14 @@
       </div>
     </header>
 
+    <div class="ti-bom-tabs" role="tablist" aria-label="BOM views">
+      <button type="button" class="ti-bom-tab is-active" id="bomTabCalc" role="tab"
+        aria-selected="true" aria-controls="bomPanelCalc" data-bom-tab="calculator">Calculator</button>
+      <button type="button" class="ti-bom-tab" id="bomTabSets" role="tab"
+        aria-selected="false" aria-controls="bomPanelSets" data-bom-tab="sets">Sets</button>
+    </div>
+
+    <div id="bomPanelCalc" class="ti-bom-panel" role="tabpanel" aria-labelledby="bomTabCalc">
     <div class="ti-bom-toolbar" role="group" aria-label="BOM filters and actions">
       <div class="ti-bom-filter">
         <label class="ti-bom-label" for="bomCustomer">Customer</label>
@@ -21,7 +29,7 @@
       <div class="ti-bom-filter ti-bom-filter--search">
         <label class="ti-bom-label" for="bomSearch">Search BOM</label>
         <input type="search" id="bomSearch" class="ti-bom-input"
-          placeholder="BOM no or product name" autocomplete="off" />
+          placeholder="Set, BOM no, or product name" autocomplete="off" />
       </div>
       <div class="ti-bom-actions">
         <button type="button" class="ti-bom-btn ti-bom-btn--secondary" id="bomClearQty">Clear qtys</button>
@@ -35,7 +43,7 @@
       <div class="ti-bom-pane-head ti-bom-pane-head--inputs">
         <div class="ti-bom-pane-head-text">
           <h3 class="ti-bom-pane-title">BOM quantities</h3>
-          <p class="ti-bom-pane-hint">Qty (nos) per BOM</p>
+          <p class="ti-bom-pane-hint">Qty (nos) per set or BOM</p>
         </div>
       </div>
       <div class="ti-bom-pane-head ti-bom-pane-head--results">
@@ -46,6 +54,23 @@
       </div>
 
       <div class="ti-bom-table-wrap" id="bomTableWrap" aria-label="BOM quantities">
+        <table class="ti-bom-table ti-bom-calc-sets" id="bomCalcSetsTable" hidden>
+          <colgroup>
+            <col class="ti-bom-col-product" />
+            <col class="ti-bom-col-customer" />
+            <col class="ti-bom-col-bom" />
+            <col class="ti-bom-col-qty" />
+          </colgroup>
+          <thead>
+            <tr>
+              <th>Set</th>
+              <th>Customer</th>
+              <th class="ti-bom-num">Components</th>
+              <th class="ti-bom-num">Qty (nos)</th>
+            </tr>
+          </thead>
+          <tbody id="bomCalcSetsBody"></tbody>
+        </table>
         <table class="ti-bom-table" id="bomTable">
           <colgroup>
             <col class="ti-bom-col-bom" />
@@ -88,12 +113,76 @@
           <tbody id="bomResultsBody"></tbody>
         </table>
       </div>
-      <p id="bomEmpty" class="ti-bom-empty">Enter quantity on one or more BOMs to calculate child part totals.</p>
+      <p id="bomEmpty" class="ti-bom-empty">Enter quantity on a set or one or more BOMs to calculate child part totals.</p>
+    </div>
+    </div>
+
+    <div id="bomPanelSets" class="ti-bom-panel" role="tabpanel" aria-labelledby="bomTabSets" hidden>
+      <div class="ti-bom-sets">
+        <aside class="ti-bom-sets-list">
+          <div class="ti-bom-sets-list-head">
+            <div class="ti-bom-pane-head-text">
+              <h3 class="ti-bom-pane-title">Sets</h3>
+              <p class="ti-bom-pane-hint">Name includes the customer</p>
+            </div>
+            <button type="button" class="ti-bom-btn ti-bom-btn--primary" id="bomSetNew">+ New set</button>
+          </div>
+          <div class="ti-bom-filter">
+            <label class="ti-bom-label" for="bomSetFilter">Customer</label>
+            <select id="bomSetFilter" class="ti-bom-select">
+              <option value="">All customers</option>
+            </select>
+          </div>
+          <div id="bomSetList" class="ti-bom-sets-scroll" aria-label="BOM sets"></div>
+        </aside>
+
+        <div class="ti-bom-sets-detail">
+          <p id="bomSetError" class="ti-bom-error" hidden></p>
+          <p id="bomSetPlaceholder" class="ti-bom-sets-placeholder">Select a set, or create a new one.</p>
+          <div id="bomSetEditor" class="ti-bom-sets-form" hidden>
+            <form id="bomSetForm" class="ti-bom-set-bar">
+              <div class="ti-bom-filter ti-bom-set-customer">
+                <label class="ti-bom-label" for="bomSetCustomer">Customer</label>
+                <select id="bomSetCustomer" class="ti-bom-select" required>
+                  <option value="">Select customer</option>
+                </select>
+              </div>
+              <div class="ti-bom-set-name-block">
+                <span class="ti-bom-label">Set</span>
+                <p id="bomSetName" class="ti-bom-set-name">Choose a customer</p>
+              </div>
+              <div class="ti-bom-actions">
+                <button type="submit" class="ti-bom-btn ti-bom-btn--primary" id="bomSetSaveHeader">Create set</button>
+                <button type="button" class="ti-bom-btn ti-bom-btn--secondary" id="bomSetExport" hidden>Export</button>
+                <button type="button" class="ti-bom-btn ti-bom-btn--secondary" id="bomSetDelete" hidden>Delete</button>
+              </div>
+            </form>
+
+            <div id="bomSetLinesBlock" hidden>
+              <div class="ti-bom-sets-lines-head">
+                <div class="ti-bom-pane-head-text">
+                  <h3 class="ti-bom-pane-title">Components</h3>
+                  <p class="ti-bom-pane-hint">Each BOM opens into its parts. Child parts are added one at a time.</p>
+                </div>
+                <div class="ti-bom-actions">
+                  <button type="button" class="ti-bom-btn ti-bom-btn--secondary" id="bomSetAddLine">+ Add</button>
+                  <button type="button" class="ti-bom-btn ti-bom-btn--primary" id="bomSetSaveLines">Save</button>
+                </div>
+              </div>
+              <div id="bomSetLinesBody" class="ti-bom-set-cards" aria-label="Set components"></div>
+            </div>
+          </div>
+        </div>
+      </div>
     </div>
   </div>
 </section>
 
 <style>
+  #section-bom [hidden] {
+    display: none !important;
+  }
+
   #section-bom {
     display: flex;
     flex-direction: column;
@@ -512,6 +601,315 @@
     text-align: center;
   }
 
+  .ti-bom-tabs {
+    display: flex;
+    gap: 6px;
+    border-bottom: 1px solid var(--ti-border);
+  }
+
+  .ti-bom-tab {
+    appearance: none;
+    border: 1px solid transparent;
+    border-bottom: none;
+    background: transparent;
+    color: var(--ti-text-muted);
+    font-size: 13px;
+    font-weight: 600;
+    padding: 8px 14px;
+    border-radius: 8px 8px 0 0;
+    cursor: pointer;
+  }
+
+  .ti-bom-tab.is-active {
+    color: var(--ti-text-bright);
+    background: var(--ti-bg-subtle);
+    border-color: var(--ti-border);
+  }
+
+  .ti-bom-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    min-width: 0;
+    flex: 1;
+    min-height: 0;
+  }
+
+  .ti-bom-panel[hidden] {
+    display: none;
+  }
+
+  .ti-bom-sets {
+    display: grid;
+    grid-template-columns: minmax(220px, 280px) minmax(0, 1fr);
+    gap: 14px;
+    min-height: min(62vh, 640px);
+    align-items: stretch;
+  }
+
+  .ti-bom-sets-list,
+  .ti-bom-sets-detail {
+    min-width: 0;
+    min-height: 0;
+    border: 1px solid var(--ti-border);
+    border-radius: 12px;
+    background: var(--ti-bg-subtle);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 12px;
+  }
+
+  .ti-bom-sets-list-head,
+  .ti-bom-sets-header-fields,
+  .ti-bom-sets-lines-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .ti-bom-sets-scroll {
+    overflow: auto;
+    min-height: 0;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .ti-bom-set-group-label {
+    margin: 0 0 4px;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.07em;
+    text-transform: uppercase;
+    color: var(--ti-text-dim);
+  }
+
+  .ti-bom-set-item {
+    width: 100%;
+    text-align: left;
+    border: 1px solid var(--ti-border);
+    border-radius: 8px;
+    background: transparent;
+    color: var(--ti-text);
+    padding: 8px 10px;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .ti-bom-set-item + .ti-bom-set-item {
+    margin-top: 6px;
+  }
+
+  .ti-bom-calc-sets {
+    margin-bottom: 14px;
+  }
+
+  .ti-bom-calc-sets td.ti-bom-cell-name {
+    font-weight: 600;
+    color: var(--ti-text-bright);
+  }
+
+  .ti-bom-set-item.is-active {
+    border-color: color-mix(in srgb, var(--ti-blue) 55%, var(--ti-border));
+    background: color-mix(in srgb, var(--ti-blue) 8%, var(--ti-bg-subtle));
+  }
+
+  .ti-bom-set-item-name {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--ti-text-bright);
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+  }
+
+  .ti-bom-set-item-meta {
+    font-size: 11px;
+    color: var(--ti-text-dim);
+  }
+
+  .ti-bom-sets-placeholder {
+    margin: 0;
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    color: var(--ti-text-dim);
+    font-size: 13px;
+    padding: 24px 12px;
+  }
+
+  .ti-bom-sets-form {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    min-height: 0;
+    flex: 1;
+  }
+
+  .ti-bom-sets-form[hidden],
+  #bomSetLinesBlock[hidden] {
+    display: none;
+  }
+
+  .ti-bom-sets-detail {
+    overflow: hidden;
+  }
+
+  .ti-bom-set-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 12px 16px;
+  }
+
+  .ti-bom-set-customer {
+    flex: 1 1 220px;
+    max-width: 360px;
+  }
+
+  .ti-bom-set-name-block {
+    flex: 1 1 180px;
+    min-width: 0;
+  }
+
+  .ti-bom-set-name {
+    margin: 6px 0 0;
+    font-size: 15px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    color: var(--ti-text-bright);
+    line-height: 1.35;
+  }
+
+  .ti-bom-set-cards {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding-right: 2px;
+  }
+
+  .ti-bom-set-card {
+    border: 1px solid var(--ti-border);
+    border-radius: 10px;
+    background: color-mix(in srgb, var(--ti-bg) 65%, var(--ti-bg-subtle));
+    padding: 10px 12px;
+  }
+
+  .ti-bom-set-card-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .ti-bom-set-card-bar .ti-bom-qty {
+    width: 84px;
+    flex: 0 0 84px;
+  }
+
+  .ti-bom-set-card-bar > .ti-bom-select {
+    width: 118px;
+    flex: 0 0 118px;
+  }
+
+  .ti-bom-set-card-bar > .ti-bom-select:nth-child(3),
+  .ti-bom-set-card-bar > .ti-bom-set-suggest {
+    width: auto;
+    flex: 1 1 240px;
+    max-width: 440px;
+  }
+
+  .ti-bom-set-card-bar > .ti-bom-btn {
+    margin-left: auto;
+  }
+
+  .ti-bom-set-parts {
+    width: 100%;
+    margin-top: 10px;
+    border-collapse: collapse;
+    font-size: 12px;
+  }
+
+  .ti-bom-set-parts th {
+    text-align: left;
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--ti-text-dim);
+    padding: 4px 8px 6px 0;
+  }
+
+  .ti-bom-set-parts td {
+    padding: 5px 8px 5px 0;
+    border-top: 1px solid var(--ti-border);
+    color: var(--ti-text);
+    vertical-align: top;
+  }
+
+  .ti-bom-set-parts .is-num {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    width: 72px;
+  }
+
+  .ti-bom-set-cp-meta {
+    margin: 8px 0 0;
+    font-size: 12px;
+    color: var(--ti-text-muted);
+  }
+
+  .ti-bom-set-empty-note {
+    margin: 8px 0 0;
+    font-size: 12px;
+    color: var(--ti-text-dim);
+  }
+
+  .ti-bom-set-suggest {
+    position: relative;
+    min-width: 0;
+  }
+
+  .ti-bom-set-suggest-list {
+    position: fixed;
+    z-index: 30;
+    max-height: 220px;
+    overflow: auto;
+    margin: 0;
+    padding: 4px;
+    border: 1px solid var(--ti-border);
+    border-radius: 8px;
+    background: var(--ti-bg-subtle);
+    box-shadow: 0 8px 24px color-mix(in srgb, var(--ti-text) 12%, transparent);
+  }
+
+  .ti-bom-set-suggest-list button {
+    width: 100%;
+    text-align: left;
+    border: 0;
+    background: transparent;
+    color: var(--ti-text);
+    border-radius: 6px;
+    padding: 6px 8px;
+    cursor: pointer;
+    font-size: 12px;
+  }
+
+  .ti-bom-set-suggest-list button:hover {
+    background: color-mix(in srgb, var(--ti-blue) 10%, transparent);
+  }
+
   #section-bom:has(#bomResultsWrap:not([hidden])) #bomEmpty {
     display: none;
   }
@@ -539,6 +937,17 @@
       margin-left: 0;
       width: 100%;
     }
+
+    .ti-bom-sets {
+      grid-template-columns: 1fr;
+      min-height: 0;
+    }
+
+    .ti-bom-set-card-bar > .ti-bom-select:nth-child(3),
+    .ti-bom-set-card-bar > .ti-bom-set-suggest {
+      flex-basis: 100%;
+      max-width: none;
+    }
   }
 </style>
 
@@ -547,7 +956,9 @@
     'use strict';
 
     let _boms = [];
+    let _sets = [];
     let _bomQty = {};
+    let _setQty = {};
     let _lastBomLines = [];
     let _debounceTimer = null;
 
@@ -591,13 +1002,21 @@
       const exportBtn = document.getElementById('bomExport');
       if (out) out.hidden = !visible;
       if (empty) empty.hidden = visible;
-      if (headerTotal) headerTotal.hidden = !visible;
+      const calcVisible = !document.getElementById('bomPanelCalc').hidden;
+      if (headerTotal) headerTotal.hidden = !visible || !calcVisible;
       if (!visible && grandHeader) grandHeader.textContent = '—';
       if (exportBtn) exportBtn.disabled = !visible || !_lastBomLines.length;
     }
 
     function collectBomLines() {
       const lines = [];
+      Object.keys(_setQty).forEach((setId) => {
+        const raw = String(_setQty[setId] || '').trim();
+        if (!raw) return;
+        const n = Number(raw);
+        if (!Number.isFinite(n) || n <= 0) return;
+        lines.push({ setId: Number(setId), quantity: n });
+      });
       Object.keys(_bomQty).forEach((bomId) => {
         const raw = String(_bomQty[bomId] || '').trim();
         if (!raw) return;
@@ -608,25 +1027,82 @@
       return lines;
     }
 
+    function matchesQuery(parts) {
+      const q = String(document.getElementById('bomSearch').value || '').trim().toLowerCase();
+      if (!q) return true;
+      return parts.join(' ').toLowerCase().includes(q);
+    }
+
+    function filteredSets() {
+      const cust = String(document.getElementById('bomCustomer').value || '').trim();
+      return _sets.filter((s) => {
+        if (cust && String(s.custId || '') !== cust) return false;
+        return matchesQuery([s.name, s.customerName]);
+      });
+    }
+
     function filteredBoms() {
       const cust = String(document.getElementById('bomCustomer').value || '').trim();
-      const q = String(document.getElementById('bomSearch').value || '').trim().toLowerCase();
       return _boms.filter((b) => {
         if (cust && String(b.custId || '') !== cust) return false;
-        if (!q) return true;
-        const hay = (
-          String(b.bomNo || '') + ' ' +
-          String(b.productName || '') + ' ' +
-          String(b.customerName || '')
-        ).toLowerCase();
-        return hay.includes(q);
+        return matchesQuery([b.bomNo, b.productName, b.customerName]);
       });
+    }
+
+    function renderCalcSets() {
+      const table = document.getElementById('bomCalcSetsTable');
+      const tbody = document.getElementById('bomCalcSetsBody');
+      if (!table || !tbody) return;
+      const rows = filteredSets();
+      table.hidden = !rows.length;
+      tbody.innerHTML = '';
+      rows.forEach((s) => {
+        const tr = document.createElement('tr');
+        const setId = String(s.setId);
+        const name = document.createElement('td');
+        name.className = 'ti-bom-cell-name';
+        name.textContent = s.name || 'Set';
+        name.title = s.name || '';
+        const cust = document.createElement('td');
+        cust.className = 'ti-bom-cell-meta';
+        cust.textContent = s.customerName || '—';
+        cust.title = s.customerName || '';
+        const count = document.createElement('td');
+        count.className = 'ti-bom-num';
+        count.textContent = String(s.lineCount || 0);
+        const qtyCell = document.createElement('td');
+        qtyCell.className = 'ti-bom-num';
+        const input = document.createElement('input');
+        input.type = 'number';
+        input.min = '0';
+        input.step = 'any';
+        input.className = 'ti-bom-qty';
+        input.value = _setQty[setId] != null ? _setQty[setId] : '';
+        input.dataset.setId = setId;
+        input.setAttribute('aria-label', 'Quantity for ' + (s.name || 'set'));
+        input.addEventListener('input', onSetQtyInput);
+        input.addEventListener('change', onSetQtyInput);
+        qtyCell.appendChild(input);
+        tr.appendChild(name);
+        tr.appendChild(cust);
+        tr.appendChild(count);
+        tr.appendChild(qtyCell);
+        tbody.appendChild(tr);
+      });
+    }
+
+    function onSetQtyInput(e) {
+      const setId = e.target.dataset.setId;
+      if (!setId) return;
+      _setQty[setId] = e.target.value;
+      scheduleRollup();
     }
 
     function renderBomTable() {
       const tbody = document.getElementById('bomTableBody');
       if (!tbody) return;
       const rows = filteredBoms();
+      renderCalcSets();
       if (!_boms.length) {
         tbody.innerHTML = '<tr><td colspan="4" class="ti-bom-muted">No BOMs found.</td></tr>';
         return;
@@ -716,8 +1192,13 @@
 
       const parts = Array.isArray(res.parts) ? res.parts : [];
       const bomCount = Array.isArray(res.bomInputs) ? res.bomInputs.length : 0;
+      const setCount = _lastBomLines.filter((line) => line.setId != null).length;
       if (meta) {
-        meta.textContent = bomCount + ' BOM(s) · ' + parts.length + ' distinct child part(s)';
+        const bits = [];
+        if (setCount) bits.push(setCount + (setCount === 1 ? ' set' : ' sets'));
+        bits.push(bomCount + (bomCount === 1 ? ' BOM' : ' BOMs'));
+        bits.push(parts.length + ' distinct child part' + (parts.length === 1 ? '' : 's'));
+        meta.textContent = bits.join(' · ');
       }
       if (grandHeader) grandHeader.textContent = fmtKg(res.grandTotalInputRmKg, 4);
 
@@ -771,10 +1252,16 @@
       renderBomTable();
     }
 
+    async function loadSets() {
+      const data = await Hub.api.get('/api/rm-calculator/bom-sets');
+      _sets = (data && data.sets) || [];
+      renderBomTable();
+    }
+
     async function exportBomRollup() {
       const lines = collectBomLines();
       if (!lines.length) {
-        showError('Enter quantity on at least one BOM before exporting.');
+        showError('Enter quantity on a set or at least one BOM before exporting.');
         return;
       }
       showError('');
@@ -799,6 +1286,7 @@
         _debounceTimer = null;
       }
       _bomQty = {};
+      _setQty = {};
       _lastBomLines = [];
       renderBomTable();
       setResultsVisible(false);
@@ -808,8 +1296,725 @@
     });
     document.getElementById('bomExport').addEventListener('click', exportBomRollup);
 
-    Promise.all([loadBomCustomers(), loadBoms()]).catch((e) => {
+    Promise.all([loadBomCustomers(), loadBoms(), loadSets()]).catch((e) => {
       showError(e.message || 'Failed to load BOMs');
     });
+  })();
+
+  (function () {
+    'use strict';
+
+    const SUBTITLES = {
+      calculator: 'Bill of Material — enter assembly qty to roll up child parts and total input RM',
+      sets: 'Sets belong to one customer. The name is assigned automatically. Add that customer’s BOMs, or any active child part.',
+    };
+
+    function requestedTab() {
+      const tab = new URLSearchParams(window.location.search).get('bomTab');
+      return tab === 'sets' ? 'sets' : 'calculator';
+    }
+
+    function showTab(tab) {
+      const next = tab === 'sets' ? 'sets' : 'calculator';
+      document.querySelectorAll('[data-bom-tab]').forEach((btn) => {
+        const active = btn.getAttribute('data-bom-tab') === next;
+        btn.classList.toggle('is-active', active);
+        btn.setAttribute('aria-selected', active ? 'true' : 'false');
+      });
+      const calc = document.getElementById('bomPanelCalc');
+      const sets = document.getElementById('bomPanelSets');
+      if (calc) calc.hidden = next !== 'calculator';
+      if (sets) sets.hidden = next !== 'sets';
+      const subtitle = document.getElementById('bomSubtitle');
+      if (subtitle) subtitle.textContent = SUBTITLES[next];
+      const headerTotal = document.getElementById('bomHeaderTotal');
+      const results = document.getElementById('bomResultsWrap');
+      if (headerTotal && next !== 'calculator') headerTotal.hidden = true;
+      if (headerTotal && next === 'calculator' && results && !results.hidden) headerTotal.hidden = false;
+      const url = new URL(window.location.href);
+      if (next === 'sets') url.searchParams.set('bomTab', 'sets');
+      else url.searchParams.delete('bomTab');
+      history.replaceState(null, '', url);
+      if (next === 'sets' && window.BomSets && !window.BomSets.loaded) {
+        window.BomSets.load().catch((e) => window.BomSets.showError(e.message || 'Failed to load sets'));
+      }
+    }
+
+    function fmtQty(v) {
+      const n = Number(v);
+      if (!Number.isFinite(n)) return '—';
+      return n.toLocaleString('en-IN', { minimumFractionDigits: 0, maximumFractionDigits: 4 });
+    }
+
+    const setsApi = {
+      loaded: false,
+      sets: [],
+      customers: [],
+      customerBoms: [],
+      bomsFor: '',
+      selectedId: null,
+      draftLines: [],
+      linesDirty: false,
+      searchTimer: null,
+      showError(msg) {
+        const el = document.getElementById('bomSetError');
+        if (!el) return;
+        el.textContent = msg || '';
+        el.hidden = !msg;
+      },
+      customerToken(custId) {
+        const cust = this.customers.find((c) => String(c.custId) === String(custId));
+        return String((cust && cust.customerName) || 'Customer').replace(/\s+/g, ' ').trim() || 'Customer';
+      },
+      previewName(custId) {
+        const token = this.customerToken(custId);
+        const used = new Set();
+        this.sets
+          .filter((s) => String(s.custId || '') === String(custId))
+          .forEach((s) => {
+            const match = String(s.name || '').match(/Set (\d+)\s*$/);
+            if (match) used.add(Number(match[1]));
+          });
+        let n = 1;
+        while (used.has(n)) n += 1;
+        return token + ' Set ' + n;
+      },
+      setNameText(value) {
+        const el = document.getElementById('bomSetName');
+        if (!el) return;
+        const text = value || 'Choose a customer';
+        el.textContent = text;
+        el.title = text;
+      },
+      filteredSets() {
+        const custId = String(document.getElementById('bomSetFilter').value || '').trim();
+        if (!custId) return this.sets;
+        return this.sets.filter((s) => String(s.custId || '') === custId);
+      },
+      renderList() {
+        const host = document.getElementById('bomSetList');
+        if (!host) return;
+        const rows = this.filteredSets();
+        host.innerHTML = '';
+        if (!rows.length) {
+          host.innerHTML = '<p class="ti-bom-muted">No sets yet.</p>';
+          return;
+        }
+        rows.forEach((s) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'ti-bom-set-item' + (Number(s.setId) === Number(this.selectedId) ? ' is-active' : '');
+          const name = document.createElement('span');
+          name.className = 'ti-bom-set-item-name';
+          name.textContent = s.name || 'Set';
+          const meta = document.createElement('span');
+          meta.className = 'ti-bom-set-item-meta';
+          const count = Number(s.lineCount || 0);
+          meta.textContent = count + (count === 1 ? ' component' : ' components');
+          btn.appendChild(name);
+          btn.appendChild(meta);
+          btn.addEventListener('click', () => {
+            this.openSet(s.setId).catch((e) => this.showError(e.message || 'Failed to open set'));
+          });
+          host.appendChild(btn);
+        });
+      },
+      fillCustomers() {
+        const sel = document.getElementById('bomSetCustomer');
+        if (!sel) return;
+        const current = sel.value;
+        sel.innerHTML = '<option value="">Select customer</option>';
+        this.customers.forEach((c) => {
+          const opt = document.createElement('option');
+          opt.value = String(c.custId);
+          opt.textContent = c.customerName || ('Customer ' + c.custId);
+          sel.appendChild(opt);
+        });
+        if (current) sel.value = current;
+        const filter = document.getElementById('bomSetFilter');
+        if (!filter) return;
+        const currentFilter = filter.value;
+        filter.innerHTML = '<option value="">All customers</option>';
+        this.customers.forEach((c) => {
+          const opt = document.createElement('option');
+          opt.value = String(c.custId);
+          opt.textContent = c.customerName || ('Customer ' + c.custId);
+          filter.appendChild(opt);
+        });
+        if (currentFilter) filter.value = currentFilter;
+      },
+      showEditor(visible) {
+        const editor = document.getElementById('bomSetEditor');
+        const placeholder = document.getElementById('bomSetPlaceholder');
+        if (editor) editor.hidden = !visible;
+        if (placeholder) placeholder.hidden = visible;
+      },
+      async ensureBoms(custId) {
+        const key = String(custId || '');
+        if (!key) {
+          this.customerBoms = [];
+          this.bomsFor = '';
+          return;
+        }
+        if (this.bomsFor === key) return;
+        const data = await Hub.api.get('/api/rm-calculator/boms?custId=' + encodeURIComponent(key));
+        this.customerBoms = (data && data.boms) || [];
+        this.bomsFor = key;
+      },
+      explodedQty(line, part) {
+        const q = Number(line.qtyPerSet);
+        const per = Number(part && part.qtyPerUnit);
+        if (!Number.isFinite(q) || !Number.isFinite(per)) return '—';
+        return fmtQty(q * per);
+      },
+      renderLines() {
+        const body = document.getElementById('bomSetLinesBody');
+        if (!body) return;
+        document.querySelectorAll('.ti-bom-set-suggest-list').forEach((el) => el.remove());
+        body.innerHTML = '';
+        if (!this.draftLines.length) {
+          const empty = document.createElement('p');
+          empty.className = 'ti-bom-muted';
+          empty.textContent = 'No components yet. Add a BOM or a child part.';
+          body.appendChild(empty);
+          return;
+        }
+        this.draftLines.forEach((line, index) => {
+          const card = document.createElement('article');
+          card.className = 'ti-bom-set-card';
+          card.dataset.lineIndex = String(index);
+
+          const bar = document.createElement('div');
+          bar.className = 'ti-bom-set-card-bar';
+
+          const qty = document.createElement('input');
+          qty.type = 'number';
+          qty.min = '0';
+          qty.step = 'any';
+          qty.className = 'ti-bom-qty';
+          qty.value = line.qtyPerSet == null ? '' : String(line.qtyPerSet);
+          qty.setAttribute('aria-label', 'Quantity for component ' + (index + 1));
+          qty.addEventListener('input', () => {
+            line.qtyPerSet = qty.value;
+            this.linesDirty = true;
+            this.refreshExplodedQty(index);
+          });
+
+          const type = document.createElement('select');
+          type.className = 'ti-bom-select';
+          [['BOM', 'BOM'], ['CP', 'Child part']].forEach(([value, label]) => {
+            const opt = document.createElement('option');
+            opt.value = value;
+            opt.textContent = label;
+            type.appendChild(opt);
+          });
+          type.value = line.lineType === 'CP' ? 'CP' : 'BOM';
+          type.addEventListener('change', () => {
+            line.lineType = type.value;
+            line.bomId = '';
+            line.bomNo = '';
+            line.productName = '';
+            line.partNo = '';
+            line.partName = '';
+            line.rmCode = '';
+            line.parts = [];
+            this.linesDirty = true;
+            this.renderLines();
+          });
+
+          const remove = document.createElement('button');
+          remove.type = 'button';
+          remove.className = 'ti-bom-btn ti-bom-btn--secondary';
+          remove.textContent = 'Remove';
+          remove.addEventListener('click', () => {
+            this.draftLines.splice(index, 1);
+            this.linesDirty = true;
+            this.renderLines();
+          });
+
+          bar.appendChild(qty);
+          bar.appendChild(type);
+          bar.appendChild(line.lineType === 'CP' ? this.partPicker(line) : this.bomPicker(line, index));
+          bar.appendChild(remove);
+          card.appendChild(bar);
+
+          const parts = line.lineType === 'CP'
+            ? (line.partNo ? [{
+              partNo: line.partNo,
+              partName: line.partName,
+              rmCode: line.rmCode,
+              qtyPerUnit: 1,
+            }] : [])
+            : (Array.isArray(line.parts) ? line.parts : []);
+          if (line.lineType === 'CP' && !line.partNo) {
+            const note = document.createElement('p');
+            note.className = 'ti-bom-set-empty-note';
+            note.textContent = 'Choose a child part to show its name and RM.';
+            card.appendChild(note);
+          } else if (line.lineType !== 'CP' && !line.bomId) {
+            const note = document.createElement('p');
+            note.className = 'ti-bom-set-empty-note';
+            note.textContent = 'Choose a BOM to list its parts.';
+            card.appendChild(note);
+          } else if (!parts.length) {
+            const note = document.createElement('p');
+            note.className = 'ti-bom-set-empty-note';
+            note.textContent = 'This BOM has no exploded parts.';
+            card.appendChild(note);
+          } else {
+            card.appendChild(this.partsTable(line, parts));
+          }
+          body.appendChild(card);
+        });
+      },
+      partsTable(line, parts) {
+        const table = document.createElement('table');
+        table.className = 'ti-bom-set-parts';
+        const head = document.createElement('thead');
+        const hr = document.createElement('tr');
+        ['Part No', 'Part name', 'RM', 'Qty in set'].forEach((label, i) => {
+          const th = document.createElement('th');
+          if (i === 3) th.className = 'is-num';
+          th.textContent = label;
+          hr.appendChild(th);
+        });
+        head.appendChild(hr);
+        table.appendChild(head);
+        const tb = document.createElement('tbody');
+        parts.forEach((part) => {
+          const tr = document.createElement('tr');
+          [part.partNo || '—', part.partName || '—', part.rmCode || '—'].forEach((text) => {
+            const td = document.createElement('td');
+            td.textContent = text;
+            tr.appendChild(td);
+          });
+          const qtyCell = document.createElement('td');
+          qtyCell.className = 'is-num ti-bom-exploded-qty';
+          qtyCell.textContent = this.explodedQty(line, part);
+          tr.appendChild(qtyCell);
+          tb.appendChild(tr);
+        });
+        table.appendChild(tb);
+        return table;
+      },
+      refreshExplodedQty(index) {
+        const line = this.draftLines[index];
+        const card = document.querySelector('.ti-bom-set-card[data-line-index="' + index + '"]');
+        if (!line || !card) return;
+        const parts = line.lineType === 'CP'
+          ? (line.partNo ? [{ qtyPerUnit: 1 }] : [])
+          : (line.parts || []);
+        card.querySelectorAll('.ti-bom-exploded-qty').forEach((cell, i) => {
+          const part = parts[i];
+          cell.textContent = part ? this.explodedQty(line, part) : '—';
+        });
+      },
+      bomPicker(line, index) {
+        const sel = document.createElement('select');
+        sel.className = 'ti-bom-select';
+        const empty = document.createElement('option');
+        empty.value = '';
+        empty.textContent = this.customerBoms.length ? 'Select BOM' : 'No BOMs for this customer';
+        sel.appendChild(empty);
+        const known = new Set();
+        this.customerBoms.forEach((b) => {
+          known.add(String(b.bomId));
+          const opt = document.createElement('option');
+          opt.value = String(b.bomId);
+          opt.textContent = (b.bomNo || b.bomId) + (b.productName ? ' — ' + b.productName : '');
+          sel.appendChild(opt);
+        });
+        if (line.bomId && !known.has(String(line.bomId))) {
+          const opt = document.createElement('option');
+          opt.value = String(line.bomId);
+          opt.textContent = line.bomNo || line.bomId;
+          sel.appendChild(opt);
+        }
+        sel.value = line.bomId ? String(line.bomId) : '';
+        sel.addEventListener('change', () => {
+          line.bomId = sel.value;
+          const match = this.customerBoms.find((b) => String(b.bomId) === String(line.bomId));
+          line.bomNo = match ? match.bomNo : '';
+          line.productName = match ? match.productName : '';
+          this.linesDirty = true;
+          this.loadExplosion(index).catch((e) => this.showError(e.message || 'Failed to explode BOM'));
+        });
+        return sel;
+      },
+      partPicker(line) {
+        const wrap = document.createElement('div');
+        wrap.className = 'ti-bom-set-suggest';
+        const input = document.createElement('input');
+        input.type = 'text';
+        input.className = 'ti-bom-input';
+        input.placeholder = 'Search part no or name';
+        input.autocomplete = 'off';
+        input.value = line.partNo
+          ? (line.partNo + (line.partName ? ' — ' + line.partName : ''))
+          : '';
+        const list = document.createElement('div');
+        list.className = 'ti-bom-set-suggest-list';
+        list.hidden = true;
+        list._anchor = input;
+        const place = () => this.placeSuggestList(list, input);
+        input.addEventListener('input', () => {
+          line.partNo = '';
+          line.partName = '';
+          line.rmCode = '';
+          line.parts = [];
+          this.linesDirty = true;
+          place();
+          this.queuePartSearch(input.value, list, line, input);
+        });
+        input.addEventListener('focus', place);
+        wrap.appendChild(input);
+        document.body.appendChild(list);
+        return wrap;
+      },
+      placeSuggestList(list, input) {
+        if (!list || !input) return;
+        const rect = input.getBoundingClientRect();
+        const gap = 4;
+        const margin = 8;
+        const maxW = Math.max(160, window.innerWidth - margin * 2);
+        const width = Math.min(Math.max(rect.width, 280), maxW);
+        let left = rect.left;
+        if (left + width > window.innerWidth - margin) left = window.innerWidth - margin - width;
+        if (left < margin) left = margin;
+        const spaceBelow = window.innerHeight - rect.bottom - gap - margin;
+        const spaceAbove = rect.top - gap - margin;
+        const openUp = spaceBelow < 160 && spaceAbove > spaceBelow;
+        const maxHeight = Math.max(72, Math.min(220, openUp ? spaceAbove : spaceBelow));
+        list.style.width = width + 'px';
+        list.style.maxHeight = maxHeight + 'px';
+        list.style.left = left + 'px';
+        if (openUp) {
+          list.style.top = 'auto';
+          list.style.bottom = (window.innerHeight - rect.top + gap) + 'px';
+        } else {
+          list.style.bottom = 'auto';
+          list.style.top = (rect.bottom + gap) + 'px';
+        }
+      },
+      queuePartSearch(query, list, line, input) {
+        if (this.searchTimer) clearTimeout(this.searchTimer);
+        const q = String(query || '').trim();
+        if (q.length < 1) {
+          list.hidden = true;
+          list.innerHTML = '';
+          return;
+        }
+        this.searchTimer = setTimeout(async () => {
+          try {
+            const data = await Hub.api.get('/api/rm-calculator/child-parts?q=' + encodeURIComponent(q));
+            const parts = (data && data.parts) || [];
+            list.innerHTML = '';
+            if (!parts.length) {
+              list.hidden = true;
+              return;
+            }
+            parts.forEach((part) => {
+              const btn = document.createElement('button');
+              btn.type = 'button';
+              btn.textContent = part.partNo + (part.partName ? ' — ' + part.partName : '');
+              btn.addEventListener('mousedown', (event) => {
+                event.preventDefault();
+                line.partNo = part.partNo;
+                line.partName = part.partName || '';
+                line.rmCode = part.rmCode || '';
+                line.parts = [{
+                  partNo: part.partNo,
+                  partName: part.partName || '',
+                  rmCode: part.rmCode || '',
+                  qtyPerUnit: 1,
+                }];
+                this.linesDirty = true;
+                list.hidden = true;
+                this.renderLines();
+              });
+              list.appendChild(btn);
+            });
+            list.hidden = false;
+            this.placeSuggestList(list, input);
+          } catch (e) {
+            this.showError(e.message || 'Part search failed');
+          }
+        }, 220);
+      },
+      async loadExplosion(index) {
+        const line = this.draftLines[index];
+        if (!line || !line.bomId) {
+          if (line) line.parts = [];
+          this.renderLines();
+          return;
+        }
+        const res = await Hub.api.get(
+          '/api/rm-calculator/boms/' + encodeURIComponent(line.bomId) + '/explosion'
+        );
+        line.bomNo = res.bomNo || line.bomNo;
+        line.productName = res.productName || '';
+        line.parts = Array.isArray(res.parts) ? res.parts : [];
+        this.showError('');
+        this.renderLines();
+      },
+      async confirmDiscard() {
+        if (!this.linesDirty) return true;
+        return window.confirm('Component lines have unsaved changes. Discard them?');
+      },
+      async openSet(setId) {
+        if (Number(setId) === Number(this.selectedId)) return;
+        if (!(await this.confirmDiscard())) return;
+        this.showError('');
+        const payload = await Hub.api.get('/api/rm-calculator/bom-sets/' + encodeURIComponent(setId));
+        await this.applySet(payload);
+      },
+      async applySet(payload) {
+        this.selectedId = payload && payload.setId != null ? payload.setId : null;
+        const cust = document.getElementById('bomSetCustomer');
+        if (cust) cust.value = payload && payload.custId != null ? String(payload.custId) : '';
+        this.setNameText((payload && payload.name) || '');
+        const saveBtn = document.getElementById('bomSetSaveHeader');
+        if (saveBtn) saveBtn.hidden = this.selectedId != null;
+        document.getElementById('bomSetDelete').hidden = this.selectedId == null;
+        document.getElementById('bomSetLinesBlock').hidden = this.selectedId == null;
+        this.draftLines = ((payload && payload.lines) || []).map((line) => ({
+          lineType: line.lineType === 'CP' ? 'CP' : 'BOM',
+          bomId: line.bomId || '',
+          bomNo: line.bomNo || '',
+          productName: line.productName || '',
+          partNo: line.partNo || '',
+          partName: line.partName || '',
+          rmCode: line.rmCode || '',
+          qtyPerSet: line.qtyPerSet,
+          parts: line.lineType === 'CP' && line.partNo
+            ? [{
+              partNo: line.partNo,
+              partName: line.partName || '',
+              rmCode: line.rmCode || '',
+              qtyPerUnit: 1,
+            }]
+            : (Array.isArray(line.parts) ? line.parts : []),
+        }));
+        const exportBtn = document.getElementById('bomSetExport');
+        if (exportBtn) {
+          exportBtn.hidden = this.selectedId == null;
+          exportBtn.disabled = !this.draftLines.length;
+        }
+        this.linesDirty = false;
+        this.showEditor(true);
+        if (this.selectedId != null) await this.ensureBoms(payload.custId);
+        this.renderLines();
+        this.renderList();
+      },
+      async exportSet(setRow) {
+        const set = setRow && setRow.setId != null
+          ? setRow
+          : this.sets.find((s) => Number(s.setId) === Number(this.selectedId));
+        if (!set) return;
+        if (Number(set.setId) === Number(this.selectedId) && this.linesDirty) {
+          this.showError('Save the set before exporting.');
+          return;
+        }
+        if (!Number(set.lineCount || 0)) {
+          this.showError('Add components before exporting.');
+          return;
+        }
+        this.showError('');
+        const file = String(set.name || 'bom_set').replace(/[^\w.-]+/g, '_').replace(/_+/g, '_').slice(0, 80);
+        await Hub.api.download(
+          '/api/rm-calculator/bom-sets/' + encodeURIComponent(set.setId) + '/export',
+          null,
+          file + '.xlsx'
+        );
+      },
+      startNew() {
+        this.confirmDiscard().then((ok) => {
+          if (!ok) return;
+          this.showError('');
+          this.selectedId = null;
+          this.draftLines = [];
+          this.linesDirty = false;
+          this.customerBoms = [];
+          this.bomsFor = '';
+          const cust = document.getElementById('bomSetCustomer');
+          if (cust) cust.value = '';
+          this.setNameText('');
+          const saveBtn = document.getElementById('bomSetSaveHeader');
+          if (saveBtn) saveBtn.hidden = false;
+          document.getElementById('bomSetDelete').hidden = true;
+          const exportBtn = document.getElementById('bomSetExport');
+          if (exportBtn) exportBtn.hidden = true;
+          document.getElementById('bomSetLinesBlock').hidden = true;
+          this.showEditor(true);
+          this.renderList();
+          if (cust) cust.focus();
+        });
+      },
+      async load() {
+        this.showError('');
+        const [setsRes, custRes] = await Promise.all([
+          Hub.api.get('/api/rm-calculator/bom-sets'),
+          Hub.api.get('/api/rm-calculator/bom-customers'),
+        ]);
+        this.sets = (setsRes && setsRes.sets) || [];
+        this.customers = (custRes && custRes.customers) || [];
+        this.fillCustomers();
+        this.loaded = true;
+        this.renderList();
+      },
+      async saveHeader(event) {
+        event.preventDefault();
+        this.showError('');
+        const custId = document.getElementById('bomSetCustomer').value;
+        if (!custId) {
+          this.showError('Select a customer.');
+          return;
+        }
+        try {
+          const payload = this.selectedId == null
+            ? await Hub.api.post('/api/rm-calculator/bom-sets', { custId: Number(custId) })
+            : await Hub.api.put(
+              '/api/rm-calculator/bom-sets/' + encodeURIComponent(this.selectedId),
+              { custId: Number(custId) }
+            );
+          this.bomsFor = '';
+          await this.load();
+          await this.applySet(payload);
+        } catch (e) {
+          const current = this.sets.find((s) => Number(s.setId) === Number(this.selectedId));
+          if (current && current.custId != null) {
+            document.getElementById('bomSetCustomer').value = String(current.custId);
+          }
+          this.showError(e.message || 'Failed to save set');
+        }
+      },
+      async saveLines() {
+        if (this.selectedId == null) {
+          this.showError('Create the set before adding components.');
+          return;
+        }
+        const lines = [];
+        const seenBom = new Set();
+        const seenPart = new Set();
+        for (let i = 0; i < this.draftLines.length; i += 1) {
+          const line = this.draftLines[i];
+          const qty = Number(line.qtyPerSet);
+          if (!Number.isFinite(qty) || qty <= 0) {
+            this.showError('Line ' + (i + 1) + ' needs a quantity greater than 0.');
+            return;
+          }
+          if (line.lineType === 'CP') {
+            if (!line.partNo) {
+              this.showError('Line ' + (i + 1) + ' needs a child part.');
+              return;
+            }
+            const key = String(line.partNo).toLowerCase();
+            if (seenPart.has(key)) {
+              this.showError('Child part ' + line.partNo + ' is already on this set.');
+              return;
+            }
+            seenPart.add(key);
+            lines.push({ lineType: 'CP', partNo: line.partNo, qtyPerSet: qty });
+          } else {
+            if (!line.bomId) {
+              this.showError('Line ' + (i + 1) + ' needs a BOM.');
+              return;
+            }
+            if (seenBom.has(String(line.bomId))) {
+              this.showError('That BOM is already on this set.');
+              return;
+            }
+            seenBom.add(String(line.bomId));
+            lines.push({ lineType: 'BOM', bomId: line.bomId, qtyPerSet: qty });
+          }
+        }
+        this.showError('');
+        try {
+          const payload = await Hub.api.put(
+            '/api/rm-calculator/bom-sets/' + encodeURIComponent(this.selectedId) + '/lines',
+            { lines: lines }
+          );
+          await this.load();
+          await this.applySet(payload);
+        } catch (e) {
+          this.showError(e.message || 'Failed to save lines');
+        }
+      },
+      async removeSet() {
+        if (this.selectedId == null) return;
+        const name = document.getElementById('bomSetName').textContent || 'this set';
+        if (!window.confirm('Delete ' + name + '?')) return;
+        this.showError('');
+        try {
+          await Hub.api.del('/api/rm-calculator/bom-sets/' + encodeURIComponent(this.selectedId));
+          this.selectedId = null;
+          this.draftLines = [];
+          this.linesDirty = false;
+          this.showEditor(false);
+          await this.load();
+        } catch (e) {
+          this.showError(e.message || 'Failed to delete set');
+        }
+      },
+    };
+
+    window.BomSets = setsApi;
+    document.querySelectorAll('[data-bom-tab]').forEach((btn) => {
+      btn.addEventListener('click', () => showTab(btn.getAttribute('data-bom-tab')));
+    });
+    document.getElementById('bomSetFilter').addEventListener('change', () => setsApi.renderList());
+    document.getElementById('bomSetNew').addEventListener('click', () => setsApi.startNew());
+    document.getElementById('bomSetCustomer').addEventListener('change', () => {
+      const custId = document.getElementById('bomSetCustomer').value;
+      if (setsApi.selectedId == null) {
+        setsApi.setNameText(custId ? setsApi.previewName(custId) : '');
+        return;
+      }
+      if (setsApi.linesDirty && !window.confirm('Changing customer drops unsaved component edits. Continue?')) {
+        const current = setsApi.sets.find((s) => Number(s.setId) === Number(setsApi.selectedId));
+        if (current && current.custId != null) {
+          document.getElementById('bomSetCustomer').value = String(current.custId);
+        }
+        return;
+      }
+      setsApi.saveHeader({ preventDefault() {} });
+    });
+    document.getElementById('bomSetForm').addEventListener('submit', (event) => {
+      setsApi.saveHeader(event);
+    });
+    document.getElementById('bomSetDelete').addEventListener('click', () => {
+      setsApi.removeSet();
+    });
+    document.getElementById('bomSetExport').addEventListener('click', () => {
+      setsApi.exportSet().catch((e) => setsApi.showError(e.message || 'Export failed'));
+    });
+    document.getElementById('bomSetAddLine').addEventListener('click', () => {
+      setsApi.draftLines.push({
+        lineType: 'BOM',
+        bomId: '',
+        partNo: '',
+        qtyPerSet: 1,
+        parts: [],
+      });
+      setsApi.linesDirty = true;
+      setsApi.renderLines();
+    });
+    document.getElementById('bomSetSaveLines').addEventListener('click', () => {
+      setsApi.saveLines();
+    });
+    document.addEventListener('click', (event) => {
+      if (event.target.closest('.ti-bom-set-suggest') || event.target.closest('.ti-bom-set-suggest-list')) return;
+      document.querySelectorAll('.ti-bom-set-suggest-list').forEach((list) => {
+        list.hidden = true;
+      });
+    });
+    const repositionSuggest = () => {
+      document.querySelectorAll('.ti-bom-set-suggest-list').forEach((list) => {
+        if (!list.hidden && list._anchor) setsApi.placeSuggestList(list, list._anchor);
+      });
+    };
+    window.addEventListener('resize', repositionSuggest);
+    document.addEventListener('scroll', repositionSuggest, true);
+    showTab(requestedTab());
   })();
 </script>

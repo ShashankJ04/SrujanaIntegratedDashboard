@@ -87,6 +87,17 @@ def create_app() -> Flask:
             "DPR tool_no column migration skipped: %s", exc
         )
 
+    try:
+        from .bom_sets import ensure_bom_set_tables
+
+        ensure_bom_set_tables()
+    except Exception as exc:
+        import logging
+
+        logging.getLogger(__name__).warning(
+            "BOM set tables migration skipped: %s", exc
+        )
+
     from .api import api_bp
 
     app.register_blueprint(api_bp, url_prefix="/api")

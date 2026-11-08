@@ -56,8 +56,17 @@ from .auth import api_login_required
 from .rbac import require_access, require_plus_access
 from . import reports_store
 from .db import fetch_all
+from .dispatch_calendar import DISPATCH_BETWEEN_DATES_REPORT_ID
+from .dispatch_bom_enrich import enrich_dispatch_between_dates_rows
 
 reports_bp = Blueprint("reports_bp", __name__, url_prefix="/api/reports")
+
+
+def _maybe_enrich_report_rows(report_id: str, rows, variables):
+    """Post-process specific reports after SQL execution."""
+    if str(report_id) == DISPATCH_BETWEEN_DATES_REPORT_ID:
+        return enrich_dispatch_between_dates_rows(rows, variables)
+    return rows
 
 
 @reports_bp.before_request
@@ -259,6 +268,7 @@ def run_report(report_id):
     except Exception as e:
         return jsonify({"message": f"Query error: {str(e)}"}), 400
 
+    rows = _maybe_enrich_report_rows(report_id, rows, variables)
     columns = list(rows[0].keys()) if rows else []
 
     return jsonify({
@@ -314,6 +324,7 @@ def export_report(report_id):
     except Exception as e:
         return jsonify({"message": f"Query error: {str(e)}"}), 400
 
+    rows = _maybe_enrich_report_rows(report_id, rows, variables)
     columns = list(rows[0].keys()) if rows else []
     col_count = max(len(columns), 1)
 
