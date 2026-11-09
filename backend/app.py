@@ -1,9 +1,10 @@
 from __future__ import annotations
 
 import os
-from typing import Any
+import sys
+from typing import Any, Optional
 
-from flask import Flask, current_app, g, make_response, redirect, render_template, request, send_from_directory, url_for
+from flask import Flask, current_app, g, make_response, redirect, render_template, request, send_file, send_from_directory, url_for
 from werkzeug.utils import secure_filename
 
 from .config import Config, DPR_POLL_INTERVAL_MS_DEFAULT
@@ -15,6 +16,35 @@ def _load_config_class() -> Any:
     if config_cls is not None:
         return config_cls
     raise RuntimeError("No Config class found. Create config.py or use config_example.py.")
+
+
+def _project_root() -> str:
+    return os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def _ca_cert_path() -> Optional[str]:
+    """Locate the installable local CA (certs/ca.crt), if present."""
+    candidates: list[str] = []
+    env = (os.environ.get("APP_SSL_CA") or "").strip()
+    if env:
+        candidates.append(env if os.path.isabs(env) else os.path.normpath(os.path.join(_project_root(), env)))
+    if getattr(sys, "frozen", False):
+        candidates.append(os.path.join(os.path.dirname(os.path.abspath(sys.executable)), "certs", "ca.crt"))
+    candidates.append(os.path.join(_project_root(), "certs", "ca.crt"))
+    for path in candidates:
+        if path and os.path.isfile(path):
+            return path
+    return None
+
+
+def _https_hint_url() -> str:
+    """Best-effort HTTPS origin for trust-page instructions."""
+    public = (os.environ.get("PUBLIC_BASE_URL") or "").strip().rstrip("/")
+    if public.lower().startswith("https://"):
+        return public
+    ssl_port = os.environ.get("APP_SSL_PORT", "5443")
+    host = (request.host or "").split(":")[0] or "127.0.0.1"
+    return f"https://{host}:{ssl_port}"
 
 
 def create_app() -> Flask:
@@ -409,6 +439,46 @@ def create_app() -> Flask:
         if not path.startswith(base) or not os.path.isfile(path):
             return "Not found", 404
         return send_from_directory(base, safe, mimetype="image/png")
+
+    # ── PWA: root-scoped service worker + offline shell ─────────────
+    @app.route("/sw.js")
+    def service_worker() -> Any:
+        """Serve the service worker at / so it can claim scope '/'."""
+        response = make_response(
+            send_from_directory(app.static_folder, "js/sw.js", mimetype="application/javascript")
+        )
+        response.headers["Service-Worker-Allowed"] = "/"
+        response.headers["Cache-Control"] = "no-cache"
+        return response
+
+    @app.route("/offline")
+    def offline() -> str:
+        """Public offline fallback page (no auth) for the service worker."""
+        return render_template("offline.html")
+
+    @app.route("/ca.crt")
+    def download_ca_cert() -> Any:
+        """Public CA download so phones/PCs can install trust before using HTTPS."""
+        path = _ca_cert_path()
+        if not path:
+            return "CA certificate not found. Run: python tools/gen_local_ca.py --host <LAN-IP>", 404
+        return send_file(
+            path,
+            mimetype="application/x-x509-ca-cert",
+            as_attachment=True,
+            download_name="operations-hub-ca.crt",
+            max_age=0,
+        )
+
+    @app.route("/trust")
+    def trust_ca() -> Any:
+        """HTTP-friendly instructions + download for installing the local CA (Android PWA)."""
+        path = _ca_cert_path()
+        return render_template(
+            "trust.html",
+            ca_available=bool(path),
+            https_url=_https_hint_url(),
+        )
 
     from .inventory_snapshot import bootstrap_inventory_report_rows, start_inventory_snapshot_scheduler
 

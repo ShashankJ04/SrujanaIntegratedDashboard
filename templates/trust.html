@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Trust this server — Operations Hub</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#0f2744" />
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #0f2744;
+        --fg: #e8eef6;
+        --muted: #9db0c7;
+        --accent: #5ba4e6;
+        --card: rgba(255, 255, 255, 0.06);
+        --line: rgba(255, 255, 255, 0.12);
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        min-height: 100dvh;
+        font-family: system-ui, Segoe UI, sans-serif;
+        background: radial-gradient(120% 80% at 50% 0%, #1a3a5c 0%, var(--bg) 55%);
+        color: var(--fg);
+        padding: 1.25rem;
+      }
+      main {
+        max-width: 28rem;
+        margin: 0 auto;
+      }
+      h1 {
+        margin: 0 0 0.4rem;
+        font-size: 1.35rem;
+        font-weight: 700;
+      }
+      .lead {
+        margin: 0 0 1.25rem;
+        color: var(--muted);
+        line-height: 1.45;
+        font-size: 0.95rem;
+      }
+      .card {
+        background: var(--card);
+        border: 1px solid var(--line);
+        border-radius: 0.75rem;
+        padding: 1rem 1.1rem;
+        margin-bottom: 1rem;
+      }
+      .card h2 {
+        margin: 0 0 0.55rem;
+        font-size: 0.95rem;
+        font-weight: 700;
+      }
+      ol {
+        margin: 0;
+        padding-left: 1.2rem;
+        color: var(--muted);
+        line-height: 1.5;
+        font-size: 0.9rem;
+      }
+      ol li { margin-bottom: 0.45rem; }
+      code {
+        font-family: ui-monospace, Consolas, monospace;
+        font-size: 0.84em;
+        color: #cfe3f8;
+        word-break: break-all;
+      }
+      .actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.6rem;
+        margin: 1rem 0 0.5rem;
+      }
+      a.btn, a.link {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        text-decoration: none;
+        border-radius: 0.5rem;
+        padding: 0.7rem 1rem;
+        font-weight: 600;
+        font-size: 0.95rem;
+      }
+      a.btn {
+        background: var(--accent);
+        color: #0b1c2e;
+      }
+      a.btn.is-disabled {
+        opacity: 0.45;
+        pointer-events: none;
+      }
+      a.link {
+        color: var(--fg);
+        border: 1px solid var(--line);
+        background: transparent;
+      }
+      .warn {
+        margin-top: 0.75rem;
+        color: #f0c987;
+        font-size: 0.88rem;
+        line-height: 1.4;
+      }
+      .foot {
+        margin-top: 1.25rem;
+        font-size: 0.85rem;
+        color: var(--muted);
+      }
+      .foot a { color: var(--accent); }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Trust this server</h1>
+      <p class="lead">
+        Install our local certificate authority once, then open the HTTPS site in Chrome
+        so Install app works as a real standalone PWA on Android.
+      </p>
+
+      <div class="actions">
+        {% if ca_available %}
+        <a class="btn" href="{{ url_for('download_ca_cert') }}">Download CA certificate</a>
+        {% else %}
+        <a class="btn is-disabled" href="#" aria-disabled="true">CA not generated yet</a>
+        {% endif %}
+        <a class="link" href="{{ url_for('login') }}">Back to login</a>
+      </div>
+
+      {% if not ca_available %}
+      <p class="warn">
+        No <code>certs/ca.crt</code> found. On the server run
+        <code>python tools/gen_local_ca.py --host &lt;LAN-IP&gt;</code>, then reload this page.
+      </p>
+      {% endif %}
+
+      <section class="card">
+        <h2>Android (Chrome)</h2>
+        <ol>
+          <li>Use this page over <strong>HTTP</strong> (port without SSL) so the download isn’t blocked by a cert warning.</li>
+          <li>Tap <strong>Download CA certificate</strong>.</li>
+          <li>Open the file, or go to Settings → Security → Encryption &amp; credentials → Install a certificate → <strong>CA certificate</strong>.</li>
+          <li>Confirm install (screen lock is usually required). “Network may be monitored” is expected.</li>
+          <li>In <strong>Chrome</strong>, open <code>{{ https_url }}</code> and check for a normal lock icon.</li>
+          <li>Remove any old HTTP home-screen shortcut, then use <strong>Install app</strong>.</li>
+        </ol>
+      </section>
+
+      <section class="card">
+        <h2>Windows</h2>
+        <ol>
+          <li>Download <code>operations-hub-ca.crt</code>.</li>
+          <li>Open it → Install Certificate → Local Machine.</li>
+          <li>Place all certificates in <strong>Trusted Root Certification Authorities</strong>.</li>
+          <li>Restart Chrome and open <code>{{ https_url }}</code>.</li>
+        </ol>
+      </section>
+
+      <p class="foot">
+        After trusting, prefer HTTPS for PWA install.
+        Login stays at <a href="{{ url_for('login') }}">/login</a>.
+      </p>
+    </main>
+  </body>
+</html>

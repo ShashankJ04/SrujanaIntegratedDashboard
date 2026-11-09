@@ -4,6 +4,7 @@
     <meta charset="utf-8" />
     <title>Login - Data Dashboard</title>
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
+    {% include '_pwa_head.html' %}
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -12,7 +13,7 @@
     />
     <link
       rel="stylesheet"
-      href="{{ url_for('static', filename='css/styles.css', v='corp-v2') }}"
+      href="{{ url_for('static', filename='css/styles.css', v='corp-v3') }}"
     />
     <link rel="stylesheet" href="{{ url_for('static', filename='css/mobile-shell.css', v='plan-phone-34') }}" />
     {% include '_phone_skin.html' %}
@@ -66,6 +67,9 @@
           </div>
           <button type="submit" class="login-btn">Sign In</button>
         </form>
+        <p class="login-trust">
+          <a href="{{ url_for('trust_ca') }}">Trust this server (install CA for HTTPS / PWA)</a>
+        </p>
       </div>
     </div>
     {% if error %}

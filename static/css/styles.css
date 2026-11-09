@@ -1076,6 +1076,19 @@ body {
   transition: transform var(--transition), box-shadow var(--transition);
 }
 
+.login-trust {
+  margin: 1rem 0 0;
+  text-align: center;
+  font-size: 0.85rem;
+  line-height: 1.35;
+}
+.login-trust a {
+  color: #5ba4e6;
+  text-decoration: none;
+}
+.login-trust a:hover {
+  text-decoration: underline;
+}
 .login-btn:hover {
   transform: translateY(-1px);
   box-shadow: 0 8px 24px rgba(13, 106, 224, 0.3);

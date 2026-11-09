@@ -149,6 +149,17 @@ window.DprPage = (() => {
       }),
   };
 
+  /** Use current page origin so Open receiver matches http/https + port. */
+  function receiverUrlFromScan(scanUrl) {
+    try {
+      const scanned = new URL(String(scanUrl || ""), window.location.href);
+      if (!scanned.pathname) return String(scanUrl || "#");
+      return `${window.location.origin}${scanned.pathname}${scanned.search || ""}`;
+    } catch (e) {
+      return String(scanUrl || "#");
+    }
+  }
+
   function openQrModal(info) {
     const modal = document.getElementById("dpr-qr-modal");
     const img = document.getElementById("dpr-qr-modal-img");
@@ -158,7 +169,7 @@ window.DprPage = (() => {
     title.textContent = `${info.machineLabel || info.machineId || "Machine"} — QR`;
     img.src = info.pngUrl;
     img.alt = "Machine QR code";
-    link.href = info.scanUrl;
+    link.href = receiverUrlFromScan(info.scanUrl);
     modal.classList.remove("dpr-hidden");
   }
 
