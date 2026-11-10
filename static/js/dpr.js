@@ -24,6 +24,7 @@ window.DprPage = (() => {
   let breakdownOperators = [];
   let breakdownOperatorByLabel = new Map();
   let breakdownModalState = null;
+  let breakdownSubmitting = false;
   const DPR_POLL_MS = Number(
     window.DPR_POLL_INTERVAL_MS != null ? window.DPR_POLL_INTERVAL_MS : DPR_POLL_FALLBACK_MS
   );
@@ -458,6 +459,7 @@ window.DprPage = (() => {
     const modal = document.getElementById("dpr-breakdown-modal");
     if (modal) modal.classList.remove("open");
     breakdownModalState = null;
+    breakdownSubmitting = false;
     setBreakdownWarning("");
   }
 
@@ -530,6 +532,7 @@ window.DprPage = (() => {
     if (toolDownInput) toolDownInput.value = "Breakdown";
     if (operatorInput) operatorInput.value = "";
     if (submitBtn) submitBtn.disabled = true;
+    breakdownSubmitting = false;
     setBreakdownWarning("Checking for existing open tooldowns...");
 
     breakdownModalState = {
@@ -1958,7 +1961,7 @@ window.DprPage = (() => {
       const brSubmit = document.getElementById("dpr-breakdown-submit");
       if (brSubmit) {
         brSubmit.addEventListener("click", async () => {
-          if (!breakdownModalState) return;
+          if (!breakdownModalState || breakdownSubmitting) return;
           const liveRow =
             pendingRows.find((r) => r.id && r.id === breakdownModalState.dprRowId) ||
             breakdownModalState.row;
@@ -1983,6 +1986,7 @@ window.DprPage = (() => {
             notify("Please select a valid operator.", true);
             return;
           }
+          breakdownSubmitting = true;
           brSubmit.disabled = true;
           try {
             const dateVal = document.getElementById("dpr-date")?.value || "";
@@ -2001,6 +2005,7 @@ window.DprPage = (() => {
               dprReviewDate: dateVal || null,
             });
             breakdownModalState = null;
+            breakdownSubmitting = false;
             setBreakdownWarning("");
             setBreakdownModalSuccess(true);
             try {
@@ -2012,6 +2017,7 @@ window.DprPage = (() => {
           } catch (e) {
             console.error(e);
             notify(e.message || "Failed to raise tooldown.", true);
+            breakdownSubmitting = false;
             brSubmit.disabled = false;
           }
         });

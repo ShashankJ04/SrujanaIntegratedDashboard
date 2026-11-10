@@ -12,9 +12,11 @@ from io import BytesIO
 
 from flask import Blueprint, jsonify, request, g, send_file
 
+from pymysql.err import IntegrityError
+
 from .auth import api_login_required
 from . import rbac
-from .db import execute, fetch_all, fetch_one
+from .db import execute, fetch_all, fetch_one, get_cursor
 from .pm_api import _norm_tool_no
 from . import pm_store
 from .models import _dpr_active_tools_for_part
@@ -23,6 +25,75 @@ tool_breakdowns_bp = Blueprint("tool_breakdowns_bp", __name__, url_prefix="/api/
 
 _BREAKDOWN_EXPORT_DT_FMT = "%d-%m-%Y, %H:%M:%S"
 _BREAKDOWN_MONTH_ABBR = ("", "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+_OPEN_TOOL_UNIQUE_READY = False
+
+
+def ensure_tool_breakdowns_open_unique() -> None:
+    """Enforce at most one open breakdown per tool_no.
+
+    Adds generated column open_tool_key (= tool_no while completed_at IS NULL)
+    plus UNIQUE(open_tool_key). Safe to call repeatedly.
+    """
+    global _OPEN_TOOL_UNIQUE_READY
+    if _OPEN_TOOL_UNIQUE_READY:
+        return
+    with get_cursor() as cursor:
+        cursor.execute(
+            """
+            SELECT COLUMN_NAME
+            FROM information_schema.COLUMNS
+            WHERE TABLE_SCHEMA = DATABASE()
+              AND TABLE_NAME = 'tool_breakdowns'
+              AND COLUMN_NAME = 'open_tool_key'
+            """
+        )
+        has_col = bool(cursor.fetchone())
+        cursor.execute(
+            """
+            SELECT INDEX_NAME
+            FROM information_schema.STATISTICS
+            WHERE TABLE_SCHEMA = DATABASE()
+              AND TABLE_NAME = 'tool_breakdowns'
+              AND INDEX_NAME = 'uq_tool_breakdowns_open_tool'
+            """
+        )
+        has_idx = bool(cursor.fetchone())
+        if has_col and has_idx:
+            _OPEN_TOOL_UNIQUE_READY = True
+            return
+
+        # Keep lowest id for each open tool; drop the rest so UNIQUE can apply.
+        cursor.execute(
+            """
+            DELETE t1
+            FROM tool_breakdowns t1
+            INNER JOIN tool_breakdowns t2
+              ON t1.tool_no = t2.tool_no
+             AND t1.completed_at IS NULL
+             AND t2.completed_at IS NULL
+             AND t1.id > t2.id
+            """
+        )
+
+        if not has_col:
+            cursor.execute(
+                """
+                ALTER TABLE tool_breakdowns
+                ADD COLUMN open_tool_key VARCHAR(128)
+                  GENERATED ALWAYS AS (
+                    CASE WHEN completed_at IS NULL THEN tool_no ELSE NULL END
+                  ) STORED
+                """
+            )
+        if not has_idx:
+            cursor.execute(
+                """
+                ALTER TABLE tool_breakdowns
+                ADD UNIQUE KEY uq_tool_breakdowns_open_tool (open_tool_key)
+                """
+            )
+    _OPEN_TOOL_UNIQUE_READY = True
+
 
 
 @tool_breakdowns_bp.before_request
@@ -454,38 +525,44 @@ def create_breakdown():
         dpr_produced_qty = float(dpr_row.get("produced_qty"))
 
     user_login = str(g.current_user.get("login") or "")
-    execute(
-        """
-        INSERT INTO tool_breakdowns
-            (tool_no, part_no, part_name, machine_id, machine_name,
-             dpr_row_id, dpr_review_date, dpr_produced_qty, issue,
-             tool_down, priority, operator_user_id, operator_login, operator_name,
-             downtime_at, created_by, updated_by)
-        VALUES
-            (%s, %s, %s, %s, %s,
-             %s, %s, %s, %s,
-             %s, %s, %s, %s, %s,
-             NOW(), %s, %s)
-        """,
-        (
-            tool_no,
-            part_no,
-            part_name,
-            machine_id,
-            machine_name,
-            dpr_row_id,
-            dpr_review_date.isoformat() if dpr_review_date else None,
-            dpr_produced_qty,
-            issue,
-            tool_down,
-            priority,
-            operator_row.get("id"),
-            operator_row.get("ecno"),
-            operator_row.get("name"),
-            user_login,
-            user_login,
-        ),
-    )
+    try:
+        execute(
+            """
+            INSERT INTO tool_breakdowns
+                (tool_no, part_no, part_name, machine_id, machine_name,
+                 dpr_row_id, dpr_review_date, dpr_produced_qty, issue,
+                 tool_down, priority, operator_user_id, operator_login, operator_name,
+                 downtime_at, created_by, updated_by)
+            VALUES
+                (%s, %s, %s, %s, %s,
+                 %s, %s, %s, %s,
+                 %s, %s, %s, %s, %s,
+                 NOW(), %s, %s)
+            """,
+            (
+                tool_no,
+                part_no,
+                part_name,
+                machine_id,
+                machine_name,
+                dpr_row_id,
+                dpr_review_date.isoformat() if dpr_review_date else None,
+                dpr_produced_qty,
+                issue,
+                tool_down,
+                priority,
+                operator_row.get("id"),
+                operator_row.get("ecno"),
+                operator_row.get("name"),
+                user_login,
+                user_login,
+            ),
+        )
+    except IntegrityError as exc:
+        # 1062: unique open_tool_key — concurrent raise for the same open tool
+        if getattr(exc, "args", [None])[0] == 1062:
+            return jsonify({"error": "An open breakdown already exists for this tool"}), 409
+        raise
     new_id_row = fetch_one("SELECT LAST_INSERT_ID() AS id")
     return jsonify({"id": new_id_row.get("id") if new_id_row else None})
 

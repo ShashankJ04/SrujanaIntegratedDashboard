@@ -294,19 +294,28 @@ def part_rm_map(part_nos: List[str]) -> Dict[str, str]:
     return out
 
 
-def fetch_active_part(part_no: str) -> Optional[Dict[str, Any]]:
+def fetch_active_part(
+    part_no: str,
+    cust_id: Optional[int] = None,
+) -> Optional[Dict[str, Any]]:
     key = str(part_no or "").strip()
     if not key:
         return None
+    params: List[Any] = [key]
+    cust_sql = ""
+    if cust_id is not None:
+        cust_sql = " AND CO_CUSTID = %s"
+        params.append(int(cust_id))
     row = fetch_one(
-        """
+        f"""
         SELECT TRIM(CO_PARTNO) AS partNo, MIN(TRIM(CO_PARTNAME)) AS partName
         FROM components
         WHERE CO_ACTIVEYN = 'Y' AND TRIM(CO_PARTNO) = %s
+        {cust_sql}
         GROUP BY TRIM(CO_PARTNO)
         LIMIT 1
         """,
-        (key,),
+        tuple(params),
     )
     if not row:
         return None
@@ -318,13 +327,23 @@ def fetch_active_part(part_no: str) -> Optional[Dict[str, Any]]:
     }
 
 
-def search_child_parts(query: str, limit: int = 40) -> List[Dict[str, Any]]:
+def search_child_parts(
+    query: str,
+    cust_id: Optional[int] = None,
+    limit: int = 40,
+) -> List[Dict[str, Any]]:
     q = str(query or "").strip()
     if len(q) < 1:
         return []
     like = f"%{q}%"
+    params: List[Any] = [like, like]
+    cust_sql = ""
+    if cust_id is not None:
+        cust_sql = " AND CO_CUSTID = %s"
+        params.append(int(cust_id))
+    params.append(max(1, min(int(limit), 50)))
     rows = fetch_all(
-        """
+        f"""
         SELECT TRIM(CO_PARTNO) AS partNo, MIN(TRIM(CO_PARTNAME)) AS partName
         FROM components
         WHERE CO_ACTIVEYN = 'Y'
@@ -332,11 +351,12 @@ def search_child_parts(query: str, limit: int = 40) -> List[Dict[str, Any]]:
                 TRIM(CO_PARTNO) LIKE %s
              OR TRIM(CO_PARTNAME) LIKE %s
           )
+          {cust_sql}
         GROUP BY TRIM(CO_PARTNO)
         ORDER BY partNo
         LIMIT %s
         """,
-        (like, like, max(1, min(int(limit), 50))),
+        tuple(params),
     )
     parts = [
         {
@@ -360,6 +380,7 @@ def explode_bom_lines(bom_id: str, qty_per_set: float) -> List[Dict[str, Any]]:
         {
             "partNo": leaf["partNo"],
             "partName": leaf.get("partName") or "",
+            "category": leaf.get("category") or "",
             "rmCode": rm.get(leaf["partNo"], ""),
             "qtyPerUnit": float(leaf.get("qtyPerUnit") or 0),
             "qty": qty * float(leaf.get("qtyPerUnit") or 0),
@@ -482,7 +503,32 @@ def get_bom_set(set_id: int) -> Optional[Dict[str, Any]]:
     return payload
 
 
-def create_bom_set(cust_id: Any) -> Tuple[Optional[Dict[str, Any]], Optional[str]]:
+def _normalize_set_name(name: Any) -> str:
+    return " ".join(str(name or "").split()).strip()
+
+
+def _set_name_taken(cust_id: int, name: str, exclude_set_id: Optional[int] = None) -> bool:
+    if exclude_set_id is None:
+        row = fetch_one(
+            "SELECT set_id FROM bom_set WHERE cust_id = %s AND name = %s LIMIT 1",
+            (int(cust_id), name),
+        )
+    else:
+        row = fetch_one(
+            """
+            SELECT set_id FROM bom_set
+            WHERE cust_id = %s AND name = %s AND set_id <> %s
+            LIMIT 1
+            """,
+            (int(cust_id), name, int(exclude_set_id)),
+        )
+    return row is not None
+
+
+def create_bom_set(
+    cust_id: Any,
+    name: Any = None,
+) -> Tuple[Optional[Dict[str, Any]], Optional[str]]:
     try:
         cid = int(cust_id)
     except (TypeError, ValueError):
@@ -490,19 +536,29 @@ def create_bom_set(cust_id: Any) -> Tuple[Optional[Dict[str, Any]], Optional[str
     cust = _customer(cid)
     if not cust:
         return None, "Customer not found"
-    name = _next_set_name(cid, cust.get("customer_name") or "")
+    cleaned = _normalize_set_name(name)
+    if cleaned:
+        if _set_name_taken(cid, cleaned):
+            return None, "A set with that name already exists for this customer"
+        set_name = cleaned
+    else:
+        set_name = _next_set_name(cid, cust.get("customer_name") or "")
     now = _now()
     new_id = execute_insert(
         """
         INSERT INTO bom_set (cust_id, name, sort_order, created_at, updated_at)
         VALUES (%s, %s, 0, %s, %s)
         """,
-        (cid, name, now, now),
+        (cid, set_name, now, now),
     )
     return get_bom_set(new_id), None
 
 
-def update_bom_set(set_id: int, cust_id: Any) -> Tuple[Optional[Dict[str, Any]], Optional[str]]:
+def update_bom_set(
+    set_id: int,
+    cust_id: Any,
+    name: Any = None,
+) -> Tuple[Optional[Dict[str, Any]], Optional[str]]:
     sid = int(set_id)
     current = fetch_one(
         "SELECT set_id, cust_id, name FROM bom_set WHERE set_id = %s LIMIT 1",
@@ -517,29 +573,44 @@ def update_bom_set(set_id: int, cust_id: Any) -> Tuple[Optional[Dict[str, Any]],
     cust = _customer(cid)
     if not cust:
         return None, "Customer not found"
-    if int(current.get("cust_id") or 0) == cid:
+
+    same_customer = int(current.get("cust_id") or 0) == cid
+    cleaned = _normalize_set_name(name)
+    if cleaned:
+        set_name = cleaned
+    elif same_customer:
+        set_name = str(current.get("name") or "").strip()
+    else:
+        set_name = _next_set_name(cid, cust.get("customer_name") or "")
+
+    if not set_name:
+        return None, "Set name is required"
+    if _set_name_taken(cid, set_name, exclude_set_id=sid):
+        return None, "A set with that name already exists for this customer"
+
+    if not same_customer:
+        bom_lines = fetch_all(
+            """
+            SELECT bom_id FROM bom_set_line
+            WHERE set_id = %s AND line_type = 'BOM' AND bom_id IS NOT NULL
+            """,
+            (sid,),
+        )
+        for line in bom_lines:
+            meta = fetch_latest_bom(str(line.get("bom_id") or ""))
+            if meta and meta.get("custId") not in (None, cid):
+                return None, "Remove BOM lines before changing the customer"
+
+    if same_customer and set_name == str(current.get("name") or "").strip():
         return get_bom_set(sid), None
 
-    bom_lines = fetch_all(
-        """
-        SELECT bom_id FROM bom_set_line
-        WHERE set_id = %s AND line_type = 'BOM' AND bom_id IS NOT NULL
-        """,
-        (sid,),
-    )
-    for line in bom_lines:
-        meta = fetch_latest_bom(str(line.get("bom_id") or ""))
-        if meta and meta.get("custId") not in (None, cid):
-            return None, "Remove BOM lines before changing the customer"
-
-    name = _next_set_name(cid, cust.get("customer_name") or "")
     execute(
         """
         UPDATE bom_set
         SET cust_id = %s, name = %s, updated_at = %s
         WHERE set_id = %s
         """,
-        (cid, name, _now(), sid),
+        (cid, set_name, _now(), sid),
     )
     return get_bom_set(sid), None
 
@@ -603,7 +674,10 @@ def parse_set_lines(
         if key in seen_parts:
             return [], f"Duplicate child part in lines: {part_no}"
         seen_parts.add(key)
-        if not fetch_active_part(part_no):
+        active = fetch_active_part(part_no, cust_id)
+        if not active:
+            if cust_id is not None and fetch_active_part(part_no):
+                return [], f"Child part {part_no} does not belong to this customer"
             return [], f"Child part is not active: {part_no}"
         normalized.append({"lineType": "CP", "bomId": None, "partNo": part_no, "qtyPerSet": qty})
     return normalized, None

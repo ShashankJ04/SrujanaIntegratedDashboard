@@ -653,76 +653,84 @@
   }
 
   async function loadMonthlyKpis(month, year) {
-    const summary = await Hub.api.getReportSummary(month, year);
+    const summary = await Hub.api.getReportSummary(month, year, false);
     applyMonthlyKpis(summary);
+    // Precise Yearly Production hybrid dispatch — do not block UI.
+    Hub.api.getReportSummary(month, year, true)
+      .then((precise) => applyMonthlyKpis(precise))
+      .catch((err) => console.error('Precise KPI upgrade error:', err));
     return summary;
   }
 
-  // ── Monitor cards (Quantity + Parts Progress) ──
+  // ── Monitor cards + tool health + shortfalls + charts in parallel ──
   const monthSel = initOverviewMonthFilter();
-  try {
-    const initialPeriod = parsePeriodValue(monthSel && monthSel.value) || {
-      month: new Date().getMonth() + 1,
-      year: new Date().getFullYear(),
-    };
-    const summary = await Hub.api.getReportSummary(initialPeriod.month, initialPeriod.year);
+  const initialPeriod = parsePeriodValue(monthSel && monthSel.value) || {
+    month: new Date().getMonth() + 1,
+    year: new Date().getFullYear(),
+  };
 
-    try {
-      applyYtdKpis(summary);
-    } catch (ytdErr) {
-      console.error('YTD KPI load error:', ytdErr);
-    }
+  const summaryPromise = Hub.api.getReportSummary(initialPeriod.month, initialPeriod.year, false)
+    .then((summary) => {
+      try { applyYtdKpis(summary); } catch (ytdErr) { console.error('YTD KPI load error:', ytdErr); }
+      applyMonthlyKpis(summary);
+      Hub.api.getReportSummary(initialPeriod.month, initialPeriod.year, true)
+        .then((precise) => {
+          try { applyYtdKpis(precise); } catch (_) { /* keep fast YTD */ }
+          applyMonthlyKpis(precise);
+        })
+        .catch((err) => console.error('Precise KPI upgrade error:', err));
+      if (monthSel && !monthSel.dataset.boundChange) {
+        monthSel.dataset.boundChange = '1';
+        monthSel.addEventListener('change', async () => {
+          const period = parsePeriodValue(monthSel.value);
+          if (!period) return;
+          monthSel.disabled = true;
+          try {
+            await loadMonthlyKpis(period.month, period.year);
+          } catch (err) {
+            console.error('Monthly KPI reload error:', err);
+          } finally {
+            monthSel.disabled = false;
+          }
+        });
+      }
+      return summary;
+    })
+    .catch((e) => { console.error('Monitor load error:', e); });
 
-    applyMonthlyKpis(summary);
-
-    if (monthSel && !monthSel.dataset.boundChange) {
-      monthSel.dataset.boundChange = '1';
-      monthSel.addEventListener('change', async () => {
-        const period = parsePeriodValue(monthSel.value);
-        if (!period) return;
-        monthSel.disabled = true;
-        try {
-          await loadMonthlyKpis(period.month, period.year);
-        } catch (err) {
-          console.error('Monthly KPI reload error:', err);
-        } finally {
-          monthSel.disabled = false;
-        }
-      });
-    }
-  } catch (e) { console.error('Monitor load error:', e); }
-
-  // ── Tool health ──
-  try {
-    const pmData = await Hub.api.get('/api/pm/status?mode=all');
-    if (Array.isArray(pmData)) {
+  const pmPromise = Hub.api.get('/api/pm/status?mode=all')
+    .then((pmData) => {
+      if (!Array.isArray(pmData)) return;
       const critical = pmData.filter(d => d.pmPercentage >= 100).length;
       const warning = pmData.filter(d => d.pmPercentage >= 80 && d.pmPercentage < 100).length;
       const safe = pmData.filter(d => d.pmPercentage < 80).length;
 
-      document.getElementById('kpi-tool-health').textContent = `${safe}/${pmData.length}`;
-      document.getElementById('kpi-tool-sub').textContent = `${critical} critical, ${warning} warning`;
-      document.getElementById('kpi-pm-status').textContent = `${safe} / ${warning} / ${critical}`;
-      document.getElementById('kpi-pm-sub').textContent = 'Safe / Warning / Critical';
+      const health = document.getElementById('kpi-tool-health');
+      const toolSub = document.getElementById('kpi-tool-sub');
+      const pmStatus = document.getElementById('kpi-pm-status');
+      const pmSub = document.getElementById('kpi-pm-sub');
+      if (health) health.textContent = `${safe}/${pmData.length}`;
+      if (toolSub) toolSub.textContent = `${critical} critical, ${warning} warning`;
+      if (pmStatus) pmStatus.textContent = `${safe} / ${warning} / ${critical}`;
+      if (pmSub) pmSub.textContent = 'Safe / Warning / Critical';
 
-      // Urgent items
       const urgentPanel = document.getElementById('urgent-panel');
       const urgentItems = document.getElementById('urgent-items');
       const criticalTools = pmData.filter(d => d.pmPercentage >= 100);
       if (criticalTools.length > 0 && urgentPanel && urgentItems) {
         urgentPanel.style.display = '';
         urgentItems.innerHTML = criticalTools.slice(0, 8).map(t =>
-          `<div class="ti-urgent-item"><div class="ti-urgent-dot"></div><div>Tool <b>${t.toolNo}</b> at <b>${t.pmPercentage}%</b> — maintenance overdue (${Hub.utils.formatIndian(t.totalLifetimeStrokes)}/${Hub.utils.formatIndian(t.nextStroke)} strokes)</div></div>`
+          `<div class="ti-urgent-item"><div class="ti-urgent-dot"></div><div>Tool <b>${t.toolNo}</b> at <b>${t.pmPercentage}%</b> — maintenance overdue (${Hub.utils.formatIndian(t.totalLifeStrokes)}/${Hub.utils.formatIndian(t.nextStroke)} strokes)</div></div>`
         ).join('');
       }
-    }
-  } catch (e) { console.error('Tool health error:', e); }
+    })
+    .catch((e) => { console.error('Tool health error:', e); });
 
-  // ── Top Pending (DataGrid) ──
-  try {
-    const sf = await Hub.api.getTopShortfalls(20);
-    if (Array.isArray(sf) && sf.length > 0) {
+  const shortfallsPromise = Hub.api.getTopShortfalls(20)
+    .then((sf) => {
+      if (!Array.isArray(sf) || !sf.length) return;
       const gridContainer = document.getElementById('pending-grid-container');
+      if (!gridContainer) return;
       gridContainer.style.display = 'block';
 
       const titleDiv = document.createElement('div');
@@ -748,10 +756,13 @@
         rows: sf,
         options: { search: true, countLabel: 'components' },
       });
-    }
-  } catch (e) { console.error('Shortfalls error:', e); }
+    })
+    .catch((e) => { console.error('Shortfalls error:', e); });
 
-  // ── Charts ──
-  if (typeof HubCharts !== 'undefined') HubCharts.loadOverview();
+  const chartsPromise = (typeof HubCharts !== 'undefined')
+    ? HubCharts.loadOverview()
+    : Promise.resolve();
+
+  await Promise.all([summaryPromise, pmPromise, shortfallsPromise, chartsPromise]);
 })();
 </script>

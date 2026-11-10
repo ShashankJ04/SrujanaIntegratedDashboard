@@ -7,7 +7,7 @@ from typing import Any, Dict, Optional
 
 from flask import Blueprint, jsonify, request, g
 
-from .auth import api_login_required
+from .auth import api_login_required, is_buffer_editor
 from . import rbac
 from .db import fetch_one
 from .models import get_rm_calculator_part_options
@@ -42,6 +42,17 @@ def _require_rept_access(f):
         )
         if "rept" not in perms.get("access", []):
             return jsonify({"message": "Forbidden"}), 403
+        return f(*args, **kwargs)
+
+    return decorated
+
+
+def _require_sets_edit(f):
+    """BOM set create/update/delete requires Buf+ (edit_buffer)."""
+    @wraps(f)
+    def decorated(*args, **kwargs):
+        if not is_buffer_editor(g.get("current_user")):
+            return jsonify({"error": "Buf+ access is required to edit BOM sets"}), 403
         return f(*args, **kwargs)
 
     return decorated
@@ -278,8 +289,15 @@ def child_parts():
     query = str(request.args.get("q") or "").strip()
     if len(query) < 1:
         return jsonify({"count": 0, "parts": []})
+    cust_raw = str(request.args.get("custId") or "").strip()
+    cust_id = None
+    if cust_raw:
+        try:
+            cust_id = int(cust_raw)
+        except ValueError:
+            return jsonify({"error": "custId is invalid"}), 400
     try:
-        rows = bom_sets_store.search_child_parts(query)
+        rows = bom_sets_store.search_child_parts(query, cust_id=cust_id)
     except Exception as exc:
         return jsonify({"error": str(exc)}), 500
     return jsonify({"count": len(rows), "parts": rows})
@@ -302,10 +320,14 @@ def bom_explosion(bom_id: str):
 
 @rm_calculator_bp.post("/bom-sets")
 @_require_rept_access
+@_require_sets_edit
 def bom_sets_create():
     data = request.get_json(silent=True) or {}
     try:
-        payload, err = bom_sets_store.create_bom_set(data.get("custId"))
+        payload, err = bom_sets_store.create_bom_set(
+            data.get("custId"),
+            data.get("name"),
+        )
     except Exception as exc:
         return jsonify({"error": str(exc)}), 500
     if err:
@@ -316,10 +338,15 @@ def bom_sets_create():
 
 @rm_calculator_bp.put("/bom-sets/<int:set_id>")
 @_require_rept_access
+@_require_sets_edit
 def bom_sets_update(set_id: int):
     data = request.get_json(silent=True) or {}
     try:
-        payload, err = bom_sets_store.update_bom_set(set_id, data.get("custId"))
+        payload, err = bom_sets_store.update_bom_set(
+            set_id,
+            data.get("custId"),
+            data.get("name"),
+        )
     except Exception as exc:
         return jsonify({"error": str(exc)}), 500
     if err:
@@ -330,6 +357,7 @@ def bom_sets_update(set_id: int):
 
 @rm_calculator_bp.delete("/bom-sets/<int:set_id>")
 @_require_rept_access
+@_require_sets_edit
 def bom_sets_delete(set_id: int):
     try:
         ok, err = bom_sets_store.delete_bom_set(set_id)
@@ -342,6 +370,7 @@ def bom_sets_delete(set_id: int):
 
 @rm_calculator_bp.put("/bom-sets/<int:set_id>/lines")
 @_require_rept_access
+@_require_sets_edit
 def bom_sets_replace_lines(set_id: int):
     data = request.get_json(silent=True) or {}
     try:

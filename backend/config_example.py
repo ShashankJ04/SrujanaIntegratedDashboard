@@ -38,7 +38,7 @@ class Config:
     HUB_PULSE_CACHE_SECONDS = int(os.environ.get("HUB_PULSE_CACHE_SECONDS", "20"))
     HUB_SCHEMA_CACHE_SECONDS = int(os.environ.get("HUB_SCHEMA_CACHE_SECONDS", "600"))
     REPORTS_SUMMARY_CACHE_SECONDS = int(
-        os.environ.get("REPORTS_SUMMARY_CACHE_SECONDS", "30")
+        os.environ.get("REPORTS_SUMMARY_CACHE_SECONDS", "300")
     )
     PM_STATUS_CACHE_SECONDS = int(os.environ.get("PM_STATUS_CACHE_SECONDS", "20"))
     INVENTORY_BASE_CACHE_SECONDS = int(

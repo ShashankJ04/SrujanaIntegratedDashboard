@@ -16,7 +16,7 @@ from openpyxl import Workbook
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 
-from .db import fetch_one
+from .db import fetch_all, fetch_one
 
 _FILL_HEADER = PatternFill(start_color="E2E8F0", end_color="E2E8F0", fill_type="solid")
 _FONT_HEADER = Font(bold=True, size=12, color="0E2039")
@@ -26,15 +26,73 @@ _EXCEL_QTY_FORMAT = "#,##0.####"
 _EXCEL_KG_FORMAT = "#,##0.0000"
 
 
-def explode_bom_per_unit(bom_id: str) -> List[Dict[str, Any]]:
-    """Direct assembly parts, with each sub-assembly replaced by its own child parts.
+def _normalize_bom_category(raw: Any) -> str:
+    code = str(raw or "").strip().upper()
+    return code if code in ("SS", "BO") else ""
 
-    Direct parts match the assembly weld list, except the sub-assembly header.
-    Parts inside a sub-assembly match that sub-assembly's weld list, multiplied
+
+def _direct_bom_ss_bo_children(bom_id: str) -> List[Dict[str, Any]]:
+    """SS and BO lines on the BOM that are not under a sub-assembly header."""
+    bid = str(bom_id or "").strip()
+    if not bid:
+        return []
+    sa_rows = fetch_all(
+        """
+        SELECT ITEM_ID
+        FROM bom_lin_item
+        WHERE bom_id = %s AND UPPER(TRIM(CATEGORY_CODE)) = 'SA'
+        """,
+        (bid,),
+    )
+    sa_item_ids = [
+        int(r["ITEM_ID"]) for r in sa_rows if r.get("ITEM_ID") is not None
+    ]
+    if sa_item_ids:
+        id_placeholders = ", ".join(["%s"] * len(sa_item_ids))
+        rows = fetch_all(
+            f"""
+            SELECT PART_NO, PART_NAME, qty, CATEGORY_CODE
+            FROM bom_lin_item
+            WHERE bom_id = %s
+              AND UPPER(TRIM(CATEGORY_CODE)) IN ('SS', 'BO')
+              AND PARENT_ITEM_ID != 0
+              AND PARENT_ITEM_ID NOT IN ({id_placeholders})
+            ORDER BY PART_NO
+            """,
+            (bid, *sa_item_ids),
+        )
+    else:
+        rows = fetch_all(
+            """
+            SELECT PART_NO, PART_NAME, qty, CATEGORY_CODE
+            FROM bom_lin_item
+            WHERE bom_id = %s
+              AND UPPER(TRIM(CATEGORY_CODE)) IN ('SS', 'BO')
+              AND PARENT_ITEM_ID != 0
+            ORDER BY PART_NO
+            """,
+            (bid,),
+        )
+    return [
+        {
+            "partNo": str(r.get("PART_NO") or "").strip(),
+            "partName": str(r.get("PART_NAME") or "").strip(),
+            "qty": float(r.get("qty") or 0),
+            "category": _normalize_bom_category(r.get("CATEGORY_CODE")),
+        }
+        for r in rows
+        if str(r.get("PART_NO") or "").strip()
+    ]
+
+
+def explode_bom_per_unit(bom_id: str) -> List[Dict[str, Any]]:
+    """Direct SS/BO parts, with each sub-assembly replaced by its own child parts.
+
+    Direct parts are SS and BO lines on the assembly, except the sub-assembly header.
+    Parts inside a sub-assembly keep their BOM category (SS or BO), multiplied
     by how many of the sub-assembly the BOM uses.
     """
     from .laser_welding import (
-        get_laser_welding_bom_children,
         get_sub_assembly_children,
         get_sub_assembly_parts,
     )
@@ -47,8 +105,9 @@ def explode_bom_per_unit(bom_id: str) -> List[Dict[str, Any]]:
 
     totals: Dict[str, float] = defaultdict(float)
     names: Dict[str, str] = {}
+    categories: Dict[str, set] = defaultdict(set)
 
-    def add(part_no: str, part_name: str, qty: float) -> None:
+    def add(part_no: str, part_name: str, qty: float, category: str = "") -> None:
         pn = str(part_no or "").strip()
         if not pn:
             return
@@ -56,12 +115,20 @@ def explode_bom_per_unit(bom_id: str) -> List[Dict[str, Any]]:
         name = str(part_name or "").strip()
         if name and pn not in names:
             names[pn] = name
+        cat = _normalize_bom_category(category)
+        if cat:
+            categories[pn].add(cat)
 
-    for child in get_laser_welding_bom_children(bom_id):
+    for child in _direct_bom_ss_bo_children(bom_id):
         part_no = str(child.get("partNo") or "").strip()
         if part_no in sa_qty:
             continue
-        add(part_no, str(child.get("partName") or ""), float(child.get("qty") or 0))
+        add(
+            part_no,
+            str(child.get("partName") or ""),
+            float(child.get("qty") or 0),
+            str(child.get("category") or ""),
+        )
 
     for part_no, per_assembly in sa_qty.items():
         for child in get_sub_assembly_children(bom_id, part_no):
@@ -69,12 +136,14 @@ def explode_bom_per_unit(bom_id: str) -> List[Dict[str, Any]]:
                 str(child.get("partNo") or ""),
                 str(child.get("partName") or ""),
                 per_assembly * float(child.get("qty") or 0),
+                str(child.get("categoryCode") or ""),
             )
 
     return [
         {
             "partNo": pn,
             "partName": names.get(pn, ""),
+            "category": "/".join(sorted(categories.get(pn) or [])),
             "qtyPerUnit": qty,
         }
         for pn, qty in sorted(totals.items())
@@ -147,6 +216,70 @@ def parse_rollup_lines(raw_lines: Any) -> Tuple[List[Dict[str, Any]], Optional[s
     return normalized, None
 
 
+def _part_rm_meta_map(part_nos: List[str]) -> Dict[str, Dict[str, str]]:
+    """Part name and RM code for parts that have no conval row."""
+    cleaned = sorted({str(p or "").strip() for p in part_nos if str(p or "").strip()})
+    if not cleaned:
+        return {}
+    placeholders = ", ".join(["%s"] * len(cleaned))
+    rows = fetch_all(
+        f"""
+        SELECT
+            TRIM(c.CO_PARTNO) AS partNo,
+            MIN(TRIM(c.CO_PARTNAME)) AS partName
+        FROM components c
+        WHERE c.CO_ACTIVEYN = 'Y'
+          AND TRIM(c.CO_PARTNO) IN ({placeholders})
+        GROUP BY TRIM(c.CO_PARTNO)
+        """,
+        tuple(cleaned),
+    )
+    from .bom_sets import part_rm_map
+
+    rm = part_rm_map(cleaned)
+    out: Dict[str, Dict[str, str]] = {}
+    for row in rows:
+        part_no = str(row.get("partNo") or "").strip()
+        if not part_no:
+            continue
+        out[part_no] = {
+            "partName": str(row.get("partName") or "").strip(),
+            "rmCode": rm.get(part_no, ""),
+        }
+    for part_no, code in rm.items():
+        out.setdefault(part_no, {"partName": "", "rmCode": code})
+        if code and not out[part_no].get("rmCode"):
+            out[part_no]["rmCode"] = code
+    return out
+
+
+def _bom_category_map(part_nos: List[str]) -> Dict[str, str]:
+    """Most common SS/BO category code for each part across latest BOM lines."""
+    cleaned = sorted({str(p or "").strip() for p in part_nos if str(p or "").strip()})
+    if not cleaned:
+        return {}
+    placeholders = ", ".join(["%s"] * len(cleaned))
+    rows = fetch_all(
+        f"""
+        SELECT TRIM(l.PART_NO) AS partNo, UPPER(TRIM(l.CATEGORY_CODE)) AS category, COUNT(*) AS n
+        FROM bom_lin_item l
+        INNER JOIN bom b ON b.bom_id = l.bom_id AND b.is_latest_version = 'Y'
+        WHERE TRIM(l.PART_NO) IN ({placeholders})
+          AND UPPER(TRIM(l.CATEGORY_CODE)) IN ('SS', 'BO')
+        GROUP BY TRIM(l.PART_NO), UPPER(TRIM(l.CATEGORY_CODE))
+        ORDER BY partNo, n DESC
+        """,
+        tuple(cleaned),
+    )
+    out: Dict[str, str] = {}
+    for row in rows:
+        part_no = str(row.get("partNo") or "").strip()
+        cat = _normalize_bom_category(row.get("category"))
+        if part_no and cat and part_no not in out:
+            out[part_no] = cat
+    return out
+
+
 def expand_rollup_entries(
     lines: List[Dict[str, Any]],
 ) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
@@ -208,6 +341,7 @@ def rollup_bom_quantities(
     bom_inputs: List[Dict[str, Any]] = []
     part_totals: Dict[str, float] = defaultdict(float)
     part_names: Dict[str, str] = {}
+    part_categories: Dict[str, set] = defaultdict(set)
     contributors: Dict[str, List[Dict[str, Any]]] = defaultdict(list)
     seen_boms: Set[str] = set()
 
@@ -239,6 +373,10 @@ def rollup_bom_quantities(
             part_totals[pn] += leaf_total
             if leaf.get("partName") and pn not in part_names:
                 part_names[pn] = leaf["partName"]
+            for cat in str(leaf.get("category") or "").split("/"):
+                norm = _normalize_bom_category(cat)
+                if norm:
+                    part_categories[pn].add(norm)
             contributors[pn].append(
                 {
                     "bomId": meta["bomId"],
@@ -263,6 +401,10 @@ def rollup_bom_quantities(
             }
         )
 
+    missing_cats = [pn for pn in part_totals.keys() if not part_categories.get(pn)]
+    for part_no, cat in _bom_category_map(missing_cats).items():
+        part_categories[part_no].add(cat)
+
     conval_cache: Dict[str, Optional[Dict[str, Any]]] = {}
 
     def cached_conval(part_no: str) -> Optional[Dict[str, Any]]:
@@ -273,28 +415,36 @@ def rollup_bom_quantities(
     parts: List[Dict[str, Any]] = []
     parts_missing: List[str] = []
     grand_total_rm = 0.0
+    missing_meta = _part_rm_meta_map(
+        [pn for pn in part_totals.keys() if not cached_conval(pn)]
+    )
 
     for pn in sorted(part_totals.keys()):
         total_qty = float(part_totals[pn])
         row = cached_conval(pn)
         rm_conval_kg: Optional[float] = None
         total_rm_kg: Optional[float] = None
-        rm_code = None
+        rm_code = ""
         if row:
             conval_g = float(row.get("rmConvalGrams") or 0)
             rm_conval_kg = round(conval_g / 1000, 10)
             total_rm_kg = round(total_qty * rm_conval_kg, 10)
             grand_total_rm += total_rm_kg
-            rm_code = row.get("rmCode")
+            rm_code = str(row.get("rmCode") or "").strip()
             if row.get("partName") and not part_names.get(pn):
                 part_names[pn] = str(row.get("partName") or "")
         else:
             parts_missing.append(pn)
+            meta = missing_meta.get(pn) or {}
+            rm_code = str(meta.get("rmCode") or "").strip()
+            if meta.get("partName") and not part_names.get(pn):
+                part_names[pn] = str(meta.get("partName") or "")
 
         parts.append(
             {
                 "partNo": pn,
                 "partName": part_names.get(pn, ""),
+                "category": "/".join(sorted(part_categories.get(pn) or [])),
                 "totalQty": total_qty,
                 "rmCode": rm_code,
                 "rmConvalKg": rm_conval_kg,
@@ -345,68 +495,11 @@ def build_bom_rollup_excel(payload: Dict[str, Any]) -> Response:
 
     # Sheet 2 — Child parts rollup
     ws_parts = wb.create_sheet("Child parts rollup")
-    headers_parts = [
-        "Part No",
-        "Part Name",
-        "Total Qty",
-        "RM per component (Kg)",
-        "Total input RM (Kg)",
-    ]
-    for col_idx, label in enumerate(headers_parts, start=1):
-        cell = ws_parts.cell(row=1, column=col_idx, value=label)
-        cell.font = _FONT_HEADER
-        cell.fill = _FILL_HEADER
-        cell.alignment = Alignment(horizontal="center", vertical="center")
-
-    parts = payload.get("parts") or []
-    for row_idx, part in enumerate(parts, start=2):
-        ws_parts.cell(row=row_idx, column=1, value=part.get("partNo") or "").font = _FONT_DEFAULT
-        ws_parts.cell(row=row_idx, column=2, value=part.get("partName") or "").font = _FONT_DEFAULT
-        qty_cell = ws_parts.cell(row=row_idx, column=3, value=float(part.get("totalQty") or 0))
-        qty_cell.font = _FONT_DEFAULT
-        qty_cell.number_format = _EXCEL_QTY_FORMAT
-
-        conval = part.get("rmConvalKg")
-        conval_cell = ws_parts.cell(
-            row=row_idx,
-            column=4,
-            value=float(conval) if conval is not None else None,
-        )
-        conval_cell.font = _FONT_DEFAULT
-        if conval is not None:
-            conval_cell.number_format = _EXCEL_KG_FORMAT
-
-        total_rm = part.get("totalInputRmKg")
-        rm_cell = ws_parts.cell(
-            row=row_idx,
-            column=5,
-            value=float(total_rm) if total_rm is not None else None,
-        )
-        rm_cell.font = _FONT_DEFAULT
-        if total_rm is not None:
-            rm_cell.number_format = _EXCEL_KG_FORMAT
-
-    footer_row = len(parts) + 2
-    ws_parts.cell(row=footer_row, column=1, value="").font = _FONT_TOTAL
-    ws_parts.cell(row=footer_row, column=2, value="Grand total input RM (Kg)").font = _FONT_TOTAL
-    ws_parts.cell(row=footer_row, column=3, value="").font = _FONT_TOTAL
-    ws_parts.cell(row=footer_row, column=4, value="").font = _FONT_TOTAL
-    grand_cell = ws_parts.cell(
-        row=footer_row,
-        column=5,
-        value=float(payload.get("grandTotalInputRmKg") or 0),
+    _write_child_parts_sheet(
+        ws_parts,
+        payload.get("parts") or [],
+        float(payload.get("grandTotalInputRmKg") or 0),
     )
-    grand_cell.font = _FONT_TOTAL
-    grand_cell.number_format = _EXCEL_KG_FORMAT
-
-    for col_idx in range(1, 6):
-        max_len = len(headers_parts[col_idx - 1])
-        for row in ws_parts.iter_rows(min_row=2, min_col=col_idx, max_col=col_idx):
-            for cell in row:
-                if cell.value is not None:
-                    max_len = max(max_len, len(str(cell.value)))
-        ws_parts.column_dimensions[get_column_letter(col_idx)].width = min(max_len + 2, 48)
-    ws_parts.freeze_panes = "A2"
 
     buffer = io.BytesIO()
     wb.save(buffer)
@@ -445,12 +538,62 @@ def _autosize(ws, headers: List[str]) -> None:
         ws.column_dimensions[get_column_letter(col_idx)].width = min(max_len + 2, 48)
 
 
+def _write_child_parts_sheet(
+    ws,
+    parts: List[Dict[str, Any]],
+    grand_total_rm: float,
+) -> None:
+    headers_parts = [
+        "Part No",
+        "Part Name",
+        "Category",
+        "RM Code",
+        "Total Qty",
+        "RM per component (Kg)",
+        "Total input RM (Kg)",
+    ]
+    _style_header_row(ws, headers_parts)
+    for row_idx, part in enumerate(parts, start=2):
+        ws.cell(row=row_idx, column=1, value=part.get("partNo") or "").font = _FONT_DEFAULT
+        ws.cell(row=row_idx, column=2, value=part.get("partName") or "").font = _FONT_DEFAULT
+        ws.cell(row=row_idx, column=3, value=part.get("category") or "").font = _FONT_DEFAULT
+        ws.cell(row=row_idx, column=4, value=part.get("rmCode") or "").font = _FONT_DEFAULT
+        qty_cell = ws.cell(row=row_idx, column=5, value=float(part.get("totalQty") or 0))
+        qty_cell.font = _FONT_DEFAULT
+        qty_cell.number_format = _EXCEL_QTY_FORMAT
+        conval = part.get("rmConvalKg")
+        conval_cell = ws.cell(
+            row=row_idx,
+            column=6,
+            value=float(conval) if conval is not None else None,
+        )
+        conval_cell.font = _FONT_DEFAULT
+        if conval is not None:
+            conval_cell.number_format = _EXCEL_KG_FORMAT
+        total_rm = part.get("totalInputRmKg")
+        rm_cell = ws.cell(
+            row=row_idx,
+            column=7,
+            value=float(total_rm) if total_rm is not None else None,
+        )
+        rm_cell.font = _FONT_DEFAULT
+        if total_rm is not None:
+            rm_cell.number_format = _EXCEL_KG_FORMAT
+    footer_row = len(parts) + 2
+    ws.cell(row=footer_row, column=2, value="Grand total input RM (Kg)").font = _FONT_TOTAL
+    grand_cell = ws.cell(row=footer_row, column=7, value=float(grand_total_rm or 0))
+    grand_cell.font = _FONT_TOTAL
+    grand_cell.number_format = _EXCEL_KG_FORMAT
+    _autosize(ws, headers_parts)
+    ws.freeze_panes = "A2"
+
+
 def build_bom_set_excel(set_payload: Dict[str, Any], rollup: Dict[str, Any]) -> Response:
     """Excel for one set: exploded components, then the child-part RM rollup."""
     wb = Workbook()
     ws = wb.active
     ws.title = "Set"
-    headers = ["Type", "Component", "Qty", "Part No", "Part Name", "RM", "Qty in set"]
+    headers = ["Type", "Component", "Qty", "Part No", "Part Name", "Category", "RM", "Qty in set"]
     _style_header_row(ws, headers)
 
     row_idx = 2
@@ -483,8 +626,9 @@ def build_bom_set_excel(set_payload: Dict[str, Any], rollup: Dict[str, Any]) -> 
             qty_cell.number_format = _EXCEL_QTY_FORMAT
             ws.cell(row=row_idx, column=4, value=part.get("partNo") or "").font = _FONT_DEFAULT
             ws.cell(row=row_idx, column=5, value=part.get("partName") or "").font = _FONT_DEFAULT
-            ws.cell(row=row_idx, column=6, value=part.get("rmCode") or "").font = _FONT_DEFAULT
-            part_qty = ws.cell(row=row_idx, column=7, value=float(part.get("qty") or 0))
+            ws.cell(row=row_idx, column=6, value=part.get("category") or "").font = _FONT_DEFAULT
+            ws.cell(row=row_idx, column=7, value=part.get("rmCode") or "").font = _FONT_DEFAULT
+            part_qty = ws.cell(row=row_idx, column=8, value=float(part.get("qty") or 0))
             part_qty.font = _FONT_DEFAULT
             part_qty.number_format = _EXCEL_QTY_FORMAT
             row_idx += 1
@@ -497,50 +641,11 @@ def build_bom_set_excel(set_payload: Dict[str, Any], rollup: Dict[str, Any]) -> 
     ws.cell(row=row_idx + 2, column=2, value=set_payload.get("name") or "").font = _FONT_DEFAULT
 
     ws_parts = wb.create_sheet("Child parts rollup")
-    headers_parts = [
-        "Part No",
-        "Part Name",
-        "Total Qty",
-        "RM per component (Kg)",
-        "Total input RM (Kg)",
-    ]
-    _style_header_row(ws_parts, headers_parts)
-    parts = rollup.get("parts") or []
-    for part_row, part in enumerate(parts, start=2):
-        ws_parts.cell(row=part_row, column=1, value=part.get("partNo") or "").font = _FONT_DEFAULT
-        ws_parts.cell(row=part_row, column=2, value=part.get("partName") or "").font = _FONT_DEFAULT
-        qty_cell = ws_parts.cell(row=part_row, column=3, value=float(part.get("totalQty") or 0))
-        qty_cell.font = _FONT_DEFAULT
-        qty_cell.number_format = _EXCEL_QTY_FORMAT
-        conval = part.get("rmConvalKg")
-        conval_cell = ws_parts.cell(
-            row=part_row,
-            column=4,
-            value=float(conval) if conval is not None else None,
-        )
-        conval_cell.font = _FONT_DEFAULT
-        if conval is not None:
-            conval_cell.number_format = _EXCEL_KG_FORMAT
-        total_rm = part.get("totalInputRmKg")
-        rm_cell = ws_parts.cell(
-            row=part_row,
-            column=5,
-            value=float(total_rm) if total_rm is not None else None,
-        )
-        rm_cell.font = _FONT_DEFAULT
-        if total_rm is not None:
-            rm_cell.number_format = _EXCEL_KG_FORMAT
-    footer_row = len(parts) + 2
-    ws_parts.cell(row=footer_row, column=2, value="Grand total input RM (Kg)").font = _FONT_TOTAL
-    grand_cell = ws_parts.cell(
-        row=footer_row,
-        column=5,
-        value=float(rollup.get("grandTotalInputRmKg") or 0),
+    _write_child_parts_sheet(
+        ws_parts,
+        rollup.get("parts") or [],
+        float(rollup.get("grandTotalInputRmKg") or 0),
     )
-    grand_cell.font = _FONT_TOTAL
-    grand_cell.number_format = _EXCEL_KG_FORMAT
-    _autosize(ws_parts, headers_parts)
-    ws_parts.freeze_panes = "A2"
 
     buffer = io.BytesIO()
     wb.save(buffer)

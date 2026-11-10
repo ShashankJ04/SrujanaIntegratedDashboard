@@ -5,6 +5,8 @@ from __future__ import annotations
 import calendar
 import logging
 import re
+import threading
+import time
 from datetime import date, datetime
 from decimal import Decimal
 from typing import Any, Dict, List, Optional, Tuple
@@ -25,6 +27,13 @@ TOTAL_QTY_COL = "Total Scheduled Qty"
 TOTAL_DISPATCHED_QTY_COL = "Total Dispatched Qty"
 DISPATCHED_PCT_COL = "Dispatched %"
 _DISPATCH_CALENDAR_QUERY_CACHE: Optional[Dict[str, str]] = None
+_DISPATCH_PAYLOAD_CACHE_LOCK = threading.Lock()
+_DISPATCH_PAYLOAD_CACHE: Dict[str, Dict[str, Any]] = {}
+
+
+def clear_dispatch_calendar_payload_cache() -> None:
+    with _DISPATCH_PAYLOAD_CACHE_LOCK:
+        _DISPATCH_PAYLOAD_CACHE.clear()
 
 MONTHLY_ORDER_QUERY_TEMPLATE = """SELECT
   t.partno    AS 'Part No',
@@ -332,26 +341,98 @@ WHERE S.PartNo IS NOT NULL
    OR B.PartNo IS NOT NULL
  ORDER BY AP.co_partno;"""
 
+# Hybrid: own status-7 SD_LOTSIZE, else parent BOM sales_order.INV_QTY (same logic as
+# Hub report a491c9dc…). Calendar binds fromDate/toDate as dd-mm-yyyy.
 DISPATCH_BETWEEN_DATES_QUERY_TEMPLATE = """SELECT
-  CU_Name AS Customer,
-  CO_partNo AS 'Part No',
-  CO_partName AS 'Part Name',
-  CS_PLANTID AS 'Unit',
-  DATE_FORMAT(CS_DATE, '%d-%m-%Y') AS 'Requested Date',
-  CS_QTY AS 'Requested Qty(Nos)',
-  SD_LOTSIZE AS 'Dispatched Qty(Nos)',
-  SD_INVOICE AS 'Invoice Number',
-  DATE_FORMAT(SD_DISPATCHDATE, '%d-%m-%Y') AS 'Invoice Date',
-DS_NAME as 'Status'
-FROM scheduled_customerdispatch
-INNER JOIN scheduled_customer ON SD_CSID = CS_Id
-INNER JOIN customer ON CU_Id = CS_CUSTID
-INNER JOIN schedule_details ON SC_Id = CS_SCID
-INNER JOIN components ON CO_Id = SC_COMPID
-INNER JOIN dispatch_status ON DS_Id = SD_Status
-WHERE SD_Status = 7
- AND CS_DATE BETWEEN STR_TO_DATE({fromDate}, '%d-%m-%Y')
-AND STR_TO_DATE({toDate}, '%d-%m-%Y');"""
+  base.customer AS Customer,
+  base.part_no AS 'Part No',
+  base.part_name AS 'Part Name',
+  base.dispatch_unit AS 'Dispatch Unit',
+  base.requested_date AS 'Requested Date',
+  base.requested_qty AS 'Requested Qty(Nos)',
+  CASE
+    WHEN base.own_disp > 0 THEN base.own_disp
+    ELSE COALESCE(base.bom_attrib, 0)
+  END AS 'Dispatched Qty(Nos)',
+  CASE
+    WHEN base.own_disp > 0 THEN base.invoice_number
+    ELSE NULL
+  END AS 'Invoice Number',
+  CASE
+    WHEN base.own_disp > 0 THEN base.invoice_date
+    ELSE NULL
+  END AS 'Invoice Date',
+  CASE
+    WHEN base.own_disp > 0 THEN COALESCE(base.status_name, 'Not Dispatched')
+    WHEN COALESCE(base.bom_attrib, 0) > 0 THEN 'BOM Dispatched'
+    ELSE COALESCE(base.status_name, 'Not Dispatched')
+  END AS 'Status'
+FROM (
+  SELECT
+    CU_Name AS customer,
+    CO_partNo AS part_no,
+    CO_partName AS part_name,
+    DISPATCH_PLANT_ID AS dispatch_unit,
+    DATE_FORMAT(CS_DATE, '%d-%m-%Y') AS requested_date,
+    CS_QTY AS requested_qty,
+    CASE WHEN SD_STATUS = 7 THEN COALESCE(SD_LOTSIZE, 0) ELSE 0 END AS own_disp,
+    SD_INVOICE AS invoice_number,
+    DATE_FORMAT(SD_DISPATCHDATE, '%d-%m-%Y') AS invoice_date,
+    DS_NAME AS status_name,
+    (
+      SELECT ROUND(
+        so.INV_QTY * COALESCE((
+          SELECT CASE
+                   WHEN bli.PARENT_ITEM_ID = 0 THEN 1
+                   ELSE COALESCE(bli.qty, 1)
+                 END
+          FROM bom b
+          INNER JOIN bom_lin_item bli ON bli.bom_id = b.bom_id
+          WHERE b.is_latest_version = 'Y'
+            AND UPPER(TRIM(b.bom_no)) = UPPER(TRIM(so.BOM_NO))
+            AND UPPER(TRIM(bli.PART_NO)) = UPPER(TRIM(CO_PARTNO))
+          LIMIT 1
+        ), 1),
+        4
+      )
+      FROM sales_order so
+      WHERE so.CATEGORY_ID = 2
+        AND so.CUST_ID = CS_CUSTID
+        AND COALESCE(so.INV_QTY, 0) > 0
+        AND so.SO_DATE BETWEEN STR_TO_DATE({fromDate}, '%d-%m-%Y')
+                          AND STR_TO_DATE({toDate}, '%d-%m-%Y')
+        AND EXISTS (
+          SELECT 1
+          FROM bom b
+          INNER JOIN bom_lin_item bli ON bli.bom_id = b.bom_id
+          WHERE b.is_latest_version = 'Y'
+            AND UPPER(TRIM(b.bom_no)) = UPPER(TRIM(so.BOM_NO))
+            AND UPPER(TRIM(bli.PART_NO)) = UPPER(TRIM(CO_PARTNO))
+        )
+      ORDER BY
+        CASE WHEN so.QTY = CS_QTY THEN 0 ELSE 1 END,
+        so.INV_QTY DESC
+      LIMIT 1
+    ) AS bom_attrib
+  FROM scheduled_customer
+  LEFT JOIN (
+    SELECT
+      sd_csid,
+      SD_INVOICE,
+      SD_DISPATCHDATE,
+      SD_Status,
+      SUM(COALESCE(sd_lotsize, 0)) AS sd_lotsize
+    FROM scheduled_customerdispatch
+    GROUP BY sd_csid, SD_INVOICE, SD_DISPATCHDATE, SD_Status
+  ) disp ON disp.sd_csid = cs_id
+  INNER JOIN customer ON CU_Id = CS_CUSTID
+  INNER JOIN schedule_details ON SC_Id = CS_SCID
+  INNER JOIN components ON CO_Id = SC_COMPID
+  LEFT JOIN dispatch_status ON DS_Id = SD_Status
+  WHERE CS_SCHEDULESTATE IN (1, 2, 3)
+    AND CS_DATE BETWEEN STR_TO_DATE({fromDate}, '%d-%m-%Y')
+                    AND STR_TO_DATE({toDate}, '%d-%m-%Y')
+) base"""
 
 
 def _normalize_part_key(part_no: Any) -> str:
@@ -577,8 +658,14 @@ def _aggregate_dispatch_rows(
 
 
 def _aggregate_dispatch_totals_by_part(rows: List[Dict[str, Any]]) -> Dict[str, float]:
-    """Sum current-month dispatched qty by normalized part key."""
-    out: Dict[str, float] = {}
+    """Month dispatched qty by part.
+
+    Own status-7 lots are summed per (part, customer). BOM-attributed rows stamp
+    the same parent INV_QTY on every matching schedule line, so those use MAX per
+    (part, customer). Per customer, own dispatch wins over BOM attribution.
+    """
+    own_by_pc: Dict[Tuple[str, str], float] = {}
+    bom_by_pc: Dict[Tuple[str, str], float] = {}
     for r in rows:
         pk = _normalize_part_key(
             _first_matching_key(
@@ -603,7 +690,29 @@ def _aggregate_dispatch_totals_by_part(rows: List[Dict[str, Any]]) -> Dict[str, 
                 ),
             )
         )
-        out[pk] = out.get(pk, 0.0) + dq
+        if dq <= 0:
+            continue
+        cust = _normalize_part_key(
+            _first_matching_key(r, ("Customer", "CU_Name", "customer"))
+        )
+        key = (pk, cust)
+        status = str(
+            _first_matching_key(r, ("Status", "status", "DS_NAME")) or ""
+        ).strip()
+        if status.lower() == "bom dispatched":
+            prev = bom_by_pc.get(key, 0.0)
+            if dq > prev:
+                bom_by_pc[key] = dq
+        else:
+            own_by_pc[key] = own_by_pc.get(key, 0.0) + dq
+
+    out: Dict[str, float] = {}
+    for key in set(own_by_pc) | set(bom_by_pc):
+        pk, _cust = key
+        own = own_by_pc.get(key, 0.0)
+        credited = own if own > 0 else bom_by_pc.get(key, 0.0)
+        if credited > 0:
+            out[pk] = out.get(pk, 0.0) + credited
     return out
 
 
@@ -670,6 +779,24 @@ def build_dispatch_calendar_payload(
         raise ValueError("month must be 1–12")
     if year < 1900 or year > 2100:
         raise ValueError("year out of range")
+
+    row_filter_key = (row_filter or "").strip().lower()
+    cache_key = f"{int(year):04d}-{int(month):02d}:{row_filter_key}"
+    try:
+        from flask import current_app
+        cache_seconds = int(
+            current_app.config.get("INVENTORY_BASE_CACHE_SECONDS", 300) or 300
+        )
+    except RuntimeError:
+        cache_seconds = 300
+    if cache_seconds > 0:
+        with _DISPATCH_PAYLOAD_CACHE_LOCK:
+            entry = _DISPATCH_PAYLOAD_CACHE.get(cache_key) or {}
+            cached = entry.get("payload")
+            if cached is not None and (
+                time.monotonic() - float(entry.get("ts") or 0.0)
+            ) < cache_seconds:
+                return dict(cached)
 
     templates = _load_dispatch_calendar_query_templates()
     mo_qt = templates.get(MONTHLY_ORDER_REPORT_ID, "")
@@ -863,11 +990,16 @@ def build_dispatch_calendar_payload(
         "partDayDispatch": part_day_dispatch,
     }
 
-    row_filter_key = (row_filter or "").strip().lower()
     if row_filter_key == "balance":
         _filter_dispatch_balance_rows(result)
         result["rowFilter"] = "balance"
 
+    if cache_seconds > 0:
+        with _DISPATCH_PAYLOAD_CACHE_LOCK:
+            _DISPATCH_PAYLOAD_CACHE[cache_key] = {
+                "ts": time.monotonic(),
+                "payload": dict(result),
+            }
     return result
 
 

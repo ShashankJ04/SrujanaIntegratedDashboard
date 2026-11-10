@@ -88,12 +88,13 @@ const Hub = (() => {
     getDashboardRows(p)   { return this.get(`/api/dashboard-rows?${this.buildQuery(p)}`); },
     refreshDashboard()    { return this.post('/api/dashboard-refresh'); },
     updateBufferConfig(pn, q) { return this.put(`/api/buffer-config/${encodeURIComponent(pn)}`, { buffer_qty: q }); },
-    getReportSummary(month, year) {
+    getReportSummary(month, year, precise) {
       const params = new URLSearchParams();
       if (month != null && year != null) {
         params.set('month', String(month));
         params.set('year', String(year));
       }
+      if (precise) params.set('precise', '1');
       const qs = params.toString();
       return this.get('/api/reports/summary' + (qs ? '?' + qs : ''));
     },
@@ -101,7 +102,11 @@ const Hub = (() => {
     getCompletionBuckets(){ return this.get('/api/reports/completion-buckets'); },
     getTopShortfalls(l)   { return this.get(`/api/reports/top-shortfalls?limit=${l || 20}`); },
     getPendingTreemap(l)  { return this.get(`/api/reports/pending-treemap?limit=${l || 40}`); },
-    getRmChartData(l)     { return this.get(`/api/dashboard/rm-charts?limit=${l || 20}`); },
+    getRmChartData(l, weeks) {
+      const q = new URLSearchParams({ limit: String(l || 20) });
+      if (weeks === false || weeks === 0 || weeks === '0') q.set('weeks', '0');
+      return this.get(`/api/dashboard/rm-charts?${q}`);
+    },
     getDailyProdVsTarget(){ return this.get('/api/dashboard/daily-production-vs-target'); },
   };
 
@@ -179,8 +184,7 @@ const Hub = (() => {
     maintenance: { title: 'Maintenance',     icon: '🔧' },
     'rm-variance':{ title: 'RM Variance',    icon: '📈' },
     'rm-correction':{ title: 'RM Correction', icon: '✏️' },
-    'rm-calculator': { title: 'RM Calculator', icon: '⚖️' },
-    bom:         { title: 'BOM (Bill of Material)', icon: '🧩' },
+    bom:         { title: 'RM & BOM', icon: '🧩' },
     dpr:         { title: 'Daily Production Review',             icon: '📝' },
     'dispatch-calendar': { title: 'Dispatch Calendar', icon: '📅' },
     'production-calendar': { title: 'Production Calendar', icon: '⏱️' },
@@ -208,8 +212,7 @@ const Hub = (() => {
     if (section === 'production-scheduler') return ACCESS.has('scdl');
     if (section === 'laser-welding') return ACCESS.has('lw');
     if (section === 'inventory') return ACCESS.has('rept');
-    if (section === 'rm-calculator') return ACCESS.has('rept');
-    if (section === 'bom') return ACCESS.has('rept');
+    if (section === 'bom' || section === 'rm-calculator') return ACCESS.has('rept');
     if (section === 'rm-variance') return RM_VARIANCE_HUB_ENABLED && ACCESS.has('rm_variance');
     if (section === 'rm-correction') return ACCESS.has('rm_correction') || ACCESS.has('rm_variance');
     if (section === 'reports') return ACCESS.has('rept');
@@ -477,6 +480,9 @@ const Hub = (() => {
   }
 
   async function navigate(section, opts = {}) {
+    if (section === 'rm-calculator') {
+      return navigate('bom', { ...opts, bomTab: opts.bomTab || 'rm' });
+    }
     if (!SECTIONS[section]) section = 'overview';
     if (section === 'component-stock') section = 'overview';
     if (!canAccessSection(section)) section = getDefaultSection();
@@ -536,7 +542,9 @@ const Hub = (() => {
       }
       if (section === 'bom') {
         const bomTab = opts.bomTab || new URLSearchParams(window.location.search).get('bomTab');
-        if (bomTab === 'sets') url += '&bomTab=sets';
+        if (bomTab === 'sets' || bomTab === 'rm') {
+          url += '&bomTab=' + encodeURIComponent(bomTab);
+        }
       }
       if ((section === 'inventory' || section === 'dispatch-calendar' || section === 'reports') && opts.rowFilter) {
         url += '&rowFilter=' + encodeURIComponent(opts.rowFilter);
