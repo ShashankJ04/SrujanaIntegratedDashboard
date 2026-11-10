@@ -1,4 +1,4 @@
-"""RM Calculator API — part lookup and Input RM from quantity × conval."""
+"""RM Calculator API — part lookup, Input RM, and BOM child-part rollup."""
 
 from __future__ import annotations
 
@@ -7,10 +7,19 @@ from typing import Any, Dict, Optional
 
 from flask import Blueprint, jsonify, request, g
 
-from .auth import api_login_required
+from .auth import api_login_required, is_buffer_editor
 from . import rbac
 from .db import fetch_one
 from .models import get_rm_calculator_part_options
+from . import laser_welding as lw
+from .bom_requirements import (
+    build_bom_rollup_excel,
+    build_bom_set_excel,
+    expand_rollup_entries,
+    parse_rollup_lines,
+    rollup_bom_quantities,
+)
+from . import bom_sets as bom_sets_store
 
 rm_calculator_bp = Blueprint("rm_calculator_bp", __name__, url_prefix="/api/rm-calculator")
 
@@ -38,7 +47,19 @@ def _require_rept_access(f):
     return decorated
 
 
-def _part_conval_row(part_no: str) -> Optional[Dict[str, Any]]:
+def _require_sets_edit(f):
+    """BOM set create/update/delete requires Buf+ (edit_buffer)."""
+    @wraps(f)
+    def decorated(*args, **kwargs):
+        if not is_buffer_editor(g.get("current_user")):
+            return jsonify({"error": "Buf+ access is required to edit BOM sets"}), 403
+        return f(*args, **kwargs)
+
+    return decorated
+
+
+def part_conval_row(part_no: str) -> Optional[Dict[str, Any]]:
+    """Shared conval lookup used by single-part calculate and BOM rollup."""
     key = str(part_no or "").strip()
     if not key:
         return None
@@ -77,6 +98,10 @@ def _part_conval_row(part_no: str) -> Optional[Dict[str, Any]]:
     )
 
 
+def _part_conval_row(part_no: str) -> Optional[Dict[str, Any]]:
+    return part_conval_row(part_no)
+
+
 @rm_calculator_bp.get("/parts")
 @_require_rept_access
 def list_parts():
@@ -91,7 +116,7 @@ def calculate():
     if not part_no:
         return jsonify({"error": "partNo is required"}), 400
 
-    row = _part_conval_row(part_no)
+    row = part_conval_row(part_no)
     if not row:
         return jsonify({"error": "Part not found or missing active PPC tool data"}), 404
 
@@ -142,3 +167,217 @@ def calculate():
         }
     )
 
+
+@rm_calculator_bp.get("/bom-customers")
+@_require_rept_access
+def bom_customers():
+    try:
+        rows = lw.get_bom_customers()
+    except Exception as exc:
+        return jsonify({"error": str(exc)}), 500
+    return jsonify({"count": len(rows), "customers": rows})
+
+
+@rm_calculator_bp.get("/boms")
+@_require_rept_access
+def boms():
+    cust_raw = str(request.args.get("custId") or "").strip()
+    cust_id = int(cust_raw) if cust_raw else None
+    try:
+        rows = lw.get_boms(cust_id)
+    except Exception as exc:
+        return jsonify({"error": str(exc)}), 500
+    return jsonify({"count": len(rows), "boms": rows})
+
+
+def _compute_rollup_from_request():
+    data = request.get_json(silent=True) or {}
+    lines, err = parse_rollup_lines(data.get("lines"))
+    if err:
+        return None, (jsonify({"error": err}), 400)
+    try:
+        bom_lines, direct_parts = expand_rollup_entries(lines)
+        payload = rollup_bom_quantities(
+            bom_lines,
+            part_conval_row,
+            direct_parts=direct_parts,
+        )
+    except LookupError as exc:
+        return None, (jsonify({"error": str(exc)}), 404)
+    except ValueError as exc:
+        return None, (jsonify({"error": str(exc)}), 400)
+    except Exception as exc:
+        return None, (jsonify({"error": str(exc)}), 500)
+    return payload, None
+
+
+@rm_calculator_bp.post("/bom-rollup")
+@_require_rept_access
+def bom_rollup():
+    payload, err_response = _compute_rollup_from_request()
+    if err_response is not None:
+        return err_response
+    return jsonify(payload)
+
+
+@rm_calculator_bp.post("/bom-rollup/export")
+@_require_rept_access
+def bom_rollup_export():
+    payload, err_response = _compute_rollup_from_request()
+    if err_response is not None:
+        return err_response
+    try:
+        return build_bom_rollup_excel(payload)
+    except Exception as exc:
+        return jsonify({"error": str(exc)}), 500
+
+
+@rm_calculator_bp.get("/bom-sets")
+@_require_rept_access
+def bom_sets_list():
+    try:
+        rows = bom_sets_store.list_bom_sets()
+    except Exception as exc:
+        return jsonify({"error": str(exc)}), 500
+    return jsonify({"count": len(rows), "sets": rows})
+
+
+@rm_calculator_bp.get("/bom-sets/<int:set_id>/export")
+@_require_rept_access
+def bom_sets_export(set_id: int):
+    try:
+        payload = bom_sets_store.get_bom_set(set_id)
+    except Exception as exc:
+        return jsonify({"error": str(exc)}), 500
+    if not payload:
+        return jsonify({"error": "BOM set not found"}), 404
+    if not payload.get("lines"):
+        return jsonify({"error": "This set has no components to export"}), 400
+    try:
+        bom_lines, direct_parts = expand_rollup_entries(
+            [{"setId": set_id, "quantity": 1}]
+        )
+        rollup = rollup_bom_quantities(
+            bom_lines,
+            part_conval_row,
+            direct_parts=direct_parts,
+        )
+        return build_bom_set_excel(payload, rollup)
+    except LookupError as exc:
+        return jsonify({"error": str(exc)}), 404
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
+    except Exception as exc:
+        return jsonify({"error": str(exc)}), 500
+
+
+@rm_calculator_bp.get("/bom-sets/<int:set_id>")
+@_require_rept_access
+def bom_sets_get(set_id: int):
+    try:
+        payload = bom_sets_store.get_bom_set(set_id)
+    except Exception as exc:
+        return jsonify({"error": str(exc)}), 500
+    if not payload:
+        return jsonify({"error": "BOM set not found"}), 404
+    return jsonify(payload)
+
+
+@rm_calculator_bp.get("/child-parts")
+@_require_rept_access
+def child_parts():
+    query = str(request.args.get("q") or "").strip()
+    if len(query) < 1:
+        return jsonify({"count": 0, "parts": []})
+    cust_raw = str(request.args.get("custId") or "").strip()
+    cust_id = None
+    if cust_raw:
+        try:
+            cust_id = int(cust_raw)
+        except ValueError:
+            return jsonify({"error": "custId is invalid"}), 400
+    try:
+        rows = bom_sets_store.search_child_parts(query, cust_id=cust_id)
+    except Exception as exc:
+        return jsonify({"error": str(exc)}), 500
+    return jsonify({"count": len(rows), "parts": rows})
+
+
+@rm_calculator_bp.get("/boms/<bom_id>/explosion")
+@_require_rept_access
+def bom_explosion(bom_id: str):
+    from .bom_requirements import fetch_latest_bom
+
+    meta = fetch_latest_bom(bom_id)
+    if not meta:
+        return jsonify({"error": "BOM not found or not latest version"}), 404
+    try:
+        parts = bom_sets_store.explode_bom_lines(bom_id, 1)
+    except Exception as exc:
+        return jsonify({"error": str(exc)}), 500
+    return jsonify({**meta, "parts": parts})
+
+
+@rm_calculator_bp.post("/bom-sets")
+@_require_rept_access
+@_require_sets_edit
+def bom_sets_create():
+    data = request.get_json(silent=True) or {}
+    try:
+        payload, err = bom_sets_store.create_bom_set(
+            data.get("custId"),
+            data.get("name"),
+        )
+    except Exception as exc:
+        return jsonify({"error": str(exc)}), 500
+    if err:
+        status = 404 if "not found" in err.lower() else 400
+        return jsonify({"error": err}), status
+    return jsonify(payload), 201
+
+
+@rm_calculator_bp.put("/bom-sets/<int:set_id>")
+@_require_rept_access
+@_require_sets_edit
+def bom_sets_update(set_id: int):
+    data = request.get_json(silent=True) or {}
+    try:
+        payload, err = bom_sets_store.update_bom_set(
+            set_id,
+            data.get("custId"),
+            data.get("name"),
+        )
+    except Exception as exc:
+        return jsonify({"error": str(exc)}), 500
+    if err:
+        status = 404 if "not found" in err.lower() else 400
+        return jsonify({"error": err}), status
+    return jsonify(payload)
+
+
+@rm_calculator_bp.delete("/bom-sets/<int:set_id>")
+@_require_rept_access
+@_require_sets_edit
+def bom_sets_delete(set_id: int):
+    try:
+        ok, err = bom_sets_store.delete_bom_set(set_id)
+    except Exception as exc:
+        return jsonify({"error": str(exc)}), 500
+    if not ok:
+        return jsonify({"error": err or "BOM set not found"}), 404
+    return jsonify({"ok": True})
+
+
+@rm_calculator_bp.put("/bom-sets/<int:set_id>/lines")
+@_require_rept_access
+@_require_sets_edit
+def bom_sets_replace_lines(set_id: int):
+    data = request.get_json(silent=True) or {}
+    try:
+        payload, err = bom_sets_store.replace_bom_set_lines(set_id, data.get("lines"))
+    except Exception as exc:
+        return jsonify({"error": str(exc)}), 500
+    if err:
+        status = 404 if "not found" in err.lower() else 400
+        return jsonify({"error": err}), status
+    return jsonify(payload)

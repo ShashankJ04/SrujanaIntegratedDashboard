@@ -216,7 +216,9 @@ def reports_summary() -> Any:
     if err:
         return jsonify(err[0]), err[1]
 
-    summary = get_report_summary(month=month, year=year)
+    precise_raw = str(request.args.get("precise") or "0").strip().lower()
+    precise = precise_raw in ("1", "true", "yes")
+    summary = get_report_summary(month=month, year=year, precise=precise)
     return jsonify(summary)
 
 
@@ -250,7 +252,9 @@ def reports_pending_treemap() -> Any:
 @api_bp.get("/dashboard/rm-charts")
 def dashboard_rm_charts() -> Any:
     limit = _parse_int("limit", 20)
-    data = get_rm_chart_data(limit=limit)
+    weeks_raw = str(request.args.get("weeks") or "1").strip().lower()
+    include_weeks = weeks_raw not in ("0", "false", "no")
+    data = get_rm_chart_data(limit=limit, include_weeks=include_weeks)
     return jsonify(data)
 
 

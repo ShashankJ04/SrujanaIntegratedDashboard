@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import calendar
 import re
+import threading
+import time
 from typing import Any, Dict, List, Optional, Tuple
 
 from .db import fetch_all
@@ -13,6 +15,9 @@ from .dispatch_calendar import (
     TOTAL_QTY_COL,
     build_dispatch_calendar_payload,
 )
+
+_PROD_DAY_QTY_CACHE_LOCK = threading.Lock()
+_PROD_DAY_QTY_CACHE: Dict[str, Dict[str, Any]] = {}
 
 PLANNED_QTY_COL = "Planned Qty"
 BALANCE_PRODUCTION_COL = "Balance Qty"
@@ -726,12 +731,32 @@ def get_production_kpi(month: int, year: int) -> Dict[str, Any]:
     )
 
 
+def _overview_planned_total(month: int, year: int) -> float:
+    """Planned qty for Overview charts without rebuilding the dispatch calendar."""
+    from datetime import date as date_cls
+
+    from .models import _get_enriched_rows_for_reports
+    from .inventory_snapshot import is_current_inventory_period, load_snapshot_rows
+
+    today = date_cls.today()
+    if is_current_inventory_period(year, month) or (
+        month == today.month and year == today.year
+    ):
+        rows = _get_enriched_rows_for_reports()
+    else:
+        loaded = load_snapshot_rows(year, month)
+        rows = list(loaded) if loaded is not None else _get_enriched_rows_for_reports()
+    return float(
+        sum(max(0.0, float(r.get("production_pending") or 0.0)) for r in rows)
+    )
+
+
 def get_daily_production_vs_target(month: int, year: int) -> Dict[str, Any]:
     """Daily produced qty vs average target (monthly planned production ÷ days in month)."""
     from datetime import date as date_cls
 
-    kpi = get_production_kpi(month, year)
-    planned_total = float(kpi.get("planned") or 0.0)
+    # Avoid build_dispatch_calendar_payload here — Overview only needs planned total + daily produced.
+    planned_total = _overview_planned_total(month, year)
     days_in_month = calendar.monthrange(year, month)[1]
     avg_daily_target = (
         planned_total / days_in_month if planned_total > 0 and days_in_month > 0 else 0.0
@@ -805,6 +830,22 @@ def build_production_calendar_payload(month: int, year: int) -> Dict[str, Any]:
 
 def get_production_day_qty_by_part(month: int, year: int) -> Dict[str, Dict[str, Any]]:
     """Per-part net pending production qty by calendar day (production calendar)."""
+    cache_key = f"{int(year):04d}-{int(month):02d}"
+    try:
+        from flask import current_app
+        cache_seconds = int(
+            current_app.config.get("INVENTORY_BASE_CACHE_SECONDS", 300) or 300
+        )
+    except RuntimeError:
+        cache_seconds = 300
+    now = time.monotonic()
+    if cache_seconds > 0:
+        with _PROD_DAY_QTY_CACHE_LOCK:
+            entry = _PROD_DAY_QTY_CACHE.get(cache_key) or {}
+            cached = entry.get("data")
+            if cached is not None and (now - float(entry.get("ts") or 0.0)) < cache_seconds:
+                return {k: dict(v) for k, v in cached.items()}
+
     payload = build_production_calendar_payload(month, year)
     day_cols = _all_day_cols_for_payload(payload)
     rows = payload.get("rows") or []
@@ -832,4 +873,10 @@ def get_production_day_qty_by_part(month: int, year: int) -> Dict[str, Dict[str,
             "partNo": str(row.get(PART_NO_COL) or "").strip(),
             "days": day_qty,
         }
+    if cache_seconds > 0:
+        with _PROD_DAY_QTY_CACHE_LOCK:
+            _PROD_DAY_QTY_CACHE[cache_key] = {
+                "ts": time.monotonic(),
+                "data": {k: dict(v) for k, v in out.items()},
+            }
     return out

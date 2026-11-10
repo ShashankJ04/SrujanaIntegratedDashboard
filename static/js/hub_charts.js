@@ -369,7 +369,11 @@ const HubCharts = (() => {
       (a, b) => Number(a.rm_shortage_actual) - Number(b.rm_shortage_actual)
     );
     const limited = showAll ? sorted : sorted.slice(0, 15);
-    const useWeekStack = lastRmShortagePeriod === 'month';
+    const hasWeekStack = limited.some((r) => {
+      const wr = r && r.week_shortage_kg;
+      return wr && typeof wr === 'object' && Object.keys(wr).length > 0;
+    });
+    const useWeekStack = lastRmShortagePeriod === 'month' && hasWeekStack;
     const displayVals = limited.map(r => Math.abs(Number(r.rm_shortage_actual) || 0));
     const hovers = limited.map((r) => rmShortageHoverHtml(r, lastRmShortagePeriod));
 
@@ -788,48 +792,58 @@ const HubCharts = (() => {
     }
     if (!window.Plotly) return;
     const phone = isPhoneChart();
-    try {
-      const rmData = await Hub.api.getRmChartData(phone ? 8 : 20);
-      renderRmShortageByMaterial(rmData);
-      renderTopRmRequirement(rmData);
-      renderRmReqVsInward(rmData);
-      renderMaterialMix(rmData);
-      renderStockVsReq(rmData);
-      renderRmUtilized(rmData);
-      renderTopRmBalance(rmData);
-      renderRmShortageActual(rmData);
-    } catch (err) { console.error('RM charts error:', err); }
+    const rmLimit = phone ? 8 : 20;
+    const pvrLimit = phone ? 8 : 15;
+    const treemapLimit = phone ? 8 : 30;
+    const tasks = [
+      Hub.api.getRmChartData(rmLimit, false).then((rmData) => {
+        renderRmShortageByMaterial(rmData);
+        renderTopRmRequirement(rmData);
+        renderRmReqVsInward(rmData);
+        renderMaterialMix(rmData);
+        renderStockVsReq(rmData);
+        renderRmUtilized(rmData);
+        renderTopRmBalance(rmData);
+        renderRmShortageActual(rmData);
+        // Week stack / W1–W5 needs production calendar — do not block first paint.
+        Hub.api.getRmChartData(rmLimit, true).then((full) => {
+          renderRmShortageByMaterial(full);
+          renderTopRmRequirement(full);
+          renderRmReqVsInward(full);
+          renderMaterialMix(full);
+          renderStockVsReq(full);
+          renderRmUtilized(full);
+          renderTopRmBalance(full);
+          renderRmShortageActual(full);
+        }).catch((err) => console.error('RM week charts error:', err));
+      }).catch((err) => console.error('RM charts error:', err)),
 
-    try {
-      const dailyVsTarget = await Hub.api.getDailyProdVsTarget();
-      renderDailyProdVsTarget(dailyVsTarget);
-    } catch (err) { console.error('Daily prod vs target chart error:', err); }
+      Hub.api.getDailyProdVsTarget().then((dailyVsTarget) => {
+        renderDailyProdVsTarget(dailyVsTarget);
+      }).catch((err) => console.error('Daily prod vs target chart error:', err)),
 
-    try {
-      const pvr = await Hub.api.getProductionVsReq(phone ? 8 : 15);
-      renderProductionVsReq(pvr);
-      renderTopPending(pvr); // Restored
-    } catch (err) { console.error('PvR chart error:', err); }
+      Hub.api.getProductionVsReq(pvrLimit).then((pvr) => {
+        renderProductionVsReq(pvr);
+        renderTopPending(pvr);
+      }).catch((err) => console.error('PvR chart error:', err)),
 
-    try {
-      const summary = await Hub.api.getReportSummary();
-      renderPendingExcess(summary); // Restored
-    } catch (err) { console.error('Summary chart error:', err); }
+      Hub.api.getReportSummary().then((summary) => {
+        renderPendingExcess(summary);
+      }).catch((err) => console.error('Summary chart error:', err)),
 
-    try {
-      const cb = await Hub.api.getCompletionBuckets();
-      renderCompletionBuckets(cb);
-    } catch (err) { console.error('Buckets chart error:', err); }
+      Hub.api.getCompletionBuckets().then((cb) => {
+        renderCompletionBuckets(cb);
+      }).catch((err) => console.error('Buckets chart error:', err)),
 
-    try {
-      const tm = await Hub.api.getPendingTreemap(phone ? 8 : 30);
-      renderPendingTreemap(tm);
-    } catch (err) { console.error('Treemap error:', err); }
+      Hub.api.getPendingTreemap(treemapLimit).then((tm) => {
+        renderPendingTreemap(tm);
+      }).catch((err) => console.error('Treemap error:', err)),
 
-    try {
-      const pm = await Hub.api.get('/api/pm/status?mode=all');
-      renderPmDonut(pm);
-    } catch (err) { console.error('PM donut error:', err); }
+      Hub.api.get('/api/pm/status?mode=all').then((pm) => {
+        renderPmDonut(pm);
+      }).catch((err) => console.error('PM donut error:', err)),
+    ];
+    await Promise.all(tasks);
     requestAnimationFrame(() => resizeOverviewCharts());
   }
 

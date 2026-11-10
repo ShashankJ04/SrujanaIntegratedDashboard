@@ -27,7 +27,9 @@ data/Untitled*
 .cursor/
 dashboards.code-workspace
 scripts/
-static/sql/
+
+# Local one-off / scratch SQL only — keep real migrations tracked under static/sql/
+static/sql/temp.sql
 
 # PM date OCR / ML dev (feature branch — not in StableVersion git or PyInstaller exe)
 backend/pm_date_*.py

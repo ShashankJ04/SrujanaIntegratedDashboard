@@ -24,6 +24,7 @@ window.DprPage = (() => {
   let breakdownOperators = [];
   let breakdownOperatorByLabel = new Map();
   let breakdownModalState = null;
+  let breakdownSubmitting = false;
   const DPR_POLL_MS = Number(
     window.DPR_POLL_INTERVAL_MS != null ? window.DPR_POLL_INTERVAL_MS : DPR_POLL_FALLBACK_MS
   );
@@ -478,6 +479,7 @@ window.DprPage = (() => {
     const modal = document.getElementById("dpr-breakdown-modal");
     if (modal) modal.classList.remove("open");
     breakdownModalState = null;
+    breakdownSubmitting = false;
     setBreakdownWarning("");
   }
 
@@ -550,6 +552,7 @@ window.DprPage = (() => {
     if (toolDownInput) toolDownInput.value = "Breakdown";
     if (operatorInput) operatorInput.value = "";
     if (submitBtn) submitBtn.disabled = true;
+    breakdownSubmitting = false;
     setBreakdownWarning("Checking for existing open tooldowns...");
 
     breakdownModalState = {
@@ -2895,21 +2898,32 @@ window.DprPage = (() => {
       if (brCancel) brCancel.addEventListener("click", closeBreakdownModal);
       if (brSubmit) {
         brSubmit.addEventListener("click", async () => {
-          if (!breakdownModalState) return;
-          const issue = (document.getElementById("dpr-breakdown-issue")?.value || "").trim();
-          const priority = document.getElementById("dpr-breakdown-priority")?.value || "Immediate";
-          const toolDown = document.getElementById("dpr-breakdown-tooldown")?.value || "Breakdown";
-          const operatorLabel = (document.getElementById("dpr-breakdown-operator")?.value || "").trim();
-          const operator = breakdownOperatorByLabel.get(operatorLabel);
-          const liveRow = breakdownModalState.row || {};
+          if (!breakdownModalState || breakdownSubmitting) return;
+          const liveRow =
+            pendingRows.find((r) => r.id && r.id === breakdownModalState.dprRowId) ||
+            breakdownModalState.row;
+          if (!hasDprProducedQty(liveRow)) {
+            notify("Enter Produced Qty on this line before raising a tooldown (0 is allowed).", true);
+            return;
+          }
+          const issueInput = document.getElementById("dpr-breakdown-issue");
+          const priorityInput = document.getElementById("dpr-breakdown-priority");
+          const toolDownInput = document.getElementById("dpr-breakdown-tooldown");
+          const operatorInput = document.getElementById("dpr-breakdown-operator");
+          const issue = String(issueInput?.value || "").trim();
           if (!issue) {
             setBreakdownWarning("Describe the issue.");
             return;
           }
+          const priority = String(priorityInput?.value || "Immediate").trim();
+          const toolDown = String(toolDownInput?.value || "Breakdown").trim() || "Breakdown";
+          const operatorLabel = String(operatorInput?.value || "").trim();
+          const operator = breakdownOperatorByLabel.get(operatorLabel);
           if (!operator) {
             setBreakdownWarning("Choose an operator.");
             return;
           }
+          breakdownSubmitting = true;
           brSubmit.disabled = true;
           try {
             const dateVal = document.getElementById("dpr-date")?.value || "";
@@ -2928,6 +2942,7 @@ window.DprPage = (() => {
               dprReviewDate: dateVal || null,
             });
             breakdownModalState = null;
+            breakdownSubmitting = false;
             setBreakdownWarning("");
             setBreakdownModalSuccess(true);
             try {
@@ -2939,6 +2954,7 @@ window.DprPage = (() => {
           } catch (e) {
             console.error(e);
             notify(e.message || "Failed to raise tooldown.", true);
+            breakdownSubmitting = false;
             brSubmit.disabled = false;
           }
         });

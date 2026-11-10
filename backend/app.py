@@ -128,6 +128,28 @@ def create_app() -> Flask:
             "DPR bin card table migration skipped: %s", exc
         )
 
+    try:
+        from .bom_sets import ensure_bom_set_tables
+
+        ensure_bom_set_tables()
+    except Exception as exc:
+        import logging
+
+        logging.getLogger(__name__).warning(
+            "BOM set tables migration skipped: %s", exc
+        )
+
+    try:
+        from .tool_breakdowns_api import ensure_tool_breakdowns_open_unique
+
+        ensure_tool_breakdowns_open_unique()
+    except Exception as exc:
+        import logging
+
+        logging.getLogger(__name__).warning(
+            "Tool breakdowns open-unique migration skipped: %s", exc
+        )
+
     from .api import api_bp
 
     app.register_blueprint(api_bp, url_prefix="/api")
@@ -241,7 +263,7 @@ def create_app() -> Flask:
 
     VALID_SECTIONS = {
         "overview", "production", "inventory", "maintenance",
-        "rm-variance", "rm-correction", "rm-calculator", "reports", "reports-manage",
+        "rm-variance", "rm-correction", "rm-calculator", "bom", "reports", "reports-manage",
         "admin", "dpr",         "dispatch-calendar", "production-calendar", "machine-planning",
         "laser-welding", "production-scheduler",
     }
@@ -282,6 +304,9 @@ def create_app() -> Flask:
             return "Section not found", 404
         if name == "rm-variance" and not RM_VARIANCE_HUB_ENABLED:
             return "Section not found", 404
+        # Legacy deep link: RM Calculator now lives under RM & BOM.
+        if name == "rm-calculator":
+            name = "bom"
 
         # RBAC Check for partials
         from . import rbac
@@ -301,7 +326,7 @@ def create_app() -> Flask:
             "dpr": "rept",  # View access via reports
             "dispatch-calendar": "rept",
             "production-calendar": "rept",
-            "rm-calculator": "rept",
+            "bom": "rept",
             "machine-planning": "rept",
             "production-scheduler": "scdl",
             "laser-welding": "lw",

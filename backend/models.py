@@ -47,11 +47,30 @@ _PULSE_SCHEMA_CACHE: Dict[str, Tuple[float, set]] = {}
 _REPORT_SUMMARY_CACHE_LOCK = threading.Lock()
 # period_key ("YYYY-MM") -> {"ts": float, "summary": dict}
 _REPORT_SUMMARY_CACHE: Dict[str, Dict[str, Any]] = {}
+_YEARLY_PROD_KPI_CACHE_LOCK = threading.Lock()
+_YEARLY_PROD_KPI_CACHE: Dict[str, Dict[str, Any]] = {}
+_RM_CHART_CACHE_LOCK = threading.Lock()
+_RM_CHART_CACHE: Dict[str, Dict[str, Any]] = {}
 
 
 def _clear_reports_summary_cache() -> None:
     with _REPORT_SUMMARY_CACHE_LOCK:
         _REPORT_SUMMARY_CACHE.clear()
+    with _YEARLY_PROD_KPI_CACHE_LOCK:
+        _YEARLY_PROD_KPI_CACHE.clear()
+    with _RM_CHART_CACHE_LOCK:
+        _RM_CHART_CACHE.clear()
+    try:
+        from .dispatch_calendar import clear_dispatch_calendar_payload_cache
+        clear_dispatch_calendar_payload_cache()
+    except Exception:
+        pass
+    try:
+        from . import production_calendar as _pc
+        with _pc._PROD_DAY_QTY_CACHE_LOCK:
+            _pc._PROD_DAY_QTY_CACHE.clear()
+    except Exception:
+        pass
 
 
 def _report_summary_period_key(year: int, month: int) -> str:
@@ -946,13 +965,119 @@ BOM_DISPATCH_REPORT_ID = "44f78950-7e3e-46f2-a278-ba88e0c7d8c9"
 BOM_DISPATCH_PIVOT_REPORT_ID = "97e39414-c6d7-4392-aa6f-1972c41cfc1e"
 
 
+def get_fast_production_month_kpi(month: int, year: int) -> Dict[str, Any]:
+    """Overview-friendly month KPI without the hybrid BOM dispatch SQL.
+
+    Planned / balance / validActual come from ``inventory_report_rows``;
+    produced / scheduled / dispatched use direct month-filtered aggregates.
+    """
+    m = int(month)
+    y = int(year)
+    irr = fetch_one(
+        """
+        SELECT
+            COALESCE(SUM(GREATEST(COALESCE(production_pending, 0), 0)), 0) AS planned,
+            COALESCE(SUM(GREATEST(COALESCE(balance_production_qty, 0), 0)), 0) AS balance,
+            COALESCE(SUM(
+                GREATEST(COALESCE(production_pending, 0), 0)
+                - GREATEST(COALESCE(balance_production_qty, 0), 0)
+            ), 0) AS valid_actual
+        FROM inventory_report_rows
+        WHERE report_month = %s
+          AND report_year = %s
+        """,
+        (m, y),
+    ) or {}
+    produced_row = fetch_one(
+        """
+        SELECT COALESCE(SUM(pd.PD_PRODQTY), 0) AS produced
+        FROM production_details pd
+        INNER JOIN scheduled_production sp ON pd.PD_PSID = sp.PS_ID
+        INNER JOIN schedule_master sm ON sm.SM_Id = sp.PS_SMID
+        WHERE pd.pd_ecsid = 8
+          AND sm.SM_Status = 'S'
+          AND sm.SM_MONTH = %s
+          AND sm.SM_YEAR = %s
+        """,
+        (m, y),
+    ) or {}
+    scheduled_row = fetch_one(
+        """
+        SELECT COALESCE(SUM(sc.CS_QTY), 0) AS scheduled
+        FROM schedule_master sm
+        INNER JOIN schedule_details sd ON sm.SM_ID = sd.SC_SMID
+        INNER JOIN scheduled_customer sc ON sd.SC_ID = sc.CS_SCID
+        WHERE sc.CS_SCHEDULESTATE IN (1, 2, 3)
+          AND sm.SM_MONTH = %s
+          AND sm.SM_YEAR = %s
+        """,
+        (m, y),
+    ) or {}
+    dispatched_row = fetch_one(
+        """
+        SELECT COALESCE(SUM(scd.SD_LOTSIZE), 0) AS dispatched
+        FROM scheduled_customerdispatch scd
+        INNER JOIN scheduled_customer sc ON scd.SD_CSID = sc.CS_Id
+        INNER JOIN schedule_details sd ON sd.SC_ID = sc.CS_SCID
+        INNER JOIN schedule_master sm ON sm.SM_ID = sd.SC_SMID
+        WHERE scd.SD_Status = 7
+          AND sm.SM_MONTH = %s
+          AND sm.SM_YEAR = %s
+        """,
+        (m, y),
+    ) or {}
+    planned = float(irr.get("planned") or 0.0)
+    produced = float(produced_row.get("produced") or 0.0)
+    balance = float(irr.get("balance") or 0.0)
+    valid_actual = float(irr.get("valid_actual") or 0.0)
+    excess = max(0.0, produced - valid_actual)
+    scheduled = float(scheduled_row.get("scheduled") or 0.0)
+    dispatched = float(dispatched_row.get("dispatched") or 0.0)
+    pct: Optional[float] = (
+        round((100.0 * produced / planned), 2) if planned > 0 else None
+    )
+    return {
+        "planned": planned,
+        "produced": produced,
+        "balance": balance,
+        "validActual": valid_actual,
+        "excess": excess,
+        "scheduled": scheduled,
+        "dispatched": dispatched,
+        "pct": pct,
+        "openingStock": 0.0,
+        "precise": False,
+    }
+
+
 def get_yearly_production_month_kpi(month: int, year: int) -> Dict[str, Any]:
     """Month totals using the same SQL shape as the Yearly Production report.
 
     Planned / ValidActual / Excess come from ``inventory_report_rows``;
     Produced from ``production_details`` (pd_ecsid = 8) via schedule month;
-    Scheduled / Dispatched from customer schedule + completed dispatches.
+    Scheduled from customer schedule; Dispatched from status-7 schedule lots,
+    else parent BOM ``sales_order.INV_QTY`` attributed onto child schedule parts.
+
+    Month/year filters are pushed into each subquery so MySQL does not materialize
+    all-history joins before the outer WHERE.
     """
+    m = int(month)
+    y = int(year)
+    cache_key = f"{y:04d}-{m:02d}"
+    try:
+        cache_seconds = int(
+            current_app.config.get("REPORTS_SUMMARY_CACHE_SECONDS", 30) or 30
+        )
+    except RuntimeError:
+        cache_seconds = 30
+    now = time.monotonic()
+    if cache_seconds > 0:
+        with _YEARLY_PROD_KPI_CACHE_LOCK:
+            entry = _YEARLY_PROD_KPI_CACHE.get(cache_key) or {}
+            cached = entry.get("kpi")
+            if cached is not None and (now - float(entry.get("ts") or 0.0)) < cache_seconds:
+                return dict(cached)
+
     row = fetch_one(
         """
         SELECT
@@ -979,13 +1104,79 @@ def get_yearly_production_month_kpi(month: int, year: int) -> Dict[str, Any]:
             LEFT JOIN components c ON sd.sc_compid = c.co_id
         ) sd ON sd.sc_smid = sm.SM_ID
         LEFT JOIN (
-            SELECT cp.CO_PARENTID AS comp, sc_smid AS smid, SUM(SD_LOTSIZE) AS dispqty
-            FROM scheduled_customerdispatch
-            LEFT JOIN scheduled_customer ON SD_CSID = CS_Id
-            LEFT JOIN schedule_details ON SC_Id = CS_SCID
-            LEFT JOIN components cp ON cp.co_id = SC_COMPID
-            WHERE SD_Status = 7
-            GROUP BY cp.CO_PARENTID, sc_smid
+            SELECT
+                parent_compid AS comp,
+                smid,
+                SUM(
+                    CASE
+                        WHEN own_sum > 0 THEN own_sum
+                        ELSE bom_max
+                    END
+                ) AS dispqty
+            FROM (
+                SELECT
+                    line.parent_compid,
+                    line.smid,
+                    line.cust_id,
+                    line.comp_id,
+                    SUM(line.own_disp) AS own_sum,
+                    MAX(COALESCE(line.bom_attrib, 0)) AS bom_max
+                FROM (
+                    SELECT
+                        c.CO_PARENTID AS parent_compid,
+                        sd.SC_SMID AS smid,
+                        sc.CS_CUSTID AS cust_id,
+                        c.CO_ID AS comp_id,
+                        COALESCE(own.own_disp, 0) AS own_disp,
+                        CASE
+                          WHEN COALESCE(own.own_disp, 0) > 0 THEN NULL
+                          ELSE (
+                            SELECT ROUND(so.INV_QTY * COALESCE(bp.qty_factor, 1), 4)
+                            FROM sales_order so
+                            INNER JOIN (
+                              SELECT
+                                UPPER(TRIM(b.bom_no)) AS bom_no_key,
+                                UPPER(TRIM(bli.PART_NO)) AS part_no_key,
+                                CASE
+                                  WHEN bli.PARENT_ITEM_ID = 0 THEN 1
+                                  ELSE COALESCE(bli.qty, 1)
+                                END AS qty_factor
+                              FROM bom b
+                              INNER JOIN bom_lin_item bli ON bli.bom_id = b.bom_id
+                              WHERE b.is_latest_version = 'Y'
+                            ) bp
+                              ON bp.bom_no_key = UPPER(TRIM(so.BOM_NO))
+                             AND bp.part_no_key = UPPER(TRIM(c.CO_PARTNO))
+                            WHERE so.CATEGORY_ID = 2
+                              AND so.CUST_ID = sc.CS_CUSTID
+                              AND COALESCE(so.INV_QTY, 0) > 0
+                              AND MONTH(so.SO_DATE) = smx.SM_MONTH
+                              AND YEAR(so.SO_DATE) = smx.SM_YEAR
+                            ORDER BY
+                                CASE WHEN so.QTY = sc.CS_QTY THEN 0 ELSE 1 END,
+                                so.INV_QTY DESC
+                            LIMIT 1
+                          )
+                        END AS bom_attrib
+                    FROM scheduled_customer sc
+                    INNER JOIN schedule_details sd ON sd.SC_ID = sc.CS_SCID
+                    INNER JOIN components c ON c.CO_ID = sd.SC_COMPID
+                    INNER JOIN schedule_master smx ON smx.SM_ID = sd.SC_SMID
+                    LEFT JOIN (
+                        SELECT
+                            SD_CSID AS cs_id,
+                            SUM(COALESCE(SD_LOTSIZE, 0)) AS own_disp
+                        FROM scheduled_customerdispatch
+                        WHERE SD_Status = 7
+                        GROUP BY SD_CSID
+                    ) own ON own.cs_id = sc.CS_ID
+                    WHERE sc.CS_SCHEDULESTATE IN (1, 2, 3)
+                      AND smx.SM_MONTH = %s
+                      AND smx.SM_YEAR = %s
+                ) line
+                GROUP BY line.parent_compid, line.smid, line.cust_id, line.comp_id
+            ) per_cust_part
+            GROUP BY parent_compid, smid
         ) disp ON disp.smid = sm.SM_ID AND sd.parent_compid = disp.comp
         LEFT JOIN (
             SELECT
@@ -994,6 +1185,9 @@ def get_yearly_production_month_kpi(month: int, year: int) -> Dict[str, Any]:
                 SUM(pd.PD_PRODQTY) AS prodqty
             FROM scheduled_production sp
             JOIN production_details pd ON pd.PD_PSID = sp.PS_ID AND pd.pd_ecsid = 8
+            JOIN schedule_master smp ON smp.SM_ID = sp.PS_SMID
+            WHERE smp.SM_MONTH = %s
+              AND smp.SM_YEAR = %s
             GROUP BY sp.PS_PARENTCOMPID, sp.PS_SMID
         ) pr ON pr.smid = sm.SM_ID AND sd.parent_compid = pr.comp
         LEFT JOIN inventory_report_rows irr
@@ -1010,12 +1204,14 @@ def get_yearly_production_month_kpi(month: int, year: int) -> Dict[str, Any]:
             JOIN scheduled_customer sc ON sd2.SC_ID = sc.CS_SCID
             JOIN components c2 ON sd2.SC_COMPID = c2.CO_ID
             WHERE sc.CS_SCHEDULESTATE IN (1, 2, 3)
+              AND sm2.SM_MONTH = %s
+              AND sm2.SM_YEAR = %s
             GROUP BY sm2.SM_ID, c2.CO_PARENTID
         ) cust ON cust.smid = sm.SM_ID AND cust.comp = sd.parent_compid
         WHERE sm.SM_MONTH = %s
           AND sm.SM_YEAR = %s
         """,
-        (int(month), int(year)),
+        (m, y, m, y, m, y, m, y),
     )
     planned = float((row or {}).get("planned") or 0.0)
     produced = float((row or {}).get("produced") or 0.0)
@@ -1027,7 +1223,7 @@ def get_yearly_production_month_kpi(month: int, year: int) -> Dict[str, Any]:
     pct: Optional[float] = (
         round((100.0 * produced / planned), 2) if planned > 0 else None
     )
-    return {
+    kpi = {
         "planned": planned,
         "produced": produced,
         "balance": balance,
@@ -1038,6 +1234,10 @@ def get_yearly_production_month_kpi(month: int, year: int) -> Dict[str, Any]:
         "pct": pct,
         "openingStock": 0.0,
     }
+    if cache_seconds > 0:
+        with _YEARLY_PROD_KPI_CACHE_LOCK:
+            _YEARLY_PROD_KPI_CACHE[cache_key] = {"ts": time.monotonic(), "kpi": dict(kpi)}
+    return kpi
 
 
 def get_bom_delivery_kpi(month: int, year: int) -> Dict[str, Any]:
@@ -1092,12 +1292,17 @@ def _get_enriched_rows_for_period(month: int, year: int) -> List[Dict[str, Any]]
 def get_report_summary(
     month: Optional[int] = None,
     year: Optional[int] = None,
+    *,
+    precise: bool = False,
 ) -> Dict[str, Any]:
     """High-level KPI metrics for Overview / reports using balance production qty.
 
     Quantity Progress, Dispatch, Parts Progress, and BOM Delivery are scoped to
     the given calendar month (defaults to the current month). YTD KPIs are always
     financial-year-to-date and ignore the month filter.
+
+    ``precise=True`` uses the heavy Yearly Production hybrid-dispatch SQL.
+    Overview first paint should use the fast path (default).
     """
     today = date.today()
     period_month = int(month) if month is not None else today.month
@@ -1109,7 +1314,10 @@ def get_report_summary(
     cache_seconds = int(
         current_app.config.get("REPORTS_SUMMARY_CACHE_SECONDS", 30) or 30
     )
-    period_key = _report_summary_period_key(period_year, period_month)
+    period_key = (
+        _report_summary_period_key(period_year, period_month)
+        + (":precise" if precise else ":fast")
+    )
     now = time.monotonic()
     if cache_seconds > 0:
         with _REPORT_SUMMARY_CACHE_LOCK:
@@ -1196,8 +1404,15 @@ def get_report_summary(
         "pct": None,
     }
     try:
-        production_kpi = get_yearly_production_month_kpi(period_month, period_year)
-        # Quantity Progress Balance Qty / Actual / Excess align with Yearly Production.
+        production_kpi = (
+            get_yearly_production_month_kpi(period_month, period_year)
+            if precise
+            else get_fast_production_month_kpi(period_month, period_year)
+        )
+        if precise:
+            production_kpi = dict(production_kpi)
+            production_kpi["precise"] = True
+        # Quantity Progress Balance Qty / Actual / Excess align with inventory / Yearly Production.
         total_pending = float(production_kpi.get("balance") or 0.0)
         total_produced_qty = float(production_kpi.get("produced") or 0.0)
         total_production_pending = float(production_kpi.get("planned") or 0.0)
@@ -1211,7 +1426,8 @@ def get_report_summary(
         "pct": None,
     }
     try:
-        # Prefer Yearly Production scheduled/dispatched so Overview matches that report.
+        # Prefer Yearly Production scheduled/dispatched (includes hybrid BOM
+        # INV_QTY attribution) so Overview matches that report.
         yp_scheduled = float(production_kpi.get("scheduled") or 0.0)
         yp_dispatched = float(production_kpi.get("dispatched") or 0.0)
         if yp_scheduled > 0 or yp_dispatched > 0:
@@ -1229,6 +1445,7 @@ def get_report_summary(
             from .dispatch_calendar import get_dispatch_kpi
 
             dispatch_kpi = get_dispatch_kpi(period_month, period_year)
+            dispatch_qty_mtd = float(dispatch_kpi.get("dispatched") or 0.0)
     except Exception:
         pass
 
@@ -1535,8 +1752,29 @@ def _week_requirement_breakdown_by_material(
     return {k: dict(v) for k, v in breakdown.items()}
 
 
-def get_rm_chart_data(limit: int = 20) -> Dict[str, Any]:
-    """Return aggregated raw-material chart series from enriched dashboard rows."""
+def get_rm_chart_data(limit: int = 20, include_weeks: bool = True) -> Dict[str, Any]:
+    """Return aggregated raw-material chart series from enriched dashboard rows.
+
+    ``include_weeks=False`` skips the production-calendar rebuild used for W1–W5
+    shortage stacking (often 15s+). Overview loads that in a second request.
+    """
+    limit = max(1, int(limit or 20))
+    include_weeks = bool(include_weeks)
+    try:
+        cache_seconds = int(
+            current_app.config.get("INVENTORY_BASE_CACHE_SECONDS", 300) or 300
+        )
+    except RuntimeError:
+        cache_seconds = 300
+    cache_key = f"rm-charts:{limit}:weeks={1 if include_weeks else 0}"
+    now = time.monotonic()
+    if cache_seconds > 0:
+        with _RM_CHART_CACHE_LOCK:
+            entry = _RM_CHART_CACHE.get(cache_key) or {}
+            cached = entry.get("data")
+            if cached is not None and (now - float(entry.get("ts") or 0.0)) < cache_seconds:
+                return dict(cached)
+
     rows = _get_enriched_rows_for_reports()
     _apply_rm_allocation_metrics(rows)
 
@@ -1641,52 +1879,55 @@ def get_rm_chart_data(limit: int = 20) -> Dict[str, Any]:
     )
     rm_shortage_by_part = rm_shortage_rows[: max(1, min(limit, 15))]
 
-    from datetime import date as _date_cls
-    import calendar as _calendar_mod
-    from .production_calendar import get_production_day_qty_by_part
-
-    today = _date_cls.today()
-    days_in_month = _calendar_mod.monthrange(today.year, today.month)[1]
-    day_qty_by_part = get_production_day_qty_by_part(today.month, today.year)
-    month_req_by_rm = _week_rm_req_by_material(
-        rows,
-        day_qty_by_part,
-        1,
-        days_in_month,
-        days_in_month,
-    )
+    # Month shortage from allocated row totals — no production calendar required.
+    month_req_by_rm: Dict[str, float] = {}
+    for row in rows:
+        key = _rm_material_group_key(row)
+        if key.startswith("__nopart__"):
+            continue
+        month_req_by_rm[key] = float(row.get("total_rm_production_requirement") or 0)
     rm_shortage_by_material = _rm_shortage_by_material_from_req(rows, month_req_by_rm)
-    week_breakdown_by_rm = _week_requirement_breakdown_by_material(
-        rows,
-        day_qty_by_part,
-        days_in_month,
-    )
-    _attach_week_requirement_to_material_items(
-        rm_shortage_by_material,
-        rows,
-        week_breakdown_by_rm,
-    )
-
     rm_shortage_by_material_periods: Dict[str, List[Dict[str, Any]]] = {
         "month": rm_shortage_by_material,
     }
-    for period_key, (day_start, day_end) in RM_SHORTAGE_WEEK_BUCKETS.items():
-        week_req = _week_rm_req_by_material(
+    weeks_ready = False
+
+    if include_weeks:
+        from datetime import date as _date_cls
+        import calendar as _calendar_mod
+        from .production_calendar import get_production_day_qty_by_part
+
+        today = _date_cls.today()
+        days_in_month = _calendar_mod.monthrange(today.year, today.month)[1]
+        day_qty_by_part = get_production_day_qty_by_part(today.month, today.year)
+        week_breakdown_by_rm = _week_requirement_breakdown_by_material(
             rows,
             day_qty_by_part,
-            day_start,
-            day_end,
             days_in_month,
         )
-        week_items = _rm_shortage_by_material_from_req(rows, week_req)
         _attach_week_requirement_to_material_items(
-            week_items,
+            rm_shortage_by_material,
             rows,
             week_breakdown_by_rm,
         )
-        rm_shortage_by_material_periods[period_key] = week_items
+        for period_key, (day_start, day_end) in RM_SHORTAGE_WEEK_BUCKETS.items():
+            week_req = _week_rm_req_by_material(
+                rows,
+                day_qty_by_part,
+                day_start,
+                day_end,
+                days_in_month,
+            )
+            week_items = _rm_shortage_by_material_from_req(rows, week_req)
+            _attach_week_requirement_to_material_items(
+                week_items,
+                rows,
+                week_breakdown_by_rm,
+            )
+            rm_shortage_by_material_periods[period_key] = week_items
+        weeks_ready = True
 
-    return {
+    payload = {
         "top_rm_parts": top_rm,
         "material_mix": {"labels": mat_labels, "values": mat_values},
         "material_stock_vs_req": material_stock_vs_req,
@@ -1698,7 +1939,12 @@ def get_rm_chart_data(limit: int = 20) -> Dict[str, Any]:
         "rm_shortage_by_part": rm_shortage_by_part,
         "rm_shortage_by_material": rm_shortage_by_material,
         "rm_shortage_by_material_periods": rm_shortage_by_material_periods,
+        "weeksReady": weeks_ready,
     }
+    if cache_seconds > 0:
+        with _RM_CHART_CACHE_LOCK:
+            _RM_CHART_CACHE[cache_key] = {"ts": time.monotonic(), "data": dict(payload)}
+    return payload
 
 
 # ══════════════════════════════════════════════════════════════════════════
