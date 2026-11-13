@@ -3496,13 +3496,13 @@ a.ti-monitor-metric-stack-link:focus-visible {
 }
 
 .ti-dpr-toolbar {
-  display: flex;
+  display: grid;
+  grid-template-columns: auto minmax(220px, 1fr) auto;
   align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 8px 12px;
+  gap: 8px 14px;
   margin-bottom: 0;
   flex-shrink: 0;
+  width: 100%;
 }
 
 .ti-dpr-toolbar-left {
@@ -3510,6 +3510,7 @@ a.ti-monitor-metric-stack-link:focus-visible {
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
+  min-width: 0;
 }
 
 .ti-dpr-toolbar-right {
@@ -3519,6 +3520,21 @@ a.ti-monitor-metric-stack-link:focus-visible {
   flex-wrap: wrap;
   gap: 8px 14px;
   min-width: 0;
+}
+
+.ti-dpr-toolbar > .ti-dpr-shift-breakdown {
+  width: 100%;
+  min-width: 0;
+}
+
+@media (max-width: 1280px) {
+  .ti-dpr-toolbar {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .ti-dpr-toolbar > .ti-dpr-shift-breakdown {
+    grid-column: 1 / -1;
+  }
 }
 
 .ti-dpr-date-label {
@@ -3654,35 +3670,39 @@ a.ti-monitor-metric-stack-link:focus-visible {
 }
 
 .m-dpr-res-grid {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px 14px;
   flex: 1;
-  justify-content: center;
+  align-items: center;
+  min-width: 0;
+  width: 100%;
 }
 
 .m-dpr-res {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 4px;
   min-width: 0;
 }
 
 .m-dpr-res__label {
   font-size: 11px;
   font-weight: 700;
-  letter-spacing: 0.03em;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--ti-text-dim);
+  line-height: 1.2;
 }
 
 .m-dpr-res__value {
-  font-size: 16px;
+  font-size: 17px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   color: var(--ti-text-bright);
-  line-height: 1.1;
+  line-height: 1.15;
 }
 
 .m-dpr-res__edit {
@@ -3696,10 +3716,11 @@ a.ti-monitor-metric-stack-link:focus-visible {
   flex-direction: column;
   gap: 2px;
   margin: 0;
+  min-width: 0;
 }
 
 .m-dpr-res__field span {
-  font-size: 9px;
+  font-size: 10px;
   font-weight: 700;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -3726,24 +3747,20 @@ a.ti-monitor-metric-stack-link:focus-visible {
   line-height: 1.15;
 }
 
-/* With sidebar open / medium widths: monthly on its own row so 4 metrics stay one line */
-@media (max-width: 1600px) {
+/* Keep Today | This month | Yesterday on one row; only stack on very narrow desktop */
+@media (min-width: 769px) and (max-width: 1100px) {
   .ti-dpr-kpi-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr) minmax(0, 1fr);
   }
 
-  .ti-dpr-kpi-card--monthly {
-    grid-column: 1 / -1;
+  .ti-dpr-kpi-row--monthly .ti-dpr-kpi-value {
+    font-size: clamp(13px, 1.1vw, 16px);
   }
 }
 
-@media (min-width: 769px) and (max-width: 900px) {
+@media (min-width: 769px) and (max-width: 820px) {
   .ti-dpr-kpi-grid {
     grid-template-columns: 1fr;
-  }
-
-  .ti-dpr-kpi-card--monthly {
-    grid-column: auto;
   }
 
   .ti-dpr-kpi-row {
@@ -3796,30 +3813,42 @@ a.ti-monitor-metric-stack-link:focus-visible {
   color: var(--ti-danger, #ef4444) !important;
 }
 
-/* Context strip — resources + bottlenecks share row height (no gap under Resources) */
+/* Context strip — Floor first, then Bottlenecks (closer share of width) */
 .ti-dpr-board-row {
   display: grid;
-  grid-template-columns: max-content minmax(0, 1fr);
+  grid-template-columns: minmax(320px, 1.05fr) minmax(0, 1.2fr);
   gap: 6px;
   margin-bottom: 0;
   flex-shrink: 0;
   align-items: stretch;
+  width: 100%;
 }
 
 @media (max-width: 1100px) {
   .ti-dpr-board-row {
     grid-template-columns: 1fr;
   }
+
+  .m-dpr-res-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .m-dpr-res {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
 }
 
 .ti-dpr-board-card {
-  padding: 8px 12px;
+  padding: 10px 14px;
   display: flex;
-  flex-direction: row;
-  align-items: center;
-  gap: 10px;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: center;
+  gap: 8px;
   height: 100%;
-  min-height: 0;
+  min-height: 72px;
   box-sizing: border-box;
 }
 
@@ -3828,11 +3857,13 @@ a.ti-monitor-metric-stack-link:focus-visible {
   flex-shrink: 0;
   white-space: nowrap;
   padding-top: 0;
+  font-size: 11px;
 }
 
 .ti-dpr-board-card--compact {
-  width: max-content;
-  max-width: 100%;
+  width: auto;
+  max-width: none;
+  min-width: 0;
   align-self: stretch;
 }
 
@@ -3865,14 +3896,15 @@ a.ti-monitor-metric-stack-link:focus-visible {
 .ti-dpr-board-card--wide .ti-dpr-bottleneck-input {
   width: 100%;
   resize: vertical;
-  min-height: 48px;
-  max-height: 96px;
+  min-height: 40px;
+  max-height: 72px;
   padding: 6px 8px !important;
-  font-size: 12px !important;
+  font-size: 13px !important;
+  line-height: 1.35;
 }
 
 .ti-dpr-board-card--compact .ti-dpr-kpi-title {
-  font-size: 10px;
+  font-size: 11px;
   margin: 0;
 }
 
@@ -3890,14 +3922,16 @@ a.ti-monitor-metric-stack-link:focus-visible {
 }
 
 .ti-dpr-board-card--compact .ti-dpr-board-value {
-  font-size: 16px;
+  font-size: 18px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   line-height: 1.1;
 }
 
 .ti-dpr-board-card--compact .ti-dpr-mini-input {
+  width: 64px !important;
   font-size: 14px !important;
+  min-height: 28px;
 }
 
 .ti-dpr-board-lines {
@@ -4004,13 +4038,7 @@ a.ti-monitor-metric-stack-link:focus-visible {
 
 @media (max-width: 1100px) {
   .ti-dpr-board-card {
-    flex-wrap: wrap;
-    align-items: flex-start;
     height: auto;
-  }
-
-  .ti-dpr-board-card .ti-dpr-kpi-title {
-    width: 100%;
   }
 
   .ti-dpr-board-card--compact .ti-dpr-board-lines {
@@ -4161,6 +4189,50 @@ a.ti-monitor-metric-stack-link:focus-visible {
 
 .ti-dpr-input-text {
   width: 140px;
+}
+
+/* Shift column — keep header pin padding like other cols; chips stay one row by default */
+.ti-dpr-table th[data-col-name="shift"],
+.ti-dpr-table-wrap .data-table th[data-col-name="shift"] {
+  width: 180px;
+  min-width: 180px;
+  max-width: 240px;
+  vertical-align: bottom;
+  /* same left padding as other headers so label clears the pin */
+  padding-left: 30px;
+}
+
+.ti-dpr-table td[data-col-name="shift"],
+.ti-dpr-table-wrap .data-table td[data-col-name="shift"] {
+  width: 180px;
+  min-width: 180px;
+  max-width: 240px;
+  vertical-align: middle;
+  padding-left: 8px;
+  padding-right: 8px;
+  container-type: inline-size;
+  container-name: dpr-shift;
+}
+
+/* Narrow shift col: 2×2 with tiny chips so row height stays near a single chip row */
+@container dpr-shift (max-width: 160px) {
+  .ti-dpr-shift-multi {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 2px;
+    width: 100%;
+    max-width: 100%;
+  }
+
+  .ti-dpr-shift-multi .ti-dpr-shift-chip {
+    min-height: 12px;
+    height: 12px;
+    width: 100%;
+    padding: 0 2px;
+    font-size: 8px;
+    border-radius: 999px;
+    line-height: 1;
+  }
 }
 
 /* Action column */

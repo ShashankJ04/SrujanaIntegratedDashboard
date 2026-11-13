@@ -2857,6 +2857,122 @@ def _dpr_row_created_sort_key(created_at: Any, row_id: Any) -> Tuple[int, int]:
     return (ts, rid)
 
 
+DPR_SHIFT_CODES = ("1", "2", "3", "G")
+
+DPR_SHIFTS: Tuple[Dict[str, Any], ...] = (
+    {"code": "1", "label": "1st Shift", "window": "6:00–14:00"},
+    {"code": "2", "label": "2nd Shift", "window": "14:00–22:00"},
+    {"code": "3", "label": "3rd Shift", "window": "22:00–06:00"},
+    {"code": "G", "label": "General", "window": "09:00–17:30"},
+)
+
+
+def normalize_shift_code(raw: Any, *, required: bool = False) -> str:
+    """Return a catalog shift code. Missing values become 1st unless required."""
+    code = str(raw or "").strip().upper()
+    if code in DPR_SHIFT_CODES:
+        return code
+    if not code and not required:
+        return "1"
+    raise ValueError("Invalid shift")
+
+
+def shift_label(code: str) -> str:
+    for item in DPR_SHIFTS:
+        if item["code"] == code:
+            return str(item["label"])
+    return code
+
+
+def current_shift_context(now: Optional[datetime] = None) -> Dict[str, str]:
+    """Live shift and the review date that owns it.
+
+    3rd shift after midnight still belongs to the previous calendar date
+    (the shift start date). General (09:00–17:30) wins over 1st/2nd whenever
+    those windows overlap.
+    """
+    moment = now or datetime.now()
+    minutes = moment.hour * 60 + moment.minute
+    gen_start = 9 * 60
+    gen_end = 17 * 60 + 30
+
+    if minutes < 6 * 60:
+        owned = moment.date() - timedelta(days=1)
+        code = "3"
+    elif gen_start <= minutes < gen_end:
+        # Overlaps 1st (–14:00) and 2nd (14:00–); Gen takes preference.
+        owned = moment.date()
+        code = "G"
+    elif minutes < 14 * 60:
+        # 06:00–09:00 — 1st only (before Gen starts)
+        owned = moment.date()
+        code = "1"
+    elif minutes < 22 * 60:
+        # 17:30–22:00 — 2nd only (after Gen ends)
+        owned = moment.date()
+        code = "2"
+    else:
+        owned = moment.date()
+        code = "3"
+    return {"reviewDate": owned.isoformat(), "shiftCode": code}
+
+
+def ensure_dpr_shift_code() -> None:
+    """Add shift_code and unique (date, machine, part, shift). Legacy rows → 1st."""
+    row = fetch_one(
+        """
+        SELECT COUNT(*) AS c
+        FROM information_schema.COLUMNS
+        WHERE TABLE_SCHEMA = DATABASE()
+          AND TABLE_NAME = 'dpr_daily_review'
+          AND COLUMN_NAME = 'shift_code'
+        """
+    )
+    if not row or int(row.get("c") or 0) == 0:
+        execute(
+            "ALTER TABLE dpr_daily_review ADD COLUMN shift_code CHAR(1) NULL AFTER part_no"
+        )
+    execute(
+        "UPDATE dpr_daily_review SET shift_code = '1' WHERE shift_code IS NULL OR shift_code = ''"
+    )
+    execute(
+        "ALTER TABLE dpr_daily_review MODIFY shift_code CHAR(1) NOT NULL DEFAULT '1'"
+    )
+
+    stats = fetch_all(
+        """
+        SELECT INDEX_NAME, NON_UNIQUE, SEQ_IN_INDEX, COLUMN_NAME
+        FROM information_schema.STATISTICS
+        WHERE TABLE_SCHEMA = DATABASE()
+          AND TABLE_NAME = 'dpr_daily_review'
+        """
+    )
+    grouped: Dict[str, Dict[str, Any]] = {}
+    for stat in stats:
+        name = str(stat.get("INDEX_NAME") or "")
+        bucket = grouped.setdefault(
+            name, {"unique": int(stat.get("NON_UNIQUE") or 0) == 0, "cols": []}
+        )
+        bucket["cols"].append((int(stat.get("SEQ_IN_INDEX") or 0), str(stat.get("COLUMN_NAME") or "")))
+
+    target = ["review_date", "machine_id", "part_no", "shift_code"]
+    has_target = False
+    for name, info in grouped.items():
+        cols = [col for _, col in sorted(info["cols"], key=lambda pair: pair[0])]
+        if info["unique"] and cols == target:
+            has_target = True
+        if name == "PRIMARY" or not info["unique"] or "shift_code" in cols:
+            continue
+        if {"review_date", "machine_id", "part_no"}.issubset(set(cols)):
+            execute(f"ALTER TABLE dpr_daily_review DROP INDEX `{name}`")
+    if not has_target:
+        execute(
+            "ALTER TABLE dpr_daily_review "
+            "ADD UNIQUE KEY uq_dpr_date_machine_part_shift "
+            "(review_date, machine_id, part_no, shift_code)"
+        )
+
+
 def ensure_dpr_tool_no_column() -> None:
     """Add tool_no to dpr_daily_review so selected tool survives reload/save."""
     row = fetch_one(
@@ -2891,15 +3007,19 @@ def _dpr_resolve_stored_tool_no(part_no: str, stored_tool_no: Optional[str]) -> 
     return None
 
 
-def list_dpr_rows(review_date: str) -> List[Dict[str, Any]]:
+def list_dpr_rows(review_date: str, shift_code: Optional[str] = None) -> List[Dict[str, Any]]:
     """Load DPR rows for a date; tool/strokes/RM derived from part + planned qty."""
     sql = """
-        SELECT id, review_date, machine_id, op_id, part_no, tool_no, planned_qty, produced_qty, remarks,
+        SELECT id, review_date, machine_id, op_id, part_no, shift_code, tool_no, planned_qty, produced_qty, remarks,
                created_by, updated_by, created_at, updated_at
         FROM dpr_daily_review
         WHERE review_date = %s
     """
-    rows = fetch_all(sql, (review_date,))
+    params: List[Any] = [review_date]
+    if shift_code:
+        sql += " AND shift_code = %s"
+        params.append(normalize_shift_code(shift_code, required=True))
+    rows = fetch_all(sql, tuple(params))
     part_nos = [str(r["part_no"]) for r in rows]
     names = _dpr_part_name_map(part_nos)
     machines = {m["id"]: m["label"] for m in get_dpr_machine_options()}
@@ -2916,6 +3036,7 @@ def list_dpr_rows(review_date: str) -> List[Dict[str, Any]]:
         op_id = None if op_raw is None else int(op_raw)
         op_key = str(op_id) if op_id is not None else ""
         pno = str(r.get("part_no") or "").strip()
+        shift = normalize_shift_code(r.get("shift_code"))
         rd = r.get("review_date")
         if hasattr(rd, "isoformat"):
             review_date_str = rd.isoformat()
@@ -2948,6 +3069,8 @@ def list_dpr_rows(review_date: str) -> List[Dict[str, Any]]:
                 "operatorId": op_id,
                 "operatorLabel": operators.get(op_key, "") if op_id is not None else "",
                 "partNo": pno,
+                "shiftCode": shift,
+                "shiftLabel": shift_label(shift),
                 "partName": names.get(pno, ""),
                 "plannedQty": pq,
                 "producedQty": produced_val,
@@ -2969,13 +3092,18 @@ def list_dpr_rows(review_date: str) -> List[Dict[str, Any]]:
         key=lambda r: (
             str(r.get("machineLabel") or "").strip().lower(),
             str(r.get("machineId") or "").strip().lower(),
+            str(r.get("shiftCode") or ""),
             _dpr_row_created_sort_key(r.get("createdAt"), r.get("id")),
         )
     )
     return enriched
 
 
-def get_machine_dpr_payload(qr_token: str, review_date: str) -> Optional[Dict[str, Any]]:
+def get_machine_dpr_payload(
+    qr_token: str,
+    review_date: str,
+    shift_code: Optional[str] = None,
+) -> Optional[Dict[str, Any]]:
     """Shop-floor Machine DPR JSON: rows for one machine on a date (from QR token)."""
     row = fetch_dpr_machine_by_qr_token(qr_token)
     if not row:
@@ -2985,6 +3113,14 @@ def get_machine_dpr_payload(qr_token: str, review_date: str) -> Optional[Dict[st
     label = machines.get(mid, mid)
     all_rows = list_dpr_rows(review_date)
     machine_rows = [r for r in all_rows if str(r.get("machineId") or "").strip() == mid]
+    day_planned = sum(float(r.get("plannedQty") or 0) for r in machine_rows)
+    day_produced = sum(
+        0.0 if r.get("producedQty") is None else float(r.get("producedQty") or 0)
+        for r in machine_rows
+    )
+    active_shift = normalize_shift_code(shift_code, required=True) if shift_code else ""
+    if active_shift:
+        machine_rows = [r for r in machine_rows if str(r.get("shiftCode") or "") == active_shift]
     machine_rows.sort(
         key=lambda r: _dpr_row_created_sort_key(r.get("createdAt"), r.get("id"))
     )
@@ -3011,6 +3147,8 @@ def get_machine_dpr_payload(qr_token: str, review_date: str) -> Optional[Dict[st
                 "id": r["id"],
                 "partName": r.get("partName") or "",
                 "partNo": r.get("partNo") or "",
+                "shiftCode": r.get("shiftCode") or "1",
+                "shiftLabel": r.get("shiftLabel") or "",
                 "operatorId": r.get("operatorId"),
                 "operatorLabel": r.get("operatorLabel") or "",
                 "plannedQty": r.get("plannedQty"),
@@ -3023,11 +3161,18 @@ def get_machine_dpr_payload(qr_token: str, review_date: str) -> Optional[Dict[st
                 "remarks": r.get("remarks") or "",
             }
         )
+    live = current_shift_context()
     return {
         "date": review_date,
         "machineId": mid,
         "machineLabel": label,
         "latestDate": latest_date,
+        "shift": active_shift,
+        "shifts": list(DPR_SHIFTS),
+        "currentShift": live["shiftCode"],
+        "currentReviewDate": live["reviewDate"],
+        "dayPlanned": day_planned,
+        "dayProduced": day_produced,
         "machines": list_dpr_machine_pages(),
         "rows": out_rows,
     }
@@ -3045,13 +3190,14 @@ def upsert_dpr_row(
     op_id: Optional[int] = None,
     tool_no: Optional[str] = None,
     update_tool_no: bool = False,
+    shift_code: Optional[str] = None,
 ) -> int:
     """Insert or update a DPR row. Returns row id."""
     machine_id = str(machine_id or "").strip()
     part_no = str(part_no or "").strip()
+    shift = normalize_shift_code(shift_code, required=shift_code not in (None, ""))
     if not machine_id or not part_no:
         raise ValueError("machine_id and part_no are required")
-
     tool_no_val: Optional[str] = None
     if update_tool_no:
         tool_no_val = str(tool_no or "").strip() or None
@@ -3062,10 +3208,53 @@ def upsert_dpr_row(
                 raise ValueError("Selected tool is not active for this part")
 
     if row_id:
+        clash = fetch_one(
+            """
+            SELECT id FROM dpr_daily_review
+            WHERE review_date = %s AND machine_id = %s AND part_no = %s AND shift_code = %s
+              AND id <> %s
+            LIMIT 1
+            """,
+            (review_date, machine_id, part_no, shift, row_id),
+        )
+        if clash:
+            # Shift move landed on an orphan duplicate — keep the existing shift row, drop ours.
+            keep_id = int(clash["id"])
+            if update_tool_no:
+                execute(
+                    """
+                    UPDATE dpr_daily_review
+                    SET op_id = %s, tool_no = %s, planned_qty = %s, produced_qty = %s,
+                        remarks = %s, updated_by = %s
+                    WHERE id = %s
+                    """,
+                    (
+                        op_id,
+                        tool_no_val,
+                        planned_qty,
+                        produced_qty,
+                        remarks or "",
+                        updated_by,
+                        keep_id,
+                    ),
+                )
+            else:
+                execute(
+                    """
+                    UPDATE dpr_daily_review
+                    SET op_id = %s, planned_qty = %s, produced_qty = %s,
+                        remarks = %s, updated_by = %s
+                    WHERE id = %s
+                    """,
+                    (op_id, planned_qty, produced_qty, remarks or "", updated_by, keep_id),
+                )
+            execute("DELETE FROM dpr_daily_review WHERE id = %s", (row_id,))
+            return keep_id
+
         if update_tool_no:
             sql = """
                 UPDATE dpr_daily_review
-                SET review_date = %s, machine_id = %s, op_id = %s, part_no = %s, tool_no = %s,
+                SET review_date = %s, machine_id = %s, op_id = %s, part_no = %s, shift_code = %s, tool_no = %s,
                     planned_qty = %s, produced_qty = %s, remarks = %s, updated_by = %s
                 WHERE id = %s
             """
@@ -3076,6 +3265,7 @@ def upsert_dpr_row(
                     machine_id,
                     op_id,
                     part_no,
+                    shift,
                     tool_no_val,
                     planned_qty,
                     produced_qty,
@@ -3087,7 +3277,7 @@ def upsert_dpr_row(
         else:
             sql = """
                 UPDATE dpr_daily_review
-                SET review_date = %s, machine_id = %s, op_id = %s, part_no = %s,
+                SET review_date = %s, machine_id = %s, op_id = %s, part_no = %s, shift_code = %s,
                     planned_qty = %s, produced_qty = %s, remarks = %s, updated_by = %s
                 WHERE id = %s
             """
@@ -3098,6 +3288,7 @@ def upsert_dpr_row(
                     machine_id,
                     op_id,
                     part_no,
+                    shift,
                     planned_qty,
                     produced_qty,
                     remarks or "",
@@ -3106,14 +3297,14 @@ def upsert_dpr_row(
                 ),
             )
         one = fetch_one("SELECT id FROM dpr_daily_review WHERE id = %s", (row_id,))
-        if not one:
-            raise ValueError("Row not found")
-        return int(row_id)
+        if one:
+            return int(row_id)
+        # Stale id after a shift switch — fall through to insert / upsert by unique key.
 
     sql = """
         INSERT INTO dpr_daily_review
-            (review_date, machine_id, op_id, part_no, tool_no, planned_qty, produced_qty, remarks, created_by, updated_by)
-        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+            (review_date, machine_id, op_id, part_no, shift_code, tool_no, planned_qty, produced_qty, remarks, created_by, updated_by)
+        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
         ON DUPLICATE KEY UPDATE
             op_id = VALUES(op_id),
             tool_no = COALESCE(VALUES(tool_no), tool_no),
@@ -3129,6 +3320,7 @@ def upsert_dpr_row(
             machine_id,
             op_id,
             part_no,
+            shift,
             tool_no_val if update_tool_no else None,
             planned_qty,
             produced_qty,
@@ -3140,10 +3332,10 @@ def upsert_dpr_row(
     found = fetch_one(
         """
         SELECT id FROM dpr_daily_review
-        WHERE review_date = %s AND machine_id = %s AND part_no = %s
+        WHERE review_date = %s AND machine_id = %s AND part_no = %s AND shift_code = %s
         LIMIT 1
         """,
-        (review_date, machine_id, part_no),
+        (review_date, machine_id, part_no, shift),
     )
     if not found:
         raise RuntimeError("Failed to resolve row id after save")
@@ -3193,10 +3385,22 @@ def get_dpr_summary(review_date: str) -> Dict[str, Any]:
         WHERE review_date = %s
           AND COALESCE(planned_qty, 0) > 0
     """
+    sql_by_shift = """
+        SELECT
+            shift_code,
+            COALESCE(SUM(planned_qty), 0) AS planned,
+            COALESCE(SUM(IFNULL(produced_qty, 0)), 0) AS produced,
+            COUNT(*) AS line_count,
+            COUNT(DISTINCT CASE WHEN COALESCE(planned_qty, 0) > 0 THEN machine_id END) AS machines
+        FROM dpr_daily_review
+        WHERE review_date = %s
+        GROUP BY shift_code
+    """
 
     day_row = fetch_one(sql_day, (d,))
     last_day_row = fetch_one(sql_last_day, (d,))
     planned_machines_row = fetch_one(sql_planned_machines, (d,))
+    shift_rows = fetch_all(sql_by_shift, (d,))
 
     def pack(row):
         if not row:
@@ -3221,16 +3425,22 @@ def get_dpr_summary(review_date: str) -> Dict[str, Any]:
         "pct": None,
     }
     try:
-        from .production_calendar import get_production_kpi
-
-        production_kpi = get_production_kpi(m, y)
+        # Fast path: inventory_report_rows + month production aggregates.
+        # Avoid get_production_kpi → build_dispatch_calendar_payload (~5s cold).
+        production_kpi = get_fast_production_month_kpi(m, y)
         monthly_planned = float(production_kpi.get("planned") or 0)
         monthly_produced = float(production_kpi.get("produced") or 0)
+        monthly_balance = float(production_kpi.get("balance") or 0)
         # Same formula as Overview Quantity Progress (mon-qty-pct):
         # (planned - balance_production_qty) / planned * 100
-        monthly_balance = float(production_kpi.get("balance") or 0)
-        monthly_actual_produced = round(monthly_planned - monthly_balance, 4)
-        monthly_excess_production = round(monthly_produced - monthly_actual_produced, 4)
+        if production_kpi.get("validActual") is not None:
+            monthly_actual_produced = round(float(production_kpi.get("validActual") or 0), 4)
+        else:
+            monthly_actual_produced = round(monthly_planned - monthly_balance, 4)
+        if production_kpi.get("excess") is not None:
+            monthly_excess_production = round(float(production_kpi.get("excess") or 0), 4)
+        else:
+            monthly_excess_production = round(monthly_produced - monthly_actual_produced, 4)
         monthly_pct = (
             round((100.0 * monthly_actual_produced / monthly_planned), 2)
             if monthly_planned > 0
@@ -3304,7 +3514,27 @@ def get_dpr_summary(review_date: str) -> Dict[str, Any]:
         "operatorActual": snap_row.get("operator_actual"),
         "bottleneckPending": (snap_row.get("bottleneck_pending") or "") or "",
         "activeToolBreakdowns": active_tool_breakdowns,
+        "byShift": _dpr_by_shift(shift_rows),
+        "shifts": list(DPR_SHIFTS),
+        "currentShift": current_shift_context()["shiftCode"],
+        "currentReviewDate": current_shift_context()["reviewDate"],
     }
+
+
+def _dpr_by_shift(rows: List[Dict[str, Any]]) -> Dict[str, Dict[str, Any]]:
+    packed: Dict[str, Dict[str, Any]] = {
+        code: {"planned": 0.0, "produced": 0.0, "lines": 0, "machines": 0}
+        for code in DPR_SHIFT_CODES
+    }
+    for row in rows or []:
+        code = normalize_shift_code(row.get("shift_code"))
+        packed[code] = {
+            "planned": float(row.get("planned") or 0),
+            "produced": float(row.get("produced") or 0),
+            "lines": int(row.get("line_count") if row.get("line_count") is not None else (row.get("lines") or 0)),
+            "machines": int(row.get("machines") or 0),
+        }
+    return packed
 
 
 # ═══════════════════════════════════════════════════════════════════════

@@ -9,15 +9,22 @@
     <div class="ti-dpr-toolbar-left">
       <label class="ti-dpr-date-label" for="dpr-date">Date</label>
       <input id="dpr-date" class="ti-dpr-date-input" type="date" />
+      <div id="dpr-shift-filter" class="ti-dpr-shift-filter" role="group" aria-label="Shift filter">
+        <button type="button" class="ti-dpr-shift-chip is-on" data-shift="all" aria-pressed="true">All</button>
+        <button type="button" class="ti-dpr-shift-chip" data-shift="1" aria-pressed="false" title="1st · 6am–2pm">1st</button>
+        <button type="button" class="ti-dpr-shift-chip" data-shift="2" aria-pressed="false" title="2nd · 2pm–10pm">2nd</button>
+        <button type="button" class="ti-dpr-shift-chip" data-shift="3" aria-pressed="false" title="3rd · 10pm–6am">3rd</button>
+        <button type="button" class="ti-dpr-shift-chip" data-shift="G" aria-pressed="false" title="General · 9am–5:30pm">Gen</button>
+      </div>
       {% if dpr_edit_allowed|default(false) %}
       <button type="button" id="dpr-add-row" class="ti-btn ti-btn-primary ti-btn-sm" title="Add production line">
         <span class="m-phone-only m-dpr-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></span>
         <span class="m-add-label">Add line</span>
       </button>
       {% endif %}
-      <button type="button" id="dpr-reset-columns" class="ti-btn ti-btn-outline ti-btn-sm" title="Reset saved column layout">Reset columns</button>
-      <button type="button" id="dpr-fullscreen-toggle" class="ti-btn ti-btn-outline ti-btn-sm" title="Toggle DPR fullscreen view">⛶ Full screen</button>
+      <button type="button" id="dpr-fullscreen-toggle" class="ti-btn ti-btn-outline ti-btn-sm ti-dpr-fs-btn" title="Toggle DPR fullscreen view" aria-label="Toggle fullscreen">⛶</button>
     </div>
+    <div id="dpr-shift-breakdown" class="ti-dpr-shift-breakdown m-desk-only" aria-label="Production by shift"></div>
     <div class="ti-dpr-toolbar-right">
       <span id="dpr-table-summary" class="ti-dpr-table-summary"></span>
       <span id="dpr-status" class="ti-dpr-status"></span>
@@ -37,39 +44,43 @@
         <div class="ti-dpr-kpi-card-head">
           <h3 class="ti-dpr-kpi-title">Today</h3>
           <span class="ti-dpr-kpi-pct" id="dpr-kpi-daily-produced-pct" title="Produced %">—</span>
+          <button type="button" id="dprMoreMetricsBtn" class="m-phone-only m-dpr-more" aria-expanded="false" aria-controls="dprMoreMetrics" aria-label="Show more metrics" title="More metrics">
+            <svg class="m-dpr-more__chev" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+          </button>
         </div>
         <div class="ti-dpr-kpi-row ti-dpr-kpi-row--pair">
           <div class="ti-dpr-kpi-stat"><span class="ti-dpr-kpi-label">Planned</span><span class="ti-dpr-kpi-value" id="dpr-kpi-daily-planned">—</span></div>
           <div class="ti-dpr-kpi-stat"><span class="ti-dpr-kpi-label">Produced</span><span class="ti-dpr-kpi-value" id="dpr-kpi-daily-produced">—</span></div>
         </div>
       </article>
-      <button type="button" id="dprMoreMetricsBtn" class="m-phone-only m-dpr-more" aria-expanded="false" aria-controls="dprMoreMetrics">
-        <span class="m-dpr-more__label">Shift details</span>
-        <svg class="m-dpr-more__chev" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
-      </button>
       <div id="dprMoreMetrics" class="ti-dpr-more-metrics">
-      <article class="ti-card ti-dpr-kpi-card ti-dpr-kpi-card--monthly">
-        <div class="ti-dpr-kpi-card-head">
-          <h3 class="ti-dpr-kpi-title">This month</h3>
-          <span class="ti-dpr-kpi-pct" id="dpr-kpi-monthly-produced-pct" title="Produced %">—</span>
+        <div class="m-dpr-more-panel">
+          <div id="dpr-shift-breakdown-phone" class="ti-dpr-shift-breakdown m-phone-only" aria-label="Production by shift"></div>
+          <article class="ti-card ti-dpr-kpi-card ti-dpr-kpi-card--monthly">
+            <div class="ti-dpr-kpi-card-head">
+              <h3 class="ti-dpr-kpi-title">This month</h3>
+              <span class="ti-dpr-kpi-pct" id="dpr-kpi-monthly-produced-pct" title="Produced %">—</span>
+            </div>
+            <div class="ti-dpr-kpi-row ti-dpr-kpi-row--monthly">
+              <div class="ti-dpr-kpi-stat"><span class="ti-dpr-kpi-label">Planned</span><span class="ti-dpr-kpi-value" id="dpr-kpi-monthly-planned">—</span></div>
+              <div class="ti-dpr-kpi-stat"><span class="ti-dpr-kpi-label">Produced</span><span class="ti-dpr-kpi-value" id="dpr-kpi-monthly-produced">—</span></div>
+              <div class="ti-dpr-kpi-stat"><span class="ti-dpr-kpi-label">Actual</span><span class="ti-dpr-kpi-value" id="dpr-kpi-monthly-actual-produced">—</span></div>
+              <div class="ti-dpr-kpi-stat"><span class="ti-dpr-kpi-label">Excess</span><span class="ti-dpr-kpi-value" id="dpr-kpi-monthly-excess">—</span></div>
+            </div>
+          </article>
+          <article class="ti-card ti-dpr-kpi-card ti-dpr-kpi-card--yesterday">
+            <div class="ti-dpr-kpi-card-head">
+              <h3 class="ti-dpr-kpi-title">Yesterday</h3>
+              <span class="ti-dpr-kpi-pct" id="dpr-board-last-achievement" title="Achievement %">—</span>
+            </div>
+            <div class="ti-dpr-kpi-row ti-dpr-kpi-row--pair">
+              <div class="ti-dpr-kpi-stat"><span class="ti-dpr-kpi-label">Planned</span><span class="ti-dpr-kpi-value" id="dpr-board-last-planned">—</span></div>
+              <div class="ti-dpr-kpi-stat"><span class="ti-dpr-kpi-label">Produced</span><span class="ti-dpr-kpi-value" id="dpr-board-last-produced">—</span></div>
+            </div>
+          </article>
         </div>
-        <div class="ti-dpr-kpi-row ti-dpr-kpi-row--monthly">
-          <div class="ti-dpr-kpi-stat"><span class="ti-dpr-kpi-label">Planned</span><span class="ti-dpr-kpi-value" id="dpr-kpi-monthly-planned">—</span></div>
-          <div class="ti-dpr-kpi-stat"><span class="ti-dpr-kpi-label">Produced</span><span class="ti-dpr-kpi-value" id="dpr-kpi-monthly-produced">—</span></div>
-          <div class="ti-dpr-kpi-stat"><span class="ti-dpr-kpi-label">Actual</span><span class="ti-dpr-kpi-value" id="dpr-kpi-monthly-actual-produced">—</span></div>
-          <div class="ti-dpr-kpi-stat"><span class="ti-dpr-kpi-label">Excess</span><span class="ti-dpr-kpi-value" id="dpr-kpi-monthly-excess">—</span></div>
-        </div>
-      </article>
-      <article class="ti-card ti-dpr-kpi-card ti-dpr-kpi-card--yesterday">
-        <div class="ti-dpr-kpi-card-head">
-          <h3 class="ti-dpr-kpi-title">Yesterday</h3>
-          <span class="ti-dpr-kpi-pct" id="dpr-board-last-achievement" title="Achievement %">—</span>
-        </div>
-        <div class="ti-dpr-kpi-row ti-dpr-kpi-row--pair">
-          <div class="ti-dpr-kpi-stat"><span class="ti-dpr-kpi-label">Planned</span><span class="ti-dpr-kpi-value" id="dpr-board-last-planned">—</span></div>
-          <div class="ti-dpr-kpi-stat"><span class="ti-dpr-kpi-label">Produced</span><span class="ti-dpr-kpi-value" id="dpr-board-last-produced">—</span></div>
-        </div>
-      </article>
+      </div>
+    </div>
 
     <div class="ti-dpr-board-row">
       <article class="ti-card ti-dpr-board-card ti-dpr-board-card--compact">
@@ -104,10 +115,8 @@
         <div id="dpr-board-bottleneck-read-wrap" class="ti-dpr-bottleneck-read-wrap">
           <div id="dpr-bottleneck-grid" class="ti-dpr-bottleneck-grid" aria-label="Bottleneck list"></div>
         </div>
-        <textarea id="dpr-board-bottleneck-input" class="ti-input ti-dpr-bottleneck-input" style="display:none" rows="3" placeholder="One issue per line"></textarea>
+        <textarea id="dpr-board-bottleneck-input" class="ti-input ti-dpr-bottleneck-input" style="display:none" rows="2" placeholder="One issue per line"></textarea>
       </article>
-    </div>
-      </div>
     </div>
   </div>
 
@@ -121,6 +130,7 @@
             <th id="dpr-th-actions" data-col-name="actions" class="dpr-col-actions">Actions</th>
             {% endif %}
             <th data-col-name="machine">Machine</th>
+            <th data-col-name="shift">Shift</th>
             <th data-col-name="operator">Operator</th>
             <th data-col-name="qr" class="dpr-col-qr">QR</th>
             <th data-col-name="part_no">Part No</th>
@@ -158,6 +168,8 @@
       </button>
     </div>
     <div class="m-sheet__body">
+      <label class="m-sheet__label" for="dprLineShift">Shift</label>
+      <select id="dprLineShift" class="ti-input"></select>
       <label class="m-sheet__label" for="dprLineMachine">Machine</label>
       <select id="dprLineMachine" class="ti-input"></select>
       <label class="m-sheet__label" for="dprLineOperator">Operator</label>

@@ -11,9 +11,9 @@
     />
     <link
       rel="stylesheet"
-      href="{{ url_for('static', filename='css/styles.css', v='corp-v13') }}"
+      href="{{ url_for('static', filename='css/styles.css', v='corp-v22') }}"
     />
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/mobile-shell.css', v='plan-phone-34') }}" />
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/mobile-shell.css', v='plan-phone-40') }}" />
     {% include '_phone_skin.html' %}
   </head>
   <body class="machine-dpr-body">
@@ -34,14 +34,29 @@
 
     <main class="mdpr-scroll">
       <div class="mdpr-toolbar">
-        <label class="mdpr-tool" for="mdpr-date">
-          <span>Date</span>
-          <input id="mdpr-date" class="mdpr-date-input" type="date" />
-        </label>
-        <label class="mdpr-tool mdpr-tool--machine">
-          <span>Machine</span>
-          <select id="mdpr-machine-pick" aria-label="Machine"></select>
-        </label>
+        <div class="mdpr-toolbar-main">
+          <label class="mdpr-tool" for="mdpr-date">
+            <span>Date</span>
+            <span class="mdpr-date-wrap">
+              <input id="mdpr-date" class="mdpr-date-input" type="date" data-m-date="1" />
+              <svg class="mdpr-date-ico" width="16" height="16" aria-hidden="true" focusable="false"><use href="#i-calendar"></use></svg>
+            </span>
+          </label>
+          <label class="mdpr-tool mdpr-tool--machine">
+            <span>Machine</span>
+            <select id="mdpr-machine-pick" aria-label="Machine"></select>
+          </label>
+        </div>
+        <div class="mdpr-toolbar-foot">
+          <div id="mdpr-shift-filter" class="ti-dpr-shift-filter mdpr-shift-filter" role="group" aria-label="Shift filter">
+            <button type="button" class="ti-dpr-shift-chip" data-shift="all" aria-pressed="false">All</button>
+            <button type="button" class="ti-dpr-shift-chip" data-shift="1" aria-pressed="false" title="1st · 6am–2pm">1st</button>
+            <button type="button" class="ti-dpr-shift-chip" data-shift="2" aria-pressed="false" title="2nd · 2pm–10pm">2nd</button>
+            <button type="button" class="ti-dpr-shift-chip" data-shift="3" aria-pressed="false" title="3rd · 10pm–6am">3rd</button>
+            <button type="button" class="ti-dpr-shift-chip" data-shift="G" aria-pressed="false" title="General · 9am–5:30pm">Gen</button>
+          </div>
+          <p id="mdpr-day-total" class="mdpr-day-total" hidden></p>
+        </div>
       </div>
       <p id="machine-dpr-status" class="mdpr-status" aria-live="polite"></p>
       <div id="machine-dpr-cards" class="mdpr-stack"></div>
@@ -53,28 +68,34 @@
           <button type="button" id="mdpr-sheet-close">Close</button>
         </div>
         <p id="mdpr-sheet-hint" class="mdpr-bin-note"></p>
-        <label class="mdpr-field">Part no
-          <input id="mdpr-sheet-part" list="mdpr-parts" autocomplete="off" placeholder="Part number" />
-        </label>
-        <p id="mdpr-sheet-name" class="mdpr-sheet-name"></p>
-        <label class="mdpr-field">Operator
-          <select id="mdpr-sheet-op"></select>
-        </label>
-        <div class="mdpr-sheet-pair">
-          <label class="mdpr-field">Planned
-            <input id="mdpr-sheet-planned" type="number" min="0" step="any" inputmode="decimal" />
+        <div class="mdpr-sheet-body">
+          <label class="mdpr-field" for="mdpr-sheet-part">Part no
+            <input id="mdpr-sheet-part" list="mdpr-parts" autocomplete="off" placeholder="Part number" />
           </label>
-          <label class="mdpr-field">Produced
-            <input id="mdpr-sheet-produced" type="number" min="0" step="any" inputmode="decimal" />
+          <p id="mdpr-sheet-name" class="mdpr-sheet-name" hidden></p>
+          <div class="mdpr-field">
+            <span id="mdpr-sheet-shifts-label">Shift</span>
+            <div id="mdpr-sheet-shifts" class="mdpr-shift-dd" aria-labelledby="mdpr-sheet-shifts-label"></div>
+          </div>
+          <label class="mdpr-field" for="mdpr-sheet-op">Operator
+            <select id="mdpr-sheet-op"></select>
           </label>
+          <div class="mdpr-sheet-pair">
+            <label class="mdpr-field" for="mdpr-sheet-planned">Planned
+              <input id="mdpr-sheet-planned" type="number" min="0" step="any" inputmode="decimal" />
+            </label>
+            <label class="mdpr-field" for="mdpr-sheet-produced">Produced
+              <input id="mdpr-sheet-produced" type="number" min="0" step="any" inputmode="decimal" />
+            </label>
+          </div>
+          <label class="mdpr-field" for="mdpr-sheet-tool">Tool
+            <select id="mdpr-sheet-tool"></select>
+          </label>
+          <label class="mdpr-field" for="mdpr-sheet-remarks">Remarks
+            <input id="mdpr-sheet-remarks" maxlength="200" placeholder="Optional notes" />
+          </label>
+          <button type="button" id="mdpr-sheet-save" class="mdpr-save">Save</button>
         </div>
-        <label class="mdpr-field">Tool
-          <select id="mdpr-sheet-tool"></select>
-        </label>
-        <label class="mdpr-field">Remarks
-          <input id="mdpr-sheet-remarks" maxlength="200" placeholder="Optional notes" />
-        </label>
-        <button type="button" id="mdpr-sheet-save" class="mdpr-save">Save</button>
       </div>
     </div>
 
@@ -84,8 +105,8 @@
       window.DPR_EDIT_ALLOWED = {{ dpr_edit_allowed|tojson }};
       window.DPR_POLL_INTERVAL_MS = {{ dpr_poll_interval_ms|tojson }};
     </script>
-    <script src="{{ url_for('static', filename='js/api.js', v='3') }}"></script>
-    <script src="{{ url_for('static', filename='js/phone-ui.js', v='phone-ui-10') }}"></script>
-    <script src="{{ url_for('static', filename='js/machine_dpr.js', v='13') }}"></script>
+    <script src="{{ url_for('static', filename='js/api.js', v='6') }}"></script>
+    <script src="{{ url_for('static', filename='js/phone-ui.js', v='phone-ui-11') }}"></script>
+    <script src="{{ url_for('static', filename='js/machine_dpr.js', v='20') }}"></script>
   </body>
 </html>

@@ -28,6 +28,9 @@ from .models import (
     get_top_shortfalls,
     refresh_dashboard_base_cache,
     upsert_buffer_config,
+    DPR_SHIFTS,
+    current_shift_context,
+    normalize_shift_code,
     get_dpr_machine_options,
     get_dpr_operator_options,
     fetch_dpr_machine_qr_row,
@@ -370,6 +373,8 @@ def dpr_options() -> Any:
             "machines": get_dpr_machine_options(),
             "operators": get_dpr_operator_options(),
             "parts": get_dpr_part_options(),
+            "shifts": list(DPR_SHIFTS),
+            **current_shift_context(),
         }
     )
 
@@ -474,8 +479,13 @@ def dpr_rows() -> Any:
         d = _parse_iso_date("date")
     except ValueError:
         return jsonify({"error": "Invalid or missing date (use YYYY-MM-DD)"}), 400
-    rows = list_dpr_rows(d)
-    return jsonify({"date": d, "rows": rows})
+    shift_raw = (request.args.get("shift") or "").strip()
+    try:
+        shift = normalize_shift_code(shift_raw, required=True) if shift_raw else None
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 400
+    rows = list_dpr_rows(d, shift)
+    return jsonify({"date": d, "shift": shift or "", "rows": rows})
 
 
 @api_bp.put("/dpr/rows")
@@ -535,6 +545,11 @@ def dpr_rows_save() -> Any:
         tool_no = None
 
     try:
+        shift_code = normalize_shift_code(payload.get("shiftCode"), required=True)
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 400
+
+    try:
         new_id = upsert_dpr_row(
             review_date=review_date,
             machine_id=machine_id,
@@ -547,6 +562,7 @@ def dpr_rows_save() -> Any:
             op_id=op_id,
             tool_no=tool_no,
             update_tool_no=True,
+            shift_code=shift_code,
         )
     except ValueError as e:
         return jsonify({"error": str(e)}), 400
@@ -627,7 +643,12 @@ def dpr_machine_today(token: str) -> Any:
         d = _parse_iso_date("date")
     except ValueError:
         return jsonify({"error": "Invalid or missing date (use YYYY-MM-DD)"}), 400
-    payload = get_machine_dpr_payload(tok, d)
+    shift_raw = (request.args.get("shift") or "").strip()
+    try:
+        shift = normalize_shift_code(shift_raw, required=True) if shift_raw else None
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 400
+    payload = get_machine_dpr_payload(tok, d, shift)
     if not payload:
         return jsonify({"error": "Unknown machine token"}), 404
     return jsonify(payload)
@@ -659,7 +680,7 @@ def dpr_machine_produced(token: str) -> Any:
 
     existing = fetch_one(
         """
-        SELECT id, review_date, machine_id, part_no, planned_qty, produced_qty, remarks, op_id, tool_no
+        SELECT id, review_date, machine_id, part_no, shift_code, planned_qty, produced_qty, remarks, op_id, tool_no
         FROM dpr_daily_review
         WHERE id = %s
         """,
@@ -718,6 +739,13 @@ def dpr_machine_produced(token: str) -> Any:
     update_tool = bool(payload.get("updateToolNo"))
     tool_no = str(payload.get("toolNo") or "").strip() or None
     updated_by = str(g.current_user.get("login") or "")
+    if "shiftCode" in payload and payload.get("shiftCode") not in (None, ""):
+        try:
+            shift_code = normalize_shift_code(payload.get("shiftCode"), required=True)
+        except ValueError as e:
+            return jsonify({"error": str(e)}), 400
+    else:
+        shift_code = normalize_shift_code(existing.get("shift_code"))
 
     try:
         upsert_dpr_row(
@@ -732,6 +760,7 @@ def dpr_machine_produced(token: str) -> Any:
             op_id=op_id,
             tool_no=tool_no,
             update_tool_no=update_tool,
+            shift_code=shift_code,
         )
     except ValueError as e:
         return jsonify({"error": str(e)}), 400
@@ -763,8 +792,13 @@ def dpr_machine_bin_cards(token: str) -> Any:
     except ValueError:
         return jsonify({"error": "Invalid or missing date (use YYYY-MM-DD)"}), 400
     mid = str(qr_row.get("machine_id") or "").strip()
+    shift_raw = (request.args.get("shift") or "").strip()
     try:
-        cards = list_machine_bin_cards(mid, d)
+        shift = normalize_shift_code(shift_raw, required=True) if shift_raw else None
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 400
+    try:
+        cards = list_machine_bin_cards(mid, d, shift)
     except Exception:
         current_app.logger.exception("bin card list failed")
         return jsonify({"error": "Could not load bin cards"}), 500
@@ -798,6 +832,7 @@ def dpr_machine_bin_card_create(token: str) -> Any:
             part_no=str(payload.get("partNo") or ""),
             machine_qty=payload.get("machineQty"),
             created_by=user_id,
+            shift_code=payload.get("shiftCode"),
         )
     except ValueError as exc:
         return jsonify({"error": str(exc)}), 400

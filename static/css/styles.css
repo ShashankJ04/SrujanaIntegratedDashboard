@@ -1252,18 +1252,28 @@ body.machine-dpr-body {
 }
 
 .mdpr-toolbar {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.mdpr-toolbar-main {
   display: grid;
-  grid-template-columns: 10.5rem minmax(0, 1fr);
-  gap: 8px;
+  grid-template-columns: minmax(9.5rem, 1fr) minmax(0, 1.45fr) auto;
+  gap: 6px;
   align-items: end;
-  margin-bottom: 12px;
 }
 
 .mdpr-tool {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 2px;
   min-width: 0;
+}
+
+.mdpr-tool--machine {
+  grid-column: auto;
 }
 
 .mdpr-tool span {
@@ -1277,7 +1287,7 @@ body.machine-dpr-body {
 .mdpr-tool input,
 .mdpr-tool select {
   width: 100%;
-  min-height: 44px;
+  min-height: 40px;
   box-sizing: border-box;
   padding: 0 10px;
   border: 1px solid #dbe3ee;
@@ -1291,6 +1301,112 @@ body.machine-dpr-body {
 
 .mdpr-tool select {
   padding-right: 28px;
+}
+
+.mdpr-date-wrap {
+  position: relative;
+  display: block;
+  min-width: 0;
+}
+
+.mdpr-date-ico {
+  position: absolute;
+  right: 10px;
+  top: 50%;
+  width: 16px;
+  height: 16px;
+  transform: translateY(-50%);
+  pointer-events: none;
+  color: #64748b;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  z-index: 1;
+}
+
+.mdpr-tool input[type="date"],
+.mdpr-date-input[type="date"] {
+  position: relative;
+  appearance: none;
+  -webkit-appearance: none;
+  color-scheme: light;
+  min-width: 0;
+  width: 100%;
+  padding-left: 10px;
+  padding-right: 34px;
+  background-image: none !important;
+}
+
+/* Kill native glyph entirely — our .mdpr-date-ico is the only visible calendar. */
+.mdpr-tool input[type="date"]::-webkit-calendar-picker-indicator,
+.mdpr-date-input[type="date"]::-webkit-calendar-picker-indicator {
+  position: absolute;
+  inset: 0;
+  width: auto;
+  height: auto;
+  margin: 0;
+  padding: 0;
+  opacity: 0;
+  cursor: pointer;
+  background: transparent !important;
+  color: transparent;
+}
+
+.mdpr-tool input[type="date"]::-webkit-inner-spin-button,
+.mdpr-tool input[type="date"]::-webkit-clear-button,
+.mdpr-date-input[type="date"]::-webkit-inner-spin-button,
+.mdpr-date-input[type="date"]::-webkit-clear-button {
+  display: none;
+  -webkit-appearance: none;
+}
+
+.mdpr-toolbar-main .mdpr-part-actions {
+  display: flex;
+  align-items: end;
+  margin: 0;
+}
+
+.mdpr-toolbar-foot {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+  min-width: 0;
+}
+
+.mdpr-shift-filter {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  min-width: 0;
+  position: relative;
+  z-index: 1;
+}
+
+.mdpr-shift-filter .ti-dpr-shift-chip {
+  flex: 1 1 0;
+  min-width: 0;
+  position: relative;
+  z-index: 1;
+  pointer-events: auto;
+}
+
+.mdpr-day-total {
+  margin: 0;
+  min-width: 0;
+  min-height: 0;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: #64748b;
+  line-height: 1.25;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: left;
 }
 
 .mdpr-empty span {
@@ -1314,7 +1430,112 @@ body.machine-dpr-body {
 }
 
 @media (max-width: 560px) {
-  .mdpr-toolbar { grid-template-columns: 1fr; }
+  .mdpr-toolbar-main {
+    grid-template-columns: minmax(9rem, 1fr) minmax(0, 1.4fr) auto;
+  }
+}
+
+/* Desktop: one tight control row (mobile shell owns ≤768). */
+@media (min-width: 769px) {
+  .mdpr-toolbar {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: nowrap;
+    align-items: flex-end;
+    gap: 12px;
+    margin-bottom: 10px;
+    padding: 8px 10px;
+    border: 1px solid #dbe3ee;
+    border-radius: 12px;
+    background: #fff;
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+  }
+
+  .mdpr-toolbar-main {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: end;
+    gap: 8px;
+    flex: 0 1 auto;
+    min-width: 0;
+    width: auto;
+  }
+
+  .mdpr-tool {
+    flex: 0 0 auto;
+    gap: 1px;
+  }
+
+  .mdpr-tool span {
+    font-size: 0.62rem;
+    line-height: 1.1;
+  }
+
+  .mdpr-toolbar-main > .mdpr-tool:first-child {
+    width: 9.75rem;
+  }
+
+  .mdpr-tool--machine {
+    flex: 0 1 16rem;
+    width: 16rem;
+    min-width: 11rem;
+    max-width: 18rem;
+  }
+
+  .mdpr-tool input,
+  .mdpr-tool select {
+    min-height: 36px;
+    font-size: 0.88rem;
+  }
+
+  .mdpr-toolbar-main .mdpr-part-actions {
+    flex: 0 0 auto;
+    margin: 0;
+  }
+
+  .mdpr-add-part--icon {
+    width: 36px;
+    min-width: 36px;
+    height: 36px;
+    min-height: 36px;
+  }
+
+  .mdpr-toolbar-foot {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 10px;
+    flex: 1 1 auto;
+    min-width: 0;
+    justify-content: flex-end;
+    padding-bottom: 1px;
+  }
+
+  .mdpr-shift-filter {
+    display: inline-flex;
+    flex-wrap: nowrap;
+    width: auto;
+    flex: 0 0 auto;
+    gap: 4px;
+  }
+
+  .mdpr-shift-filter .ti-dpr-shift-chip {
+    flex: 0 0 auto;
+    min-width: 2.6rem;
+    min-height: 32px;
+    padding: 0 11px;
+  }
+
+  .mdpr-day-total {
+    flex: 0 1 auto;
+    min-width: 0;
+    margin: 0;
+    text-align: right;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
 }
 
 .mdpr-sheet[hidden] { display: none; }
@@ -1345,7 +1566,7 @@ body.machine-dpr-body {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  margin-bottom: 8px;
+  margin-bottom: 4px;
 }
 
 .mdpr-sheet-head h2 {
@@ -1364,22 +1585,173 @@ body.machine-dpr-body {
   cursor: pointer;
 }
 
+.mdpr-sheet-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.mdpr-sheet-body > .mdpr-bin-note,
+.mdpr-sheet-card > .mdpr-bin-note {
+  margin: 0 0 2px;
+}
+
 .mdpr-sheet-name {
-  margin: 0 0 8px;
-  min-height: 1.2em;
+  margin: -4px 0 0;
+  min-height: 0;
   color: #334155;
+  font-size: 0.9rem;
   font-weight: 700;
+  line-height: 1.3;
+}
+
+.mdpr-sheet-name[hidden] {
+  display: none !important;
 }
 
 .mdpr-sheet-pair {
   display: grid;
   grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.mdpr-sheet-body .mdpr-field {
+  gap: 4px;
+  margin: 0;
+}
+
+.mdpr-sheet-body .mdpr-field input,
+.mdpr-sheet-body .mdpr-field select,
+.mdpr-sheet-body .mdpr-shift-dd__btn {
+  min-height: 42px;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.mdpr-shift-dd {
+  position: relative;
+}
+
+.mdpr-shift-dd__btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   gap: 8px;
+  width: 100%;
+  min-height: 42px;
+  padding: 0 12px;
+  border: 2px solid #cbd5e1;
+  border-radius: 10px;
+  background: #fff;
+  color: #0f172a;
+  font: inherit;
+  font-size: 16px;
+  font-weight: 700;
+  text-align: left;
+  letter-spacing: 0;
+  text-transform: none;
+  cursor: pointer;
+}
+
+.mdpr-shift-dd__value {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mdpr-shift-dd__chev {
+  flex: 0 0 auto;
+  width: 0;
+  height: 0;
+  border-left: 5px solid transparent;
+  border-right: 5px solid transparent;
+  border-top: 6px solid #64748b;
+}
+
+.mdpr-shift-dd__menu {
+  display: none;
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(100% + 4px);
+  z-index: 5;
+  padding: 6px;
+  border: 1px solid #dbe3ee;
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.14);
+}
+
+.mdpr-shift-dd.is-open .mdpr-shift-dd__menu {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.mdpr-shift-dd__opt {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 40px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #0f172a;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.mdpr-shift-dd__opt:hover,
+.mdpr-shift-dd__opt:focus-visible {
+  background: #f1f5f9;
+  outline: none;
+}
+
+.mdpr-shift-dd__check {
+  flex: 0 0 auto;
+  width: 18px;
+  height: 18px;
+  border: 2px solid #cbd5e1;
+  border-radius: 5px;
+  background: #fff;
+  box-sizing: border-box;
+}
+
+.mdpr-shift-dd__opt.is-on .mdpr-shift-dd__check {
+  border-color: #2563eb;
+  background: #2563eb;
+  box-shadow: inset 0 0 0 2px #fff;
+}
+
+.mdpr-shift-dd__opt-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.mdpr-shift-dd__opt-text strong {
+  font-size: 0.95rem;
+  font-weight: 700;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.mdpr-shift-dd__opt-text small {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: #64748b;
+  letter-spacing: 0;
+  text-transform: none;
 }
 
 .mdpr-sheet .mdpr-save {
   width: 100%;
-  margin-top: 8px;
+  margin-top: 2px;
 }
 
 .mdpr-part-actions {
@@ -1404,6 +1776,20 @@ body.machine-dpr-body {
   background: #0f172a;
   border-color: #0f172a;
   color: #fff;
+}
+
+.mdpr-add-part--icon {
+  width: 40px;
+  min-width: 40px;
+  height: 40px;
+  min-height: 40px;
+  padding: 0;
+  border-radius: 10px;
+}
+
+.mdpr-add-part--icon .m-ico {
+  width: 20px;
+  height: 20px;
 }
 
 .mdpr-edit {

@@ -856,6 +856,8 @@ const Hub = (() => {
       }
     }
     if (next !== 'search') utils.$('.ti-cmdpal-overlay')?.classList.remove('open');
+    const moreBtn = document.getElementById('m-tabbar-more');
+    if (moreBtn) moreBtn.setAttribute('aria-expanded', next === 'nav' ? 'true' : 'false');
     updateNavActive(currentSection);
   }
 

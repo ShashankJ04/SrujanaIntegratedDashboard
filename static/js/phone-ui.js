@@ -584,9 +584,11 @@ const PhoneUI = (() => {
     root.querySelectorAll('input[type="date"], input[type="month"]').forEach((inp) => {
       if (inp.closest('#lw-root') || inp.classList.contains('m-lw-date') || inp.classList.contains('m-plan-month')) return;
       if (
-        inp.id === 'weigh-date' || inp.id === 'invPhoneMonth' || inp.id === 'mpPhoneMonth' || inp.id === 'psPhoneMonth' ||
+        inp.id === 'weigh-date' || inp.id === 'mdpr-date' || inp.id === 'invPhoneMonth' || inp.id === 'mpPhoneMonth' || inp.id === 'psPhoneMonth' ||
         inp.classList.contains('m-inv-month') || inp.classList.contains('m-plan-month-sr') || inp.classList.contains('m-ps-month-sr') ||
-        inp.closest('.m-cap-field') || inp.closest('.m-date-wrap') || inp.closest('.m-month-chip') || inp.dataset.mDate
+        inp.classList.contains('mdpr-date-input') ||
+        inp.closest('.m-cap-field') || inp.closest('.m-date-wrap') || inp.closest('.mdpr-date-wrap') ||
+        inp.closest('.m-month-chip') || inp.dataset.mDate
       ) return;
       inp.dataset.mDate = '1';
       const wrap = document.createElement('span');
@@ -698,30 +700,8 @@ const PhoneUI = (() => {
   }
 
   function initAppBarReveal() {
-    if (!isPhone()) return;
-    const root = document.documentElement;
-    root.classList.remove('m-appbar-visible');
-    let lastY = 0;
-    const readY = (t) => {
-      if (t === window || t === document || t === document.documentElement || t === document.body) {
-        return window.scrollY || document.documentElement.scrollTop || 0;
-      }
-      return t.scrollTop || 0;
-    };
-    const onScroll = (e) => {
-      const t = e.target;
-      const y = readY(t);
-      if (y <= 8) {
-        root.classList.remove('m-appbar-visible');
-      } else if (y > lastY + 10 && y > 72) {
-        root.classList.add('m-appbar-visible');
-      } else if (y < lastY - 14) {
-        root.classList.remove('m-appbar-visible');
-      }
-      lastY = y;
-    };
-    document.addEventListener('scroll', onScroll, { passive: true, capture: true });
-    window.addEventListener('scroll', onScroll, { passive: true });
+    /* Floating section title pill removed — dock already shows where you are. */
+    document.documentElement.classList.remove('m-appbar-visible');
   }
 
   function init() {

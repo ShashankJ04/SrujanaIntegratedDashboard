@@ -25,11 +25,13 @@
         <div class="ti-rmc-mode-selector" role="radiogroup" aria-label="Calculation mode">
           <button type="button" class="ti-rmc-mode-btn active" id="rmcModeStandard" data-mode="standard" role="radio"
             aria-checked="true">
-            Standard: Qty ➔ Kg
+            <span class="ti-rmc-mode-long">Standard: Qty ➔ Kg</span>
+            <span class="ti-rmc-mode-short">Qty → Kg</span>
           </button>
           <button type="button" class="ti-rmc-mode-btn" id="rmcModeReverse" data-mode="reverse" role="radio"
             aria-checked="false">
-            Reverse: Kg ➔ Qty
+            <span class="ti-rmc-mode-long">Reverse: Kg ➔ Qty</span>
+            <span class="ti-rmc-mode-short">Kg → Qty</span>
           </button>
         </div>
 
@@ -78,34 +80,62 @@
     </div>
 
     <div id="bomPanelCalc" class="ti-bom-panel" role="tabpanel" aria-labelledby="bomTabCalc">
-    <div class="ti-bom-toolbar" role="group" aria-label="BOM filters and actions">
-      <div class="ti-bom-filter">
+    <div class="ti-bom-toolbar m-bom-cockpit" role="group" aria-label="BOM filters and actions">
+      <div class="m-bom-cockpit__row m-bom-cockpit__row--search">
+        <div class="ti-bom-filter ti-bom-filter--search m-bom-cockpit__search">
+          <label class="ti-bom-label" for="bomSearch">Search</label>
+          <input type="search" id="bomSearch" class="ti-bom-input"
+            placeholder="Set, BOM no, or product" autocomplete="off" enterkeyhint="search" />
+        </div>
+        <div class="m-bom-cockpit__icons" role="group" aria-label="Actions">
+          <button type="button" class="ti-bom-btn ti-bom-btn--secondary m-bom-ico-btn" id="bomClearQty" title="Clear quantities" aria-label="Clear quantities">
+            <span class="m-desk-only">Clear qtys</span>
+            <svg class="m-ico m-phone-only" aria-hidden="true"><use href="#i-x"></use></svg>
+          </button>
+          <button type="button" class="ti-bom-btn ti-bom-btn--primary m-bom-ico-btn" id="bomExport" disabled title="Export to Excel" aria-label="Export">
+            <span class="m-desk-only">Export Excel</span>
+            <svg class="m-ico m-phone-only" aria-hidden="true"><use href="#i-download"></use></svg>
+          </button>
+        </div>
+      </div>
+      <div class="ti-bom-filter m-bom-cockpit__customer">
         <label class="ti-bom-label" for="bomCustomer">Customer</label>
         <select id="bomCustomer" class="ti-bom-select">
           <option value="">All customers</option>
         </select>
       </div>
-      <div class="ti-bom-filter ti-bom-filter--search">
-        <label class="ti-bom-label" for="bomSearch">Search BOM</label>
-        <input type="search" id="bomSearch" class="ti-bom-input"
-          placeholder="Set, BOM no, or product name" autocomplete="off" />
-      </div>
-      <div class="ti-bom-actions">
-        <button type="button" class="ti-bom-btn ti-bom-btn--secondary" id="bomClearQty">Clear qtys</button>
-        <button type="button" class="ti-bom-btn ti-bom-btn--primary" id="bomExport" disabled>Export Excel</button>
+      <div class="m-bom-view-switch m-phone-only" id="bomPhoneViewSwitch" role="tablist" aria-label="BOM phone views">
+        <button type="button" class="m-bom-view-switch__btn is-active" id="bomViewAssemblies"
+          role="tab" aria-selected="true" data-bom-view="assemblies">Assemblies</button>
+        <button type="button" class="m-bom-view-switch__btn" id="bomViewParts"
+          role="tab" aria-selected="false" data-bom-view="parts" disabled>
+          Child parts
+          <span class="m-bom-view-switch__count" id="bomViewPartsCount" hidden>0</span>
+        </button>
       </div>
     </div>
+
+    <button type="button" id="bomPhoneTotal" class="m-bom-total-strip m-phone-only" hidden
+      aria-label="Open child parts rollup">
+      <div class="m-bom-total-strip__meta">
+        <span class="m-bom-total-strip__label">Total input RM</span>
+        <span class="m-bom-total-strip__hint" id="bomPhoneTotalHint"></span>
+      </div>
+      <strong class="m-bom-total-strip__value" id="bomPhoneTotalValue">—</strong>
+      <span class="m-bom-total-strip__unit">Kg</span>
+      <svg class="m-ico m-bom-total-strip__chev" aria-hidden="true"><use href="#i-chevron-right"></use></svg>
+    </button>
 
     <p id="bomError" class="ti-bom-error" hidden></p>
 
     <div class="ti-bom-workspace">
-      <div class="ti-bom-pane-head ti-bom-pane-head--inputs">
+      <div class="ti-bom-pane-head ti-bom-pane-head--inputs m-desk-only">
         <div class="ti-bom-pane-head-text">
           <h3 class="ti-bom-pane-title">BOM quantities</h3>
           <p class="ti-bom-pane-hint">Qty (nos) per set or BOM</p>
         </div>
       </div>
-      <div class="ti-bom-pane-head ti-bom-pane-head--results">
+      <div class="ti-bom-pane-head ti-bom-pane-head--results m-desk-only">
         <div class="ti-bom-pane-head-text">
           <h3 class="ti-bom-pane-title">Child parts rollup</h3>
           <p class="ti-bom-pane-hint" id="bomResultsMeta">Enter quantities to see totals</p>
@@ -113,6 +143,7 @@
       </div>
 
       <div class="ti-bom-inputs" id="bomInputs">
+        <div id="bomPhoneQtyList" class="m-bom-qty-list m-phone-only" hidden></div>
         <table class="ti-bom-table ti-bom-calc-sets" id="bomCalcSetsTable" hidden>
           <colgroup>
             <col class="ti-bom-col-product" />
@@ -156,7 +187,12 @@
       </div>
 
       <div id="bomResultsWrap" class="ti-bom-table-wrap ti-bom-table-wrap--results" aria-label="Child parts rollup" hidden>
-        <table class="ti-bom-table ti-bom-table--results">
+        <div class="m-bom-results-head m-phone-only">
+          <h3 class="ti-bom-pane-title">Child parts</h3>
+          <p class="ti-bom-pane-hint" id="bomPhoneResultsMeta"></p>
+        </div>
+        <div id="bomPhoneResults" class="m-bom-results-list m-phone-only" hidden></div>
+        <table class="ti-bom-table ti-bom-table--results m-desk-table">
           <colgroup>
             <col class="ti-bom-col-part" />
             <col class="ti-bom-col-name" />
@@ -178,7 +214,7 @@
           <tbody id="bomResultsBody"></tbody>
         </table>
       </div>
-      <p id="bomEmpty" class="ti-bom-empty">Enter quantity on a set or one or more BOMs to calculate child part totals.</p>
+      <p id="bomEmpty" class="ti-bom-empty">Tap a quantity to roll up child parts and input RM.</p>
     </div>
     </div>
 
@@ -188,9 +224,12 @@
           <div class="ti-bom-sets-list-head">
             <div class="ti-bom-pane-head-text">
               <h3 class="ti-bom-pane-title">Sets</h3>
-              <p class="ti-bom-pane-hint" id="bomSetListHint">Name is editable</p>
+              <p class="ti-bom-pane-hint" id="bomSetListHint">Tap a set to edit</p>
             </div>
-            <button type="button" class="ti-bom-btn ti-bom-btn--primary" id="bomSetNew">+ New set</button>
+            <button type="button" class="ti-bom-btn ti-bom-btn--primary m-bom-set-new" id="bomSetNew" title="New set" aria-label="New set">
+              <span class="m-desk-only">+ New</span>
+              <svg class="m-ico m-phone-only" aria-hidden="true"><use href="#i-plus"></use></svg>
+            </button>
           </div>
           <div class="ti-bom-filter">
             <label class="ti-bom-label" for="bomSetFilter">Customer</label>
@@ -202,6 +241,27 @@
         </aside>
 
         <div class="ti-bom-sets-detail">
+          <div class="m-bom-set-sheet-bar m-phone-only">
+            <button type="button" class="ti-bom-btn ti-bom-btn--secondary m-bom-set-back" id="bomSetBack" aria-label="Back to sets">
+              <svg class="m-ico" aria-hidden="true"><use href="#i-chevron-left"></use></svg>
+              <span>Sets</span>
+            </button>
+            <span class="m-bom-set-sheet-bar__title" id="bomSetSheetTitle">Set</span>
+            <div class="m-bom-set-sheet-actions" role="group" aria-label="Set actions">
+              <button type="submit" form="bomSetForm" class="ti-bom-btn ti-bom-btn--primary m-bom-set-icon-btn" id="bomSetSavePhone"
+                title="Save set" aria-label="Save set">
+                <svg class="m-ico" aria-hidden="true"><use href="#i-check"></use></svg>
+              </button>
+              <button type="button" class="ti-bom-btn ti-bom-btn--secondary m-bom-set-icon-btn" id="bomSetExportPhone"
+                title="Export" aria-label="Export" hidden>
+                <svg class="m-ico" aria-hidden="true"><use href="#i-download"></use></svg>
+              </button>
+              <button type="button" class="ti-bom-btn ti-bom-btn--secondary m-bom-set-icon-btn m-bom-set-icon-btn--danger" id="bomSetDeletePhone"
+                title="Delete" aria-label="Delete" hidden>
+                <svg class="m-ico" aria-hidden="true"><use href="#i-trash"></use></svg>
+              </button>
+            </div>
+          </div>
           <p id="bomSetError" class="ti-bom-error" hidden></p>
           <p id="bomSetPlaceholder" class="ti-bom-sets-placeholder">Select a set, or create a new one.</p>
           <div id="bomSetEditor" class="ti-bom-sets-form" hidden>
@@ -216,7 +276,7 @@
                 <label class="ti-bom-label" for="bomSetName">Set name</label>
                 <input type="text" id="bomSetName" class="ti-bom-input ti-bom-set-name" placeholder="Choose a customer" autocomplete="off" maxlength="128" />
               </div>
-              <div class="ti-bom-actions">
+              <div class="ti-bom-actions m-bom-set-actions m-desk-only">
                 <button type="submit" class="ti-bom-btn ti-bom-btn--primary" id="bomSetSaveHeader">Create set</button>
                 <button type="button" class="ti-bom-btn ti-bom-btn--secondary" id="bomSetExport" hidden>Export</button>
                 <button type="button" class="ti-bom-btn ti-bom-btn--secondary" id="bomSetDelete" hidden>Delete</button>
@@ -227,10 +287,13 @@
               <div class="ti-bom-sets-lines-head">
                 <div class="ti-bom-pane-head-text">
                   <h3 class="ti-bom-pane-title">Components</h3>
-                  <p class="ti-bom-pane-hint">Each BOM opens into its parts. Child parts are limited to this customer.</p>
+                  <p class="ti-bom-pane-hint m-desk-only">Each BOM opens into its parts. Child parts are limited to this customer.</p>
                 </div>
                 <div class="ti-bom-actions">
-                  <button type="button" class="ti-bom-btn ti-bom-btn--secondary" id="bomSetAddLine">+ Add</button>
+                  <button type="button" class="ti-bom-btn ti-bom-btn--secondary m-bom-add-line" id="bomSetAddLine" title="Add component" aria-label="Add component">
+                    <span class="m-desk-only">+ Add</span>
+                    <svg class="m-ico m-phone-only" aria-hidden="true"><use href="#i-plus"></use></svg>
+                  </button>
                 </div>
               </div>
               <div id="bomSetLinesBody" class="ti-bom-set-cards" aria-label="Set components"></div>
@@ -330,6 +393,41 @@
     border: 1px solid var(--ti-border);
     border-radius: 12px;
     background: var(--ti-bg-subtle);
+  }
+
+  @media (min-width: 769px) {
+    .m-bom-cockpit__row--search,
+    .m-bom-cockpit__icons {
+      display: contents;
+    }
+
+    .m-bom-cockpit__search {
+      flex: 1 1 240px;
+    }
+
+    .m-bom-cockpit__icons .ti-bom-btn {
+      margin-left: 0;
+    }
+
+    .m-bom-cockpit__icons #bomClearQty {
+      order: 5;
+    }
+
+    .m-bom-cockpit__icons #bomExport {
+      order: 6;
+      margin-left: auto;
+    }
+
+    .m-bom-total-strip,
+    .m-bom-results-head,
+    .m-bom-set-sheet-bar,
+    .m-bom-view-switch {
+      display: none !important;
+    }
+  }
+
+  .m-desk-table {
+    width: 100%;
   }
 
   .ti-bom-filter {
@@ -1075,6 +1173,10 @@
     width: fit-content;
   }
 
+  .ti-rmc-mode-short {
+    display: none;
+  }
+
   .ti-rmc-mode-btn {
     background: transparent;
     border: none;
@@ -1483,18 +1585,76 @@
       }
     }
 
+    let _phoneBomView = 'assemblies';
+    let _phonePartsCount = 0;
+
+    function setPhoneBomView(view, opts) {
+      const next = view === 'parts' ? 'parts' : 'assemblies';
+      const force = !!(opts && opts.force);
+      if (next === 'parts' && !_phonePartsCount && !force) return;
+      _phoneBomView = next;
+      const panel = document.getElementById('bomPanelCalc');
+      if (panel) panel.dataset.phoneView = _phoneBomView;
+      const assembliesBtn = document.getElementById('bomViewAssemblies');
+      const partsBtn = document.getElementById('bomViewParts');
+      if (assembliesBtn) {
+        assembliesBtn.classList.toggle('is-active', _phoneBomView === 'assemblies');
+        assembliesBtn.setAttribute('aria-selected', _phoneBomView === 'assemblies' ? 'true' : 'false');
+      }
+      if (partsBtn) {
+        partsBtn.classList.toggle('is-active', _phoneBomView === 'parts');
+        partsBtn.setAttribute('aria-selected', _phoneBomView === 'parts' ? 'true' : 'false');
+      }
+      const phoneTotal = document.getElementById('bomPhoneTotal');
+      if (phoneTotal) {
+        phoneTotal.hidden = !(
+          isBomPhone() &&
+          _phonePartsCount > 0 &&
+          !document.getElementById('bomPanelCalc').hidden &&
+          _phoneBomView === 'assemblies'
+        );
+      }
+    }
+
+    function syncPhonePartsTab(count) {
+      _phonePartsCount = Math.max(0, Number(count) || 0);
+      const partsBtn = document.getElementById('bomViewParts');
+      const countEl = document.getElementById('bomViewPartsCount');
+      if (partsBtn) partsBtn.disabled = _phonePartsCount <= 0;
+      if (countEl) {
+        countEl.textContent = String(_phonePartsCount);
+        countEl.hidden = _phonePartsCount <= 0;
+      }
+      if (_phonePartsCount <= 0 && _phoneBomView === 'parts') {
+        setPhoneBomView('assemblies');
+      } else {
+        setPhoneBomView(_phoneBomView);
+      }
+    }
+
     function setResultsVisible(visible) {
       const out = document.getElementById('bomResultsWrap');
       const empty = document.getElementById('bomEmpty');
       const headerTotal = document.getElementById('bomHeaderTotal');
       const grandHeader = document.getElementById('bomGrandRmHeader');
       const exportBtn = document.getElementById('bomExport');
+      const phoneResults = document.getElementById('bomPhoneResults');
       if (out) out.hidden = !visible;
       if (empty) empty.hidden = visible;
       const calcVisible = !document.getElementById('bomPanelCalc').hidden;
       if (headerTotal) headerTotal.hidden = !visible || !calcVisible;
+      if (phoneResults) phoneResults.hidden = !visible || !isBomPhone();
       if (!visible && grandHeader) grandHeader.textContent = '—';
+      if (!visible) {
+        const phoneVal = document.getElementById('bomPhoneTotalValue');
+        const phoneHint = document.getElementById('bomPhoneTotalHint');
+        if (phoneVal) phoneVal.textContent = '—';
+        if (phoneHint) phoneHint.textContent = '';
+        if (phoneResults) phoneResults.innerHTML = '';
+        syncPhonePartsTab(0);
+      }
       if (exportBtn) exportBtn.disabled = !visible || !_lastBomLines.length;
+      setPhoneBomView(_phoneBomView);
     }
 
     function collectBomLines() {
@@ -1538,6 +1698,50 @@
       });
     }
 
+    function isBomPhone() {
+      return !!(window.PhoneUI && PhoneUI.isPhone());
+    }
+
+    function makeBomQtyInput(opts) {
+      const input = document.createElement('input');
+      input.type = 'number';
+      input.min = '0';
+      input.step = 'any';
+      input.className = 'ti-bom-qty';
+      input.value = opts.value != null ? opts.value : '';
+      if (opts.setId) input.dataset.setId = opts.setId;
+      if (opts.bomId) input.dataset.bomId = opts.bomId;
+      input.setAttribute('aria-label', opts.label || 'Quantity');
+      input.setAttribute('inputmode', 'decimal');
+      input.addEventListener('input', opts.onInput);
+      input.addEventListener('change', opts.onInput);
+      return input;
+    }
+
+    function appendBomPhoneQtyRow(list, opts) {
+      const row = document.createElement('div');
+      row.className = 'm-bom-qty-row';
+      const meta = document.createElement('div');
+      meta.className = 'm-bom-qty-row__meta';
+      const title = document.createElement('div');
+      title.className = 'm-bom-qty-row__title';
+      title.textContent = opts.title || '—';
+      const sub = document.createElement('div');
+      sub.className = 'm-bom-qty-row__sub';
+      sub.textContent = opts.sub || '';
+      meta.appendChild(title);
+      if (opts.sub) meta.appendChild(sub);
+      const field = document.createElement('label');
+      field.className = 'm-bom-qty-row__field';
+      const lab = document.createElement('span');
+      lab.textContent = 'Qty';
+      field.appendChild(lab);
+      field.appendChild(opts.input);
+      row.appendChild(meta);
+      row.appendChild(field);
+      list.appendChild(row);
+    }
+
     function renderCalcSets() {
       const table = document.getElementById('bomCalcSetsTable');
       const tbody = document.getElementById('bomCalcSetsBody');
@@ -1561,16 +1765,12 @@
         count.textContent = String(s.lineCount || 0);
         const qtyCell = document.createElement('td');
         qtyCell.className = 'ti-bom-num';
-        const input = document.createElement('input');
-        input.type = 'number';
-        input.min = '0';
-        input.step = 'any';
-        input.className = 'ti-bom-qty';
-        input.value = _setQty[setId] != null ? _setQty[setId] : '';
-        input.dataset.setId = setId;
-        input.setAttribute('aria-label', 'Quantity for ' + (s.name || 'set'));
-        input.addEventListener('input', onSetQtyInput);
-        input.addEventListener('change', onSetQtyInput);
+        const input = makeBomQtyInput({
+          value: _setQty[setId] != null ? _setQty[setId] : '',
+          setId: setId,
+          label: 'Quantity for ' + (s.name || 'set'),
+          onInput: onSetQtyInput,
+        });
         qtyCell.appendChild(input);
         tr.appendChild(name);
         tr.appendChild(cust);
@@ -1578,6 +1778,62 @@
         tr.appendChild(qtyCell);
         tbody.appendChild(tr);
       });
+    }
+
+    function renderBomPhoneQtyList() {
+      const list = document.getElementById('bomPhoneQtyList');
+      if (!list) return;
+      if (!isBomPhone()) {
+        list.hidden = true;
+        list.innerHTML = '';
+        return;
+      }
+      const sets = filteredSets();
+      const boms = filteredBoms();
+      list.innerHTML = '';
+      if (!sets.length && !boms.length) {
+        list.hidden = true;
+        return;
+      }
+      list.hidden = false;
+      if (sets.length) {
+        const head = document.createElement('div');
+        head.className = 'm-bom-qty-group';
+        head.textContent = 'Sets';
+        list.appendChild(head);
+        sets.forEach((s) => {
+          const setId = String(s.setId);
+          appendBomPhoneQtyRow(list, {
+            title: s.name || 'Set',
+            sub: (s.customerName || '—') + ' · ' + String(s.lineCount || 0) + ' components',
+            input: makeBomQtyInput({
+              value: _setQty[setId] != null ? _setQty[setId] : '',
+              setId: setId,
+              label: 'Quantity for ' + (s.name || 'set'),
+              onInput: onSetQtyInput,
+            }),
+          });
+        });
+      }
+      if (boms.length) {
+        const head = document.createElement('div');
+        head.className = 'm-bom-qty-group';
+        head.textContent = 'BOMs';
+        list.appendChild(head);
+        boms.forEach((b) => {
+          const bomId = String(b.bomId || '');
+          appendBomPhoneQtyRow(list, {
+            title: b.bomNo || bomId || '—',
+            sub: (b.productName || '—') + (b.customerName ? ' · ' + b.customerName : ''),
+            input: makeBomQtyInput({
+              value: _bomQty[bomId] != null ? _bomQty[bomId] : '',
+              bomId: bomId,
+              label: 'Quantity for ' + (b.bomNo || bomId),
+              onInput: onBomQtyInput,
+            }),
+          });
+        });
+      }
     }
 
     function onSetQtyInput(e) {
@@ -1594,10 +1850,12 @@
       renderCalcSets();
       if (!_boms.length) {
         tbody.innerHTML = '<tr><td colspan="4" class="ti-bom-muted">No BOMs found.</td></tr>';
+        renderBomPhoneQtyList();
         return;
       }
       if (!rows.length) {
         tbody.innerHTML = '<tr><td colspan="4" class="ti-bom-muted">No BOMs match the current filter.</td></tr>';
+        renderBomPhoneQtyList();
         return;
       }
       tbody.innerHTML = '';
@@ -1620,16 +1878,12 @@
         tdCust.title = b.customerName || '';
         const tdQty = document.createElement('td');
         tdQty.className = 'ti-bom-num';
-        const input = document.createElement('input');
-        input.type = 'number';
-        input.min = '0';
-        input.step = 'any';
-        input.className = 'ti-bom-qty';
-        input.value = qtyVal;
-        input.dataset.bomId = bomId;
-        input.setAttribute('aria-label', 'Quantity for ' + (b.bomNo || bomId));
-        input.addEventListener('input', onBomQtyInput);
-        input.addEventListener('change', onBomQtyInput);
+        const input = makeBomQtyInput({
+          value: qtyVal,
+          bomId: bomId,
+          label: 'Quantity for ' + (b.bomNo || bomId),
+          onInput: onBomQtyInput,
+        });
         tdQty.appendChild(input);
 
         tr.appendChild(tdBom);
@@ -1638,6 +1892,7 @@
         tr.appendChild(tdQty);
         tbody.appendChild(tr);
       });
+      renderBomPhoneQtyList();
     }
 
     function onBomQtyInput(e) {
@@ -1676,22 +1931,30 @@
     function renderResults(res) {
       const body = document.getElementById('bomResultsBody');
       const meta = document.getElementById('bomResultsMeta');
+      const phoneMeta = document.getElementById('bomPhoneResultsMeta');
       const grandHeader = document.getElementById('bomGrandRmHeader');
+      const phoneVal = document.getElementById('bomPhoneTotalValue');
+      const phoneHint = document.getElementById('bomPhoneTotalHint');
+      const phoneResults = document.getElementById('bomPhoneResults');
       if (!body) return;
 
       const parts = Array.isArray(res.parts) ? res.parts : [];
       const bomCount = Array.isArray(res.bomInputs) ? res.bomInputs.length : 0;
       const setCount = _lastBomLines.filter((line) => line.setId != null).length;
-      if (meta) {
-        const bits = [];
-        if (setCount) bits.push(setCount + (setCount === 1 ? ' set' : ' sets'));
-        bits.push(bomCount + (bomCount === 1 ? ' BOM' : ' BOMs'));
-        bits.push(parts.length + ' distinct child part' + (parts.length === 1 ? '' : 's'));
-        meta.textContent = bits.join(' · ');
-      }
-      if (grandHeader) grandHeader.textContent = fmtKg(res.grandTotalInputRmKg, 4);
+      const bits = [];
+      if (setCount) bits.push(setCount + (setCount === 1 ? ' set' : ' sets'));
+      bits.push(bomCount + (bomCount === 1 ? ' BOM' : ' BOMs'));
+      bits.push(parts.length + ' part' + (parts.length === 1 ? '' : 's'));
+      const summary = bits.join(' · ');
+      if (meta) meta.textContent = summary;
+      if (phoneMeta) phoneMeta.textContent = summary;
+      const totalText = fmtKg(res.grandTotalInputRmKg, 4);
+      if (grandHeader) grandHeader.textContent = totalText;
+      if (phoneVal) phoneVal.textContent = totalText;
+      if (phoneHint) phoneHint.textContent = summary;
 
       body.innerHTML = '';
+      if (phoneResults) phoneResults.innerHTML = '';
       parts.forEach((p) => {
         const tr = document.createElement('tr');
         const partNo = p.partNo || '—';
@@ -1717,7 +1980,46 @@
           tr.appendChild(td);
         });
         body.appendChild(tr);
+
+        if (phoneResults) {
+          const card = document.createElement('article');
+          card.className = 'm-bom-result-card';
+          const rmText = p.totalInputRmKg == null ? '—' : fmtKg(p.totalInputRmKg, 4);
+          const catText = category !== '—' ? category : '';
+          const rmCodeText = rmCode !== '—' ? rmCode : '';
+          card.innerHTML =
+            '<div class="m-bom-result-card__main">' +
+              '<div class="m-bom-result-card__top">' +
+                '<div class="m-bom-result-card__id"></div>' +
+                (catText ? '<span class="m-bom-result-card__cat"></span>' : '') +
+              '</div>' +
+              '<div class="m-bom-result-card__name"></div>' +
+              (rmCodeText ? '<div class="m-bom-result-card__rmcode"></div>' : '') +
+            '</div>' +
+            '<div class="m-bom-result-card__side">' +
+              '<div class="m-bom-result-card__rm">' +
+                '<span class="m-bom-result-card__rm-val"></span>' +
+                '<span class="m-bom-result-card__rm-unit">Kg</span>' +
+              '</div>' +
+              '<div class="m-bom-result-card__qty"></div>' +
+            '</div>';
+          card.querySelector('.m-bom-result-card__id').textContent = partNo;
+          if (catText) card.querySelector('.m-bom-result-card__cat').textContent = catText;
+          card.querySelector('.m-bom-result-card__name').textContent = partName;
+          const rmCodeEl = card.querySelector('.m-bom-result-card__rmcode');
+          if (rmCodeEl) rmCodeEl.textContent = rmCodeText;
+          card.querySelector('.m-bom-result-card__qty').textContent = '×' + fmtQty(p.totalQty);
+          card.querySelector('.m-bom-result-card__rm-val').textContent = rmText;
+          card.title = [
+            partNo, partName, catText,
+            rmCodeText ? 'RM ' + rmCodeText : '',
+            'Qty ' + fmtQty(p.totalQty),
+            rmText === '—' ? '' : rmText + ' Kg',
+          ].filter(Boolean).join(' — ');
+          phoneResults.appendChild(card);
+        }
       });
+      syncPhonePartsTab(parts.length);
     }
 
     async function loadBomCustomers() {
@@ -1783,11 +2085,25 @@
       _lastBomLines = [];
       renderBomTable();
       setResultsVisible(false);
+      setPhoneBomView('assemblies');
       const meta = document.getElementById('bomResultsMeta');
       if (meta) meta.textContent = 'Enter quantities to see totals';
       showError('');
     });
     document.getElementById('bomExport').addEventListener('click', exportBomRollup);
+    const bomViewSwitch = document.getElementById('bomPhoneViewSwitch');
+    if (bomViewSwitch) {
+      bomViewSwitch.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-bom-view]');
+        if (!btn || btn.disabled) return;
+        setPhoneBomView(btn.getAttribute('data-bom-view'));
+      });
+    }
+    const phoneTotalBtn = document.getElementById('bomPhoneTotal');
+    if (phoneTotalBtn) {
+      phoneTotalBtn.addEventListener('click', () => setPhoneBomView('parts'));
+    }
+    setPhoneBomView('assemblies');
 
     Promise.all([loadBomCustomers(), loadBoms(), loadSets()]).catch((e) => {
       showError(e.message || 'Failed to load BOMs');
@@ -1824,13 +2140,19 @@
       const sets = document.getElementById('bomPanelSets');
       if (rm) rm.hidden = next !== 'rm';
       if (calc) calc.hidden = next !== 'calculator';
-      if (sets) sets.hidden = next !== 'sets';
+      if (sets) {
+        sets.hidden = next !== 'sets';
+        if (next !== 'sets') sets.classList.remove('is-set-editing');
+      }
       const subtitle = document.getElementById('bomSubtitle');
       if (subtitle) subtitle.textContent = SUBTITLES[next];
       const headerTotal = document.getElementById('bomHeaderTotal');
+      const phoneTotal = document.getElementById('bomPhoneTotal');
       const results = document.getElementById('bomResultsWrap');
       if (headerTotal && next !== 'calculator') headerTotal.hidden = true;
       if (headerTotal && next === 'calculator' && results && !results.hidden) headerTotal.hidden = false;
+      if (phoneTotal && next !== 'calculator') phoneTotal.hidden = true;
+      if (phoneTotal && next === 'calculator' && results && !results.hidden && isBomPhone()) phoneTotal.hidden = false;
       const url = new URL(window.location.href);
       if (next === 'sets' || next === 'rm') url.searchParams.set('bomTab', next);
       else url.searchParams.delete('bomTab');
@@ -1856,13 +2178,17 @@
       draftLines: [],
       linesDirty: false,
       searchTimer: null,
+      expandedLineIndex: 0,
       canEdit() {
         return !!window.BUFFER_EDIT_ALLOWED;
+      },
+      setExpandedLine(index) {
+        this.expandedLineIndex = Math.max(0, Number(index) || 0);
       },
       syncEditMode() {
         const edit = this.canEdit();
         const listHint = document.getElementById('bomSetListHint');
-        if (listHint) listHint.textContent = edit ? 'Name is editable' : 'View only — Buf+ required to edit';
+        if (listHint) listHint.textContent = edit ? 'Tap a set to edit' : 'View only — Buf+ required to edit';
         const placeholder = document.getElementById('bomSetPlaceholder');
         if (placeholder) {
           placeholder.textContent = edit
@@ -1873,8 +2199,12 @@
         if (newBtn) newBtn.hidden = !edit;
         const saveBtn = document.getElementById('bomSetSaveHeader');
         if (saveBtn) saveBtn.hidden = !edit;
+        const savePhone = document.getElementById('bomSetSavePhone');
+        if (savePhone) savePhone.hidden = !edit;
         const deleteBtn = document.getElementById('bomSetDelete');
         if (deleteBtn) deleteBtn.hidden = !edit || this.selectedId == null;
+        const deletePhone = document.getElementById('bomSetDeletePhone');
+        if (deletePhone) deletePhone.hidden = !edit || this.selectedId == null;
         const addBtn = document.getElementById('bomSetAddLine');
         if (addBtn) addBtn.hidden = !edit;
         const cust = document.getElementById('bomSetCustomer');
@@ -1919,15 +2249,56 @@
         return el ? String(el.value || '').replace(/\s+/g, ' ').trim() : '';
       },
       syncHeaderSave() {
+        const label = this.selectedId == null ? 'Create set' : 'Save';
         const saveBtn = document.getElementById('bomSetSaveHeader');
-        if (!saveBtn) return;
-        saveBtn.hidden = !this.canEdit();
-        saveBtn.textContent = this.selectedId == null ? 'Create set' : 'Save';
+        if (saveBtn) {
+          saveBtn.hidden = !this.canEdit();
+          saveBtn.textContent = label;
+        }
+        const savePhone = document.getElementById('bomSetSavePhone');
+        if (savePhone) {
+          savePhone.hidden = !this.canEdit();
+          savePhone.title = label;
+          savePhone.setAttribute('aria-label', label);
+        }
+        const title = document.getElementById('bomSetSheetTitle');
+        if (title) {
+          title.textContent = this.selectedId == null ? 'New set' : (this.getNameText() || 'Edit set');
+        }
+      },
+      syncExportButtons(hidden, disabled) {
+        ['bomSetExport', 'bomSetExportPhone'].forEach((id) => {
+          const btn = document.getElementById(id);
+          if (!btn) return;
+          btn.hidden = !!hidden;
+          btn.disabled = !!disabled;
+        });
       },
       filteredSets() {
         const custId = String(document.getElementById('bomSetFilter').value || '').trim();
         if (!custId) return this.sets;
         return this.sets.filter((s) => String(s.custId || '') === custId);
+      },
+      isPhone() {
+        return !!(window.PhoneUI && PhoneUI.isPhone());
+      },
+      setPhoneEditing(on) {
+        const panel = document.getElementById('bomPanelSets');
+        if (!panel) return;
+        const active = !!(on && this.isPhone());
+        panel.classList.toggle('is-set-editing', active);
+        const title = document.getElementById('bomSetSheetTitle');
+        if (title) {
+          title.textContent = this.selectedId == null ? 'New set' : (this.getNameText() || 'Edit set');
+        }
+      },
+      async closePhoneEditor() {
+        if (!(await this.confirmDiscard())) return;
+        this.selectedId = null;
+        this.draftLines = [];
+        this.linesDirty = false;
+        this.showEditor(false);
+        this.renderList();
       },
       renderList() {
         const host = document.getElementById('bomSetList');
@@ -1935,7 +2306,7 @@
         const rows = this.filteredSets();
         host.innerHTML = '';
         if (!rows.length) {
-          host.innerHTML = '<p class="ti-bom-muted">No sets yet.</p>';
+          host.innerHTML = '<div class="m-bom-empty-hint"><p>No sets yet</p><p>Create a set to group BOMs for one customer.</p></div>';
           return;
         }
         rows.forEach((s) => {
@@ -1948,9 +2319,15 @@
           const meta = document.createElement('span');
           meta.className = 'ti-bom-set-item-meta';
           const count = Number(s.lineCount || 0);
-          meta.textContent = count + (count === 1 ? ' component' : ' components');
+          const cust = s.customerName ? String(s.customerName) : '';
+          meta.textContent = (cust ? cust + ' · ' : '') + count + (count === 1 ? ' component' : ' components');
+          const chev = document.createElement('span');
+          chev.className = 'm-bom-set-item-chev m-phone-only';
+          chev.setAttribute('aria-hidden', 'true');
+          chev.innerHTML = '<svg class="m-ico" aria-hidden="true"><use href="#i-chevron-right"></use></svg>';
           btn.appendChild(name);
           btn.appendChild(meta);
+          btn.appendChild(chev);
           btn.addEventListener('click', () => {
             this.openSet(s.setId).catch((e) => this.showError(e.message || 'Failed to open set'));
           });
@@ -1986,6 +2363,7 @@
         const placeholder = document.getElementById('bomSetPlaceholder');
         if (editor) editor.hidden = !visible;
         if (placeholder) placeholder.hidden = visible;
+        this.setPhoneEditing(visible);
       },
       async ensureBoms(custId) {
         const key = String(custId || '');
@@ -2005,45 +2383,79 @@
         if (!Number.isFinite(q) || !Number.isFinite(per)) return '—';
         return fmtQty(q * per);
       },
+      makeQtyStepper(line, index, edit) {
+        const wrap = document.createElement('div');
+        wrap.className = 'm-bom-stepper';
+        const minus = document.createElement('button');
+        minus.type = 'button';
+        minus.className = 'm-bom-stepper__btn';
+        minus.innerHTML = '<svg class="m-ico" aria-hidden="true"><use href="#i-minus"></use></svg>';
+        minus.setAttribute('aria-label', 'Decrease quantity');
+        minus.disabled = !edit;
+        const qty = document.createElement('input');
+        qty.type = 'number';
+        qty.min = '0';
+        qty.step = 'any';
+        qty.className = 'ti-bom-qty m-bom-stepper__input';
+        qty.value = line.qtyPerSet == null ? '' : String(line.qtyPerSet);
+        qty.setAttribute('aria-label', 'Quantity for component ' + (index + 1));
+        qty.setAttribute('inputmode', 'decimal');
+        qty.disabled = !edit;
+        const plus = document.createElement('button');
+        plus.type = 'button';
+        plus.className = 'm-bom-stepper__btn';
+        plus.innerHTML = '<svg class="m-ico" aria-hidden="true"><use href="#i-plus"></use></svg>';
+        plus.setAttribute('aria-label', 'Increase quantity');
+        plus.disabled = !edit;
+        const sync = (raw) => {
+          line.qtyPerSet = raw;
+          this.linesDirty = true;
+          this.refreshExplodedQty(index);
+        };
+        qty.addEventListener('input', () => sync(qty.value));
+        minus.addEventListener('click', () => {
+          const n = Number(qty.value);
+          const next = Number.isFinite(n) ? Math.max(0, n - 1) : 0;
+          qty.value = String(next);
+          sync(qty.value);
+        });
+        plus.addEventListener('click', () => {
+          const n = Number(qty.value);
+          const next = Number.isFinite(n) ? n + 1 : 1;
+          qty.value = String(next);
+          sync(qty.value);
+        });
+        wrap.appendChild(minus);
+        wrap.appendChild(qty);
+        wrap.appendChild(plus);
+        return wrap;
+      },
       renderLines() {
         const body = document.getElementById('bomSetLinesBody');
         if (!body) return;
         document.querySelectorAll('.ti-bom-set-suggest-list').forEach((el) => el.remove());
         body.innerHTML = '';
         const edit = this.canEdit();
+        const phone = this.isPhone();
         if (!this.draftLines.length) {
-          const empty = document.createElement('p');
-          empty.className = 'ti-bom-muted';
-          empty.textContent = edit
-            ? 'No components yet. Add a BOM or a child part.'
-            : 'No components on this set.';
+          const empty = document.createElement('div');
+          empty.className = 'm-bom-empty-hint';
+          empty.innerHTML = edit
+            ? '<p>No components yet</p><p>Add a BOM or child part for this customer.</p>'
+            : '<p>No components on this set.</p>';
           body.appendChild(empty);
           return;
         }
         this.draftLines.forEach((line, index) => {
           const card = document.createElement('article');
-          card.className = 'ti-bom-set-card';
+          card.className = 'ti-bom-set-card' + (phone ? ' is-phone' : '');
           card.dataset.lineIndex = String(index);
 
           const bar = document.createElement('div');
           bar.className = 'ti-bom-set-card-bar';
 
-          const qty = document.createElement('input');
-          qty.type = 'number';
-          qty.min = '0';
-          qty.step = 'any';
-          qty.className = 'ti-bom-qty';
-          qty.value = line.qtyPerSet == null ? '' : String(line.qtyPerSet);
-          qty.setAttribute('aria-label', 'Quantity for component ' + (index + 1));
-          qty.disabled = !edit;
-          qty.addEventListener('input', () => {
-            line.qtyPerSet = qty.value;
-            this.linesDirty = true;
-            this.refreshExplodedQty(index);
-          });
-
           const type = document.createElement('select');
-          type.className = 'ti-bom-select';
+          type.className = 'ti-bom-select m-bom-line-type';
           [['BOM', 'BOM'], ['CP', 'Child part']].forEach(([value, label]) => {
             const opt = document.createElement('option');
             opt.value = value;
@@ -2065,20 +2477,61 @@
             this.renderLines();
           });
 
-          bar.appendChild(qty);
-          bar.appendChild(type);
-          bar.appendChild(line.lineType === 'CP' ? this.partPicker(line) : this.bomPicker(line, index));
-          if (edit) {
-            const remove = document.createElement('button');
-            remove.type = 'button';
-            remove.className = 'ti-bom-btn ti-bom-btn--secondary';
-            remove.textContent = 'Remove';
-            remove.addEventListener('click', () => {
-              this.draftLines.splice(index, 1);
+          if (phone) {
+            const top = document.createElement('div');
+            top.className = 'm-bom-line-top';
+            top.appendChild(type);
+            top.appendChild(this.makeQtyStepper(line, index, edit));
+            if (edit) {
+              const remove = document.createElement('button');
+              remove.type = 'button';
+              remove.className = 'ti-bom-btn ti-bom-btn--secondary m-bom-line-remove';
+              remove.innerHTML = '<svg class="m-ico" aria-hidden="true"><use href="#i-trash"></use></svg>';
+              remove.title = 'Remove';
+              remove.setAttribute('aria-label', 'Remove component');
+              remove.addEventListener('click', () => {
+                this.draftLines.splice(index, 1);
+                this.linesDirty = true;
+                if (this.expandedLineIndex === index) this.expandedLineIndex = 0;
+                else if (this.expandedLineIndex > index) this.expandedLineIndex -= 1;
+                this.renderLines();
+              });
+              top.appendChild(remove);
+            }
+            bar.appendChild(top);
+            const pick = document.createElement('div');
+            pick.className = 'm-bom-line-pick';
+            pick.appendChild(line.lineType === 'CP' ? this.partPicker(line) : this.bomPicker(line, index));
+            bar.appendChild(pick);
+          } else {
+            const qty = document.createElement('input');
+            qty.type = 'number';
+            qty.min = '0';
+            qty.step = 'any';
+            qty.className = 'ti-bom-qty';
+            qty.value = line.qtyPerSet == null ? '' : String(line.qtyPerSet);
+            qty.setAttribute('aria-label', 'Quantity for component ' + (index + 1));
+            qty.disabled = !edit;
+            qty.addEventListener('input', () => {
+              line.qtyPerSet = qty.value;
               this.linesDirty = true;
-              this.renderLines();
+              this.refreshExplodedQty(index);
             });
-            bar.appendChild(remove);
+            bar.appendChild(qty);
+            bar.appendChild(type);
+            bar.appendChild(line.lineType === 'CP' ? this.partPicker(line) : this.bomPicker(line, index));
+            if (edit) {
+              const remove = document.createElement('button');
+              remove.type = 'button';
+              remove.className = 'ti-bom-btn ti-bom-btn--secondary';
+              remove.textContent = 'Remove';
+              remove.addEventListener('click', () => {
+                this.draftLines.splice(index, 1);
+                this.linesDirty = true;
+                this.renderLines();
+              });
+              bar.appendChild(remove);
+            }
           }
           card.appendChild(bar);
 
@@ -2106,12 +2559,72 @@
             note.textContent = 'This BOM has no exploded parts.';
             card.appendChild(note);
           } else {
-            card.appendChild(this.partsTable(line, parts));
+            card.appendChild(this.partsTable(line, parts, phone, index));
           }
           body.appendChild(card);
         });
       },
-      partsTable(line, parts) {
+      partsTable(line, parts, phone, lineIndex) {
+        if (phone) {
+          const open = Number(lineIndex) === Number(this.expandedLineIndex);
+          const list = document.createElement('div');
+          list.className = 'm-bom-parts-list' + (open ? '' : ' is-collapsed');
+          const toggle = document.createElement('button');
+          toggle.type = 'button';
+          toggle.className = 'm-bom-parts-toggle';
+          toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+          const toggleLabel = document.createElement('span');
+          toggleLabel.className = 'm-bom-parts-toggle__label';
+          const countText = parts.length + (parts.length === 1 ? ' child part' : ' child parts');
+          toggleLabel.innerHTML =
+            '<span class="m-bom-parts-toggle__count"></span>' +
+            '<span class="m-bom-parts-toggle__more">More</span>';
+          toggleLabel.querySelector('.m-bom-parts-toggle__count').textContent = countText;
+          const toggleChev = document.createElement('svg');
+          toggleChev.className = 'm-ico m-bom-parts-toggle__chev';
+          toggleChev.setAttribute('aria-hidden', 'true');
+          toggleChev.innerHTML = '<use href="#i-chevron-down"></use>';
+          toggle.appendChild(toggleLabel);
+          toggle.appendChild(toggleChev);
+          const rows = document.createElement('div');
+          rows.className = 'm-bom-parts-list__rows';
+          rows.hidden = !open;
+          toggle.addEventListener('click', () => {
+            const nextOpen = toggle.getAttribute('aria-expanded') !== 'true';
+            if (nextOpen) {
+              this.setExpandedLine(lineIndex);
+              this.renderLines();
+              return;
+            }
+            this.expandedLineIndex = -1;
+            this.renderLines();
+          });
+          parts.forEach((part) => {
+            const row = document.createElement('div');
+            row.className = 'm-bom-part-row';
+            const left = document.createElement('div');
+            left.className = 'm-bom-part-row__main';
+            const id = document.createElement('div');
+            id.className = 'm-bom-part-row__id';
+            id.textContent = part.partNo || '—';
+            const name = document.createElement('div');
+            name.className = 'm-bom-part-row__name';
+            name.textContent = part.partName || '—';
+            left.appendChild(id);
+            left.appendChild(name);
+            left.title = [part.partNo, part.partName, part.category, part.rmCode ? 'RM ' + part.rmCode : '']
+              .filter(Boolean).join(' — ');
+            const qty = document.createElement('div');
+            qty.className = 'm-bom-part-row__qty ti-bom-exploded-qty';
+            qty.textContent = this.explodedQty(line, part);
+            row.appendChild(left);
+            row.appendChild(qty);
+            rows.appendChild(row);
+          });
+          list.appendChild(toggle);
+          list.appendChild(rows);
+          return list;
+        }
         const table = document.createElement('table');
         table.className = 'ti-bom-set-parts';
         const head = document.createElement('thead');
@@ -2288,6 +2801,7 @@
                 }];
                 this.linesDirty = true;
                 list.hidden = true;
+                this.setExpandedLine(this.draftLines.indexOf(line));
                 this.renderLines();
               });
               list.appendChild(btn);
@@ -2313,6 +2827,7 @@
         line.productName = res.productName || '';
         line.parts = Array.isArray(res.parts) ? res.parts : [];
         this.showError('');
+        this.setExpandedLine(index);
         this.renderLines();
       },
       async confirmDiscard() {
@@ -2352,12 +2867,9 @@
             }]
             : (Array.isArray(line.parts) ? line.parts : []),
         }));
-        const exportBtn = document.getElementById('bomSetExport');
-        if (exportBtn) {
-          exportBtn.hidden = this.selectedId == null;
-          exportBtn.disabled = !this.draftLines.length;
-        }
+        this.syncExportButtons(this.selectedId == null, !this.draftLines.length);
         this.linesDirty = false;
+        this.setExpandedLine(0);
         this.showEditor(true);
         if (this.selectedId != null) await this.ensureBoms(payload.custId);
         this.renderLines();
@@ -2395,6 +2907,7 @@
           this.selectedId = null;
           this.draftLines = [];
           this.linesDirty = false;
+          this.expandedLineIndex = 0;
           this.customerBoms = [];
           this.bomsFor = '';
           const cust = document.getElementById('bomSetCustomer');
@@ -2402,8 +2915,7 @@
           this.setNameText('');
           this.syncHeaderSave();
           this.syncEditMode();
-          const exportBtn = document.getElementById('bomSetExport');
-          if (exportBtn) exportBtn.hidden = true;
+          this.syncExportButtons(true, true);
           document.getElementById('bomSetLinesBlock').hidden = true;
           this.showEditor(true);
           this.renderList();
@@ -2536,6 +3048,9 @@
     });
     document.getElementById('bomSetFilter').addEventListener('change', () => setsApi.renderList());
     document.getElementById('bomSetNew').addEventListener('click', () => setsApi.startNew());
+    document.getElementById('bomSetBack')?.addEventListener('click', () => {
+      setsApi.closePhoneEditor().catch((e) => setsApi.showError(e.message || 'Failed to close'));
+    });
     document.getElementById('bomSetCustomer').addEventListener('change', () => {
       const custId = document.getElementById('bomSetCustomer').value;
       if (setsApi.selectedId == null) {
@@ -2554,18 +3069,24 @@
     document.getElementById('bomSetForm').addEventListener('submit', (event) => {
       setsApi.saveHeader(event, { includeLines: true });
     });
-    document.getElementById('bomSetDelete').addEventListener('click', () => {
-      setsApi.removeSet();
+    ['bomSetDelete', 'bomSetDeletePhone'].forEach((id) => {
+      const btn = document.getElementById(id);
+      if (btn) btn.addEventListener('click', () => setsApi.removeSet());
     });
-    document.getElementById('bomSetExport').addEventListener('click', () => {
-      setsApi.exportSet().catch((e) => setsApi.showError(e.message || 'Export failed'));
+    ['bomSetExport', 'bomSetExportPhone'].forEach((id) => {
+      const btn = document.getElementById(id);
+      if (btn) {
+        btn.addEventListener('click', () => {
+          setsApi.exportSet().catch((e) => setsApi.showError(e.message || 'Export failed'));
+        });
+      }
     });
     document.getElementById('bomSetAddLine').addEventListener('click', () => {
       if (!setsApi.canEdit()) {
         setsApi.showError('Buf+ access is required to edit BOM sets.');
         return;
       }
-      setsApi.draftLines.push({
+      setsApi.draftLines.unshift({
         lineType: 'BOM',
         bomId: '',
         partNo: '',
@@ -2573,7 +3094,10 @@
         parts: [],
       });
       setsApi.linesDirty = true;
+      setsApi.setExpandedLine(0);
       setsApi.renderLines();
+      const host = document.getElementById('bomSetLinesBody');
+      if (host) host.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     });
     setsApi.syncEditMode();
     document.addEventListener('click', (event) => {

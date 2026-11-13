@@ -1,6 +1,6 @@
 /**
  * DPR — Daily Production Review (Hub)
- * Ported from Original Dashboard dpr.js: 24-machine seed rows, debounced auto-save,
+ * Ported from Original Dashboard dpr.js: debounced auto-save,
  * /api/dpr/qr-list QR map, column drag/pin/sort, version polling.
  *
  * `window.DPR_POLL_INTERVAL_MS` is set in hub.html from server config (see `dpr_poll_interval_ms`).
@@ -35,16 +35,237 @@ window.DprPage = (() => {
   let lastVersionToken = null;
   const rowAutoSaveTimers = new WeakMap();
   const DPR_PARTS_DATALIST_ID = "dpr-parts-datalist";
-  const DPR_LAYOUT_STORAGE_KEY = "dpr_layout_v1";
+  const DPR_LAYOUT_STORAGE_KEY = "dpr_layout_v2";
   let dprDragCol = null;
   /** machineId -> { machineId, machineLabel, pngUrl, scanUrl } */
   let qrByMachine = new Map();
   /** Optional client-side sort (like generic report tables). */
   let dprSortBy = null;
   let dprSortDir = "asc";
+  /** Multi-select shift filter. Empty / all four ⇒ show every shift. Day KPIs stay full-day. */
+  let shiftFilterCodes = new Set(["1", "2", "3", "G"]);
+  let currentShiftCode = "1";
+  let currentReviewDate = "";
+  const SHIFT_OPTIONS = [
+    { code: "1", label: "1st", window: "6am–2pm" },
+    { code: "2", label: "2nd", window: "2pm–10pm" },
+    { code: "3", label: "3rd", window: "10pm–6am" },
+    { code: "G", label: "General", window: "9am–5:30pm" },
+  ];
+  const ALL_SHIFT_CODES = SHIFT_OPTIONS.map((s) => s.code);
+
+  function shiftOf(row) {
+    const code = String(row?.shiftCode || "1").trim().toUpperCase();
+    return SHIFT_OPTIONS.some((s) => s.code === code) ? code : "1";
+  }
+
+  function orderedShiftCodes(codes) {
+    const set = new Set((codes || []).map((c) => shiftOf({ shiftCode: c })));
+    return ALL_SHIFT_CODES.filter((c) => set.has(c));
+  }
+
+  /** Toggle a shift chip. Any combination of 1/2/3/G is allowed; last chip stays on. */
+  function toggleRowShiftCode(row, code) {
+    const target = shiftOf({ shiftCode: code });
+    const set = new Set(rowShiftCodes(row));
+    if (set.has(target)) {
+      if (set.size <= 1) return false;
+      set.delete(target);
+    } else {
+      set.add(target);
+    }
+    row.shiftCodes = orderedShiftCodes([...set]);
+    normalizeRowShifts(row);
+    return true;
+  }
+
+  function shiftShortLabel(code) {
+    const hit = SHIFT_OPTIONS.find((s) => s.code === code);
+    if (!hit) return code;
+    return hit.code === "G" ? "Gen" : hit.label;
+  }
+
+  function shiftOptionLabel(code) {
+    const hit = SHIFT_OPTIONS.find((s) => s.code === code);
+    return hit ? `${hit.label} · ${hit.window}` : code;
+  }
+
+  function allShiftsSelected() {
+    return ALL_SHIFT_CODES.every((c) => shiftFilterCodes.has(c));
+  }
+
+  function seedShiftCode() {
+    const live = shiftOf({ shiftCode: currentShiftCode });
+    if (allShiftsSelected() || shiftFilterCodes.size === 0) {
+      return live || "1";
+    }
+    if (shiftFilterCodes.has(live)) return live;
+    for (const c of ALL_SHIFT_CODES) {
+      if (shiftFilterCodes.has(c)) return c;
+    }
+    return live || "1";
+  }
+
+  function rowShiftCodes(row) {
+    if (Array.isArray(row?.shiftCodes) && row.shiftCodes.length) {
+      return orderedShiftCodes(row.shiftCodes);
+    }
+    return [shiftOf(row)];
+  }
+
+  function normalizeRowShifts(row) {
+    if (!row) return row;
+    const codes = orderedShiftCodes(rowShiftCodes(row));
+    row.shiftCodes = codes.length ? codes : ["1"];
+    row.shiftCode = row.shiftCodes[0] || "1";
+    row.shiftLabel = shiftOptionLabel(row.shiftCode);
+    const rawMap = row.idByShift && typeof row.idByShift === "object" ? { ...row.idByShift } : {};
+    if (row.id != null) {
+      const owned = Object.entries(rawMap).find(([, rid]) => Number(rid) === Number(row.id));
+      if (!owned) rawMap[row.shiftCode] = row.id;
+    }
+    const nextMap = {};
+    const seen = new Set();
+    // Selected shifts first (display / primary ids).
+    row.shiftCodes.forEach((c) => {
+      const rid = rawMap[c];
+      if (rid == null || rid === "") return;
+      const n = Number(rid);
+      if (!Number.isFinite(n) || seen.has(n)) return;
+      nextMap[c] = rid;
+      seen.add(n);
+    });
+    // Keep deselected shift ids until saveRow deletes them.
+    Object.entries(rawMap).forEach(([code, rid]) => {
+      const c = shiftOf({ shiftCode: code });
+      if (row.shiftCodes.includes(c) || rid == null || rid === "") return;
+      const n = Number(rid);
+      if (!Number.isFinite(n) || seen.has(n)) return;
+      nextMap[c] = rid;
+      seen.add(n);
+    });
+    row.idByShift = nextMap;
+    row.id = row.idByShift[row.shiftCode] || row.idByShift[row.shiftCodes[0]] || row.id || null;
+    return row;
+  }
+
+  function mergeShiftSiblingRows(rows) {
+    const out = [];
+    const map = new Map();
+    (rows || []).forEach((raw) => {
+      const row = normalizeRowShifts({ ...raw, idByShift: { ...(raw.idByShift || {}) } });
+      const mid = String(row.machineId || "").trim();
+      const part = String(row.partNo || "").trim().toLowerCase();
+      if (!mid || !part) {
+        out.push(row);
+        return;
+      }
+      const key = `${mid.toLowerCase()}|${part}`;
+      if (!map.has(key)) {
+        map.set(key, row);
+        out.push(row);
+        return;
+      }
+      const base = map.get(key);
+      rowShiftCodes(row).forEach((code) => {
+        if (!base.shiftCodes.includes(code)) base.shiftCodes.push(code);
+      });
+      Object.entries(row.idByShift || {}).forEach(([code, id]) => {
+        if (id != null) base.idByShift[code] = id;
+      });
+      if (row.id != null) base.idByShift[shiftOf(row)] = row.id;
+      if ((base.plannedQty == null || base.plannedQty === "") && row.plannedQty != null) {
+        base.plannedQty = row.plannedQty;
+      }
+      if ((base.producedQty == null || base.producedQty === "") && row.producedQty != null) {
+        base.producedQty = row.producedQty;
+      }
+      if (!base.operatorId && row.operatorId) {
+        base.operatorId = row.operatorId;
+        base.operatorLabel = row.operatorLabel || "";
+      }
+      if (!base.toolNo && row.toolNo) base.toolNo = row.toolNo;
+      if (!base.remarks && row.remarks) base.remarks = row.remarks;
+      normalizeRowShifts(base);
+    });
+    return out;
+  }
+
+  function rowInShiftFilter(row) {
+    if (allShiftsSelected() || shiftFilterCodes.size === 0) return true;
+    return rowShiftCodes(row).some((code) => shiftFilterCodes.has(code));
+  }
+
+  function buildShiftMultiControl(row, idx, dateVal, editable) {
+    const wrap = document.createElement("div");
+    wrap.className = "ti-dpr-shift-multi";
+    wrap.setAttribute("role", "group");
+    wrap.setAttribute("aria-label", "Shifts");
+    normalizeRowShifts(row);
+    SHIFT_OPTIONS.forEach((s) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "ti-dpr-shift-chip" + (row.shiftCodes.includes(s.code) ? " is-on" : "");
+      btn.textContent = shiftShortLabel(s.code);
+      btn.title = shiftOptionLabel(s.code);
+      btn.setAttribute("aria-pressed", row.shiftCodes.includes(s.code) ? "true" : "false");
+      if (!editable) {
+        btn.disabled = true;
+      } else {
+        btn.addEventListener("click", async () => {
+          if (row._shiftSaveLock) return;
+          if (!toggleRowShiftCode(row, s.code)) return;
+          row._shiftSaveLock = true;
+          try {
+            await autoSaveReadyRow(idx, dateVal);
+          } finally {
+            row._shiftSaveLock = false;
+          }
+          render();
+        });
+      }
+      wrap.appendChild(btn);
+    });
+    return wrap;
+  }
+
+  function paintShiftFilter() {
+    const root = document.getElementById("dpr-shift-filter");
+    if (!root) return;
+    const allOn = allShiftsSelected() || shiftFilterCodes.size === 0;
+    root.querySelectorAll("[data-shift]").forEach((btn) => {
+      const code = btn.getAttribute("data-shift");
+      const on = code === "all" ? allOn : allOn || shiftFilterCodes.has(code);
+      btn.classList.toggle("is-on", on);
+      btn.setAttribute("aria-pressed", on ? "true" : "false");
+    });
+  }
+
+  /** Edit mode: one blank line per machine. Fullscreen/readonly: filled lines only. */
+  function syncPendingRowsForMode() {
+    const dateVal = document.getElementById("dpr-date")?.value || "";
+    const editable = applyEditabilityForDate(dateVal);
+    const kept = mergeShiftSiblingRows(
+      (pendingRows || []).filter(
+        (r) =>
+          r?.id ||
+          Object.values(r?.idByShift || {}).some(Boolean) ||
+          String(r?.partNo || "").trim()
+      )
+    );
+    pendingRows = editable ? buildEditorRows(kept, seedShiftCode()) : kept;
+    sortPendingRowsByMachine();
+  }
+
+  /** Filter changes only affect visibility — never rebuild pendingRows. */
+  function applyShiftFilterChange() {
+    paintShiftFilter();
+    render();
+  }
 
   const SORTABLE_COLS = new Set([
     "machine",
+    "shift",
     "operator",
     "part_no",
     "part_name",
@@ -65,12 +286,13 @@ window.DprPage = (() => {
   const DPR_DEFAULT_COL_ORDER = [
     "actions",
     "machine",
+    "shift",
     "operator",
     "qr",
     "part_no",
     "part_name",
-    "planned_qty",
     "produced_qty",
+    "planned_qty",
     "produced_pct",
     "remarks",
     "rm_issued",
@@ -84,6 +306,7 @@ window.DprPage = (() => {
   ];
 
   let dprLayout = { order: [...DPR_DEFAULT_COL_ORDER], pinnedLeft: [], widths: {} };
+  const DPR_MIN_COL_WIDTHS = { shift: 180 };
 
   /** @type {{ col: string, startX: number, origW: number } | null} */
   let dprResizeDrag = null;
@@ -211,11 +434,10 @@ window.DprPage = (() => {
   function isBackdated(dateValue) {
     const d = String(dateValue || "").trim();
     if (!d) return false;
-    const today = new Date();
-    const y = today.getFullYear();
-    const m = String(today.getMonth() + 1).padStart(2, "0");
-    const day = String(today.getDate()).padStart(2, "0");
-    return d < `${y}-${m}-${day}`;
+    const today = todayIso();
+    const live = String(currentReviewDate || today);
+    const earliest = live < today ? live : today;
+    return d < earliest;
   }
 
   function todayIso() {
@@ -713,6 +935,73 @@ window.DprPage = (() => {
     }
   }
 
+  function computeByShiftFromPending() {
+    const packed = {};
+    SHIFT_OPTIONS.forEach((s) => {
+      packed[s.code] = { planned: 0, produced: 0, lines: 0 };
+    });
+    pendingRows.forEach((row) => {
+      const codes = rowShiftCodes(row);
+      if (!codes.length) return;
+      const planned = Number(row.plannedQty || 0);
+      const produced =
+        row.producedQty === null || row.producedQty === undefined ? 0 : Number(row.producedQty);
+      // Match DB: multi-shift save writes the same qty to each selected shift row.
+      codes.forEach((code) => {
+        if (!packed[code]) return;
+        packed[code].planned += planned;
+        packed[code].produced += produced;
+        packed[code].lines += 1;
+      });
+    });
+    return packed;
+  }
+
+  function paintShiftBreakdown() {
+    // Prefer live grid totals so chips match the row shift chips while editing.
+    const localByShift = computeByShiftFromPending();
+    const localHasData = SHIFT_OPTIONS.some((s) => {
+      const b = localByShift[s.code] || {};
+      return Number(b.planned || 0) > 0 || Number(b.produced || 0) > 0 || Number(b.lines || 0) > 0;
+    });
+    const apiByShift = monthlyKpi && monthlyKpi.byShift ? monthlyKpi.byShift : {};
+    const byShift = localHasData ? localByShift : apiByShift;
+    ["dpr-shift-breakdown", "dpr-shift-breakdown-phone"].forEach((id) => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.replaceChildren();
+      SHIFT_OPTIONS.forEach((s) => {
+        const bucket = byShift[s.code] || {};
+        const planned = Number(bucket.planned || 0);
+        const produced = Number(bucket.produced || 0);
+        const pct = planned > 0 ? (100 * produced) / planned : null;
+        const chip = document.createElement("div");
+        chip.className = "ti-dpr-shift-stat";
+        chip.title = `${shiftOptionLabel(s.code)} · produced ${formatKpiQty(produced)} / planned ${formatKpiQty(planned)} · ${formatProducedPercent(planned, produced)}`;
+        const label = document.createElement("span");
+        label.className = "ti-dpr-shift-stat__label";
+        label.textContent = shiftShortLabel(s.code);
+        const nums = document.createElement("span");
+        nums.className = "ti-dpr-shift-stat__nums";
+        const value = document.createElement("span");
+        value.className = "ti-dpr-shift-stat__value";
+        value.textContent = `${formatKpiQty(produced)}/${formatKpiQty(planned)}`;
+        const pctEl = document.createElement("span");
+        pctEl.className = "ti-dpr-shift-stat__pct";
+        pctEl.textContent = pct == null ? "—" : formatPercentValue(pct);
+        if (pct != null) {
+          pctEl.classList.toggle("dpr-kpi-value--pct-low", pct < 70);
+          pctEl.classList.toggle("dpr-kpi-value--pct-good", pct >= 70);
+        }
+        nums.appendChild(value);
+        nums.appendChild(pctEl);
+        chip.appendChild(label);
+        chip.appendChild(nums);
+        el.appendChild(chip);
+      });
+    });
+  }
+
   function setKpiProducedPctEl(id, value, { round = false } = {}) {
     const el = document.getElementById(id);
     if (!el) return;
@@ -742,6 +1031,7 @@ window.DprPage = (() => {
     setText("dpr-kpi-daily-produced", formatKpiQty(dailyProduced));
     const dailyProducedPct = dailyPlanned > 0 ? (100 * dailyProduced) / dailyPlanned : null;
     setKpiProducedPctEl("dpr-kpi-daily-produced-pct", dailyProducedPct);
+    paintShiftBreakdown();
 
     if (monthlyKpi && typeof monthlyKpi === "object") {
       const qtyFmt = hubPhone() ? formatKpiQtyPhone : formatKpiQty;
@@ -829,11 +1119,13 @@ window.DprPage = (() => {
     document.body.classList.toggle("dpr-fullscreen-mode", dprFullscreenMode);
     const btn = document.getElementById("dpr-fullscreen-toggle");
     if (btn) {
-      btn.textContent = dprFullscreenMode ? "🡽 Exit full screen" : "⛶ Full screen";
+      btn.textContent = dprFullscreenMode ? "🡽" : "⛶";
       btn.setAttribute("aria-pressed", dprFullscreenMode ? "true" : "false");
+      btn.setAttribute("aria-label", dprFullscreenMode ? "Exit fullscreen" : "Toggle fullscreen");
       btn.title = dprFullscreenMode ? "Exit DPR fullscreen view" : "Toggle DPR fullscreen view";
     }
     wireSnapshotEditors();
+    syncPendingRowsForMode();
   }
 
   function applyEditabilityForDate(dateVal) {
@@ -884,6 +1176,10 @@ window.DprPage = (() => {
       }
       if (parsed.widths && typeof parsed.widths === "object") {
         dprLayout.widths = { ...parsed.widths };
+        // Old cramped shift widths force a tall 2×2; bump once to the single-row default.
+        if (dprLayout.widths.shift != null && Number(dprLayout.widths.shift) < DPR_MIN_COL_WIDTHS.shift) {
+          dprLayout.widths.shift = DPR_MIN_COL_WIDTHS.shift;
+        }
       }
     } catch (_) {
       /* ignore */
@@ -975,6 +1271,8 @@ window.DprPage = (() => {
     switch (col) {
       case "machine":
         return (row.machineLabel || labelByMachineId(row.machineId) || row.machineId || "").toLowerCase();
+      case "shift":
+        return shiftOf(row);
       case "operator":
         return (
           row.operatorLabel ||
@@ -1066,6 +1364,11 @@ window.DprPage = (() => {
         cell.style.width = px;
         cell.style.minWidth = px;
         cell.style.maxWidth = px;
+      } else if (DPR_MIN_COL_WIDTHS[k]) {
+        const px = `${DPR_MIN_COL_WIDTHS[k]}px`;
+        cell.style.width = px;
+        cell.style.minWidth = px;
+        cell.style.maxWidth = "";
       } else {
         cell.style.width = "";
         cell.style.minWidth = "";
@@ -1291,11 +1594,16 @@ window.DprPage = (() => {
     });
   }
 
-  function blankEditorRow(machineId = "", machineLabel = "") {
+  function blankEditorRow(machineId = "", machineLabel = "", shiftCode = "") {
+    const code = shiftCode || seedShiftCode();
     return {
       id: null,
       machineId: machineId || "",
       machineLabel: machineLabel || machineId || "",
+      shiftCode: code,
+      shiftCodes: [code],
+      idByShift: {},
+      shiftLabel: shiftOptionLabel(code),
       operatorId: null,
       operatorLabel: "",
       partNo: "",
@@ -1316,25 +1624,19 @@ window.DprPage = (() => {
     };
   }
 
-  function buildEditorRows(savedRows) {
-    const rows = Array.isArray(savedRows) ? [...savedRows] : [];
-    const byMachine = new Map();
-    const extras = [];
-    rows.forEach((r) => {
-      const mid = String(r.machineId || "").trim();
-      if (mid && !byMachine.has(mid)) {
-        byMachine.set(mid, r);
-      } else {
-        extras.push(r);
-      }
-    });
-    const seeded = [];
+  function buildEditorRows(savedRows, seedCode) {
+    const rows = mergeShiftSiblingRows(Array.isArray(savedRows) ? savedRows : []);
+    const code = seedCode || seedShiftCode();
+    // Coverage ignores the shift filter — any existing line for a machine counts.
+    const covered = new Set(
+      rows.map((r) => String(r.machineId || "").trim()).filter(Boolean)
+    );
+    const combined = [...rows];
     machines.forEach((m) => {
       const mid = String(m.id || "").trim();
-      if (!mid) return;
-      seeded.push(byMachine.get(mid) || blankEditorRow(mid, m.label || mid));
+      if (!mid || covered.has(mid)) return;
+      combined.push(blankEditorRow(mid, m.label || mid, code));
     });
-    const combined = seeded.length === 0 ? rows : [...seeded, ...extras];
     const labelById = new Map(machines.map((m) => [String(m.id || ""), String(m.label || m.id || "")]));
     combined.sort((a, b) => {
       const al = String(a.machineLabel || labelById.get(String(a.machineId || "")) || a.machineId || "")
@@ -1686,6 +1988,33 @@ window.DprPage = (() => {
     phoneLinePartFetchGen += 1;
     const title = document.getElementById("dprLineSheetTitle");
     if (title) title.textContent = row.machineLabel || row.machineId || (row.id ? "Edit line" : "New line");
+    const shiftSel = document.getElementById("dprLineShift");
+    if (shiftSel) {
+      const host = shiftSel.parentElement;
+      let multi = host?.querySelector(".ti-dpr-shift-multi--sheet");
+      if (!multi && host) {
+        multi = document.createElement("div");
+        multi.className = "ti-dpr-shift-multi ti-dpr-shift-multi--sheet";
+        host.insertBefore(multi, shiftSel);
+      }
+      shiftSel.hidden = true;
+      if (multi) {
+        multi.innerHTML = "";
+        normalizeRowShifts(row);
+        SHIFT_OPTIONS.forEach((s) => {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "ti-dpr-shift-chip" + (row.shiftCodes.includes(s.code) ? " is-on" : "");
+          btn.textContent = shiftShortLabel(s.code);
+          btn.title = shiftOptionLabel(s.code);
+          btn.addEventListener("click", () => {
+            if (!toggleRowShiftCode(row, s.code)) return;
+            openDprLineSheet(idx);
+          });
+          multi.appendChild(btn);
+        });
+      }
+    }
     fillSelectOptions(
       document.getElementById("dprLineMachine"),
       machines,
@@ -1718,6 +2047,22 @@ window.DprPage = (() => {
       producedInput.value =
         row.producedQty === null || row.producedQty === undefined ? "" : String(row.producedQty);
     }
+    const syncLinePct = () => {
+      const pctEl = document.getElementById("dprLineProducedPct");
+      if (!pctEl) return;
+      const p = plannedInput?.value === "" ? null : Number(plannedInput?.value);
+      const q = producedInput?.value === "" ? null : Number(producedInput?.value);
+      pctEl.textContent = `Produced % ${formatProducedPercent(p, q)}`;
+    };
+    if (plannedInput && !plannedInput.dataset.pctWired) {
+      plannedInput.dataset.pctWired = "1";
+      plannedInput.addEventListener("input", syncLinePct);
+    }
+    if (producedInput && !producedInput.dataset.pctWired) {
+      producedInput.dataset.pctWired = "1";
+      producedInput.addEventListener("input", syncLinePct);
+    }
+    syncLinePct();
     const tools = Array.isArray(row.tools)
       ? row.tools.map((t) => String(t || "").trim()).filter(Boolean)
       : [];
@@ -1741,6 +2086,7 @@ window.DprPage = (() => {
       return;
     }
     const dateVal = document.getElementById("dpr-date")?.value || "";
+    const shiftSel = document.getElementById("dprLineShift");
     const machineSel = document.getElementById("dprLineMachine");
     const opSel = document.getElementById("dprLineOperator");
     const partInput = document.getElementById("dprLinePart");
@@ -1752,6 +2098,7 @@ window.DprPage = (() => {
     const nextPart = String(partInput?.value || "").trim();
     const toolNo = String(toolSel?.value || "").trim();
 
+    normalizeRowShifts(pendingRows[idx]);
     if (machineSel) {
       pendingRows[idx].machineId = machineSel.value;
       const hit = machines.find((m) => String(m.id) === String(machineSel.value));
@@ -1960,7 +2307,14 @@ window.DprPage = (() => {
     top.className = "m-tool-row__top";
     const id = document.createElement("div");
     id.className = "m-tool-row__id";
-    id.textContent = machineText;
+    const machineName = document.createElement("span");
+    machineName.textContent = machineText;
+    const shiftPill = document.createElement("span");
+    shiftPill.className = "m-dpr-shift-pill";
+    shiftPill.textContent = rowShiftCodes(row).map(shiftShortLabel).join("+");
+    shiftPill.title = rowShiftCodes(row).map(shiftOptionLabel).join(", ");
+    id.appendChild(machineName);
+    id.appendChild(shiftPill);
     const chip = document.createElement("span");
     chip.className = `m-status m-status--${tone}`;
     chip.textContent = formatProducedPercent(row.plannedQty, row.producedQty);
@@ -2050,8 +2404,8 @@ window.DprPage = (() => {
       plannedWrap.appendChild(pb);
       producedWrap.appendChild(qb);
     }
-    metrics.appendChild(plannedWrap);
     metrics.appendChild(producedWrap);
+    metrics.appendChild(plannedWrap);
 
     const actions = document.createElement("div");
     actions.className = "m-tool-row__actions";
@@ -2171,7 +2525,9 @@ window.DprPage = (() => {
     const dateVal = document.getElementById("dpr-date")?.value || "";
     const editable = applyEditabilityForDate(dateVal);
     applyPendingSort();
-    const indexed = pendingRows.map((row, idx) => ({ row, idx }));
+    const indexed = pendingRows
+      .map((row, idx) => ({ row, idx }))
+      .filter(({ row }) => rowInShiftFilter(row));
     const dir = dprPhoneSort.dir < 0 ? -1 : 1;
     indexed.sort((a, b) => {
       const va = phoneSortValue(a.row, dprPhoneSort.key);
@@ -2183,7 +2539,7 @@ window.DprPage = (() => {
     const scroll = list.scrollTop;
     list.innerHTML = "";
     if (!indexed.length) {
-      list.innerHTML = '<div class="m-list-empty">No lines for this date. Add a line or pick another day.</div>';
+      list.innerHTML = '<div class="m-list-empty">No lines for this shift. Add a line or pick another shift.</div>';
       updateKpiStrip();
       return;
     }
@@ -2212,11 +2568,15 @@ window.DprPage = (() => {
     applyPendingSort();
     const allRows = [...pendingRows];
     const colActions = editable ? 1 : 0;
-    const numCols = 17 + colActions;
+    const numCols = 18 + colActions;
 
     tbody.innerHTML = "";
 
-    allRows.forEach((row, idx) => {
+    const visibleRows = allRows
+      .map((row, idx) => ({ row, idx }))
+      .filter(({ row }) => rowInShiftFilter(row));
+
+    visibleRows.forEach(({ row, idx }) => {
       const tr = document.createElement("tr");
       if (row.id) tr.dataset.rowId = String(row.id);
 
@@ -2245,6 +2605,10 @@ window.DprPage = (() => {
       } else {
         machineCell.textContent = row.machineLabel || row.machineId || "—";
       }
+
+      const shiftCell = document.createElement("td");
+      shiftCell.dataset.colName = "shift";
+      shiftCell.appendChild(buildShiftMultiControl(row, idx, dateVal, editable));
 
       const operatorCell = document.createElement("td");
       operatorCell.dataset.colName = "operator";
@@ -2487,12 +2851,13 @@ window.DprPage = (() => {
       }
 
       tr.appendChild(machineCell);
+      tr.appendChild(shiftCell);
       tr.appendChild(operatorCell);
       tr.appendChild(qrCell);
       tr.appendChild(partNoCell);
       tr.appendChild(partNameCell);
-      tr.appendChild(plannedCell);
       tr.appendChild(producedCell);
+      tr.appendChild(plannedCell);
       tr.appendChild(pctCell);
       tr.appendChild(remarksCell);
       tr.appendChild(mkDerived("rm_issued", row.rmIssued));
@@ -2507,14 +2872,14 @@ window.DprPage = (() => {
       tbody.appendChild(tr);
     });
 
-    if (allRows.length === 0) {
+    if (visibleRows.length === 0) {
       const tr = document.createElement("tr");
       const td = document.createElement("td");
       td.colSpan = numCols;
       td.className = "ti-dpr-empty";
       td.textContent = editable
-        ? "No lines for this date. Click Add line to create one."
-        : "No lines for this date.";
+        ? "No lines for this shift. Click Add line to create one."
+        : "No lines for this shift.";
       tr.appendChild(td);
       tbody.appendChild(tr);
     }
@@ -2530,45 +2895,81 @@ window.DprPage = (() => {
     const silent = !!opts.silent;
     const row = pendingRows[index];
     if (!row) return;
+    if (row._rowSaveLock) return row._rowSaveLock;
     if (!silent) setStatus("");
-    try {
-      const payload = {
-        id: row.id || null,
-        reviewDate: dateVal,
-        machineId: row.machineId || "",
-        operatorId:
-          row.operatorId === null || row.operatorId === undefined ? null : row.operatorId,
-        partNo: row.partNo || "",
-        toolNo: row.toolNo || null,
-        plannedQty: row.plannedQty === null || row.plannedQty === undefined ? 0 : row.plannedQty,
-        producedQty:
-          row.producedQty === null || row.producedQty === undefined ? null : row.producedQty,
-        remarks: row.remarks || "",
-      };
-      const res = await Api.save(payload);
-      const prevTool = row.toolNo;
-      if (res.row) {
-        Object.assign(row, res.row);
-        if (!row.toolNo && prevTool) row.toolNo = prevTool;
-      } else if (res.id) {
-        row.id = res.id;
-      }
-      sortPendingRowsByMachine();
-      suppressRealtimeReloadUntil = Date.now() + 1500;
-      setStatus(silent ? "Auto-saved." : "Saved.");
-      if (!silent && hubPhone()) window.PhoneUI?.toast("Line saved", { tone: "ok" });
-      if (!silent) {
-        await loadRows(dateVal);
-      } else {
+    const run = (async () => {
+      try {
+        normalizeRowShifts(row);
+        const codes = rowShiftCodes(row);
+        const prevMap = { ...(row.idByShift || {}) };
+        const prevTool = row.toolNo;
+        const nextMap = {};
+        let primary = null;
+
+        // Upsert each selected shift. Never reuse deselected ids (avoids shift_code collisions).
+        for (const code of codes) {
+          const rid = prevMap[code] || null;
+          const payload = {
+            id: rid || null,
+            reviewDate: dateVal,
+            machineId: row.machineId || "",
+            shiftCode: code,
+            operatorId:
+              row.operatorId === null || row.operatorId === undefined ? null : row.operatorId,
+            partNo: row.partNo || "",
+            toolNo: row.toolNo || null,
+            plannedQty: row.plannedQty === null || row.plannedQty === undefined ? 0 : row.plannedQty,
+            producedQty:
+              row.producedQty === null || row.producedQty === undefined ? null : row.producedQty,
+            remarks: row.remarks || "",
+          };
+          const res = await Api.save(payload);
+          if (res.id) nextMap[code] = res.id;
+          if (!primary && res.row) primary = res.row;
+        }
+
+        // Delete DB rows for deselected shifts.
+        for (const [code, rid] of Object.entries(prevMap)) {
+          if (codes.includes(code) || !rid) continue;
+          try {
+            await Api.del(Number(rid));
+          } catch (delErr) {
+            const msg = String(delErr?.message || "");
+            if (!/not found/i.test(msg)) throw delErr;
+          }
+        }
+
+        const keepCodes = [...codes];
+        if (primary) {
+          Object.assign(row, primary);
+          if (!row.toolNo && prevTool) row.toolNo = prevTool;
+        }
+        row.shiftCodes = keepCodes;
+        row.idByShift = nextMap;
+        row.shiftCode = keepCodes[0] || "1";
+        row.id = nextMap[row.shiftCode] || (primary && primary.id) || null;
+        normalizeRowShifts(row);
+        suppressRealtimeReloadUntil = Date.now() + 1500;
+        setStatus(silent ? "Auto-saved." : "Saved.");
+        if (!silent && hubPhone()) window.PhoneUI?.toast("Line saved", { tone: "ok" });
+        try {
+          monthlyKpi = await Api.summary(dateVal);
+        } catch (_) {
+          /* keep prior summary */
+        }
         render();
+        return true;
+      } catch (e) {
+        console.error(e);
+        setStatus(e.message || (silent ? "Auto-save failed" : "Save failed"), true);
+        if (hubPhone()) window.PhoneUI?.toast(e.message || "Save failed", { tone: "err" });
+        return false;
+      } finally {
+        row._rowSaveLock = null;
       }
-      return true;
-    } catch (e) {
-      console.error(e);
-      setStatus(e.message || (silent ? "Auto-save failed" : "Save failed"), true);
-      if (hubPhone()) window.PhoneUI?.toast(e.message || "Save failed", { tone: "err" });
-      return false;
-    }
+    })();
+    row._rowSaveLock = run;
+    return run;
   }
 
   async function autoSaveReadyRow(index, dateVal) {
@@ -2601,22 +3002,30 @@ window.DprPage = (() => {
 
   async function deleteRow(index, id, opts = {}) {
     const dateVal = document.getElementById("dpr-date")?.value || "";
-    if (!id) {
+    const row = pendingRows[index];
+    const ids = [
+      ...new Set(
+        [
+          id,
+          ...(Object.values((row && row.idByShift) || {}).filter(Boolean)),
+        ].filter(Boolean)
+      ),
+    ];
+    if (!ids.length) {
       pendingRows.splice(index, 1);
       render();
       return;
     }
     if (!opts.skipConfirm) {
       if (hubPhone()) {
-        const row = pendingRows[index];
-        openDprDeleteSheet(index, id, row?.machineLabel || row?.machineId || "");
+        openDprDeleteSheet(index, ids[0], row?.machineLabel || row?.machineId || "");
         return;
       }
       if (!window.confirm("Delete this line?")) return;
     }
     setStatus("");
     try {
-      await Api.del(id);
+      for (const rid of ids) await Api.del(rid);
       await loadRows(dateVal);
       setStatus("Deleted.");
     } catch (e) {
@@ -2647,6 +3056,7 @@ window.DprPage = (() => {
       const currentDate = document.getElementById("dpr-date")?.value;
       if (!currentDate || currentDate !== dateVal) return;
       if (isRefreshing) return;
+      if (Date.now() < suppressRealtimeReloadUntil) return;
       try {
         const ver = await Api.version(currentDate);
         const token = ver && ver.version ? String(ver.version) : "";
@@ -2679,16 +3089,24 @@ window.DprPage = (() => {
     dprSortBy = null;
     dprSortDir = "asc";
     try {
-      const res = await Api.rows(dateVal);
+      // Fetch rows + summary in parallel (summary no longer blocks on calendar rebuild).
+      const [res, summaryRes] = await Promise.all([
+        Api.rows(dateVal),
+        Api.summary(dateVal).catch((sumErr) => {
+          console.warn(sumErr);
+          return null;
+        }),
+      ]);
       const savedRows = res.rows || [];
       const editable = applyEditabilityForDate(dateVal);
-      pendingRows = editable ? buildEditorRows(savedRows) : savedRows;
-      try {
-        monthlyKpi = await Api.summary(dateVal);
-      } catch (sumErr) {
-        console.warn(sumErr);
-        monthlyKpi = null;
+      monthlyKpi = summaryRes;
+      if (monthlyKpi && monthlyKpi.currentShift) currentShiftCode = String(monthlyKpi.currentShift);
+      if (monthlyKpi && monthlyKpi.currentReviewDate) {
+        currentReviewDate = String(monthlyKpi.currentReviewDate);
       }
+      pendingRows = editable
+        ? buildEditorRows(savedRows, seedShiftCode())
+        : mergeShiftSiblingRows(savedRows);
       render();
       setStatus("");
     } catch (e) {
@@ -2720,6 +3138,11 @@ window.DprPage = (() => {
       machines = opt.machines || [];
       operators = opt.operators || [];
       parts = opt.parts || [];
+      if (opt.shiftCode) currentShiftCode = String(opt.shiftCode);
+      if (opt.reviewDate) {
+        currentReviewDate = String(opt.reviewDate);
+        dateInput.value = currentReviewDate;
+      }
       ensurePartDatalist();
     } catch (e) {
       console.error(e);
@@ -2767,10 +3190,33 @@ window.DprPage = (() => {
       });
     });
 
+    const shiftFilterEl = document.getElementById("dpr-shift-filter");
+    if (shiftFilterEl && shiftFilterEl.dataset.bound !== "1") {
+      shiftFilterEl.dataset.bound = "1";
+      paintShiftFilter();
+      shiftFilterEl.addEventListener("click", (e) => {
+        const btn = e.target.closest("[data-shift]");
+        if (!btn) return;
+        const code = btn.getAttribute("data-shift");
+        if (code === "all") {
+          shiftFilterCodes = new Set(ALL_SHIFT_CODES);
+        } else if (allShiftsSelected() || shiftFilterCodes.size === 0) {
+          shiftFilterCodes = new Set([code]);
+        } else if (shiftFilterCodes.has(code)) {
+          shiftFilterCodes.delete(code);
+          if (shiftFilterCodes.size === 0) shiftFilterCodes = new Set(ALL_SHIFT_CODES);
+        } else {
+          shiftFilterCodes.add(code);
+          if (allShiftsSelected()) shiftFilterCodes = new Set(ALL_SHIFT_CODES);
+        }
+        applyShiftFilterChange();
+      });
+    }
+
     const addBtn = document.getElementById("dpr-add-row");
     if (addBtn) {
       addBtn.addEventListener("click", () => {
-        pendingRows.push(blankEditorRow());
+        pendingRows.push(blankEditorRow("", "", seedShiftCode()));
         const idx = pendingRows.length - 1;
         render();
         if (hubPhone()) {
@@ -2789,9 +3235,8 @@ window.DprPage = (() => {
         const open = !moreBox.classList.contains("is-open");
         moreBox.classList.toggle("is-open", open);
         moreBtn.setAttribute("aria-expanded", open ? "true" : "false");
-        const label = moreBtn.querySelector(".m-dpr-more__label");
-        if (label) label.textContent = open ? "Hide details" : "Shift details";
-        else moreBtn.textContent = open ? "Hide details" : "Shift details";
+        moreBtn.setAttribute("aria-label", open ? "Hide extra metrics" : "Show more metrics");
+        moreBtn.title = open ? "Hide metrics" : "More metrics";
       });
     }
 
@@ -2962,5 +3407,5 @@ window.DprPage = (() => {
     }
   }
 
-  return { init, loadRows };
+  return { init, loadRows, unmount };
 })();

@@ -11,7 +11,12 @@ from datetime import date, datetime
 from typing import Any, Dict, List, Optional, Sequence
 
 from .db import execute, execute_insert, fetch_all, fetch_one, get_cursor
-from .models import get_dpr_operator_options, get_dpr_part_options
+from .models import (
+    current_shift_context,
+    get_dpr_operator_options,
+    get_dpr_part_options,
+    normalize_shift_code,
+)
 
 _TABLE_READY = False
 
@@ -113,6 +118,16 @@ def _ensure_bin_card_columns() -> None:
         )
     if not index or int(index.get("c") or 0) == 0:
         execute("ALTER TABLE dpr_bin_cards ADD UNIQUE KEY uq_dpr_bin_qr (qr_token)")
+    if not _column_exists("shift_code"):
+        execute(
+            "ALTER TABLE dpr_bin_cards ADD COLUMN shift_code CHAR(1) NULL AFTER part_no"
+        )
+        execute(
+            "UPDATE dpr_bin_cards SET shift_code = '1' WHERE shift_code IS NULL OR shift_code = ''"
+        )
+        execute(
+            "ALTER TABLE dpr_bin_cards MODIFY shift_code CHAR(1) NOT NULL DEFAULT '1'"
+        )
 
 
 def _iso_date(value: Any) -> str:
@@ -144,6 +159,7 @@ def _card_row(row: Dict[str, Any]) -> Dict[str, Any]:
         "operatorId": int(row["op_id"]) if row.get("op_id") is not None else None,
         "operatorLabel": str(row.get("operator_name") or ""),
         "partNo": str(row.get("part_no") or ""),
+        "shiftCode": normalize_shift_code(row.get("shift_code")),
         "partName": str(row.get("part_name") or ""),
         "compId": int(row.get("comp_id") or 0),
         "binsCount": int(row["bins_count"]) if row.get("bins_count") is not None else None,
@@ -167,7 +183,7 @@ def _card_row(row: Dict[str, Any]) -> Dict[str, Any]:
 
 _CARD_SELECT = """
     SELECT
-        b.id, b.qr_token, b.production_date, b.machine_id, b.op_id, b.part_no, b.comp_id,
+        b.id, b.qr_token, b.production_date, b.machine_id, b.op_id, b.part_no, b.shift_code, b.comp_id,
         b.bins_count, b.machine_qty, b.status, b.produced_qty, b.weight_kg, b.heat_no,
         b.sf_reject_nos, b.sf_reject_kg, b.wastage_nos, b.wastage_kg, b.scrap_qty,
         b.lot_no, b.pd_id, b.created_at,
@@ -188,16 +204,21 @@ _CARD_SELECT = """
 """
 
 
-def list_machine_bin_cards(machine_id: str, production_date: str) -> List[Dict[str, Any]]:
+def list_machine_bin_cards(
+    machine_id: str,
+    production_date: str,
+    shift_code: Optional[str] = None,
+) -> List[Dict[str, Any]]:
     ensure_dpr_bin_cards_table()
-    rows = fetch_all(
-        _CARD_SELECT
-        + """
+    sql = _CARD_SELECT + """
         WHERE b.machine_id = %s AND b.production_date = %s
-        ORDER BY b.id DESC
-        """,
-        (str(machine_id).strip(), production_date),
-    )
+    """
+    params: List[Any] = [str(machine_id).strip(), production_date]
+    if shift_code:
+        sql += " AND b.shift_code = %s"
+        params.append(normalize_shift_code(shift_code, required=True))
+    sql += " ORDER BY b.id DESC"
+    rows = fetch_all(sql, tuple(params))
     return [_card_row(r) for r in rows]
 
 
@@ -281,18 +302,21 @@ def create_bin_card(
     part_no: str,
     machine_qty: Any,
     created_by: int,
+    shift_code: Any = None,
 ) -> Dict[str, Any]:
     ensure_dpr_bin_cards_table()
     mid = str(machine_id or "").strip()
     part = str(part_no or "").strip()
     if not mid or not part:
         raise ValueError("Machine and part are required")
+    shift = normalize_shift_code(shift_code, required=True)
     try:
         date.fromisoformat(production_date)
     except (TypeError, ValueError):
         raise ValueError("Invalid production date")
-    if production_date != date.today().isoformat():
-        raise ValueError("Bin cards can only be started for today")
+    live_date = current_shift_context()["reviewDate"]
+    if production_date not in (date.today().isoformat(), live_date):
+        raise ValueError("Bin cards can only be started for the current shift date")
     qty = None
     if machine_qty not in (None, ""):
         try:
@@ -307,10 +331,11 @@ def create_bin_card(
         """
         SELECT id FROM dpr_bin_cards
         WHERE machine_id = %s AND production_date = %s AND part_no = %s
+          AND shift_code = %s
           AND status <> 'void'
         LIMIT 1
         """,
-        (mid, production_date, part),
+        (mid, production_date, part, shift),
     )
     if already:
         raise ValueError("This part is already in a bin. Print the existing tag.")
@@ -326,9 +351,9 @@ def create_bin_card(
     new_id = execute_insert(
         """
         INSERT INTO dpr_bin_cards
-            (qr_token, production_date, machine_id, op_id, part_no, comp_id,
+            (qr_token, production_date, machine_id, op_id, part_no, shift_code, comp_id,
              machine_qty, status, created_by)
-        VALUES (%s, %s, %s, %s, %s, %s, %s, 'pending', %s)
+        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, 'pending', %s)
         """,
         (
             secrets.token_urlsafe(16),
@@ -336,6 +361,7 @@ def create_bin_card(
             mid,
             int(operator_id),
             part,
+            shift,
             comp_id,
             qty,
             int(created_by),
@@ -618,6 +644,7 @@ def _sync_dpr_produced(
     operator_id: int,
     tool_no: Optional[str],
     updated_by: str,
+    shift_code: str,
 ) -> None:
     cursor.execute(
         """
@@ -627,19 +654,20 @@ def _sync_dpr_produced(
           AND production_date = %s
           AND machine_id = %s
           AND part_no = %s
+          AND shift_code = %s
         """,
-        (production_date, machine_id, part_no),
+        (production_date, machine_id, part_no, shift_code),
     )
     summed = cursor.fetchone() or {}
     produced = float(summed.get("qty") or 0)
     cursor.execute(
         """
         SELECT id FROM dpr_daily_review
-        WHERE review_date = %s AND machine_id = %s AND part_no = %s
+        WHERE review_date = %s AND machine_id = %s AND part_no = %s AND shift_code = %s
         LIMIT 1
         FOR UPDATE
         """,
-        (production_date, machine_id, part_no),
+        (production_date, machine_id, part_no, shift_code),
     )
     existing = cursor.fetchone()
     if existing:
@@ -655,15 +683,16 @@ def _sync_dpr_produced(
     cursor.execute(
         """
         INSERT INTO dpr_daily_review
-            (review_date, machine_id, op_id, part_no, tool_no, planned_qty,
+            (review_date, machine_id, op_id, part_no, shift_code, tool_no, planned_qty,
              produced_qty, remarks, created_by, updated_by)
-        VALUES (%s, %s, %s, %s, %s, 0, %s, '', %s, %s)
+        VALUES (%s, %s, %s, %s, %s, %s, 0, %s, '', %s, %s)
         """,
         (
             production_date,
             machine_id,
             operator_id,
             part_no,
+            shift_code,
             tool_no,
             produced,
             updated_by,
@@ -739,7 +768,7 @@ def post_bin_card(
     with get_cursor() as cursor:
         cursor.execute(
             """
-            SELECT id, production_date, machine_id, op_id, part_no, status
+            SELECT id, production_date, machine_id, op_id, part_no, shift_code, status
             FROM dpr_bin_cards
             WHERE id = %s
             FOR UPDATE
@@ -982,6 +1011,7 @@ def post_bin_card(
             operator_id,
             str(tool.get("toolNo") or "") or None,
             updated_by,
+            normalize_shift_code(card.get("shift_code")),
         )
 
     saved = fetch_one(_CARD_SELECT + " WHERE b.id = %s", (int(card_id),))

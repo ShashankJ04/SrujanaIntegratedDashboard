@@ -99,8 +99,8 @@ const ApiClient = (() => {
     return handleResponse(res);
   }
 
-  async function getMachineDprToday(token, date) {
-    const qs = buildQuery(date ? { date } : {});
+  async function getMachineDprToday(token, date, shift) {
+    const qs = buildQuery({ date, shift });
     const suffix = qs ? `?${qs}` : "";
     const res = await fetch(`${BASE}/dpr/machine/${encodeURIComponent(token)}/today${suffix}`);
     return handleResponse(res);
@@ -115,8 +115,8 @@ const ApiClient = (() => {
     return handleResponse(res);
   }
 
-  async function getMachineBinCards(token, date) {
-    const qs = buildQuery(date ? { date } : {});
+  async function getMachineBinCards(token, date, shift) {
+    const qs = buildQuery({ date, shift });
     const suffix = qs ? `?${qs}` : "";
     const res = await fetch(`${BASE}/dpr/machine/${encodeURIComponent(token)}/bin-cards${suffix}`);
     return handleResponse(res);
@@ -133,6 +133,13 @@ const ApiClient = (() => {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
+    });
+    return handleResponse(res);
+  }
+
+  async function deleteDprRow(id) {
+    const res = await fetch(`${BASE}/dpr/rows/${encodeURIComponent(id)}`, {
+      method: "DELETE",
     });
     return handleResponse(res);
   }
@@ -209,6 +216,7 @@ const ApiClient = (() => {
     getDprOptions,
     getDprDerived,
     saveDprRow,
+    deleteDprRow,
     postMachineBinCard,
     getPendingBinCards,
     getPostedBinCards,

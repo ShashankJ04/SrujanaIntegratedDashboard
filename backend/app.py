@@ -107,9 +107,10 @@ def create_app() -> Flask:
         )
 
     try:
-        from .models import ensure_dpr_tool_no_column
+        from .models import ensure_dpr_shift_code, ensure_dpr_tool_no_column
 
         ensure_dpr_tool_no_column()
+        ensure_dpr_shift_code()
     except Exception as exc:
         import logging
 

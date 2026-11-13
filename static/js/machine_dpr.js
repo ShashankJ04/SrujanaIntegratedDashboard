@@ -140,9 +140,257 @@ window.MachineDprPage = (() => {
   let binCards = [];
   let operatorOptions = null;
   let partOptions = null;
+  /** Filter shift: "" = All shifts. */
+  let activeShift = "";
+  let liveReviewDate = "";
+  let liveShiftCode = "1";
+  let shiftBootstrapped = false;
+  /** Shifts selected in the add/edit part sheet. */
+  let sheetShiftCodes = ["1"];
+
+  const SHIFT_OPTIONS = [
+    { code: "1", label: "1st", window: "6am–2pm" },
+    { code: "2", label: "2nd", window: "2pm–10pm" },
+    { code: "3", label: "3rd", window: "10pm–6am" },
+    { code: "G", label: "General", window: "9am–5:30pm" },
+  ];
+  const ALL_SHIFT_CODES = SHIFT_OPTIONS.map((s) => s.code);
+
+  function normalizeShiftCode(raw) {
+    const code = String(raw || "").trim().toUpperCase();
+    return ALL_SHIFT_CODES.includes(code) ? code : "1";
+  }
+
+  function orderedShiftCodes(codes) {
+    const set = new Set((codes || []).map((c) => normalizeShiftCode(c)));
+    return ALL_SHIFT_CODES.filter((c) => set.has(c));
+  }
+
+  function shiftShortLabel(code) {
+    const hit = SHIFT_OPTIONS.find((s) => s.code === code);
+    if (!hit) return code;
+    return hit.code === "G" ? "Gen" : hit.label;
+  }
+
+  function shiftOptionLabel(code) {
+    const hit = SHIFT_OPTIONS.find((s) => s.code === code);
+    return hit ? `${hit.label} · ${hit.window}` : code;
+  }
+
+  function rowShiftCodes(row) {
+    if (Array.isArray(row?.shiftCodes) && row.shiftCodes.length) {
+      return orderedShiftCodes(row.shiftCodes);
+    }
+    return [normalizeShiftCode(row?.shiftCode)];
+  }
+
+  function normalizeRowShifts(row) {
+    if (!row) return row;
+    const codes = orderedShiftCodes(rowShiftCodes(row));
+    row.shiftCodes = codes.length ? codes : ["1"];
+    row.shiftCode = row.shiftCodes[0] || "1";
+    row.shiftLabel = shiftOptionLabel(row.shiftCode);
+    const rawMap = row.idByShift && typeof row.idByShift === "object" ? { ...row.idByShift } : {};
+    if (row.id != null) {
+      const owned = Object.entries(rawMap).find(([, rid]) => Number(rid) === Number(row.id));
+      if (!owned) rawMap[row.shiftCode] = row.id;
+    }
+    const nextMap = {};
+    const seen = new Set();
+    row.shiftCodes.forEach((c) => {
+      const rid = rawMap[c];
+      if (rid == null || rid === "") return;
+      const n = Number(rid);
+      if (!Number.isFinite(n) || seen.has(n)) return;
+      nextMap[c] = rid;
+      seen.add(n);
+    });
+    Object.entries(rawMap).forEach(([code, rid]) => {
+      const c = normalizeShiftCode(code);
+      if (row.shiftCodes.includes(c) || rid == null || rid === "") return;
+      const n = Number(rid);
+      if (!Number.isFinite(n) || seen.has(n)) return;
+      nextMap[c] = rid;
+      seen.add(n);
+    });
+    row.idByShift = nextMap;
+    row.id = row.idByShift[row.shiftCode] || row.idByShift[row.shiftCodes[0]] || row.id || null;
+    return row;
+  }
+
+  /** One card per part — sibling shift rows become shiftCodes + idByShift. */
+  function mergeShiftSiblingRows(rows) {
+    const out = [];
+    const map = new Map();
+    (rows || []).forEach((raw) => {
+      const row = normalizeRowShifts({ ...raw, idByShift: { ...(raw.idByShift || {}) } });
+      const part = String(row.partNo || "").trim().toLowerCase();
+      if (!part) {
+        out.push(row);
+        return;
+      }
+      if (!map.has(part)) {
+        map.set(part, row);
+        out.push(row);
+        return;
+      }
+      const base = map.get(part);
+      rowShiftCodes(row).forEach((code) => {
+        if (!base.shiftCodes.includes(code)) base.shiftCodes.push(code);
+      });
+      Object.entries(row.idByShift || {}).forEach(([code, id]) => {
+        if (id != null) base.idByShift[code] = id;
+      });
+      if (row.id != null) base.idByShift[normalizeShiftCode(row.shiftCode)] = row.id;
+      if ((base.plannedQty == null || base.plannedQty === "") && row.plannedQty != null) {
+        base.plannedQty = row.plannedQty;
+      }
+      if ((base.producedQty == null || base.producedQty === "") && row.producedQty != null) {
+        base.producedQty = row.producedQty;
+      }
+      if (!base.operatorId && row.operatorId) {
+        base.operatorId = row.operatorId;
+        base.operatorLabel = row.operatorLabel || "";
+      }
+      if (!base.toolNo && row.toolNo) base.toolNo = row.toolNo;
+      if (!base.remarks && row.remarks) base.remarks = row.remarks;
+      if (!base.partName && row.partName) base.partName = row.partName;
+      if (!base.rmCode && row.rmCode) base.rmCode = row.rmCode;
+      if ((base.rmIssued == null || base.rmIssued === "") && row.rmIssued != null) {
+        base.rmIssued = row.rmIssued;
+      }
+      normalizeRowShifts(base);
+    });
+    return out;
+  }
+
+  function defaultSheetShift() {
+    if (activeShift) return normalizeShiftCode(activeShift);
+    return normalizeShiftCode(liveShiftCode);
+  }
+
+  function paintShiftFilter() {
+    const root = document.getElementById("mdpr-shift-filter");
+    if (!root) return;
+    const allOn = !activeShift;
+    root.querySelectorAll("[data-shift]").forEach((btn) => {
+      const code = btn.getAttribute("data-shift");
+      const on = code === "all" ? allOn : activeShift === code;
+      btn.classList.toggle("is-on", on);
+      btn.setAttribute("aria-pressed", on ? "true" : "false");
+    });
+  }
+
+  function setActiveShift(code) {
+    const raw = String(code || "").trim().toUpperCase();
+    activeShift = raw && ALL_SHIFT_CODES.includes(raw) ? raw : "";
+    paintShiftFilter();
+  }
+
+  function toggleSheetShift(code) {
+    const target = normalizeShiftCode(code);
+    const set = new Set(sheetShiftCodes);
+    if (set.has(target)) {
+      if (set.size <= 1) return;
+      set.delete(target);
+    } else {
+      set.add(target);
+    }
+    sheetShiftCodes = orderedShiftCodes([...set]);
+  }
+
+  function sheetShiftSummary() {
+    const codes = orderedShiftCodes(sheetShiftCodes);
+    if (!codes.length) return "Select shifts";
+    if (codes.length === ALL_SHIFT_CODES.length) return "All shifts";
+    return codes.map((c) => shiftShortLabel(c)).join(", ");
+  }
+
+  function closeSheetShiftMenu() {
+    const root = document.getElementById("mdpr-sheet-shifts");
+    if (!root) return;
+    root.classList.remove("is-open");
+    const btn = root.querySelector(".mdpr-shift-dd__btn");
+    if (btn) btn.setAttribute("aria-expanded", "false");
+  }
+
+  function paintSheetShifts() {
+    const root = document.getElementById("mdpr-sheet-shifts");
+    if (!root) return;
+    const wasOpen = root.classList.contains("is-open");
+    sheetShiftCodes = orderedShiftCodes(sheetShiftCodes.length ? sheetShiftCodes : [defaultSheetShift()]);
+    root.className = "mdpr-shift-dd" + (wasOpen ? " is-open" : "");
+    root.innerHTML = "";
+
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "mdpr-shift-dd__btn";
+    btn.setAttribute("aria-haspopup", "listbox");
+    btn.setAttribute("aria-expanded", wasOpen ? "true" : "false");
+    btn.setAttribute("aria-label", "Shifts");
+    btn.innerHTML =
+      `<span class="mdpr-shift-dd__value">${escapeHtml(sheetShiftSummary())}</span>` +
+      '<span class="mdpr-shift-dd__chev" aria-hidden="true"></span>';
+    btn.addEventListener("click", (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      const open = !root.classList.contains("is-open");
+      document.querySelectorAll(".mdpr-shift-dd.is-open").forEach((el) => {
+        if (el !== root) el.classList.remove("is-open");
+      });
+      root.classList.toggle("is-open", open);
+      btn.setAttribute("aria-expanded", open ? "true" : "false");
+    });
+
+    const menu = document.createElement("div");
+    menu.className = "mdpr-shift-dd__menu";
+    menu.setAttribute("role", "listbox");
+    menu.setAttribute("aria-multiselectable", "true");
+    SHIFT_OPTIONS.forEach((s) => {
+      const on = sheetShiftCodes.includes(s.code);
+      const opt = document.createElement("button");
+      opt.type = "button";
+      opt.className = "mdpr-shift-dd__opt" + (on ? " is-on" : "");
+      opt.setAttribute("role", "option");
+      opt.setAttribute("aria-selected", on ? "true" : "false");
+      opt.innerHTML =
+        `<span class="mdpr-shift-dd__check" aria-hidden="true"></span>` +
+        `<span class="mdpr-shift-dd__opt-text">` +
+        `<strong>${escapeHtml(shiftShortLabel(s.code))}</strong>` +
+        `<small>${escapeHtml(s.window)}</small>` +
+        `</span>`;
+      opt.addEventListener("click", (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        toggleSheetShift(s.code);
+        paintSheetShifts();
+      });
+      menu.appendChild(opt);
+    });
+
+    root.appendChild(btn);
+    root.appendChild(menu);
+    if (!root.dataset.boundDoc) {
+      root.dataset.boundDoc = "1";
+      document.addEventListener("click", (ev) => {
+        if (!root.contains(ev.target)) closeSheetShiftMenu();
+      });
+    }
+  }
+
+  function earliestEditableDate() {
+    const today = todayIso();
+    const live = String(liveReviewDate || today);
+    return live < today ? live : today;
+  }
 
   function canEdit(res) {
-    return !!window.DPR_EDIT_ALLOWED && String(res.date || "") >= todayIso();
+    return !!window.DPR_EDIT_ALLOWED && String(res.date || "") >= earliestEditableDate();
+  }
+
+  function canStartBin(res) {
+    const d = String(res.date || "");
+    return d === todayIso() || (liveReviewDate && d === liveReviewDate);
   }
 
   async function ensureEditLists() {
@@ -249,7 +497,7 @@ window.MachineDprPage = (() => {
     const mine = binCards.filter(
       (c) => String(c.partNo) === String(row.partNo || "") && c.status !== "void"
     );
-    const canAdd = !!window.DPR_EDIT_ALLOWED && isToday(res.date) && mine.length === 0;
+    const canAdd = !!window.DPR_EDIT_ALLOWED && canStartBin(res) && mine.length === 0;
     const wrap = document.createElement("div");
     wrap.className = "mdpr-add-bin";
     if (canAdd) {
@@ -321,15 +569,22 @@ window.MachineDprPage = (() => {
     if (!sel.value) sel.value = list[0];
   }
 
+  function setSheetPartName(text) {
+    const nameEl = document.getElementById("mdpr-sheet-name");
+    if (!nameEl) return;
+    const v = String(text || "").trim();
+    nameEl.textContent = v;
+    nameEl.hidden = !v;
+  }
+
   async function loadSheetTools() {
     const partNo = document.getElementById("mdpr-sheet-part").value.trim();
-    const nameEl = document.getElementById("mdpr-sheet-name");
     const hit = (partOptions || []).find(
       (part) => String(part.part_no || "").trim().toLowerCase() === partNo.toLowerCase()
     );
-    if (hit) nameEl.textContent = hit.part_name || "";
-    else if (sheetRow && String(sheetRow.partNo || "") === partNo) nameEl.textContent = sheetRow.partName || "";
-    else nameEl.textContent = "";
+    if (hit) setSheetPartName(hit.part_name || "");
+    else if (sheetRow && String(sheetRow.partNo || "") === partNo) setSheetPartName(sheetRow.partName || "");
+    else setSheetPartName("");
     if (!partNo) {
       paintSheetTools([], null);
       setSheetHint("Choose a part to load tools.");
@@ -362,7 +617,12 @@ window.MachineDprPage = (() => {
     sheetRes = res;
     document.getElementById("mdpr-sheet-title").textContent = row ? "Edit part" : "New part";
     document.getElementById("mdpr-sheet-part").value = row ? row.partNo || "" : "";
-    document.getElementById("mdpr-sheet-name").textContent = row ? row.partName || "" : "";
+    setSheetPartName(row ? row.partName || "" : "");
+    closeSheetShiftMenu();
+    sheetShiftCodes = row
+      ? rowShiftCodes(normalizeRowShifts(row))
+      : [defaultSheetShift()];
+    paintSheetShifts();
     const op = document.getElementById("mdpr-sheet-op");
     op.innerHTML = "";
     fillOperatorSelect(op, row || {});
@@ -378,6 +638,7 @@ window.MachineDprPage = (() => {
   }
 
   function closePartModal() {
+    closeSheetShiftMenu();
     const sheet = document.getElementById("mdpr-sheet");
     if (sheet) sheet.hidden = true;
     sheetRow = null;
@@ -392,6 +653,12 @@ window.MachineDprPage = (() => {
       phoneShake(document.getElementById("mdpr-sheet-part"));
       return;
     }
+    const codes = orderedShiftCodes(sheetShiftCodes);
+    if (!codes.length) {
+      setSheetHint("Select at least one shift.", true);
+      phoneShake(document.getElementById("mdpr-sheet-shifts"));
+      return;
+    }
     const opRaw = document.getElementById("mdpr-sheet-op").value;
     const fields = {
       partNo,
@@ -403,22 +670,49 @@ window.MachineDprPage = (() => {
     };
     setSheetHint("Saving…");
     try {
-      if (sheetRow && sheetRow.id) {
-        await ApiClient.putMachineProduced(token, {
-          reviewDate: sheetRes.date,
-          rowId: sheetRow.id,
-          updateToolNo: true,
-          ...fields,
+      const prevMap = {};
+      if (sheetRow) {
+        normalizeRowShifts(sheetRow);
+        Object.entries(sheetRow.idByShift || {}).forEach(([code, id]) => {
+          if (id != null && id !== "") prevMap[normalizeShiftCode(code)] = id;
         });
-      } else {
-        await ApiClient.saveDprRow({
-          id: null,
-          reviewDate: sheetRes.date,
-          machineId: sheetRes.machineId,
-          ...fields,
-          plannedQty: fields.plannedQty == null ? 0 : fields.plannedQty,
-        });
+        if (sheetRow.id != null && !Object.values(prevMap).some((id) => Number(id) === Number(sheetRow.id))) {
+          prevMap[normalizeShiftCode(sheetRow.shiftCode)] = sheetRow.id;
+        }
       }
+
+      for (const code of codes) {
+        const rid = prevMap[code] || null;
+        if (rid) {
+          await ApiClient.putMachineProduced(token, {
+            reviewDate: sheetRes.date,
+            rowId: Number(rid),
+            shiftCode: code,
+            updateToolNo: true,
+            ...fields,
+          });
+        } else {
+          await ApiClient.saveDprRow({
+            id: null,
+            reviewDate: sheetRes.date,
+            machineId: sheetRes.machineId,
+            shiftCode: code,
+            ...fields,
+            plannedQty: fields.plannedQty == null ? 0 : fields.plannedQty,
+          });
+        }
+      }
+
+      for (const [code, rid] of Object.entries(prevMap)) {
+        if (codes.includes(code) || !rid) continue;
+        try {
+          await ApiClient.deleteDprRow(Number(rid));
+        } catch (delErr) {
+          const msg = String(delErr?.message || "");
+          if (!/not found/i.test(msg)) throw delErr;
+        }
+      }
+
       closePartModal();
       await load();
       setStatus("Saved.");
@@ -440,6 +734,12 @@ window.MachineDprPage = (() => {
         productionDate: res.date,
         operatorId,
         partNo: row.partNo,
+        shiftCode: normalizeShiftCode(
+          (activeShift && rowShiftCodes(row).includes(activeShift) && activeShift) ||
+            row.shiftCode ||
+            activeShift ||
+            liveShiftCode
+        ),
         machineQty: row.producedQty,
       });
       await load();
@@ -456,33 +756,41 @@ window.MachineDprPage = (() => {
 
     cards.innerHTML = "";
     renderMachineSelect(res);
-    const board = window.matchMedia("(max-width: 768px)").matches
-      ? document.querySelector(".mdpr-toolbar")
-      : null;
-    board?.querySelector(".mdpr-part-actions")?.remove();
+    const dayTotal = document.getElementById("mdpr-day-total");
+    if (dayTotal) {
+      dayTotal.hidden = false;
+      dayTotal.textContent = `Day · Planned ${formatNum(res.dayPlanned)} · Produced ${formatNum(res.dayProduced)}`;
+    }
+    const main = document.querySelector(".mdpr-toolbar-main");
+    const board = document.querySelector(".mdpr-toolbar");
+    (main || board)?.querySelector(".mdpr-part-actions")?.remove();
     if (canEdit(res)) {
       const actions = document.createElement("div");
       actions.className = "mdpr-part-actions";
       const add = document.createElement("button");
       add.type = "button";
-      add.className = "mdpr-add-part";
-      add.innerHTML = '<svg class="m-ico m-phone-only" aria-hidden="true"><use href="#i-plus"></use></svg><span>Add part</span>';
+      add.className = "mdpr-add-part mdpr-add-part--icon";
+      add.setAttribute("aria-label", "Add part");
+      add.title = "Add part";
+      add.innerHTML = '<svg class="m-ico" aria-hidden="true"><use href="#i-plus"></use></svg>';
       add.addEventListener("click", () => openPartModal(null, res));
       actions.appendChild(add);
-      (board || cards).appendChild(actions);
+      (main || board || cards).appendChild(actions);
     }
+    paintShiftFilter();
 
     const rows = res.rows || [];
     if (!rows.length) {
       const empty = document.createElement("div");
       empty.className = "mdpr-empty";
       const shown = displayDate(res.date);
+      const scope = activeShift ? "this shift" : "any shift";
       if (isPhone()) {
         empty.innerHTML =
           '<svg class="m-ico m-ico--40" aria-hidden="true"><use href="#i-inbox"></use></svg>' +
-          `<p>No parts saved for ${shown}.</p>`;
+          `<p>No parts saved for ${scope} on ${shown}.</p>`;
       } else {
-        empty.textContent = `No parts saved for ${shown}.`;
+        empty.textContent = `No parts saved for ${scope} on ${shown}.`;
       }
       const latest = String(res.latestDate || "");
       if (latest && latest !== String(res.date || "")) {
@@ -507,12 +815,15 @@ window.MachineDprPage = (() => {
     }
 
     const editing = canEdit(res);
-    rows.forEach((row) => {
+    const cardRows = mergeShiftSiblingRows(rows);
+    cardRows.forEach((row) => {
+      normalizeRowShifts(row);
       const card = document.createElement("article");
       card.className = "mdpr-card mdpr-card--line";
 
       const titleText = row.partName || "Part";
       const partNoText = row.partNo || "—";
+      const codes = rowShiftCodes(row);
 
       const top = document.createElement("div");
       top.className = "mdpr-line-top";
@@ -530,6 +841,16 @@ window.MachineDprPage = (() => {
       partChip.className = "mdpr-line-chip";
       partChip.textContent = partNoText;
       sub.appendChild(partChip);
+      // Show shift chips when All, or whenever a part spans more than one shift.
+      if (!activeShift || codes.length > 1) {
+        codes.forEach((code) => {
+          const shiftChip = document.createElement("span");
+          shiftChip.className = "mdpr-line-chip mdpr-line-chip--shift";
+          shiftChip.textContent = shiftShortLabel(code);
+          shiftChip.title = shiftOptionLabel(code);
+          sub.appendChild(shiftChip);
+        });
+      }
       titleBlock.appendChild(overline);
       titleBlock.appendChild(h);
       titleBlock.appendChild(sub);
@@ -665,9 +986,9 @@ window.MachineDprPage = (() => {
       setStatus("");
       return;
     }
-    if (String(res.date || "") < todayIso()) {
+    if (String(res.date || "") < earliestEditableDate()) {
       setStatus("View only — past dates stay as they were.");
-    } else if (!isToday(res.date)) {
+    } else if (!canStartBin(res)) {
       setStatus("You can update this date. Bins can be added on today’s date.");
     } else {
       setStatus("");
@@ -678,8 +999,25 @@ window.MachineDprPage = (() => {
     setStatus("Loading…");
     const dateVal = getSelectedDate();
     try {
-      const res = await ApiClient.getMachineDprToday(token, dateVal);
-      if (window.DPR_EDIT_ALLOWED && String(dateVal) >= todayIso()) {
+      const shiftParam = activeShift || null;
+      const res = await ApiClient.getMachineDprToday(token, dateVal, shiftParam);
+      if (res.currentShift) liveShiftCode = normalizeShiftCode(res.currentShift);
+      if (!shiftBootstrapped && res.currentReviewDate && res.currentShift) {
+        shiftBootstrapped = true;
+        liveReviewDate = String(res.currentReviewDate);
+        const dateInp = document.getElementById("mdpr-date");
+        const needsDate = dateInp && dateInp.value !== liveReviewDate;
+        // First visit: land on the live shift (not All) so the floor matches the clock.
+        const nextShift = normalizeShiftCode(res.currentShift);
+        const needsShift = activeShift !== nextShift;
+        if (needsDate || needsShift) {
+          if (dateInp) dateInp.value = liveReviewDate;
+          setActiveShift(nextShift);
+          return load();
+        }
+      }
+      if (res.currentReviewDate) liveReviewDate = String(res.currentReviewDate);
+      if (window.DPR_EDIT_ALLOWED && String(dateVal) >= earliestEditableDate()) {
         try {
           await ensureEditLists();
         } catch (listErr) {
@@ -688,7 +1026,7 @@ window.MachineDprPage = (() => {
         }
       }
       try {
-        const bins = await ApiClient.getMachineBinCards(token, dateVal);
+        const bins = await ApiClient.getMachineBinCards(token, dateVal, shiftParam);
         binCards = (bins && bins.cards) || [];
       } catch (binErr) {
         console.error(binErr);
@@ -712,7 +1050,7 @@ window.MachineDprPage = (() => {
     let lastToken = null;
     const loop = async () => {
       const dateVal = getSelectedDate();
-      if (!isToday(dateVal)) return;
+      if (!isToday(dateVal) && dateVal !== liveReviewDate) return;
       try {
         const ver = await ApiClient.getDprVersion(dateVal);
         const token = ver && ver.version ? String(ver.version) : "";
@@ -742,7 +1080,28 @@ window.MachineDprPage = (() => {
       dateInp.addEventListener("change", () => {
         load();
       });
+      // Open native picker from a tap anywhere on the field (icon sits on the right).
+      dateInp.addEventListener("click", () => {
+        if (typeof dateInp.showPicker !== "function") return;
+        try {
+          dateInp.showPicker();
+        } catch (_) {
+          /* ignore — older browsers / non-gesture */
+        }
+      });
     }
+    const shiftFilter = document.getElementById("mdpr-shift-filter");
+    if (shiftFilter && !shiftFilter.dataset.bound) {
+      shiftFilter.dataset.bound = "1";
+      shiftFilter.addEventListener("click", (ev) => {
+        const btn = ev.target.closest("[data-shift]");
+        if (!btn || !shiftFilter.contains(btn)) return;
+        const code = btn.getAttribute("data-shift");
+        setActiveShift(code === "all" ? "" : code);
+        load();
+      });
+    }
+    paintShiftFilter();
     load();
     startMachinePolling();
     document.getElementById("mdpr-sheet-close")?.addEventListener("click", closePartModal);
