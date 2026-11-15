@@ -494,12 +494,17 @@ def build_bom_rollup_excel(payload: Dict[str, Any]) -> Response:
     ws_in.freeze_panes = "A2"
 
     # Sheet 2 — Child parts rollup
+    parts = payload.get("parts") or []
     ws_parts = wb.create_sheet("Child parts rollup")
     _write_child_parts_sheet(
         ws_parts,
-        payload.get("parts") or [],
+        parts,
         float(payload.get("grandTotalInputRmKg") or 0),
     )
+
+    # Sheet 3 — RM Rollup (weight by RM code)
+    ws_rm = wb.create_sheet("RM Rollup")
+    _write_rm_rollup_sheet(ws_rm, parts)
 
     buffer = io.BytesIO()
     wb.save(buffer)
@@ -588,12 +593,49 @@ def _write_child_parts_sheet(
     ws.freeze_panes = "A2"
 
 
+def _aggregate_rm_rollup(parts: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    totals: Dict[str, float] = defaultdict(float)
+    for part in parts or []:
+        code = str(part.get("rmCode") or "").strip()
+        if not code:
+            continue
+        total_rm = part.get("totalInputRmKg")
+        if total_rm is None:
+            continue
+        try:
+            kg = float(total_rm)
+        except (TypeError, ValueError):
+            continue
+        if not kg == kg:  # NaN
+            continue
+        totals[code] += kg
+    rows = [
+        {"rmCode": code, "totalWeightKg": round(kg, 10)}
+        for code, kg in totals.items()
+    ]
+    rows.sort(key=lambda r: str(r["rmCode"]).lower())
+    return rows
+
+
+def _write_rm_rollup_sheet(ws, parts: List[Dict[str, Any]]) -> None:
+    headers = ["RM Code", "Total Weight (Kgs)"]
+    _style_header_row(ws, headers)
+    rows = _aggregate_rm_rollup(parts)
+    for row_idx, row in enumerate(rows, start=2):
+        ws.cell(row=row_idx, column=1, value=row.get("rmCode") or "").font = _FONT_DEFAULT
+        kg_cell = ws.cell(row=row_idx, column=2, value=float(row.get("totalWeightKg") or 0))
+        kg_cell.font = _FONT_DEFAULT
+        kg_cell.number_format = _EXCEL_KG_FORMAT
+    _autosize(ws, headers)
+    ws.freeze_panes = "A2"
+
+
 def build_bom_set_excel(set_payload: Dict[str, Any], rollup: Dict[str, Any]) -> Response:
     """Excel for one set: exploded components, then the child-part RM rollup."""
     wb = Workbook()
     ws = wb.active
     ws.title = "Set"
-    headers = ["Type", "Component", "Qty", "Part No", "Part Name", "Category", "RM", "Qty in set"]
+    headers = ["Type", "Component", "Qty", "Part No", "Part Name", "Category", "RM"]
     _style_header_row(ws, headers)
 
     row_idx = 2
@@ -628,9 +670,6 @@ def build_bom_set_excel(set_payload: Dict[str, Any], rollup: Dict[str, Any]) -> 
             ws.cell(row=row_idx, column=5, value=part.get("partName") or "").font = _FONT_DEFAULT
             ws.cell(row=row_idx, column=6, value=part.get("category") or "").font = _FONT_DEFAULT
             ws.cell(row=row_idx, column=7, value=part.get("rmCode") or "").font = _FONT_DEFAULT
-            part_qty = ws.cell(row=row_idx, column=8, value=float(part.get("qty") or 0))
-            part_qty.font = _FONT_DEFAULT
-            part_qty.number_format = _EXCEL_QTY_FORMAT
             row_idx += 1
     _autosize(ws, headers)
     ws.freeze_panes = "A2"
@@ -640,12 +679,15 @@ def build_bom_set_excel(set_payload: Dict[str, Any], rollup: Dict[str, Any]) -> 
     ws.cell(row=row_idx + 2, column=1, value="Set").font = _FONT_TOTAL
     ws.cell(row=row_idx + 2, column=2, value=set_payload.get("name") or "").font = _FONT_DEFAULT
 
+    rollup_parts = rollup.get("parts") or []
     ws_parts = wb.create_sheet("Child parts rollup")
     _write_child_parts_sheet(
         ws_parts,
-        rollup.get("parts") or [],
+        rollup_parts,
         float(rollup.get("grandTotalInputRmKg") or 0),
     )
+    ws_rm = wb.create_sheet("RM Rollup")
+    _write_rm_rollup_sheet(ws_rm, rollup_parts)
 
     buffer = io.BytesIO()
     wb.save(buffer)

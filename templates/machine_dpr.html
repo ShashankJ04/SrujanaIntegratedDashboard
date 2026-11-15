@@ -11,7 +11,7 @@
     />
     <link
       rel="stylesheet"
-      href="{{ url_for('static', filename='css/styles.css', v='corp-v22') }}"
+      href="{{ url_for('static', filename='css/styles.css', v='corp-v24') }}"
     />
     <link rel="stylesheet" href="{{ url_for('static', filename='css/mobile-shell.css', v='plan-phone-40') }}" />
     {% include '_phone_skin.html' %}
@@ -80,7 +80,7 @@
           <label class="mdpr-field" for="mdpr-sheet-op">Operator
             <select id="mdpr-sheet-op"></select>
           </label>
-          <div class="mdpr-sheet-pair">
+          <div id="mdpr-sheet-qty-pair" class="mdpr-sheet-pair">
             <label class="mdpr-field" for="mdpr-sheet-planned">Planned
               <input id="mdpr-sheet-planned" type="number" min="0" step="any" inputmode="decimal" />
             </label>
@@ -88,6 +88,7 @@
               <input id="mdpr-sheet-produced" type="number" min="0" step="any" inputmode="decimal" />
             </label>
           </div>
+          <div id="mdpr-sheet-shift-qty" class="ti-dpr-shift-qty-sheet mdpr-shift-qty-sheet" hidden></div>
           <label class="mdpr-field" for="mdpr-sheet-tool">Tool
             <select id="mdpr-sheet-tool"></select>
           </label>
@@ -98,15 +99,54 @@
         </div>
       </div>
     </div>
+    <div id="mdpr-bin-sheet" class="mdpr-sheet" hidden>
+      <div class="mdpr-sheet-card" role="dialog" aria-modal="true" aria-labelledby="mdpr-bin-sheet-title">
+        <div class="mdpr-sheet-head">
+          <h2 id="mdpr-bin-sheet-title">Add to bin</h2>
+          <button type="button" id="mdpr-bin-sheet-close">Close</button>
+        </div>
+        <p id="mdpr-bin-sheet-hint" class="mdpr-bin-note"></p>
+        <p id="mdpr-bin-sheet-meta" class="mdpr-bin-meta"></p>
+        <form id="mdpr-bin-sheet-form" class="mdpr-sheet-body mdpr-weigh-form">
+          <div id="mdpr-bin-op-wrap" class="mdpr-bin-op-wrap" hidden>
+            <label class="mdpr-field" for="mdpr-bin-op">Operator
+              <select id="mdpr-bin-op" required></select>
+            </label>
+          </div>
+          <div class="mdpr-bin-losses-head">
+            <h3 class="mdpr-bin-losses-title">Losses</h3>
+            <span class="mdpr-bin-sf">SF rejection (nos): <strong id="mdpr-bin-sf">0</strong></span>
+            <button type="button" class="mdpr-linkish" id="mdpr-bin-add-reason">Add rejection reason</button>
+          </div>
+          <div id="mdpr-bin-reasons"></div>
+          <div class="mdpr-sheet-pair mdpr-bin-losses-grid">
+            <label class="mdpr-field" for="mdpr-bin-sf-kg">SF rejection (kg)
+              <input id="mdpr-bin-sf-kg" name="sfRejectKg" type="number" min="0" step="0.001" value="0" inputmode="decimal" />
+            </label>
+            <label class="mdpr-field" for="mdpr-bin-waste-nos">Setup wastage (nos)
+              <input id="mdpr-bin-waste-nos" name="wastageNos" type="number" min="0" step="1" value="0" inputmode="numeric" />
+            </label>
+            <label class="mdpr-field" for="mdpr-bin-waste-kg">Setup wastage (kg)
+              <input id="mdpr-bin-waste-kg" name="wastageKg" type="number" min="0" step="0.001" value="0" inputmode="decimal" />
+            </label>
+            <label class="mdpr-field" for="mdpr-bin-scrap">Scrap (kg)
+              <input id="mdpr-bin-scrap" name="scrapQty" type="number" min="0" step="0.001" value="0" inputmode="decimal" />
+            </label>
+          </div>
+          <button type="submit" id="mdpr-bin-sheet-save" class="mdpr-save">Add to bin</button>
+        </form>
+      </div>
+    </div>
 
     <script>
       window.MACHINE_QR_TOKEN = {{ token|tojson }};
       window.CURRENT_USER = {{ user|tojson }};
       window.DPR_EDIT_ALLOWED = {{ dpr_edit_allowed|tojson }};
+      window.MACHINE_BIN_ALLOWED = {{ machine_bin_allowed|tojson }};
       window.DPR_POLL_INTERVAL_MS = {{ dpr_poll_interval_ms|tojson }};
     </script>
     <script src="{{ url_for('static', filename='js/api.js', v='6') }}"></script>
     <script src="{{ url_for('static', filename='js/phone-ui.js', v='phone-ui-11') }}"></script>
-    <script src="{{ url_for('static', filename='js/machine_dpr.js', v='20') }}"></script>
+    <script src="{{ url_for('static', filename='js/machine_dpr.js', v='24') }}"></script>
   </body>
 </html>

@@ -179,14 +179,8 @@
 
   .ti-hub-inventory .m-inv-toolbar {
     display: flex;
-    flex-direction: column;
-    gap: 8px;
-    width: 100%;
-    min-width: 0;
-  }
-
-  .ti-hub-inventory .m-inv-search-row {
-    display: flex;
+    flex-direction: row;
+    flex-wrap: wrap;
     align-items: center;
     gap: 8px;
     width: 100%;
@@ -1259,28 +1253,56 @@
 
 @media (min-width: 769px) {
   .ti-hub-inventory__toolbar {
+    display: flex;
     flex-direction: row;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
     align-items: center;
     justify-content: space-between;
+    gap: 12px;
+    flex-shrink: 0;
   }
 
-  .ti-hub-inventory .m-inv-toolbar {
-    flex: 1 1 auto;
-    flex-direction: row;
-    flex-wrap: wrap;
+  .ti-hub-inventory .ti-hub-inventory__toolbar-head {
+    display: flex;
     align-items: center;
-    justify-content: flex-end;
+    flex: 0 0 auto;
     gap: 12px;
   }
 
-  .ti-hub-inventory .m-inv-search-row {
-    flex: 1 1 280px;
-    max-width: 560px;
+  .ti-hub-inventory .m-inv-hint[hidden] {
+    display: none !important;
   }
 
-  .ti-hub-inventory .m-inv-search-row #export-btn.m-icon-btn,
-  .ti-hub-inventory .m-inv-search-row #hard-refresh-btn.m-icon-btn {
+  .ti-hub-inventory .m-inv-toolbar.ti-hub-inventory__actions,
+  .ti-hub-inventory .m-inv-toolbar {
+    display: flex;
+    flex: 0 1 auto;
+    flex-direction: row;
+    flex-wrap: nowrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 12px;
+    min-width: 0;
+    width: auto;
+  }
+
+  .ti-hub-inventory .ti-hub-inventory__period {
+    display: flex;
+    flex: 0 0 auto;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .ti-hub-inventory #global-search.ti-dc-toolbar-search {
+    flex: 0 1 240px;
+    width: 200px;
+    min-width: 140px;
+    max-width: 280px;
+  }
+
+  .ti-hub-inventory .m-inv-toolbar #export-btn.m-icon-btn,
+  .ti-hub-inventory .m-inv-toolbar #hard-refresh-btn.m-icon-btn {
     flex: 0 0 auto;
     width: auto;
     min-width: 0;

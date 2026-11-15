@@ -1,13 +1,13 @@
 <!-- Hub Inventory — scroll inside grid so horizontal bar stays at bottom of view -->
 <div class="ti-hub-section-fill ti-hub-inventory">
-  <div class="ti-flex-between ti-mb-12 ti-hub-inventory__toolbar" style="flex-wrap:wrap;gap:12px;flex-shrink:0">
-    <div class="ti-flex ti-gap-12 ti-hub-inventory__toolbar-head m-desk-only" style="align-items:center">
+  <div class="ti-flex-between ti-mb-12 ti-hub-inventory__toolbar">
+    <div class="ti-flex ti-gap-12 ti-hub-inventory__toolbar-head m-desk-only">
       <span style="font-size:24px">📦</span>
       <h2 style="font-size:18px;font-weight:800;color:var(--ti-text-bright);margin:0">Inventory Report</h2>
     </div>
     <span id="inventory-pending-hint" class="ti-inventory-pending-hint m-inv-hint" hidden>Pending parts only (balance production qty &gt; 0)</span>
     <span id="inventory-excess-hint" class="ti-inventory-pending-hint m-inv-hint" hidden>Excess production parts only (balance production qty &lt; 0 and produced qty &gt; 0)</span>
-    <div class="m-inv-toolbar">
+    <div class="m-inv-toolbar ti-hub-inventory__actions">
       <input type="month" id="invPhoneMonth" class="m-inv-month m-phone-only" tabindex="-1" aria-hidden="true" hidden />
       <div class="ti-hub-inventory__period m-desk-only" id="inventory-period-filters">
         <div class="ti-dc-week-filter" role="group" aria-label="Inventory month">
@@ -61,23 +61,21 @@
         </div>
       </div>
       <span id="inventory-archive-hint" class="ti-inventory-pending-hint m-inv-hint" hidden>Archived snapshot — read only</span>
-      <div class="m-inv-search-row">
-        <input id="global-search" class="ti-input sg-search ti-dc-toolbar-search" type="search" placeholder="Search all columns…" autocomplete="off" aria-label="Search all columns">
-        <div class="m-phone-only" id="invSortWrap">
-          <button type="button" class="m-sort-btn m-icon-btn" id="invSortBtn" aria-expanded="false" aria-controls="invSortMenu" aria-label="Sort">
-            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4v16"/><path d="M3 8l4-4 4 4"/><path d="M17 20V4"/><path d="M13 16l4 4 4-4"/></svg>
-          </button>
-          <div class="m-sort-menu" id="invSortMenu" hidden role="group" aria-label="Sort inventory"></div>
-        </div>
-        <button type="button" id="invPeriodBtn" class="m-icon-btn m-phone-only" aria-haspopup="dialog" aria-controls="invPeriodSheet" aria-expanded="false" aria-label="Month and year" title="Month & year">
-          <svg class="m-ico" aria-hidden="true"><use href="#i-calendar"></use></svg>
+      <input id="global-search" class="ti-input sg-search ti-dc-toolbar-search" type="search" placeholder="Search all columns…" autocomplete="off" aria-label="Search all columns">
+      <div class="m-phone-only" id="invSortWrap">
+        <button type="button" class="m-sort-btn m-icon-btn" id="invSortBtn" aria-expanded="false" aria-controls="invSortMenu" aria-label="Sort">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4v16"/><path d="M3 8l4-4 4 4"/><path d="M17 20V4"/><path d="M13 16l4 4 4-4"/></svg>
         </button>
-        <button id="export-btn" class="ti-btn ti-btn-success ti-btn-sm m-export-btn m-icon-btn" aria-label="Export to Excel"><span class="m-export-long">Export to Excel</span><span class="m-export-short m-desk-only">Export</span><svg class="m-ico m-phone-only" aria-hidden="true"><use href="#i-download"></use></svg></button>
-        <button id="hard-refresh-btn" type="button" class="m-icon-btn" title="Hard refresh data" aria-label="Hard refresh data">
-          <svg class="m-ico m-phone-only" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-refresh"/></svg>
-          <span class="m-desk-only" aria-hidden="true">⟳</span>
-        </button>
+        <div class="m-sort-menu" id="invSortMenu" hidden role="group" aria-label="Sort inventory"></div>
       </div>
+      <button type="button" id="invPeriodBtn" class="m-icon-btn m-phone-only" aria-haspopup="dialog" aria-controls="invPeriodSheet" aria-expanded="false" aria-label="Month and year" title="Month & year">
+        <svg class="m-ico" aria-hidden="true"><use href="#i-calendar"></use></svg>
+      </button>
+      <button id="export-btn" class="ti-btn ti-btn-success ti-btn-sm m-export-btn m-icon-btn" aria-label="Export to Excel"><span class="m-export-long">Export to Excel</span><span class="m-export-short m-desk-only">Export</span><svg class="m-ico m-phone-only" aria-hidden="true"><use href="#i-download"></use></svg></button>
+      <button id="hard-refresh-btn" type="button" class="m-icon-btn" title="Hard refresh data" aria-label="Hard refresh data">
+        <svg class="m-ico m-phone-only" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-refresh"/></svg>
+        <span class="m-desk-only" aria-hidden="true">⟳</span>
+      </button>
     </div>
   </div>
 
@@ -481,10 +479,11 @@
     return { tone: 'warn', label: 'Open' };
   }
 
-  const INV_FACE = new Set(['part_no', 'part_name', 'balance_production_qty', 'production_pending', 'produced_qty']);
+  const INV_FACE = new Set(['part_no', 'part_name', 'balance_production_qty', 'estimated_time', 'production_pending', 'produced_qty']);
   const INV_SORT_PREFS = [
     { key: 'part_no', label: 'Part' },
     { key: 'balance_production_qty', label: 'Balance' },
+    { key: 'estimated_time', label: 'Est. Time (hrs)' },
     { key: 'production_pending', label: 'Pending' },
     { key: 'produced_qty', label: 'Produced' },
   ];
@@ -526,6 +525,7 @@
       const st = invStatus(row);
       const metrics = [
         ['balance_production_qty', 'Balance', true],
+        ['estimated_time', 'Est. Time (hrs)', false],
         ['production_pending', 'Pending', false],
         ['produced_qty', 'Produced', false],
       ].filter(([name]) => names.has(name)).map(([name, label, accent]) => {
@@ -810,7 +810,24 @@
     layoutSaveTimer = setTimeout(() => saveLayoutToStorage(reportKey || REPORT_KEY, layout || { columns: [] }), 400);
   }
   function storageKey(rk) { return LAYOUT_STORAGE_PREFIX + rk; }
-  function loadLayoutFromStorage(rk) { try { const r = localStorage.getItem(storageKey(rk)); if (!r) return { columns: [] }; const p = JSON.parse(r); return (p && Array.isArray(p.columns)) ? p : { columns: [] }; } catch { return { columns: [] }; } }
+  function loadLayoutFromStorage(rk) {
+    try {
+      const r = localStorage.getItem(storageKey(rk));
+      if (!r) return { columns: [] };
+      const p = JSON.parse(r);
+      if (!(p && Array.isArray(p.columns))) return { columns: [] };
+      // Keep Estimated Time(hours) readable — saved narrow widths clip the header.
+      p.columns = p.columns.map((c) => {
+        if (!c || c.name !== 'estimated_time') return c;
+        const w = Number(c.width);
+        if (!Number.isFinite(w) || w < 200) return { ...c, width: 200 };
+        return c;
+      });
+      return p;
+    } catch {
+      return { columns: [] };
+    }
+  }
   function saveLayoutToStorage(rk, layout) { try { localStorage.setItem(storageKey(rk), JSON.stringify(layout || { columns: [] })); } catch {} }
 
   init();

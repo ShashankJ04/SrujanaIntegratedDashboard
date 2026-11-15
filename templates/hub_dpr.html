@@ -10,11 +10,11 @@
       <label class="ti-dpr-date-label" for="dpr-date">Date</label>
       <input id="dpr-date" class="ti-dpr-date-input" type="date" />
       <div id="dpr-shift-filter" class="ti-dpr-shift-filter" role="group" aria-label="Shift filter">
-        <button type="button" class="ti-dpr-shift-chip is-on" data-shift="all" aria-pressed="true">All</button>
+        <button type="button" class="ti-dpr-shift-chip" data-shift="all" aria-pressed="false">All</button>
         <button type="button" class="ti-dpr-shift-chip" data-shift="1" aria-pressed="false" title="1st · 6am–2pm">1st</button>
         <button type="button" class="ti-dpr-shift-chip" data-shift="2" aria-pressed="false" title="2nd · 2pm–10pm">2nd</button>
         <button type="button" class="ti-dpr-shift-chip" data-shift="3" aria-pressed="false" title="3rd · 10pm–6am">3rd</button>
-        <button type="button" class="ti-dpr-shift-chip" data-shift="G" aria-pressed="false" title="General · 9am–5:30pm">Gen</button>
+        <button type="button" class="ti-dpr-shift-chip is-on" data-shift="G" aria-pressed="true" title="General · 9am–5:30pm">Gen</button>
       </div>
       {% if dpr_edit_allowed|default(false) %}
       <button type="button" id="dpr-add-row" class="ti-btn ti-btn-primary ti-btn-sm" title="Add production line">
@@ -92,17 +92,21 @@
             <div id="dpr-operators-edit" class="m-dpr-res__edit" style="display:none">
               <label class="m-dpr-res__field">
                 <span>Plan</span>
-                <input id="dpr-op-planned-input" class="ti-input ti-dpr-mini-input" type="number" inputmode="decimal" step="1" aria-label="Operators planned" />
+                <input id="dpr-op-planned-input" class="ti-input ti-dpr-mini-input" type="number" inputmode="numeric" step="1" min="0" aria-label="Operators planned" />
               </label>
               <label class="m-dpr-res__field">
                 <span>Actual</span>
-                <input id="dpr-op-actual-input" class="ti-input ti-dpr-mini-input" type="number" inputmode="decimal" step="1" aria-label="Operators actual" />
+                <input id="dpr-op-actual-input" class="ti-input ti-dpr-mini-input" type="number" inputmode="numeric" step="1" min="0" aria-label="Operators actual" />
               </label>
             </div>
           </div>
           <div class="m-dpr-res" title="Machines (Planned / Total)">
             <span class="m-dpr-res__label">Machines</span>
             <span id="dpr-machines-read" class="m-dpr-res__value">—</span>
+          </div>
+          <div class="m-dpr-res" title="Parts (distinct with plan)">
+            <span class="m-dpr-res__label">Parts</span>
+            <span id="dpr-parts-read" class="m-dpr-res__value">—</span>
           </div>
           <div class="m-dpr-res" title="Tools Breakdown">
             <span class="m-dpr-res__label">Tool downs</span>
@@ -130,8 +134,10 @@
             <th id="dpr-th-actions" data-col-name="actions" class="dpr-col-actions">Actions</th>
             {% endif %}
             <th data-col-name="machine">Machine</th>
-            <th data-col-name="shift">Shift</th>
+            <th data-col-name="machine_status">Machine Status</th>
+            <th data-col-name="overtime">Overtime</th>
             <th data-col-name="operator">Operator</th>
+            <th data-col-name="shift">Shift</th>
             <th data-col-name="qr" class="dpr-col-qr">QR</th>
             <th data-col-name="part_no">Part No</th>
             <th data-col-name="part_name">Part Name</th>
@@ -174,22 +180,27 @@
       <select id="dprLineMachine" class="ti-input"></select>
       <label class="m-sheet__label" for="dprLineOperator">Operator</label>
       <select id="dprLineOperator" class="ti-input"></select>
+      <label class="m-sheet__label" for="dprLineMachineStatus">Machine status</label>
+      <select id="dprLineMachineStatus" class="ti-input" aria-label="Machine status">
+        <option value="">—</option>
+      </select>
+      <label class="m-sheet__label" for="dprLineOt">
+        <input id="dprLineOt" type="checkbox" /> Overtime (OT)
+      </label>
+      <div id="dprLineOtTiming" class="ti-dpr-ot-timing-sheet" hidden>
+        <div class="ti-dpr-ot-timing ti-dpr-ot-timing--sheet">
+          <div id="dprLineOtFrom" class="ti-dpr-ot-time-host" aria-label="OT from"></div>
+          <span class="ti-dpr-ot-sep">–</span>
+          <div id="dprLineOtTo" class="ti-dpr-ot-time-host" aria-label="OT to"></div>
+        </div>
+      </div>
       <label class="m-sheet__label" for="dprLinePart">Part no</label>
       <input id="dprLinePart" class="ti-input" type="text" list="dpr-parts-datalist" autocomplete="off" placeholder="Type part number" />
       <p id="dprLinePartName" class="m-sheet__hint" hidden></p>
       <label class="m-sheet__label" for="dprLineTool">Tool</label>
       <select id="dprLineTool" class="ti-input"></select>
       <p id="dprLineToolHint" class="m-sheet__hint">Choose a part to load tools.</p>
-      <div class="m-sheet__pair">
-        <div>
-          <label class="m-sheet__label" for="dprLinePlanned">Planned</label>
-          <input id="dprLinePlanned" class="ti-input" type="number" inputmode="decimal" step="any" min="0" placeholder="0" />
-        </div>
-        <div>
-          <label class="m-sheet__label" for="dprLineProduced">Produced</label>
-          <input id="dprLineProduced" class="ti-input" type="number" inputmode="decimal" step="any" min="0" placeholder="0" />
-        </div>
-      </div>
+      <div id="dprLineShiftQty" class="ti-dpr-shift-qty-sheet"></div>
       <label class="m-sheet__label" for="dprLineRemarks">Remarks</label>
       <input id="dprLineRemarks" class="ti-input" type="text" maxlength="200" placeholder="Optional notes" />
     </div>

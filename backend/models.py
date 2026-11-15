@@ -36,6 +36,7 @@ _PENDING_FILTER_COLUMN_NAMES = frozenset({
     "part_no",
     "part_name",
     "balance_production_qty",
+    "estimated_time",
 })
 
 
@@ -151,6 +152,13 @@ def get_dashboard_columns() -> List[ColumnMeta]:
         ColumnMeta(
             name="balance_production_qty",
             label="Balance Production Quantity",
+            data_type="decimal",
+            is_numeric=True,
+            is_sortable=True,
+        ),
+        ColumnMeta(
+            name="estimated_time",
+            label="Estimated Time(hours)",
             data_type="decimal",
             is_numeric=True,
             is_sortable=True,
@@ -702,7 +710,7 @@ def _apply_rm_allocation_assignments(
         row["total_rm_production_requirement"] = round(total_prod_req, 2)
         row["rm_allocated"] = round(rm_allocated, 2)
         row["balance_allocated_rm_qty"] = round(balance_allocated, 2)
-        row["qty_can_be_produced_nos"] = round(qty_nos, 2)
+        row["qty_can_be_produced_nos"] = int(round(qty_nos))
         row["rm_balance_kgs"] = round(rm_bal_kgs, 2)
 
 
@@ -748,6 +756,32 @@ def _enrich_dashboard_buffer_rows(
     return enriched_rows
 
 
+def _apply_estimated_time_from_balance(rows: List[Dict[str, Any]]) -> None:
+    """Estimated time (hours) from balance_production_qty using production-calendar rates.
+
+    Production calendar stores days = balance / (SPM * cavity * 60 * work_hours).
+    Here we return hours = days * work_hours = balance / (SPM * cavity * 60),
+    rounded to 2 decimals. Only for positive balance with a positive rate.
+    """
+    from . import production_calendar as _pc
+
+    part_info = _pc._fetch_part_info()
+    for row in rows:
+        balance = float(row.get("balance_production_qty") or 0)
+        if balance <= 0:
+            row["estimated_time"] = None
+            continue
+        pk = _pc._normalize_part_key(row.get("part_no"))
+        info = part_info.get(pk, {})
+        spm = _pc._to_float(info.get("spm"))
+        cavity = _pc._to_float(info.get("cavity"))
+        rate = spm * cavity
+        if rate > 0:
+            row["estimated_time"] = round(balance / (rate * 60), 2)
+        else:
+            row["estimated_time"] = None
+
+
 def build_enriched_inventory_rows_for_period(
     month: int,
     year: int,
@@ -767,6 +801,7 @@ def build_enriched_inventory_rows_for_period(
     _apply_rm_allocation_assignments(
         enriched_all, sum_util, sum_req, inward_by_key, actual_by_key
     )
+    _apply_estimated_time_from_balance(enriched_all)
     return enriched_all
 
 
@@ -2973,6 +3008,112 @@ def ensure_dpr_shift_code() -> None:
         )
 
 
+def ensure_dpr_snapshot_shift() -> None:
+    """Add shift_code to dpr_daily_snapshot. Legacy day rows → Gen (G)."""
+    row = fetch_one(
+        """
+        SELECT COUNT(*) AS c
+        FROM information_schema.COLUMNS
+        WHERE TABLE_SCHEMA = DATABASE()
+          AND TABLE_NAME = 'dpr_daily_snapshot'
+          AND COLUMN_NAME = 'shift_code'
+        """
+    )
+    if not row or int(row.get("c") or 0) == 0:
+        execute(
+            "ALTER TABLE dpr_daily_snapshot "
+            "ADD COLUMN shift_code CHAR(1) NULL AFTER review_date"
+        )
+    execute(
+        "UPDATE dpr_daily_snapshot "
+        "SET shift_code = 'G' WHERE shift_code IS NULL OR shift_code = ''"
+    )
+    execute(
+        "ALTER TABLE dpr_daily_snapshot "
+        "MODIFY shift_code CHAR(1) NOT NULL DEFAULT 'G'"
+    )
+
+    stats = fetch_all(
+        """
+        SELECT INDEX_NAME, NON_UNIQUE, SEQ_IN_INDEX, COLUMN_NAME
+        FROM information_schema.STATISTICS
+        WHERE TABLE_SCHEMA = DATABASE()
+          AND TABLE_NAME = 'dpr_daily_snapshot'
+        """
+    )
+    grouped: Dict[str, Dict[str, Any]] = {}
+    for stat in stats:
+        name = str(stat.get("INDEX_NAME") or "")
+        bucket = grouped.setdefault(
+            name, {"unique": int(stat.get("NON_UNIQUE") or 0) == 0, "cols": []}
+        )
+        bucket["cols"].append(
+            (int(stat.get("SEQ_IN_INDEX") or 0), str(stat.get("COLUMN_NAME") or ""))
+        )
+
+    target = ["review_date", "shift_code"]
+    has_target = False
+    for name, info in grouped.items():
+        cols = [col for _, col in sorted(info["cols"], key=lambda pair: pair[0])]
+        if info["unique"] and cols == target:
+            has_target = True
+        if name == "PRIMARY":
+            # Primary on review_date alone must become composite or be replaced.
+            if cols == ["review_date"]:
+                execute(
+                    "ALTER TABLE dpr_daily_snapshot "
+                    "DROP PRIMARY KEY, "
+                    "ADD PRIMARY KEY (review_date, shift_code)"
+                )
+                has_target = True
+            continue
+        if not info["unique"]:
+            continue
+        if cols == ["review_date"]:
+            execute(f"ALTER TABLE dpr_daily_snapshot DROP INDEX `{name}`")
+    if not has_target:
+        execute(
+            "ALTER TABLE dpr_daily_snapshot "
+            "ADD UNIQUE KEY uq_dpr_snapshot_date_shift (review_date, shift_code)"
+        )
+
+
+def ensure_tool_breakdowns_shift_code() -> None:
+    """Persist shift on tool downs for per-shift Floor KPI (legacy → Gen)."""
+    row = fetch_one(
+        """
+        SELECT COUNT(*) AS c
+        FROM information_schema.COLUMNS
+        WHERE TABLE_SCHEMA = DATABASE()
+          AND TABLE_NAME = 'tool_breakdowns'
+          AND COLUMN_NAME = 'shift_code'
+        """
+    )
+    if not row or int(row.get("c") or 0) == 0:
+        execute(
+            "ALTER TABLE tool_breakdowns "
+            "ADD COLUMN shift_code CHAR(1) NULL AFTER dpr_row_id"
+        )
+    # Backfill from linked DPR row when possible.
+    try:
+        execute(
+            """
+            UPDATE tool_breakdowns t
+            INNER JOIN dpr_daily_review d ON d.id = t.dpr_row_id
+            SET t.shift_code = d.shift_code
+            WHERE (t.shift_code IS NULL OR t.shift_code = '')
+              AND d.shift_code IS NOT NULL
+              AND d.shift_code <> ''
+            """
+        )
+    except Exception:
+        pass
+    execute(
+        "UPDATE tool_breakdowns "
+        "SET shift_code = 'G' WHERE shift_code IS NULL OR shift_code = ''"
+    )
+
+
 def ensure_dpr_tool_no_column() -> None:
     """Add tool_no to dpr_daily_review so selected tool survives reload/save."""
     row = fetch_one(
@@ -2988,6 +3129,161 @@ def ensure_dpr_tool_no_column() -> None:
         return
     execute(
         "ALTER TABLE dpr_daily_review ADD COLUMN tool_no VARCHAR(64) NULL AFTER part_no"
+    )
+
+
+def ensure_dpr_machine_status_lookup() -> None:
+    """Ensure dpr_machine_status exists; rows are managed in DB / SQL, not seeded here."""
+    execute(
+        """
+        CREATE TABLE IF NOT EXISTS dpr_machine_status (
+          status_code INT NOT NULL,
+          status_label VARCHAR(32) NOT NULL,
+          is_active CHAR(1) NOT NULL DEFAULT 'Y',
+          PRIMARY KEY (status_code)
+        )
+        """
+    )
+
+
+def get_dpr_machine_status_options(*, active_only: bool = True) -> List[Dict[str, Any]]:
+    """Active (or all) machine status codes from DB for DPR picklists."""
+    ensure_dpr_machine_status_lookup()
+    sql = """
+        SELECT status_code AS code, status_label AS label, is_active
+        FROM dpr_machine_status
+    """
+    if active_only:
+        sql += " WHERE UPPER(TRIM(is_active)) = 'Y'"
+    sql += " ORDER BY status_code ASC, status_label ASC"
+    rows = fetch_all(sql) or []
+    out: List[Dict[str, Any]] = []
+    for r in rows:
+        raw_code = r.get("code")
+        try:
+            code_i = int(raw_code)
+        except (TypeError, ValueError):
+            continue
+        label = str(r.get("label") or "").strip() or str(code_i)
+        active_raw = str(r.get("is_active") or "").strip().upper()
+        out.append(
+            {
+                "code": code_i,
+                "label": label,
+                "active": active_raw in ("Y", "1", "TRUE", "YES"),
+            }
+        )
+    return out
+
+
+def normalize_dpr_machine_status(raw: Any) -> Optional[str]:
+    """Return canonical status_code (as string) from DB, or None when blank."""
+    s = str(raw or "").strip()
+    if not s:
+        return None
+    for opt in get_dpr_machine_status_options(active_only=True):
+        code = str(opt.get("code") if opt.get("code") is not None else "")
+        label = str(opt.get("label") or "")
+        if s == code or s.lower() == label.lower():
+            return code
+    raise ValueError("Invalid machine status")
+
+
+def _dpr_safe_machine_status(raw: Any) -> Optional[str]:
+    """Display helper: prefer canonical active code; keep unknown/legacy as-is."""
+    s = str(raw or "").strip()
+    if not s:
+        return None
+    try:
+        return normalize_dpr_machine_status(s)
+    except ValueError:
+        return s
+
+
+def normalize_dpr_ot_flag(raw: Any) -> str:
+    """Normalize overtime flag to Y/N."""
+    if raw is True:
+        return "Y"
+    s = str(raw or "").strip().upper()
+    if s in ("Y", "1", "TRUE", "YES", "ON"):
+        return "Y"
+    return "N"
+
+
+def normalize_dpr_ot_time(raw: Any) -> Optional[str]:
+    """Accept HH:MM or HH:MM:SS; return HH:MM:SS or None."""
+    if raw is None:
+        return None
+    s = str(raw).strip()
+    if not s:
+        return None
+    parts = s.split(":")
+    if len(parts) not in (2, 3):
+        raise ValueError("Invalid overtime time")
+    try:
+        h = int(parts[0])
+        m = int(parts[1])
+        sec = int(parts[2]) if len(parts) == 3 else 0
+    except (TypeError, ValueError) as e:
+        raise ValueError("Invalid overtime time") from e
+    if not (0 <= h <= 23 and 0 <= m <= 59 and 0 <= sec <= 59):
+        raise ValueError("Invalid overtime time")
+    return f"{h:02d}:{m:02d}:{sec:02d}"
+
+
+def _dpr_format_ot_time(raw: Any) -> Optional[str]:
+    """Serialize DB TIME / timedelta / string to HH:MM for the API."""
+    if raw is None:
+        return None
+    if hasattr(raw, "total_seconds"):
+        total = int(raw.total_seconds())
+        if total < 0:
+            total = 0
+        h, rem = divmod(total, 3600)
+        m, s = divmod(rem, 60)
+        return f"{h:02d}:{m:02d}" if s == 0 else f"{h:02d}:{m:02d}:{s:02d}"
+    if hasattr(raw, "hour") and hasattr(raw, "minute"):
+        h = int(raw.hour)
+        m = int(raw.minute)
+        sec = int(getattr(raw, "second", 0) or 0)
+        return f"{h:02d}:{m:02d}" if sec == 0 else f"{h:02d}:{m:02d}:{sec:02d}"
+    s = str(raw).strip()
+    if not s:
+        return None
+    # MySQL may return "HH:MM:SS"
+    parts = s.split(":")
+    if len(parts) >= 2:
+        try:
+            h = int(parts[0])
+            m = int(parts[1])
+            sec = int(float(parts[2])) if len(parts) > 2 else 0
+            return f"{h:02d}:{m:02d}" if sec == 0 else f"{h:02d}:{m:02d}:{sec:02d}"
+        except (TypeError, ValueError):
+            return s[:5] if len(s) >= 5 else s
+    return s
+
+
+def ensure_dpr_machine_status_ot_columns() -> None:
+    """Add machine_status / ot_flag / ot_from / ot_to to dpr_daily_review."""
+    row = fetch_one(
+        """
+        SELECT COUNT(*) AS c
+        FROM information_schema.COLUMNS
+        WHERE TABLE_SCHEMA = DATABASE()
+          AND TABLE_NAME = 'dpr_daily_review'
+          AND COLUMN_NAME = 'machine_status'
+        """
+    )
+    if row and int(row.get("c") or 0) > 0:
+        return
+    execute(
+        """
+        ALTER TABLE dpr_daily_review
+          ADD COLUMN machine_status VARCHAR(32) NULL AFTER remarks,
+          ADD COLUMN ot_flag CHAR(1) NOT NULL DEFAULT 'N' AFTER machine_status,
+          ADD COLUMN ot_from TIME NULL AFTER ot_flag,
+          ADD COLUMN ot_to TIME NULL AFTER ot_from
+        """
     )
 
 
@@ -3011,6 +3307,7 @@ def list_dpr_rows(review_date: str, shift_code: Optional[str] = None) -> List[Di
     """Load DPR rows for a date; tool/strokes/RM derived from part + planned qty."""
     sql = """
         SELECT id, review_date, machine_id, op_id, part_no, shift_code, tool_no, planned_qty, produced_qty, remarks,
+               machine_status, ot_flag, ot_from, ot_to,
                created_by, updated_by, created_at, updated_at
         FROM dpr_daily_review
         WHERE review_date = %s
@@ -3085,6 +3382,10 @@ def list_dpr_rows(review_date: str, shift_code: Optional[str] = None) -> List[Di
                 "strokesConsumed": derived.get("strokesConsumed"),
                 "pmDue": derived.get("pmDue"),
                 "remarks": r.get("remarks") or "",
+                "machineStatus": _dpr_safe_machine_status(r.get("machine_status")),
+                "otFlag": normalize_dpr_ot_flag(r.get("ot_flag")),
+                "otFrom": _dpr_format_ot_time(r.get("ot_from")),
+                "otTo": _dpr_format_ot_time(r.get("ot_to")),
                 "createdAt": _dpr_iso_datetime(created_raw),
             }
         )
@@ -3178,6 +3479,29 @@ def get_machine_dpr_payload(
     }
 
 
+def _dpr_apply_status_ot(
+    row_id: int,
+    *,
+    machine_status: Optional[str],
+    ot_flag: str,
+    ot_from: Optional[str],
+    ot_to: Optional[str],
+    updated_by: Optional[str],
+) -> None:
+    execute(
+        """
+        UPDATE dpr_daily_review
+        SET machine_status = %s,
+            ot_flag = %s,
+            ot_from = %s,
+            ot_to = %s,
+            updated_by = COALESCE(%s, updated_by)
+        WHERE id = %s
+        """,
+        (machine_status, ot_flag, ot_from, ot_to, updated_by, row_id),
+    )
+
+
 def upsert_dpr_row(
     review_date: str,
     machine_id: str,
@@ -3191,6 +3515,11 @@ def upsert_dpr_row(
     tool_no: Optional[str] = None,
     update_tool_no: bool = False,
     shift_code: Optional[str] = None,
+    machine_status: Optional[str] = None,
+    ot_flag: Optional[str] = None,
+    ot_from: Optional[str] = None,
+    ot_to: Optional[str] = None,
+    update_status_ot: bool = False,
 ) -> int:
     """Insert or update a DPR row. Returns row id."""
     machine_id = str(machine_id or "").strip()
@@ -3206,6 +3535,17 @@ def upsert_dpr_row(
             tool_key = tool_no_val.lower()
             if not any(str(t).strip().lower() == tool_key for t in active_tools):
                 raise ValueError("Selected tool is not active for this part")
+    status_val: Optional[str] = None
+    ot_flag_val = "N"
+    ot_from_val: Optional[str] = None
+    ot_to_val: Optional[str] = None
+    if update_status_ot:
+        status_val = normalize_dpr_machine_status(machine_status)
+        ot_flag_val = normalize_dpr_ot_flag(ot_flag)
+        ot_from_val = normalize_dpr_ot_time(ot_from) if ot_flag_val == "Y" else None
+        ot_to_val = normalize_dpr_ot_time(ot_to) if ot_flag_val == "Y" else None
+        if ot_flag_val == "Y" and ot_from_val and ot_to_val and ot_from_val >= ot_to_val:
+            raise ValueError("OT From must be earlier than OT To")
 
     if row_id:
         clash = fetch_one(
@@ -3249,6 +3589,15 @@ def upsert_dpr_row(
                     (op_id, planned_qty, produced_qty, remarks or "", updated_by, keep_id),
                 )
             execute("DELETE FROM dpr_daily_review WHERE id = %s", (row_id,))
+            if update_status_ot:
+                _dpr_apply_status_ot(
+                    keep_id,
+                    machine_status=status_val,
+                    ot_flag=ot_flag_val,
+                    ot_from=ot_from_val,
+                    ot_to=ot_to_val,
+                    updated_by=updated_by,
+                )
             return keep_id
 
         if update_tool_no:
@@ -3298,7 +3647,17 @@ def upsert_dpr_row(
             )
         one = fetch_one("SELECT id FROM dpr_daily_review WHERE id = %s", (row_id,))
         if one:
-            return int(row_id)
+            final_id = int(row_id)
+            if update_status_ot:
+                _dpr_apply_status_ot(
+                    final_id,
+                    machine_status=status_val,
+                    ot_flag=ot_flag_val,
+                    ot_from=ot_from_val,
+                    ot_to=ot_to_val,
+                    updated_by=updated_by,
+                )
+            return final_id
         # Stale id after a shift switch — fall through to insert / upsert by unique key.
 
     sql = """
@@ -3339,7 +3698,17 @@ def upsert_dpr_row(
     )
     if not found:
         raise RuntimeError("Failed to resolve row id after save")
-    return int(found["id"])
+    final_id = int(found["id"])
+    if update_status_ot:
+        _dpr_apply_status_ot(
+            final_id,
+            machine_status=status_val,
+            ot_flag=ot_flag_val,
+            ot_from=ot_from_val,
+            ot_to=ot_to_val,
+            updated_by=updated_by,
+        )
+    return final_id
 
 
 def delete_dpr_row(row_id: int) -> bool:
@@ -3466,30 +3835,44 @@ def get_dpr_summary(review_date: str) -> Dict[str, Any]:
         round((100.0 * last_day_produced / last_day_planned), 2) if last_day_planned > 0 else None
     )
 
-    snap_row = fetch_one(
-        """
-        SELECT operator_planned, operator_actual, bottleneck_pending
-        FROM dpr_daily_snapshot
-        WHERE review_date = %s
-        LIMIT 1
-        """,
-        (d,),
-    ) or {}
-
-    active_tool_breakdowns = 0
+    snapshots_by_shift = _empty_snapshots_by_shift()
     try:
-        bd_row = fetch_one(
+        snap_rows = fetch_all(
             """
-            SELECT COUNT(*) AS active_tool_breakdowns
-            FROM tool_breakdowns
-            WHERE DATE(downtime_at) = %s
-              AND completed_at IS NULL
+            SELECT shift_code, operator_planned, operator_actual, bottleneck_pending
+            FROM dpr_daily_snapshot
+            WHERE review_date = %s
             """,
             (d,),
         )
-        active_tool_breakdowns = int((bd_row or {}).get("active_tool_breakdowns") or 0)
+        for snap in snap_rows or []:
+            code = normalize_shift_code(snap.get("shift_code"))
+            snapshots_by_shift[code] = {
+                "operatorPlanned": snap.get("operator_planned"),
+                "operatorActual": snap.get("operator_actual"),
+                "bottleneckPending": (snap.get("bottleneck_pending") or "") or "",
+            }
     except Exception:
-        pass
+        # Pre-migration: fall back to a single day row as Gen.
+        snap_row = fetch_one(
+            """
+            SELECT operator_planned, operator_actual, bottleneck_pending
+            FROM dpr_daily_snapshot
+            WHERE review_date = %s
+            LIMIT 1
+            """,
+            (d,),
+        ) or {}
+        if snap_row:
+            snapshots_by_shift["G"] = {
+                "operatorPlanned": snap_row.get("operator_planned"),
+                "operatorActual": snap_row.get("operator_actual"),
+                "bottleneckPending": (snap_row.get("bottleneck_pending") or "") or "",
+            }
+
+    gen_snap = snapshots_by_shift.get("G") or _empty_snapshot_entry()
+    tool_breakdowns_by_shift = _tool_breakdowns_by_shift(d)
+    active_tool_breakdowns = sum(tool_breakdowns_by_shift.values())
 
     return {
         "date": d,
@@ -3510,10 +3893,12 @@ def get_dpr_summary(review_date: str) -> Dict[str, Any]:
         "lastDayPlanned": last_day_planned,
         "lastDayProduced": last_day_produced,
         "lastDayAchievementPct": last_day_achievement_pct,
-        "operatorPlanned": snap_row.get("operator_planned"),
-        "operatorActual": snap_row.get("operator_actual"),
-        "bottleneckPending": (snap_row.get("bottleneck_pending") or "") or "",
+        "operatorPlanned": gen_snap.get("operatorPlanned"),
+        "operatorActual": gen_snap.get("operatorActual"),
+        "bottleneckPending": gen_snap.get("bottleneckPending") or "",
+        "snapshotsByShift": snapshots_by_shift,
         "activeToolBreakdowns": active_tool_breakdowns,
+        "toolBreakdownsByShift": tool_breakdowns_by_shift,
         "byShift": _dpr_by_shift(shift_rows),
         "shifts": list(DPR_SHIFTS),
         "currentShift": current_shift_context()["shiftCode"],
@@ -3537,6 +3922,56 @@ def _dpr_by_shift(rows: List[Dict[str, Any]]) -> Dict[str, Dict[str, Any]]:
     return packed
 
 
+def _empty_snapshot_entry() -> Dict[str, Any]:
+    return {
+        "operatorPlanned": None,
+        "operatorActual": None,
+        "bottleneckPending": "",
+    }
+
+
+def _empty_snapshots_by_shift() -> Dict[str, Dict[str, Any]]:
+    return {code: _empty_snapshot_entry() for code in DPR_SHIFT_CODES}
+
+
+def _tool_breakdowns_by_shift(review_date: str) -> Dict[str, int]:
+    """Open tool downs for the day, bucketed by shift (DPR row → stored → time)."""
+    packed = {code: 0 for code in DPR_SHIFT_CODES}
+    try:
+        rows = fetch_all(
+            """
+            SELECT
+                t.downtime_at,
+                t.shift_code AS tb_shift,
+                d.shift_code AS dpr_shift
+            FROM tool_breakdowns t
+            LEFT JOIN dpr_daily_review d ON d.id = t.dpr_row_id
+            WHERE DATE(t.downtime_at) = %s
+              AND t.completed_at IS NULL
+            """,
+            (review_date,),
+        )
+    except Exception:
+        return packed
+
+    for row in rows or []:
+        code = ""
+        raw_dpr = str(row.get("dpr_shift") or "").strip().upper()
+        raw_tb = str(row.get("tb_shift") or "").strip().upper()
+        if raw_dpr in DPR_SHIFT_CODES:
+            code = raw_dpr
+        elif raw_tb in DPR_SHIFT_CODES:
+            code = raw_tb
+        else:
+            dt = row.get("downtime_at")
+            if isinstance(dt, datetime):
+                code = current_shift_context(dt)["shiftCode"]
+            else:
+                code = "G"
+        packed[code] = packed.get(code, 0) + 1
+    return packed
+
+
 # ═══════════════════════════════════════════════════════════════════════
 # DPR Version Tracking & Snapshot (ported from Original Dashboard)
 # ═══════════════════════════════════════════════════════════════════════
@@ -3547,7 +3982,7 @@ def get_dpr_version(review_date: str) -> str:
     Combines:
     - max(updated_at/created_at) from dpr_daily_review for that date
     - row count
-    - snapshot values (operators + bottlenecks)
+    - per-shift snapshot values (operators + bottlenecks)
     """
     import hashlib
 
@@ -3568,63 +4003,95 @@ def get_dpr_version(review_date: str) -> str:
     row_ts = int(row_meta.get("row_ts") or 0)
     row_count = int(row_meta.get("row_count") or 0)
 
-    snap_row = fetch_one(
-        """
-        SELECT operator_planned, operator_actual, bottleneck_pending
-        FROM dpr_daily_snapshot
-        WHERE review_date = %s
-        LIMIT 1
-        """,
-        (d,),
-    ) or {}
-    op_planned = snap_row.get("operator_planned")
-    op_actual = snap_row.get("operator_actual")
-    bottleneck = str(snap_row.get("bottleneck_pending") or "")
-    bottleneck_hash = hashlib.md5(bottleneck.encode("utf-8")).hexdigest()[:8]
-
-    active_tool_breakdowns = 0
+    snap_parts: List[str] = []
     try:
-        bd_row = fetch_one(
+        snap_rows = fetch_all(
             """
-            SELECT COUNT(*) AS active_tool_breakdowns
-            FROM tool_breakdowns
-            WHERE DATE(downtime_at) = %s
-              AND completed_at IS NULL
+            SELECT shift_code, operator_planned, operator_actual, bottleneck_pending
+            FROM dpr_daily_snapshot
+            WHERE review_date = %s
+            ORDER BY shift_code
             """,
             (d,),
         )
-        active_tool_breakdowns = int((bd_row or {}).get("active_tool_breakdowns") or 0)
+        for snap in snap_rows or []:
+            code = normalize_shift_code(snap.get("shift_code"))
+            op_planned = snap.get("operator_planned")
+            op_actual = snap.get("operator_actual")
+            bottleneck = str(snap.get("bottleneck_pending") or "")
+            bottleneck_hash = hashlib.md5(bottleneck.encode("utf-8")).hexdigest()[:8]
+            snap_parts.extend(
+                [
+                    code,
+                    "op",
+                    "n" if op_planned is None else str(op_planned),
+                    "oa",
+                    "n" if op_actual is None else str(op_actual),
+                    "b",
+                    bottleneck_hash,
+                ]
+            )
     except Exception:
-        pass
+        snap_row = fetch_one(
+            """
+            SELECT operator_planned, operator_actual, bottleneck_pending
+            FROM dpr_daily_snapshot
+            WHERE review_date = %s
+            LIMIT 1
+            """,
+            (d,),
+        ) or {}
+        op_planned = snap_row.get("operator_planned")
+        op_actual = snap_row.get("operator_actual")
+        bottleneck = str(snap_row.get("bottleneck_pending") or "")
+        bottleneck_hash = hashlib.md5(bottleneck.encode("utf-8")).hexdigest()[:8]
+        snap_parts = [
+            "G",
+            "op",
+            "n" if op_planned is None else str(op_planned),
+            "oa",
+            "n" if op_actual is None else str(op_actual),
+            "b",
+            bottleneck_hash,
+        ]
+
+    tool_breakdowns_by_shift = _tool_breakdowns_by_shift(d)
+    active_tool_breakdowns = sum(tool_breakdowns_by_shift.values())
+    tb_parts = [f"{c}:{tool_breakdowns_by_shift.get(c, 0)}" for c in DPR_SHIFT_CODES]
 
     parts = [
         str(row_ts),
         str(row_count),
-        "op",
-        "n" if op_planned is None else str(op_planned),
-        "oa",
-        "n" if op_actual is None else str(op_actual),
-        "b",
-        bottleneck_hash,
+        *snap_parts,
         "tb",
         str(active_tool_breakdowns),
+        *tb_parts,
     ]
     return "|".join(parts)
 
 
 def upsert_dpr_snapshot(
     review_date: str,
-    operator_planned: Optional[float],
-    operator_actual: Optional[float],
+    operator_planned: Optional[int],
+    operator_actual: Optional[int],
     bottleneck_pending: Optional[str],
     updated_by: Optional[str],
+    shift_code: str = "G",
 ) -> None:
-    """Insert/update daily DPR board values (operator planned/actual, bottleneck)."""
+    """Insert/update per-shift DPR board values (operator planned/actual, bottleneck)."""
+    code = normalize_shift_code(shift_code, required=True)
+
+    def _as_int(value: Optional[Any]) -> Optional[int]:
+        if value is None or value == "":
+            return None
+        return int(round(float(value)))
+
     execute(
         """
         INSERT INTO dpr_daily_snapshot
-            (review_date, operator_planned, operator_actual, bottleneck_pending, updated_by)
-        VALUES (%s, %s, %s, %s, %s)
+            (review_date, shift_code, operator_planned, operator_actual,
+             bottleneck_pending, updated_by)
+        VALUES (%s, %s, %s, %s, %s, %s)
         ON DUPLICATE KEY UPDATE
             operator_planned = VALUES(operator_planned),
             operator_actual = VALUES(operator_actual),
@@ -3633,8 +4100,9 @@ def upsert_dpr_snapshot(
         """,
         (
             review_date,
-            operator_planned,
-            operator_actual,
+            code,
+            _as_int(operator_planned),
+            _as_int(operator_actual),
             (bottleneck_pending or "").strip(),
             updated_by,
         ),

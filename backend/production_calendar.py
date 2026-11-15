@@ -82,7 +82,7 @@ def _fetch_part_info() -> Dict[str, Dict[str, Any]]:
         SELECT
             c.CO_PARTNO       AS partNo,
             MAX(c.CO_LEADTIME) AS leadTime,
-            GROUP_CONCAT(DISTINCT ct.CT_TOOLNO ORDER BY ct.CT_TOOLNO SEPARATOR ', ') AS tools
+            GROUP_CONCAT(DISTINCT ct.CT_TOOLNO ORDER BY ct.CT_TOOLNO SEPARATOR '||') AS tools
         FROM components c
         LEFT JOIN components_tool ct
             ON ct.CT_COMPID = c.CO_ID
@@ -164,12 +164,15 @@ def _fetch_part_info() -> Dict[str, Dict[str, Any]]:
         if not key:
             continue
         rd = rm_lookup.get(key, {})
-        tool_str = str(row.get("tools") or "")
-        first_tool = tool_str.split(",")[0].strip().lower() if tool_str else ""
+        # Tool numbers can contain commas (e.g. "0001-X1522,1523,.../PT01/01_4PPS"),
+        # so GROUP_CONCAT uses '||' and we split on that — not ','.
+        raw_tools = str(row.get("tools") or "")
+        tool_list = [t.strip() for t in raw_tools.split("||") if t and t.strip()]
+        first_tool = tool_list[0].lower() if tool_list else ""
         spm = spm_by_tool.get(first_tool, 0.0)
         out[key] = {
             "leadTime": row.get("leadTime"),
-            "tools": tool_str,
+            "tools": ", ".join(tool_list),
             "rmId": rd.get("rmId"),
             "rmName": rd.get("rmName"),
             "conVal": rd.get("conVal"),

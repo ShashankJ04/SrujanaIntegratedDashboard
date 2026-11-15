@@ -107,15 +107,44 @@ def create_app() -> Flask:
         )
 
     try:
-        from .models import ensure_dpr_shift_code, ensure_dpr_tool_no_column
+        from .models import (
+            ensure_dpr_machine_status_lookup,
+            ensure_dpr_machine_status_ot_columns,
+            ensure_dpr_shift_code,
+            ensure_dpr_tool_no_column,
+        )
 
         ensure_dpr_tool_no_column()
         ensure_dpr_shift_code()
+        ensure_dpr_machine_status_ot_columns()
+        ensure_dpr_machine_status_lookup()
     except Exception as exc:
         import logging
 
         logging.getLogger(__name__).warning(
-            "DPR tool_no column migration skipped: %s", exc
+            "DPR tool_no/shift_code/status_ot migration skipped: %s", exc
+        )
+
+    try:
+        from .models import ensure_dpr_snapshot_shift
+
+        ensure_dpr_snapshot_shift()
+    except Exception as exc:
+        import logging
+
+        logging.getLogger(__name__).warning(
+            "DPR snapshot shift migration skipped: %s", exc
+        )
+
+    try:
+        from .models import ensure_tool_breakdowns_shift_code
+
+        ensure_tool_breakdowns_shift_code()
+    except Exception as exc:
+        import logging
+
+        logging.getLogger(__name__).warning(
+            "Tool breakdowns shift_code migration skipped: %s", exc
         )
 
     try:
@@ -209,12 +238,17 @@ def create_app() -> Flask:
 
     @app.route("/login", methods=["GET", "POST"])
     def login():
+        scan_available = bool(request.is_secure)
         if request.method == "GET":
             user = get_current_user()
             if user:
                 return redirect(url_for("hub"))
             next_url = request.args.get("next", "").strip()
-            return render_template("login.html", next_url=next_url)
+            return render_template(
+                "login.html",
+                next_url=next_url,
+                scan_available=scan_available,
+            )
 
         login_name = request.form.get("login", "").strip()
         password = request.form.get("password", "").strip()
@@ -225,6 +259,7 @@ def create_app() -> Flask:
                 "login.html",
                 error="Please enter both username and password.",
                 next_url=next_url,
+                scan_available=scan_available,
             )
 
         user_info = verify_credentials(login_name, password)
@@ -233,6 +268,7 @@ def create_app() -> Flask:
                 "login.html",
                 error="Invalid username or password.",
                 next_url=next_url,
+                scan_available=scan_available,
             )
 
         token = create_token(user_info)
@@ -372,9 +408,13 @@ def create_app() -> Flask:
 
     @app.route("/machine/<path:token>")
     def machine_dpr_landing(token: str) -> Any:
-        """Shop-floor landing from printed DPR QR: http://MACHINE_IP:PORT/machine/<qr_token>."""
+        """Shop-floor landing from printed DPR QR (HTTP payload unchanged).
+
+        HTTP opens stay view-only (no redirect). HTTPS (PWA :5443) unlocks Add to bin
+        without login; DPR row edits still need an editor session.
+        """
         from .auth import get_current_user, is_dpr_editor
-        from .models import fetch_dpr_machine_by_qr_token, get_dpr_machine_options
+        from .models import fetch_dpr_machine_by_qr_token
 
         tok = str(token or "").strip()
         if not tok:
@@ -388,6 +428,7 @@ def create_app() -> Flask:
             token=tok,
             user=user or {},
             dpr_edit_allowed=is_dpr_editor(user) if user else False,
+            machine_bin_allowed=bool(request.is_secure),
             dpr_poll_interval_ms=app.config.get(
                 "DPR_POLL_INTERVAL_MS", DPR_POLL_INTERVAL_MS_DEFAULT
             ),
@@ -395,18 +436,23 @@ def create_app() -> Flask:
 
     @app.route("/bin/<token>/tag")
     def bin_tag(token: str) -> Any:
-        """Printable in-process identification tag for one bin card."""
+        """Printable in-process identification tag for one bin card.
+
+        HTTPS (PWA floor): printable without login, same unlock as Add to bin.
+        HTTP: still requires a DPR editor session.
+        """
         from urllib.parse import quote
 
         from .auth import get_current_user, is_dpr_editor
         from .bin_cards import bin_tag_copies
 
-        user = get_current_user()
-        nxt = request.full_path if request.query_string else request.path
-        if not user:
-            return redirect(url_for("login", next=nxt))
-        if not is_dpr_editor(user):
-            return "You are not allowed to print bin tags.", 403
+        if not request.is_secure:
+            user = get_current_user()
+            nxt = request.full_path if request.query_string else request.path
+            if not user:
+                return redirect(url_for("login", next=nxt))
+            if not is_dpr_editor(user):
+                return "You are not allowed to print bin tags.", 403
         raw_bins = (request.args.get("bins") or "").strip()
         bins = None
         if raw_bins:

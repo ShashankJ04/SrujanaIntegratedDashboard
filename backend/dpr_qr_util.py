@@ -45,7 +45,10 @@ def get_app_port_for_qr(config: Any) -> int:
 
 
 def build_bin_scan_url(config: Any, qr_token: str) -> str:
-    """Encoded in a bin tag QR, e.g. http://192.168.29.193:5000/bin/<token>."""
+    """Encoded in a bin tag QR, e.g. http://192.168.29.193:5000/bin/<token>.
+
+    Printed codes stay on HTTP; the app redirects machine opens to HTTPS when needed.
+    """
     host = get_machine_ip_for_qr(config)
     port = get_app_port_for_qr(config)
     tok = str(qr_token or "").strip()
@@ -81,7 +84,10 @@ def decode_qr_text(data: bytes) -> str:
 
 
 def build_dpr_machine_scan_url(config: Any, qr_token: str) -> str:
-    """Encoded in printed QR, e.g. http://192.168.29.193:5000/machine/<token>."""
+    """Encoded in printed QR, e.g. http://192.168.29.193:5000/machine/<qr_token>.
+
+    Same HTTP payload as existing printed codes — no reprint required.
+    """
     host = get_machine_ip_for_qr(config)
     port = get_app_port_for_qr(config)
     tok = str(qr_token or "").strip()

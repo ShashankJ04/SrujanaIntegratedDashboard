@@ -13,9 +13,9 @@
     />
     <link
       rel="stylesheet"
-      href="{{ url_for('static', filename='css/styles.css', v='corp-v3') }}"
+      href="{{ url_for('static', filename='css/styles.css', v='corp-v5') }}"
     />
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/mobile-shell.css', v='plan-phone-34') }}" />
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/mobile-shell.css', v='plan-phone-35') }}" />
     {% include '_phone_skin.html' %}
   </head>
   <body class="login-body">
@@ -67,11 +67,25 @@
           </div>
           <button type="submit" class="login-btn">Sign In</button>
         </form>
-        <p class="login-trust">
-          <a href="{{ url_for('trust_ca') }}">Trust this server (install CA for HTTPS / PWA)</a>
-        </p>
+        {% if scan_available %}
+        <button type="button" id="login-scan-btn" class="login-scan-btn">
+          <svg class="m-ico login-scan-btn__ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-scan"></use></svg>
+          Scan QR
+        </button>
+        <p id="login-scan-status" class="login-scan-status" aria-live="polite"></p>
+        <input id="login-scan-photo" type="file" accept="image/*" capture="environment" hidden />
+        {% endif %}
       </div>
     </div>
+    {% if scan_available %}
+    <div id="login-cam-panel" class="login-cam" hidden>
+      <div class="login-cam-card" role="dialog" aria-modal="true" aria-label="Scan QR">
+        <div id="login-reader"></div>
+        <p>Hold the machine or bin QR in the frame</p>
+        <button type="button" id="login-cam-close">Close camera</button>
+      </div>
+    </div>
+    {% endif %}
     {% if error %}
     <script>
       (function () {
@@ -86,6 +100,10 @@
         field.classList.add('is-shaking');
       })();
     </script>
+    {% endif %}
+    {% if scan_available %}
+    <script src="{{ url_for('static', filename='js/html5-qrcode.min.js', v='1') }}"></script>
+    <script src="{{ url_for('static', filename='js/login-scan.js', v='3') }}"></script>
     {% endif %}
   </body>
 </html>

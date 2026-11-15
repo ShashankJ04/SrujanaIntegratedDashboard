@@ -91,6 +91,8 @@ class Config:
     # Shop-floor DPR machine QR (encoded URL uses this host; if empty, LAN IP is detected)
     MACHINE_IP = os.environ.get("MACHINE_IP", "").strip()
     APP_PORT = int(os.environ.get("APP_PORT", os.environ.get("PORT", "5000")))
+    # Prefer HTTPS PWA origin for printed machine/bin QRs, e.g. https://192.168.x.x:5443
+    PUBLIC_BASE_URL = (os.environ.get("PUBLIC_BASE_URL") or "").strip().rstrip("/")
 
     # Operational data and runtime directories (safe for exe packaging)
     APP_DATA_DIR = resolve_runtime_path(os.environ.get("APP_DATA_DIR", ""), "data")

@@ -32,6 +32,7 @@ from .models import (
     current_shift_context,
     normalize_shift_code,
     get_dpr_machine_options,
+    get_dpr_machine_status_options,
     get_dpr_operator_options,
     fetch_dpr_machine_qr_row,
     fetch_dpr_machine_by_qr_token,
@@ -53,13 +54,21 @@ api_bp = Blueprint("api", __name__)
 
 @api_bp.before_request
 def _require_auth():
-    """Allow anonymous GET for Machine DPR QR scan + DPR version polling on that page."""
+    """Allow anonymous Machine DPR reads; HTTPS also unlocks floor bin create + options."""
     path = request.path or ""
     if request.method == "GET" and (
         (path.startswith("/api/dpr/machine/") and path.endswith("/today"))
         or (path.startswith("/api/dpr/machine/") and path.endswith("/bin-cards"))
         or (path.startswith("/api/dpr/bin/") and path.endswith("/qr.png"))
         or path.startswith("/api/dpr/version")
+        or (request.is_secure and path == "/api/dpr/options")
+    ):
+        return None
+    if (
+        request.method == "POST"
+        and request.is_secure
+        and path.startswith("/api/dpr/machine/")
+        and path.endswith("/bin-cards")
     ):
         return None
     return api_login_required()
@@ -373,6 +382,7 @@ def dpr_options() -> Any:
             "machines": get_dpr_machine_options(),
             "operators": get_dpr_operator_options(),
             "parts": get_dpr_part_options(),
+            "machineStatuses": get_dpr_machine_status_options(active_only=True),
             "shifts": list(DPR_SHIFTS),
             **current_shift_context(),
         }
@@ -549,6 +559,11 @@ def dpr_rows_save() -> Any:
     except ValueError as e:
         return jsonify({"error": str(e)}), 400
 
+    machine_status = payload.get("machineStatus")
+    ot_flag = payload.get("otFlag")
+    ot_from = payload.get("otFrom")
+    ot_to = payload.get("otTo")
+
     try:
         new_id = upsert_dpr_row(
             review_date=review_date,
@@ -563,6 +578,11 @@ def dpr_rows_save() -> Any:
             tool_no=tool_no,
             update_tool_no=True,
             shift_code=shift_code,
+            machine_status=machine_status,
+            ot_flag=ot_flag,
+            ot_from=ot_from,
+            ot_to=ot_to,
+            update_status_ot=True,
         )
     except ValueError as e:
         return jsonify({"error": str(e)}), 400
@@ -611,11 +631,19 @@ def dpr_snapshot_save() -> Any:
     op_planned_raw = payload.get("operatorPlanned")
     op_actual_raw = payload.get("operatorActual")
     try:
-        op_planned = None if op_planned_raw in (None, "") else float(op_planned_raw)
-        op_actual = None if op_actual_raw in (None, "") else float(op_actual_raw)
+        op_planned = (
+            None if op_planned_raw in (None, "") else int(round(float(op_planned_raw)))
+        )
+        op_actual = (
+            None if op_actual_raw in (None, "") else int(round(float(op_actual_raw)))
+        )
     except (TypeError, ValueError):
         return jsonify({"error": "Invalid operator values"}), 400
     bottleneck = str(payload.get("bottleneckPending") or "")
+    try:
+        shift_code = normalize_shift_code(payload.get("shiftCode"), required=True)
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 400
 
     upsert_dpr_snapshot(
         review_date=review_date,
@@ -623,8 +651,9 @@ def dpr_snapshot_save() -> Any:
         operator_actual=op_actual,
         bottleneck_pending=bottleneck,
         updated_by=str(g.current_user.get("login") or ""),
+        shift_code=shift_code,
     )
-    return jsonify({"ok": True})
+    return jsonify({"ok": True, "shiftCode": shift_code})
 
 
 def _dpr_review_date_str(value: Any) -> str:
@@ -781,7 +810,7 @@ def _dpr_editor_or_403():
 @api_bp.get("/dpr/machine/<path:token>/bin-cards")
 def dpr_machine_bin_cards(token: str) -> Any:
     """Pending and posted bin cards for the scanned machine. Public read, like today's DPR."""
-    from .bin_cards import list_machine_bin_cards
+    from .bin_cards import get_rejection_types, list_machine_bin_cards
 
     tok = str(token or "").strip()
     qr_row = fetch_dpr_machine_by_qr_token(tok)
@@ -799,26 +828,41 @@ def dpr_machine_bin_cards(token: str) -> Any:
         return jsonify({"error": str(e)}), 400
     try:
         cards = list_machine_bin_cards(mid, d, shift)
+        rejection_types = get_rejection_types()
     except Exception:
         current_app.logger.exception("bin card list failed")
         return jsonify({"error": "Could not load bin cards"}), 500
-    return jsonify({"date": d, "machineId": mid, "cards": cards})
+    return jsonify(
+        {
+            "date": d,
+            "machineId": mid,
+            "cards": cards,
+            "rejectionTypes": rejection_types,
+        }
+    )
 
 
 @api_bp.post("/dpr/machine/<path:token>/bin-cards")
 def dpr_machine_bin_card_create(token: str) -> Any:
+    from .auth import get_current_user
     from .bin_cards import create_bin_card
 
-    denied = _dpr_editor_or_403()
-    if denied:
-        return denied
+    # HTTPS PWA floor scan: valid machine QR token is enough (no login / edit_dpr).
+    if not request.is_secure:
+        denied = _dpr_editor_or_403()
+        if denied:
+            return denied
     tok = str(token or "").strip()
     qr_row = fetch_dpr_machine_by_qr_token(tok)
     if not qr_row:
         return jsonify({"error": "Unknown machine token"}), 404
     payload = request.get_json(silent=True) or {}
-    user_id = int(g.current_user.get("userId") or 0)
-    if user_id <= 0:
+    user = getattr(g, "current_user", None) or get_current_user() or {}
+    try:
+        user_id = int(user.get("userId") or 0)
+    except (TypeError, ValueError):
+        user_id = 0
+    if not request.is_secure and user_id <= 0:
         return jsonify({"error": "Sign in again before starting a bin card"}), 401
     try:
         operator_id = int(payload.get("operatorId"))
@@ -831,8 +875,15 @@ def dpr_machine_bin_card_create(token: str) -> Any:
             operator_id=operator_id,
             part_no=str(payload.get("partNo") or ""),
             machine_qty=payload.get("machineQty"),
-            created_by=user_id,
+            created_by=user_id if user_id > 0 else 0,
             shift_code=payload.get("shiftCode"),
+            losses={
+                "sfRejectKg": payload.get("sfRejectKg"),
+                "wastageNos": payload.get("wastageNos"),
+                "wastageKg": payload.get("wastageKg"),
+                "scrapQty": payload.get("scrapQty"),
+                "reasons": payload.get("reasons"),
+            },
         )
     except ValueError as exc:
         return jsonify({"error": str(exc)}), 400

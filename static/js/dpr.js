@@ -13,6 +13,8 @@ window.DprPage = (() => {
   let machines = [];
   let operators = [];
   let parts = [];
+  /** @type {{ code: string, label: string }[]} */
+  let machineStatusOptions = [];
   let pendingRows = [];
   let monthlyKpi = null;
   let deriveTimer = null;
@@ -42,10 +44,16 @@ window.DprPage = (() => {
   /** Optional client-side sort (like generic report tables). */
   let dprSortBy = null;
   let dprSortDir = "asc";
-  /** Multi-select shift filter. Empty / all four ⇒ show every shift. Day KPIs stay full-day. */
-  let shiftFilterCodes = new Set(["1", "2", "3", "G"]);
-  let currentShiftCode = "1";
+  /**
+   * Shift filter:
+   * - Edit: exactly one code (no All); rows + floor/bottleneck bind to it.
+   * - Readonly / fullscreen: multi-select; empty / all four ⇒ every shift.
+   */
+  let shiftFilterCodes = new Set(["G"]);
+  let currentShiftCode = "G";
   let currentReviewDate = "";
+  /** Last full-day API rows (all shifts) — rebuild edit grid without refetch. */
+  let rawDprRows = [];
   const SHIFT_OPTIONS = [
     { code: "1", label: "1st", window: "6am–2pm" },
     { code: "2", label: "2nd", window: "2pm–10pm" },
@@ -53,6 +61,109 @@ window.DprPage = (() => {
     { code: "G", label: "General", window: "9am–5:30pm" },
   ];
   const ALL_SHIFT_CODES = SHIFT_OPTIONS.map((s) => s.code);
+
+  function isDprEditMode() {
+    const dateVal = document.getElementById("dpr-date")?.value || "";
+    return !!window.DPR_EDIT_ALLOWED && !isBackdated(dateVal) && !dprFullscreenMode;
+  }
+
+  function activeEditShift() {
+    const live = shiftOf({ shiftCode: currentShiftCode });
+    for (const c of ALL_SHIFT_CODES) {
+      if (shiftFilterCodes.has(c)) return c;
+    }
+    return live || "G";
+  }
+
+  function selectedShiftCodesForKpi() {
+    if (allShiftsSelected() || shiftFilterCodes.size === 0) return [...ALL_SHIFT_CODES];
+    return ALL_SHIFT_CODES.filter((c) => shiftFilterCodes.has(c));
+  }
+
+  function ensureSnapshotsByShift() {
+    if (!monthlyKpi || typeof monthlyKpi !== "object") monthlyKpi = {};
+    if (!monthlyKpi.snapshotsByShift || typeof monthlyKpi.snapshotsByShift !== "object") {
+      monthlyKpi.snapshotsByShift = {};
+    }
+    ALL_SHIFT_CODES.forEach((code) => {
+      if (!monthlyKpi.snapshotsByShift[code]) {
+        monthlyKpi.snapshotsByShift[code] = {
+          operatorPlanned: null,
+          operatorActual: null,
+          bottleneckPending: "",
+        };
+      }
+    });
+    return monthlyKpi.snapshotsByShift;
+  }
+
+  function snapshotEntryForShift(code) {
+    const map = ensureSnapshotsByShift();
+    const c = shiftOf({ shiftCode: code });
+    return map[c] || { operatorPlanned: null, operatorActual: null, bottleneckPending: "" };
+  }
+
+  function combineFloorForShifts(codes) {
+    const list = codes && codes.length ? codes : selectedShiftCodesForKpi();
+    let plannedSum = 0;
+    let actualSum = 0;
+    let plannedAny = false;
+    let actualAny = false;
+    const bottleneckLines = [];
+    const multi = list.length > 1;
+    list.forEach((code) => {
+      const snap = snapshotEntryForShift(code);
+      if (snap.operatorPlanned !== null && snap.operatorPlanned !== undefined && snap.operatorPlanned !== "") {
+        const n = Math.round(Number(snap.operatorPlanned));
+        if (Number.isFinite(n)) {
+          plannedSum += n;
+          plannedAny = true;
+        }
+      }
+      if (snap.operatorActual !== null && snap.operatorActual !== undefined && snap.operatorActual !== "") {
+        const n = Math.round(Number(snap.operatorActual));
+        if (Number.isFinite(n)) {
+          actualSum += n;
+          actualAny = true;
+        }
+      }
+      String(snap.bottleneckPending || "")
+        .split(/\r?\n/)
+        .map((s) => s.trim())
+        .filter(Boolean)
+        .forEach((line) => {
+          bottleneckLines.push(multi ? `${shiftShortLabel(code)}: ${line}` : line);
+        });
+    });
+    return {
+      operatorPlanned: plannedAny ? plannedSum : null,
+      operatorActual: actualAny ? actualSum : null,
+      bottleneckPending: bottleneckLines.join("\n"),
+    };
+  }
+
+  function toolDownsForShifts(codes) {
+    const list = codes && codes.length ? codes : selectedShiftCodesForKpi();
+    if (allShiftsSelected() || shiftFilterCodes.size === 0) {
+      return Number(monthlyKpi?.activeToolBreakdowns ?? 0);
+    }
+    const byShift = monthlyKpi?.toolBreakdownsByShift || {};
+    return list.reduce((sum, code) => sum + Number(byShift[code] || 0), 0);
+  }
+
+  function upsertRawDprRow(saved) {
+    if (!saved || saved.id == null) return;
+    const id = Number(saved.id);
+    const idx = rawDprRows.findIndex((r) => Number(r.id) === id);
+    if (idx >= 0) rawDprRows[idx] = saved;
+    else rawDprRows.push(saved);
+  }
+
+  function removeRawDprRow(id) {
+    const n = Number(id);
+    if (!Number.isFinite(n)) return;
+    rawDprRows = rawDprRows.filter((r) => Number(r.id) !== n);
+  }
 
   function shiftOf(row) {
     const code = String(row?.shiftCode || "1").trim().toUpperCase();
@@ -64,6 +175,60 @@ window.DprPage = (() => {
     return ALL_SHIFT_CODES.filter((c) => set.has(c));
   }
 
+  function emptyShiftQty() {
+    return { plannedQty: null, producedQty: null };
+  }
+
+  function ensureQtyByShift(row) {
+    if (!row) return {};
+    if (!row.qtyByShift || typeof row.qtyByShift !== "object") row.qtyByShift = {};
+    return row.qtyByShift;
+  }
+
+  function getShiftQty(row, code) {
+    const c = shiftOf({ shiftCode: code });
+    const map = ensureQtyByShift(row);
+    if (!map[c]) map[c] = emptyShiftQty();
+    return map[c];
+  }
+
+  /** Sum selected shifts into top-level plannedQty / producedQty (display / sort / KPI). */
+  function syncRowQtyTotals(row) {
+    if (!row) return row;
+    ensureQtyByShift(row);
+    const codes = rowShiftCodes(row);
+    let plannedSum = 0;
+    let producedSum = 0;
+    let plannedAny = false;
+    let producedAny = false;
+    codes.forEach((code) => {
+      const q = getShiftQty(row, code);
+      if (q.plannedQty !== null && q.plannedQty !== undefined && q.plannedQty !== "") {
+        const n = Number(q.plannedQty);
+        if (Number.isFinite(n)) {
+          plannedSum += n;
+          plannedAny = true;
+        }
+      }
+      if (q.producedQty !== null && q.producedQty !== undefined && q.producedQty !== "") {
+        const n = Number(q.producedQty);
+        if (Number.isFinite(n)) {
+          producedSum += n;
+          producedAny = true;
+        }
+      }
+    });
+    row.plannedQty = plannedAny ? plannedSum : null;
+    row.producedQty = producedAny ? producedSum : null;
+    return row;
+  }
+
+  function setShiftQtyField(row, code, field, value) {
+    const q = getShiftQty(row, code);
+    q[field] = value;
+    syncRowQtyTotals(row);
+  }
+
   /** Toggle a shift chip. Any combination of 1/2/3/G is allowed; last chip stays on. */
   function toggleRowShiftCode(row, code) {
     const target = shiftOf({ shiftCode: code });
@@ -73,9 +238,11 @@ window.DprPage = (() => {
       set.delete(target);
     } else {
       set.add(target);
+      getShiftQty(row, target); // seed empty planned/produced for new shift
     }
     row.shiftCodes = orderedShiftCodes([...set]);
     normalizeRowShifts(row);
+    syncRowQtyTotals(row);
     return true;
   }
 
@@ -95,15 +262,16 @@ window.DprPage = (() => {
   }
 
   function seedShiftCode() {
+    if (isDprEditMode()) return activeEditShift();
     const live = shiftOf({ shiftCode: currentShiftCode });
     if (allShiftsSelected() || shiftFilterCodes.size === 0) {
-      return live || "1";
+      return live || "G";
     }
     if (shiftFilterCodes.has(live)) return live;
     for (const c of ALL_SHIFT_CODES) {
       if (shiftFilterCodes.has(c)) return c;
     }
-    return live || "1";
+    return live || "G";
   }
 
   function rowShiftCodes(row) {
@@ -146,6 +314,9 @@ window.DprPage = (() => {
     });
     row.idByShift = nextMap;
     row.id = row.idByShift[row.shiftCode] || row.idByShift[row.shiftCodes[0]] || row.id || null;
+    ensureQtyByShift(row);
+    row.shiftCodes.forEach((c) => getShiftQty(row, c));
+    syncRowQtyTotals(row);
     return row;
   }
 
@@ -153,7 +324,27 @@ window.DprPage = (() => {
     const out = [];
     const map = new Map();
     (rows || []).forEach((raw) => {
-      const row = normalizeRowShifts({ ...raw, idByShift: { ...(raw.idByShift || {}) } });
+      const origCode = shiftOf(raw);
+      const qtyByShift = {};
+      Object.entries(raw.qtyByShift || {}).forEach(([code, q]) => {
+        if (!q || typeof q !== "object") return;
+        qtyByShift[shiftOf({ shiftCode: code })] = {
+          plannedQty: q.plannedQty ?? null,
+          producedQty: q.producedQty ?? null,
+        };
+      });
+      // Unmerged API rows: stash that shift's planned/produced before normalize seeds empties.
+      if (!qtyByShift[origCode]) {
+        qtyByShift[origCode] = {
+          plannedQty: raw.plannedQty ?? null,
+          producedQty: raw.producedQty ?? null,
+        };
+      }
+      const row = normalizeRowShifts({
+        ...raw,
+        idByShift: { ...(raw.idByShift || {}) },
+        qtyByShift,
+      });
       const mid = String(row.machineId || "").trim();
       const part = String(row.partNo || "").trim().toLowerCase();
       if (!mid || !part) {
@@ -174,19 +365,80 @@ window.DprPage = (() => {
         if (id != null) base.idByShift[code] = id;
       });
       if (row.id != null) base.idByShift[shiftOf(row)] = row.id;
-      if ((base.plannedQty == null || base.plannedQty === "") && row.plannedQty != null) {
-        base.plannedQty = row.plannedQty;
-      }
-      if ((base.producedQty == null || base.producedQty === "") && row.producedQty != null) {
-        base.producedQty = row.producedQty;
-      }
+      ensureQtyByShift(base);
+      Object.entries(row.qtyByShift || {}).forEach(([code, q]) => {
+        if (!q || typeof q !== "object") return;
+        base.qtyByShift[shiftOf({ shiftCode: code })] = {
+          plannedQty: q.plannedQty ?? null,
+          producedQty: q.producedQty ?? null,
+        };
+      });
       if (!base.operatorId && row.operatorId) {
         base.operatorId = row.operatorId;
         base.operatorLabel = row.operatorLabel || "";
       }
       if (!base.toolNo && row.toolNo) base.toolNo = row.toolNo;
       if (!base.remarks && row.remarks) base.remarks = row.remarks;
+      if (!base.machineStatus && row.machineStatus) base.machineStatus = row.machineStatus;
+      if (!rowHasOt(base) && rowHasOt(row)) {
+        base.otFlag = "Y";
+        base.otFrom = row.otFrom || null;
+        base.otTo = row.otTo || null;
+      }
       normalizeRowShifts(base);
+    });
+    return out;
+  }
+
+  /**
+   * Fullscreen / read-only: one table line per shift (unmerge).
+   * Preserves per-shift planned/produced from qtyByShift or flat fields.
+   */
+  function explodeShiftSiblingRows(rows) {
+    const out = [];
+    (rows || []).forEach((raw) => {
+      const codes = orderedShiftCodes(
+        Array.isArray(raw.shiftCodes) && raw.shiftCodes.length
+          ? raw.shiftCodes
+          : [shiftOf(raw)]
+      );
+      const idMap =
+        raw.idByShift && typeof raw.idByShift === "object" ? { ...raw.idByShift } : {};
+      codes.forEach((code) => {
+        let q = raw.qtyByShift && raw.qtyByShift[code];
+        if (!q || typeof q !== "object") {
+          if (codes.length === 1 || shiftOf(raw) === code) {
+            q = {
+              plannedQty: raw.plannedQty ?? null,
+              producedQty: raw.producedQty ?? null,
+            };
+          } else {
+            q = emptyShiftQty();
+          }
+        }
+        let id = idMap[code];
+        if (id == null && raw.id != null && (codes.length === 1 || shiftOf(raw) === code)) {
+          id = raw.id;
+        }
+        out.push(
+          normalizeRowShifts({
+            ...raw,
+            id: id != null ? id : null,
+            shiftCode: code,
+            shiftCodes: [code],
+            shiftLabel: shiftOptionLabel(code),
+            idByShift: id != null ? { [code]: id } : {},
+            qtyByShift: {
+              [code]: {
+                plannedQty: q.plannedQty ?? null,
+                producedQty: q.producedQty ?? null,
+              },
+            },
+            plannedQty: q.plannedQty ?? null,
+            producedQty: q.producedQty ?? null,
+          })
+        );
+      });
     });
     return out;
   }
@@ -229,42 +481,551 @@ window.DprPage = (() => {
     return wrap;
   }
 
+  function buildOvertimeCell(row, idx, dateVal, editable) {
+    const wrap = document.createElement("div");
+    wrap.className = "ti-dpr-ot-cell";
+    const otOn = rowHasOt(row);
+
+    if (!editable) {
+      if (!otOn) {
+        wrap.textContent = "—";
+        return wrap;
+      }
+      const badge = document.createElement("span");
+      badge.className = "ti-dpr-ot-badge";
+      badge.textContent = "OT";
+      wrap.appendChild(badge);
+      const timing = document.createElement("span");
+      timing.className = "ti-dpr-ot-timing-text";
+      const from = formatOtTime12(row.otFrom);
+      const to = formatOtTime12(row.otTo);
+      timing.textContent = from || to ? `${from || "—"}–${to || "—"}` : "";
+      if (timing.textContent) wrap.appendChild(timing);
+      return wrap;
+    }
+
+    const label = document.createElement("label");
+    label.className = "ti-dpr-ot-flag";
+    const cb = document.createElement("input");
+    cb.type = "checkbox";
+    cb.checked = otOn;
+    cb.setAttribute("aria-label", "Overtime");
+    const flagText = document.createElement("span");
+    flagText.textContent = "OT";
+    label.appendChild(cb);
+    label.appendChild(flagText);
+    wrap.appendChild(label);
+
+    const timing = document.createElement("div");
+    timing.className = "ti-dpr-ot-timing";
+    timing.hidden = !otOn;
+    const fromBtn = buildOtTimeTrigger(row.otFrom, "Overtime from", (v) => {
+      const to = normalizeOtTimeInput(toBtn.dataset.otValue) || pendingRows[idx].otTo;
+      if (!assertOtFromBeforeTo(v, to)) {
+        paintOtTimeTrigger(fromBtn, pendingRows[idx].otFrom);
+        return;
+      }
+      pendingRows[idx].otFrom = v;
+      syncOtAndSave().catch((e) => console.error(e));
+    });
+    const sep = document.createElement("span");
+    sep.className = "ti-dpr-ot-sep";
+    sep.textContent = "–";
+    const toBtn = buildOtTimeTrigger(row.otTo, "Overtime to", (v) => {
+      const from = normalizeOtTimeInput(fromBtn.dataset.otValue) || pendingRows[idx].otFrom;
+      if (!assertOtFromBeforeTo(from, v)) {
+        paintOtTimeTrigger(toBtn, pendingRows[idx].otTo);
+        return;
+      }
+      pendingRows[idx].otTo = v;
+      syncOtAndSave().catch((e) => console.error(e));
+    });
+    timing.appendChild(fromBtn);
+    timing.appendChild(sep);
+    timing.appendChild(toBtn);
+    wrap.appendChild(timing);
+
+    const syncOtAndSave = async () => {
+      pendingRows[idx].otFlag = cb.checked ? "Y" : "N";
+      if (cb.checked) {
+        const from = normalizeOtTimeInput(fromBtn.dataset.otValue) || pendingRows[idx].otFrom;
+        const to = normalizeOtTimeInput(toBtn.dataset.otValue) || pendingRows[idx].otTo;
+        if (!assertOtFromBeforeTo(from, to)) {
+          paintOtTimeTrigger(fromBtn, pendingRows[idx].otFrom);
+          paintOtTimeTrigger(toBtn, pendingRows[idx].otTo);
+          return;
+        }
+        pendingRows[idx].otFrom = from;
+        pendingRows[idx].otTo = to;
+      } else {
+        pendingRows[idx].otFrom = null;
+        pendingRows[idx].otTo = null;
+        closeOtTimePopover({ skipCommit: true });
+      }
+      timing.hidden = !cb.checked;
+      // Skip full table re-render so the other time control isn't wiped mid-edit.
+      await autoSaveReadyRow(idx, dateVal, { skipRender: true });
+    };
+    cb.addEventListener("change", () => {
+      syncOtAndSave().catch((e) => console.error(e));
+    });
+    return wrap;
+  }
+
+  function readNumInput(inp) {
+    if (!inp) return null;
+    const raw = String(inp.value || "").trim();
+    if (raw === "") return null;
+    const n = Number(raw);
+    return Number.isFinite(n) ? n : null;
+  }
+
+  function refreshRowPctCell(trOrRoot, row) {
+    const pcel = trOrRoot?.querySelector?.('[data-col-name="produced_pct"]');
+    if (pcel) {
+      pcel.textContent = formatProducedPercent(row.plannedQty, row.producedQty);
+      const p = Number(row.plannedQty);
+      const q = Number(row.producedQty);
+      const calcPct = Number.isFinite(p) && p > 0 && Number.isFinite(q) ? (100 * q) / p : null;
+      pcel.classList.toggle("dpr-produced-pct-low", Number.isFinite(calcPct) && calcPct < 70);
+      pcel.classList.toggle("dpr-produced-pct-good", Number.isFinite(calcPct) && calcPct >= 70);
+    }
+  }
+
+  let shiftQtyPop = null;
+  let shiftQtyPopDocBound = false;
+
+  function closeShiftQtyPopover() {
+    if (shiftQtyPop) {
+      shiftQtyPop.remove();
+      shiftQtyPop = null;
+    }
+    document.querySelectorAll(".ti-dpr-shift-qty-trigger.is-open").forEach((el) => {
+      el.classList.remove("is-open");
+      el.setAttribute("aria-expanded", "false");
+    });
+  }
+
+  function shiftQtyBreakdownTitle(row) {
+    return rowShiftCodes(row)
+      .map((code) => {
+        const q = getShiftQty(row, code);
+        return `${shiftShortLabel(code)} ${formatCellNumber(q.producedQty)}/${formatCellNumber(q.plannedQty)}`;
+      })
+      .join(" · ");
+  }
+
+  function openShiftQtyPopover(anchor, row, idx, dateVal, tr) {
+    closeShiftQtyPopover();
+    closeOtTimePopover();
+    normalizeRowShifts(row);
+    const codes = rowShiftCodes(row);
+    const pop = document.createElement("div");
+    pop.className = "ti-dpr-shift-qty-pop";
+    pop.setAttribute("role", "dialog");
+    pop.setAttribute("aria-label", "Quantity by shift");
+
+    const head = document.createElement("div");
+    head.className = "ti-dpr-shift-qty-pop__head";
+    head.innerHTML = "<span>Shift</span><span>Planned</span><span>Produced</span>";
+    pop.appendChild(head);
+
+    const totalEl = document.createElement("div");
+    totalEl.className = "ti-dpr-shift-qty-pop__total";
+
+    const refreshTotalsUi = () => {
+      syncRowQtyTotals(pendingRows[idx]);
+      const r = pendingRows[idx];
+      totalEl.textContent = `Total ${formatCellNumber(r.producedQty)} / ${formatCellNumber(r.plannedQty)} · ${formatProducedPercent(r.plannedQty, r.producedQty)}`;
+      const tip = shiftQtyBreakdownTitle(r);
+      tr.querySelectorAll("[data-shift-qty-total]").forEach((el) => {
+        if (el.dataset.shiftQtyTotal === "planned") {
+          el.textContent = formatCellNumber(r.plannedQty);
+        } else if (el.dataset.shiftQtyTotal === "produced") {
+          el.textContent = formatCellNumber(r.producedQty);
+        }
+        el.title = tip;
+      });
+      refreshRowPctCell(tr, r);
+      syncBreakdownButton(tr, r);
+      updateKpiStrip();
+    };
+
+    codes.forEach((code) => {
+      const q = getShiftQty(row, code);
+      const line = document.createElement("div");
+      line.className = "ti-dpr-shift-qty-pop__line";
+      const lab = document.createElement("span");
+      lab.className = "ti-dpr-shift-qty-lab";
+      lab.textContent = shiftShortLabel(code);
+      lab.title = shiftOptionLabel(code);
+
+      const pInp = document.createElement("input");
+      pInp.type = "number";
+      pInp.step = "any";
+      pInp.className = "ti-dpr-input-num dpr-input-num";
+      pInp.setAttribute("aria-label", `${shiftShortLabel(code)} planned`);
+      pInp.value = q.plannedQty == null ? "" : String(q.plannedQty);
+      pInp.addEventListener("input", () => {
+        setShiftQtyField(pendingRows[idx], code, "plannedQty", readNumInput(pInp));
+        refreshTotalsUi();
+        scheduleRefreshDerived(idx);
+      });
+      pInp.addEventListener("change", async () => {
+        setShiftQtyField(pendingRows[idx], code, "plannedQty", readNumInput(pInp));
+        await autoSaveReadyRow(idx, dateVal);
+      });
+
+      const qInp = document.createElement("input");
+      qInp.type = "number";
+      qInp.step = "any";
+      qInp.className = "ti-dpr-input-num dpr-input-num";
+      qInp.setAttribute("aria-label", `${shiftShortLabel(code)} produced`);
+      qInp.value = q.producedQty == null ? "" : String(q.producedQty);
+      qInp.addEventListener("input", () => {
+        setShiftQtyField(pendingRows[idx], code, "producedQty", readNumInput(qInp));
+        refreshTotalsUi();
+      });
+      qInp.addEventListener("change", () => scheduleRowAutoSave(pendingRows[idx], dateVal, 120));
+
+      line.appendChild(lab);
+      line.appendChild(pInp);
+      line.appendChild(qInp);
+      pop.appendChild(line);
+    });
+    pop.appendChild(totalEl);
+    refreshTotalsUi();
+
+    document.body.appendChild(pop);
+    shiftQtyPop = pop;
+    anchor.classList.add("is-open");
+    anchor.setAttribute("aria-expanded", "true");
+
+    const place = () => {
+      const rect = anchor.getBoundingClientRect();
+      const pad = 8;
+      const width = Math.max(280, pop.offsetWidth || 280);
+      let left = rect.left;
+      let top = rect.bottom + 6;
+      if (left + width > window.innerWidth - pad) left = window.innerWidth - width - pad;
+      if (left < pad) left = pad;
+      if (top + pop.offsetHeight > window.innerHeight - pad) {
+        top = Math.max(pad, rect.top - pop.offsetHeight - 6);
+      }
+      pop.style.left = `${Math.round(left)}px`;
+      pop.style.top = `${Math.round(top)}px`;
+    };
+    place();
+    requestAnimationFrame(place);
+
+    if (!shiftQtyPopDocBound) {
+      shiftQtyPopDocBound = true;
+      document.addEventListener("mousedown", (ev) => {
+        if (!shiftQtyPop) return;
+        if (shiftQtyPop.contains(ev.target)) return;
+        if (ev.target.closest?.(".ti-dpr-shift-qty-trigger")) return;
+        closeShiftQtyPopover();
+      });
+      document.addEventListener("keydown", (ev) => {
+        if (ev.key === "Escape") closeShiftQtyPopover();
+      });
+      window.addEventListener("scroll", () => closeShiftQtyPopover(), true);
+      window.addEventListener("resize", () => closeShiftQtyPopover());
+    }
+  }
+
+  function buildShiftQtyTotalCell(kind, row, idx, dateVal, editable, tr) {
+    const wrap = document.createElement("div");
+    wrap.className = "ti-dpr-shift-qty-summary";
+    const tip = shiftQtyBreakdownTitle(row);
+    const value = kind === "planned" ? row.plannedQty : row.producedQty;
+
+    if (!editable) {
+      const text = document.createElement("span");
+      text.dataset.shiftQtyTotal = kind;
+      text.textContent = formatCellNumber(value);
+      text.title = tip;
+      wrap.appendChild(text);
+      return wrap;
+    }
+
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "ti-dpr-shift-qty-trigger";
+    btn.setAttribute("aria-haspopup", "dialog");
+    btn.setAttribute("aria-expanded", "false");
+    btn.title = tip || "Edit quantity by shift";
+    const num = document.createElement("span");
+    num.className = "ti-dpr-shift-qty-trigger__num";
+    num.dataset.shiftQtyTotal = kind;
+    num.textContent = formatCellNumber(value);
+    const meta = document.createElement("span");
+    meta.className = "ti-dpr-shift-qty-trigger__meta";
+    meta.textContent = `${rowShiftCodes(row).length} shifts`;
+    btn.appendChild(num);
+    btn.appendChild(meta);
+    btn.addEventListener("click", (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      if (btn.classList.contains("is-open")) {
+        closeShiftQtyPopover();
+        return;
+      }
+      openShiftQtyPopover(btn, pendingRows[idx], idx, dateVal, tr);
+    });
+    wrap.appendChild(btn);
+    return wrap;
+  }
+
+  /**
+   * Fill planned + produced table cells.
+   * One shift → single inputs; multi → totals + by-shift popover (keeps row height).
+   */
+  function fillPlannedProducedCells(plannedCell, producedCell, row, idx, dateVal, editable, tr) {
+    normalizeRowShifts(row);
+    const codes = rowShiftCodes(row);
+    plannedCell.replaceChildren();
+    producedCell.replaceChildren();
+
+    if (codes.length <= 1) {
+      const code = codes[0] || "1";
+      const q = getShiftQty(row, code);
+      if (editable) {
+        const pInp = document.createElement("input");
+        pInp.type = "number";
+        pInp.step = "any";
+        pInp.className = "ti-dpr-input-num dpr-input-num";
+        pInp.value = q.plannedQty == null ? "" : String(q.plannedQty);
+        pInp.addEventListener("input", () => {
+          setShiftQtyField(pendingRows[idx], code, "plannedQty", readNumInput(pInp));
+          refreshRowPctCell(tr, pendingRows[idx]);
+          updateKpiStrip();
+          scheduleRefreshDerived(idx);
+        });
+        pInp.addEventListener("change", async () => {
+          setShiftQtyField(pendingRows[idx], code, "plannedQty", readNumInput(pInp));
+          await autoSaveReadyRow(idx, dateVal);
+        });
+        plannedCell.appendChild(pInp);
+
+        const qInp = document.createElement("input");
+        qInp.type = "number";
+        qInp.step = "any";
+        qInp.className = "ti-dpr-input-num dpr-input-num";
+        qInp.value = q.producedQty == null ? "" : String(q.producedQty);
+        qInp.addEventListener("input", () => {
+          setShiftQtyField(pendingRows[idx], code, "producedQty", readNumInput(qInp));
+          refreshRowPctCell(tr, pendingRows[idx]);
+          syncBreakdownButton(tr, pendingRows[idx]);
+          updateKpiStrip();
+        });
+        qInp.addEventListener("change", () => scheduleRowAutoSave(pendingRows[idx], dateVal, 120));
+        producedCell.appendChild(qInp);
+      } else {
+        plannedCell.textContent = formatCellNumber(q.plannedQty);
+        producedCell.textContent = formatCellNumber(q.producedQty);
+      }
+      return;
+    }
+
+    plannedCell.appendChild(buildShiftQtyTotalCell("planned", row, idx, dateVal, editable, tr));
+    producedCell.appendChild(buildShiftQtyTotalCell("produced", row, idx, dateVal, editable, tr));
+  }
+
+  /** Phone / sheet: single pair or per-shift mini-grid. */
+  function paintShiftQtySheetHost(host, row, opts = {}) {
+    if (!host) return;
+    const editable = opts.editable !== false;
+    const onChange = typeof opts.onChange === "function" ? opts.onChange : null;
+    normalizeRowShifts(row);
+    const codes = rowShiftCodes(row);
+    host.replaceChildren();
+    host.hidden = false;
+
+    if (codes.length <= 1) {
+      host.className = "ti-dpr-shift-qty-sheet is-single";
+      const code = codes[0] || "1";
+      const q = getShiftQty(row, code);
+      const pair = document.createElement("div");
+      pair.className = "m-sheet__pair";
+      const pWrap = document.createElement("div");
+      const pLab = document.createElement("label");
+      pLab.className = "m-sheet__label";
+      pLab.textContent = "Planned";
+      const pInp = document.createElement("input");
+      pInp.className = "ti-input";
+      pInp.type = "number";
+      pInp.inputMode = "decimal";
+      pInp.step = "any";
+      pInp.min = "0";
+      pInp.placeholder = "0";
+      pInp.dataset.shiftCode = code;
+      pInp.dataset.qtyField = "plannedQty";
+      pInp.id = "dprLinePlanned";
+      pInp.value = q.plannedQty == null ? "" : String(q.plannedQty);
+      pInp.disabled = !editable;
+      pWrap.appendChild(pLab);
+      pWrap.appendChild(pInp);
+      const qWrap = document.createElement("div");
+      const qLab = document.createElement("label");
+      qLab.className = "m-sheet__label";
+      qLab.textContent = "Produced";
+      const qInp = document.createElement("input");
+      qInp.className = "ti-input";
+      qInp.type = "number";
+      qInp.inputMode = "decimal";
+      qInp.step = "any";
+      qInp.min = "0";
+      qInp.placeholder = "0";
+      qInp.dataset.shiftCode = code;
+      qInp.dataset.qtyField = "producedQty";
+      qInp.id = "dprLineProduced";
+      qInp.value = q.producedQty == null ? "" : String(q.producedQty);
+      qInp.disabled = !editable;
+      qWrap.appendChild(qLab);
+      qWrap.appendChild(qInp);
+      pair.appendChild(pWrap);
+      pair.appendChild(qWrap);
+      host.appendChild(pair);
+      const wire = (inp, field) => {
+        inp.addEventListener("input", () => {
+          setShiftQtyField(row, code, field, readNumInput(inp));
+          if (onChange) onChange();
+        });
+      };
+      if (editable) {
+        wire(pInp, "plannedQty");
+        wire(qInp, "producedQty");
+      }
+      return;
+    }
+
+    host.className = "ti-dpr-shift-qty-sheet is-multi";
+    const head = document.createElement("div");
+    head.className = "ti-dpr-shift-qty-sheet__head";
+    head.innerHTML = "<span></span><span>Planned</span><span>Produced</span>";
+    host.appendChild(head);
+    codes.forEach((code) => {
+      const q = getShiftQty(row, code);
+      const line = document.createElement("div");
+      line.className = "ti-dpr-shift-qty-sheet__line";
+      const lab = document.createElement("span");
+      lab.className = "ti-dpr-shift-qty-lab";
+      lab.textContent = shiftShortLabel(code);
+      lab.title = shiftOptionLabel(code);
+      const pInp = document.createElement("input");
+      pInp.className = "ti-input";
+      pInp.type = "number";
+      pInp.inputMode = "decimal";
+      pInp.step = "any";
+      pInp.min = "0";
+      pInp.placeholder = "0";
+      pInp.dataset.shiftCode = code;
+      pInp.dataset.qtyField = "plannedQty";
+      pInp.setAttribute("aria-label", `${shiftShortLabel(code)} planned`);
+      pInp.value = q.plannedQty == null ? "" : String(q.plannedQty);
+      pInp.disabled = !editable;
+      const qInp = document.createElement("input");
+      qInp.className = "ti-input";
+      qInp.type = "number";
+      qInp.inputMode = "decimal";
+      qInp.step = "any";
+      qInp.min = "0";
+      qInp.placeholder = "0";
+      qInp.dataset.shiftCode = code;
+      qInp.dataset.qtyField = "producedQty";
+      qInp.setAttribute("aria-label", `${shiftShortLabel(code)} produced`);
+      qInp.value = q.producedQty == null ? "" : String(q.producedQty);
+      qInp.disabled = !editable;
+      if (editable) {
+        pInp.addEventListener("input", () => {
+          setShiftQtyField(row, code, "plannedQty", readNumInput(pInp));
+          if (onChange) onChange();
+        });
+        qInp.addEventListener("input", () => {
+          setShiftQtyField(row, code, "producedQty", readNumInput(qInp));
+          if (onChange) onChange();
+        });
+      }
+      line.appendChild(lab);
+      line.appendChild(pInp);
+      line.appendChild(qInp);
+      host.appendChild(line);
+    });
+    const tot = document.createElement("p");
+    tot.className = "m-sheet__hint ti-dpr-shift-qty-total";
+    tot.textContent = `Total ${formatCellNumber(row.producedQty)} / ${formatCellNumber(row.plannedQty)} · ${formatProducedPercent(row.plannedQty, row.producedQty)}`;
+    host.appendChild(tot);
+  }
+
+  function readShiftQtySheetHost(host, row) {
+    if (!host || !row) return;
+    host.querySelectorAll("input[data-shift-code][data-qty-field]").forEach((inp) => {
+      const code = inp.getAttribute("data-shift-code");
+      const field = inp.getAttribute("data-qty-field");
+      if (!code || !field) return;
+      setShiftQtyField(row, code, field, readNumInput(inp));
+    });
+    syncRowQtyTotals(row);
+  }
+
   function paintShiftFilter() {
     const root = document.getElementById("dpr-shift-filter");
     if (!root) return;
-    const allOn = allShiftsSelected() || shiftFilterCodes.size === 0;
+    const editMode = isDprEditMode();
+    root.hidden = false;
+    root.style.display = "";
+    root.classList.toggle("ti-dpr-shift-filter--edit", editMode);
+    const allOn = !editMode && (allShiftsSelected() || shiftFilterCodes.size === 0);
     root.querySelectorAll("[data-shift]").forEach((btn) => {
       const code = btn.getAttribute("data-shift");
-      const on = code === "all" ? allOn : allOn || shiftFilterCodes.has(code);
+      if (code === "all") {
+        btn.hidden = editMode;
+        btn.style.display = editMode ? "none" : "";
+        const on = allOn;
+        btn.classList.toggle("is-on", on);
+        btn.setAttribute("aria-pressed", on ? "true" : "false");
+        return;
+      }
+      const on = editMode
+        ? shiftFilterCodes.has(code)
+        : allOn || shiftFilterCodes.has(code);
       btn.classList.toggle("is-on", on);
       btn.setAttribute("aria-pressed", on ? "true" : "false");
     });
   }
 
-  /** Edit mode: one blank line per machine. Fullscreen/readonly: filled lines only. */
+  /** Edit: single-shift editor rows. Readonly/fullscreen: one exploded line per shift. */
   function syncPendingRowsForMode() {
     const dateVal = document.getElementById("dpr-date")?.value || "";
     const editable = applyEditabilityForDate(dateVal);
-    const kept = mergeShiftSiblingRows(
-      (pendingRows || []).filter(
-        (r) =>
-          r?.id ||
-          Object.values(r?.idByShift || {}).some(Boolean) ||
-          String(r?.partNo || "").trim()
-      )
-    );
-    pendingRows = editable ? buildEditorRows(kept, seedShiftCode()) : kept;
+    if (editable) {
+      const source = rawDprRows.length ? rawDprRows : pendingRows;
+      pendingRows = buildEditorRowsForShift(source, seedShiftCode());
+    } else {
+      // Never fall back to editor placeholder rows in read-only.
+      pendingRows = explodeShiftSiblingRows(rawDprRows);
+    }
     sortPendingRowsByMachine();
   }
 
-  /** Filter changes only affect visibility — never rebuild pendingRows. */
-  function applyShiftFilterChange() {
+  async function applyShiftFilterChange(opts = {}) {
+    const dateVal = document.getElementById("dpr-date")?.value || "";
+    const editable = applyEditabilityForDate(dateVal);
+    if (editable) {
+      // Caller should flush the *previous* shift before mutating shiftFilterCodes.
+      if (!opts.skipFlush) await flushSnapshotBeforeViewChange();
+      pendingRows = buildEditorRowsForShift(rawDprRows, activeEditShift());
+      sortPendingRowsByMachine();
+    }
     paintShiftFilter();
     render();
   }
 
   const SORTABLE_COLS = new Set([
     "machine",
+    "machine_status",
+    "overtime",
     "shift",
     "operator",
     "part_no",
@@ -286,8 +1047,10 @@ window.DprPage = (() => {
   const DPR_DEFAULT_COL_ORDER = [
     "actions",
     "machine",
-    "shift",
+    "machine_status",
+    "overtime",
     "operator",
+    "shift",
     "qr",
     "part_no",
     "part_name",
@@ -305,8 +1068,28 @@ window.DprPage = (() => {
     "pm_due",
   ];
 
-  let dprLayout = { order: [...DPR_DEFAULT_COL_ORDER], pinnedLeft: [], widths: {} };
-  const DPR_MIN_COL_WIDTHS = { shift: 180 };
+  /** Keep Shift immediately after Operator (default adjacency). */
+  function placeShiftBesideOperator(order) {
+    const list = (Array.isArray(order) ? order : [])
+      .map((x) => String(x || "").trim())
+      .filter(Boolean)
+      .filter((c) => c !== "shift");
+    const opIdx = list.indexOf("operator");
+    if (opIdx < 0) {
+      list.push("shift");
+      return list;
+    }
+    list.splice(opIdx + 1, 0, "shift");
+    return list;
+  }
+
+  let dprLayout = {
+    order: [...DPR_DEFAULT_COL_ORDER],
+    pinnedLeft: [],
+    widths: {},
+    shiftBesideOperatorV3: true,
+  };
+  const DPR_MIN_COL_WIDTHS = { shift: 72, overtime: 210 };
 
   /** @type {{ col: string, startX: number, origW: number } | null} */
   let dprResizeDrag = null;
@@ -882,6 +1665,51 @@ window.DprPage = (() => {
     });
   }
 
+  function parseOperatorInt(raw) {
+    const s = String(raw ?? "").trim();
+    if (s === "") return null;
+    const n = Number(s);
+    if (!Number.isFinite(n)) return null;
+    return Math.round(n);
+  }
+
+  function formatOperatorInt(value) {
+    if (value === null || value === undefined || value === "") return "—";
+    const n = Number(value);
+    if (!Number.isFinite(n)) return "—";
+    return Math.round(n).toLocaleString("en-IN");
+  }
+
+  function readSnapshotInputs() {
+    const bottleneck = document.getElementById("dpr-board-bottleneck-input")?.value ?? "";
+    return {
+      operatorPlanned: parseOperatorInt(document.getElementById("dpr-op-planned-input")?.value),
+      operatorActual: parseOperatorInt(document.getElementById("dpr-op-actual-input")?.value),
+      bottleneckPending: bottleneck,
+    };
+  }
+
+  /** Keep monthlyKpi in sync with live inputs so fullscreen/read views stay current. */
+  function syncMonthlyKpiFromSnapshotInputs() {
+    const snap = readSnapshotInputs();
+    if (!monthlyKpi || typeof monthlyKpi !== "object") {
+      monthlyKpi = {};
+    }
+    const code = activeEditShift();
+    const byShift = ensureSnapshotsByShift();
+    byShift[code] = {
+      operatorPlanned: snap.operatorPlanned,
+      operatorActual: snap.operatorActual,
+      bottleneckPending: snap.bottleneckPending,
+    };
+    if (code === "G") {
+      monthlyKpi.operatorPlanned = snap.operatorPlanned;
+      monthlyKpi.operatorActual = snap.operatorActual;
+      monthlyKpi.bottleneckPending = snap.bottleneckPending;
+    }
+    return snap;
+  }
+
   function wireSnapshotEditors() {
     const root = document.getElementById("section-dpr");
     const canEdit = !!window.DPR_EDIT_ALLOWED && !dprFullscreenMode;
@@ -903,9 +1731,12 @@ window.DprPage = (() => {
     if (root && !root.dataset.snapshotWired) {
       root.dataset.snapshotWired = "1";
       const scheduleSave = () => {
+        syncMonthlyKpiFromSnapshotInputs();
         if (!window.DPR_EDIT_ALLOWED || dprFullscreenMode) return;
         if (snapshotSaveTimer) clearTimeout(snapshotSaveTimer);
-        snapshotSaveTimer = setTimeout(saveSnapshot, 300);
+        snapshotSaveTimer = setTimeout(() => {
+          saveSnapshot().catch(() => {});
+        }, 300);
       };
       const opPlanned = document.getElementById("dpr-op-planned-input");
       const opActual = document.getElementById("dpr-op-actual-input");
@@ -916,23 +1747,36 @@ window.DprPage = (() => {
     }
   }
 
-  async function saveSnapshot() {
-    if (!window.DPR_EDIT_ALLOWED || dprFullscreenMode) return;
+  async function saveSnapshot(opts = {}) {
+    const force = !!opts.force;
+    if (!window.DPR_EDIT_ALLOWED) return;
+    if (dprFullscreenMode && !force) return;
     const reviewDate = document.getElementById("dpr-date")?.value || "";
     if (!reviewDate) return;
-    const opPlanned = document.getElementById("dpr-op-planned-input")?.value ?? "";
-    const opActual = document.getElementById("dpr-op-actual-input")?.value ?? "";
-    const bottleneck = document.getElementById("dpr-board-bottleneck-input")?.value ?? "";
+    const snap = syncMonthlyKpiFromSnapshotInputs();
+    const shiftCode = activeEditShift();
     try {
       await Api.saveSnapshot({
         reviewDate,
-        operatorPlanned: opPlanned === "" ? null : Number(opPlanned),
-        operatorActual: opActual === "" ? null : Number(opActual),
-        bottleneckPending: bottleneck,
+        shiftCode,
+        operatorPlanned: snap.operatorPlanned,
+        operatorActual: snap.operatorActual,
+        bottleneckPending: snap.bottleneckPending,
       });
     } catch (e) {
       setStatus(e.message || "Snapshot save failed", true);
     }
+  }
+
+  /** Flush pending snapshot edits before leaving edit view (e.g. fullscreen). */
+  async function flushSnapshotBeforeViewChange() {
+    if (!window.DPR_EDIT_ALLOWED) return;
+    if (snapshotSaveTimer) {
+      clearTimeout(snapshotSaveTimer);
+      snapshotSaveTimer = null;
+    }
+    syncMonthlyKpiFromSnapshotInputs();
+    await saveSnapshot({ force: true });
   }
 
   function computeByShiftFromPending() {
@@ -940,25 +1784,47 @@ window.DprPage = (() => {
     SHIFT_OPTIONS.forEach((s) => {
       packed[s.code] = { planned: 0, produced: 0, lines: 0 };
     });
+    const bump = (code, plannedQty, producedQty) => {
+      if (!packed[code]) return;
+      packed[code].planned += Number(plannedQty || 0);
+      packed[code].produced +=
+        producedQty === null || producedQty === undefined ? 0 : Number(producedQty);
+      packed[code].lines += 1;
+    };
+    if (isDprEditMode()) {
+      const active = activeEditShift();
+      // Other shifts from last full-day load; active shift from live editor rows.
+      rawDprRows.forEach((row) => {
+        const code = shiftOf(row);
+        if (code === active) return;
+        bump(code, row.plannedQty, row.producedQty);
+      });
+      pendingRows.forEach((row) => {
+        const q = getShiftQty(row, active);
+        if (
+          !row.id &&
+          !String(row.partNo || "").trim() &&
+          (q.plannedQty == null || q.plannedQty === "")
+        ) {
+          return;
+        }
+        bump(active, q.plannedQty, q.producedQty);
+      });
+      return packed;
+    }
     pendingRows.forEach((row) => {
       const codes = rowShiftCodes(row);
       if (!codes.length) return;
-      const planned = Number(row.plannedQty || 0);
-      const produced =
-        row.producedQty === null || row.producedQty === undefined ? 0 : Number(row.producedQty);
-      // Match DB: multi-shift save writes the same qty to each selected shift row.
       codes.forEach((code) => {
-        if (!packed[code]) return;
-        packed[code].planned += planned;
-        packed[code].produced += produced;
-        packed[code].lines += 1;
+        const q = getShiftQty(row, code);
+        bump(code, q.plannedQty, q.producedQty);
       });
     });
     return packed;
   }
 
   function paintShiftBreakdown() {
-    // Prefer live grid totals so chips match the row shift chips while editing.
+    // Prefer live grid totals so chips match while editing; fall back to summary.
     const localByShift = computeByShiftFromPending();
     const localHasData = SHIFT_OPTIONS.some((s) => {
       const b = localByShift[s.code] || {};
@@ -966,6 +1832,7 @@ window.DprPage = (() => {
     });
     const apiByShift = monthlyKpi && monthlyKpi.byShift ? monthlyKpi.byShift : {};
     const byShift = localHasData ? localByShift : apiByShift;
+    const selected = new Set(selectedShiftCodesForKpi());
     ["dpr-shift-breakdown", "dpr-shift-breakdown-phone"].forEach((id) => {
       const el = document.getElementById(id);
       if (!el) return;
@@ -976,16 +1843,14 @@ window.DprPage = (() => {
         const produced = Number(bucket.produced || 0);
         const pct = planned > 0 ? (100 * produced) / planned : null;
         const chip = document.createElement("div");
-        chip.className = "ti-dpr-shift-stat";
+        chip.className =
+          "ti-dpr-shift-stat" + (selected.has(s.code) ? " is-selected" : " is-dim");
         chip.title = `${shiftOptionLabel(s.code)} · produced ${formatKpiQty(produced)} / planned ${formatKpiQty(planned)} · ${formatProducedPercent(planned, produced)}`;
+        const head = document.createElement("div");
+        head.className = "ti-dpr-shift-stat__head";
         const label = document.createElement("span");
         label.className = "ti-dpr-shift-stat__label";
         label.textContent = shiftShortLabel(s.code);
-        const nums = document.createElement("span");
-        nums.className = "ti-dpr-shift-stat__nums";
-        const value = document.createElement("span");
-        value.className = "ti-dpr-shift-stat__value";
-        value.textContent = `${formatKpiQty(produced)}/${formatKpiQty(planned)}`;
         const pctEl = document.createElement("span");
         pctEl.className = "ti-dpr-shift-stat__pct";
         pctEl.textContent = pct == null ? "—" : formatPercentValue(pct);
@@ -993,9 +1858,15 @@ window.DprPage = (() => {
           pctEl.classList.toggle("dpr-kpi-value--pct-low", pct < 70);
           pctEl.classList.toggle("dpr-kpi-value--pct-good", pct >= 70);
         }
+        head.appendChild(label);
+        head.appendChild(pctEl);
+        const nums = document.createElement("span");
+        nums.className = "ti-dpr-shift-stat__nums";
+        const value = document.createElement("span");
+        value.className = "ti-dpr-shift-stat__value";
+        value.textContent = `${formatKpiQty(produced)}/${formatKpiQty(planned)}`;
         nums.appendChild(value);
-        nums.appendChild(pctEl);
-        chip.appendChild(label);
+        chip.appendChild(head);
         chip.appendChild(nums);
         el.appendChild(chip);
       });
@@ -1016,10 +1887,28 @@ window.DprPage = (() => {
   function updateKpiStrip() {
     let dailyPlanned = 0;
     let dailyProduced = 0;
+    const plannedMachines = new Set();
+    const plannedParts = new Set();
     pendingRows.forEach((row) => {
-      dailyPlanned += Number(row.plannedQty || 0);
-      const pq = row.producedQty;
-      dailyProduced += pq === null || pq === undefined ? 0 : Number(pq);
+      if (!rowInShiftFilter(row)) return;
+      const codes = rowShiftCodes(row).filter((c) =>
+        allShiftsSelected() || shiftFilterCodes.size === 0
+          ? true
+          : shiftFilterCodes.has(c)
+      );
+      codes.forEach((code) => {
+        const q = getShiftQty(row, code);
+        dailyPlanned += Number(q.plannedQty || 0);
+        const pq = q.producedQty;
+        dailyProduced += pq === null || pq === undefined ? 0 : Number(pq);
+        if (Number(q.plannedQty || 0) > 0 && row.machineId) {
+          plannedMachines.add(String(row.machineId));
+        }
+        const partNo = String(row.partNo || "").trim();
+        if (Number(q.plannedQty || 0) > 0 && partNo) {
+          plannedParts.add(partNo.toLowerCase());
+        }
+      });
     });
 
     const setText = (id, text) => {
@@ -1034,6 +1923,7 @@ window.DprPage = (() => {
     paintShiftBreakdown();
 
     if (monthlyKpi && typeof monthlyKpi === "object") {
+      ensureSnapshotsByShift();
       const qtyFmt = hubPhone() ? formatKpiQtyPhone : formatKpiQty;
       setText("dpr-kpi-monthly-planned", qtyFmt(monthlyKpi.monthlyPlanned));
       setText("dpr-kpi-monthly-produced", qtyFmt(monthlyKpi.monthlyProduced));
@@ -1052,39 +1942,50 @@ window.DprPage = (() => {
           if (el) el.title = formatKpiQty(raw);
         });
       }
-      const opPlannedText = formatCellNumber(monthlyKpi.operatorPlanned);
-      const opActualText = formatCellNumber(monthlyKpi.operatorActual);
+
+      const editMode = isDprEditMode();
+      const floorCodes = editMode ? [activeEditShift()] : selectedShiftCodesForKpi();
+      const floor = editMode
+        ? snapshotEntryForShift(activeEditShift())
+        : combineFloorForShifts(floorCodes);
+      const opPlannedText = formatOperatorInt(floor.operatorPlanned);
+      const opActualText = formatOperatorInt(floor.operatorActual);
       setSnapshotValue("dpr-operators-read", `${opPlannedText} / ${opActualText}`);
       const opPlannedInput = document.getElementById("dpr-op-planned-input");
       const opActualInput = document.getElementById("dpr-op-actual-input");
-      if (opPlannedInput && document.activeElement !== opPlannedInput) {
-        opPlannedInput.value =
-          monthlyKpi.operatorPlanned === null || monthlyKpi.operatorPlanned === undefined
-            ? ""
-            : String(monthlyKpi.operatorPlanned);
+      if (editMode) {
+        if (opPlannedInput && document.activeElement !== opPlannedInput) {
+          opPlannedInput.value =
+            floor.operatorPlanned === null || floor.operatorPlanned === undefined
+              ? ""
+              : String(Math.round(Number(floor.operatorPlanned)));
+        }
+        if (opActualInput && document.activeElement !== opActualInput) {
+          opActualInput.value =
+            floor.operatorActual === null || floor.operatorActual === undefined
+              ? ""
+              : String(Math.round(Number(floor.operatorActual)));
+        }
       }
-      if (opActualInput && document.activeElement !== opActualInput) {
-        opActualInput.value =
-          monthlyKpi.operatorActual === null || monthlyKpi.operatorActual === undefined
-            ? ""
-            : String(monthlyKpi.operatorActual);
-      }
+      const totalMachines = Number(monthlyKpi.totalMachines ?? 0);
       setSnapshotValue(
         "dpr-machines-read",
-        `${formatCellNumber(monthlyKpi.plannedMachines)} / ${formatCellNumber(monthlyKpi.totalMachines)}`,
+        `${formatCellNumber(plannedMachines.size)} / ${formatCellNumber(totalMachines)}`,
       );
+      setSnapshotValue("dpr-parts-read", formatCellNumber(plannedParts.size));
       setSnapshotValue(
         "dpr-tools-breakdown-read",
-        formatCellNumber(monthlyKpi.activeToolBreakdowns ?? 0),
+        formatCellNumber(toolDownsForShifts(floorCodes)),
       );
       setSnapshotValue("dpr-board-last-planned", formatKpiQty(monthlyKpi.lastDayPlanned));
       setSnapshotValue("dpr-board-last-produced", formatKpiQty(monthlyKpi.lastDayProduced));
       setKpiProducedPctEl("dpr-board-last-achievement", monthlyKpi.lastDayAchievementPct);
-      const bottleneckText = String(monthlyKpi.bottleneckPending || "").trim();
+      const bottleneckText = String(floor.bottleneckPending || "").trim();
       renderBottleneckGrid(bottleneckText);
       const bottleneckInput = document.getElementById("dpr-board-bottleneck-input");
-      if (bottleneckInput && document.activeElement !== bottleneckInput) {
-        bottleneckInput.value = bottleneckText;
+      if (editMode && bottleneckInput && document.activeElement !== bottleneckInput) {
+        const editSnap = snapshotEntryForShift(activeEditShift());
+        bottleneckInput.value = String(editSnap.bottleneckPending || "");
       }
     } else {
       setText("dpr-kpi-monthly-planned", "—");
@@ -1094,6 +1995,7 @@ window.DprPage = (() => {
       setKpiProducedPctEl("dpr-kpi-monthly-produced-pct", null);
       setSnapshotValue("dpr-operators-read", "—");
       setSnapshotValue("dpr-machines-read", "—");
+      setSnapshotValue("dpr-parts-read", "—");
       setSnapshotValue("dpr-tools-breakdown-read", "—");
       setSnapshotValue("dpr-board-last-planned", "—");
       setSnapshotValue("dpr-board-last-produced", "—");
@@ -1103,7 +2005,7 @@ window.DprPage = (() => {
 
     const sumEl = document.getElementById("dpr-table-summary");
     if (sumEl) {
-      const n = pendingRows.length;
+      const n = pendingRows.filter((r) => rowInShiftFilter(r)).length;
       sumEl.textContent = n ? `${n.toLocaleString("en-IN")} line${n === 1 ? "" : "s"}` : "No lines";
     }
   }
@@ -1128,6 +2030,28 @@ window.DprPage = (() => {
     syncPendingRowsForMode();
   }
 
+  async function toggleDprFullscreen(nextMode) {
+    const entering = !!nextMode;
+    if (entering && !dprFullscreenMode) {
+      // Capture live inputs into monthlyKpi + server before read-only UI takes over.
+      await flushSnapshotBeforeViewChange();
+    }
+    dprFullscreenMode = entering;
+    if (!entering && window.DPR_EDIT_ALLOWED) {
+      // Collapse multi-select back to a single edit shift.
+      const live = shiftOf({ shiftCode: currentShiftCode });
+      if (shiftFilterCodes.has(live)) {
+        shiftFilterCodes = new Set([live]);
+      } else {
+        const first = ALL_SHIFT_CODES.find((c) => shiftFilterCodes.has(c));
+        shiftFilterCodes = new Set([first || live || "G"]);
+      }
+    }
+    applyDprFullscreenState();
+    paintShiftFilter();
+    render();
+  }
+
   function applyEditabilityForDate(dateVal) {
     const addBtn = document.getElementById("dpr-add-row");
     const canEdit =
@@ -1135,6 +2059,10 @@ window.DprPage = (() => {
     if (addBtn) addBtn.style.display = canEdit ? "" : "none";
     const th = document.getElementById("dpr-th-actions");
     if (th) th.classList.toggle("dpr-layout-hidden", !canEdit);
+    const shiftTh = document.querySelector('#dpr-table thead th[data-col-name="shift"]');
+    if (shiftTh) shiftTh.classList.toggle("dpr-layout-hidden", canEdit);
+    document.body.classList.toggle("dpr-edit-hide-shift-col", canEdit);
+    paintShiftFilter();
     return canEdit;
   }
 
@@ -1181,6 +2109,14 @@ window.DprPage = (() => {
           dprLayout.widths.shift = DPR_MIN_COL_WIDTHS.shift;
         }
       }
+      // One-shot repairs: Shift drifted to the end after edit→fullscreen layout saves.
+      if (!parsed.shiftBesideOperatorV3) {
+        dprLayout.order = placeShiftBesideOperator(dprLayout.order);
+        dprLayout.shiftBesideOperatorV3 = true;
+        saveDprLayout();
+      } else {
+        dprLayout.shiftBesideOperatorV3 = true;
+      }
     } catch (_) {
       /* ignore */
     }
@@ -1193,6 +2129,7 @@ window.DprPage = (() => {
         : DPR_DEFAULT_COL_ORDER.filter((c) => c !== "actions"),
       pinnedLeft: [],
       widths: {},
+      shiftBesideOperatorV3: true,
     };
     saveDprLayout();
     applyDprColumnLayout(editable);
@@ -1202,7 +2139,15 @@ window.DprPage = (() => {
 
   function saveDprLayout() {
     try {
-      window.localStorage.setItem(DPR_LAYOUT_STORAGE_KEY, JSON.stringify(dprLayout));
+      window.localStorage.setItem(
+        DPR_LAYOUT_STORAGE_KEY,
+        JSON.stringify({
+          order: dprLayout.order,
+          pinnedLeft: dprLayout.pinnedLeft,
+          widths: dprLayout.widths,
+          shiftBesideOperatorV3: !!dprLayout.shiftBesideOperatorV3,
+        })
+      );
     } catch (_) {
       /* ignore */
     }
@@ -1240,6 +2185,12 @@ window.DprPage = (() => {
         .trim()
         .toLowerCase();
       if (al !== bl) return al.localeCompare(bl);
+      const ap = String(a.partNo || "").trim().toLowerCase();
+      const bp = String(b.partNo || "").trim().toLowerCase();
+      if (ap !== bp) return ap.localeCompare(bp);
+      const as = ALL_SHIFT_CODES.indexOf(shiftOf(a));
+      const bs = ALL_SHIFT_CODES.indexOf(shiftOf(b));
+      if (as !== bs) return as - bs;
       return compareCreatedSort(a, b);
     });
   }
@@ -1271,6 +2222,10 @@ window.DprPage = (() => {
     switch (col) {
       case "machine":
         return (row.machineLabel || labelByMachineId(row.machineId) || row.machineId || "").toLowerCase();
+      case "machine_status":
+        return String(normalizeMachineStatus(row.machineStatus) || "").toLowerCase();
+      case "overtime":
+        return rowHasOt(row) ? `1|${row.otFrom || ""}|${row.otTo || ""}` : "0";
       case "shift":
         return shiftOf(row);
       case "operator":
@@ -1412,25 +2367,57 @@ window.DprPage = (() => {
       el.style.zIndex = "";
     });
 
-    const headerPinned = Array.from(table.querySelectorAll("thead th[data-col-name]")).filter((th) =>
-      dprLayout.pinnedLeft.includes(String(th.dataset.colName || "")),
-    );
+    const order = Array.isArray(dprLayout.order) ? dprLayout.order : [];
+    const pinnedNames = order.filter((c) => dprLayout.pinnedLeft.includes(c));
+    pinnedNames.forEach((name) => {
+      table.querySelectorAll(`[data-col-name="${name}"]`).forEach((c) => {
+        if (c.classList.contains("dpr-layout-hidden")) return;
+        c.classList.add("is-pinned-left");
+      });
+    });
+    if (pinnedNames.length) {
+      const lastName = pinnedNames[pinnedNames.length - 1];
+      table.querySelectorAll(`[data-col-name="${lastName}"]`).forEach((c) => {
+        if (!c.classList.contains("dpr-layout-hidden")) c.classList.add("is-pinned-left-last");
+      });
+    }
+    requestAnimationFrame(() => syncDprPinnedOffsetsFromDom(table));
+  }
+
+  function syncDprPinnedOffsetsFromDom(table) {
+    if (!table) table = document.getElementById("dpr-table");
+    if (!table) return;
+    const headerPinned = Array.from(
+      table.querySelectorAll("thead th.is-pinned-left[data-col-name]"),
+    ).filter((th) => !th.classList.contains("dpr-layout-hidden"));
+    // Keep pin order aligned with layout order, not raw DOM query order.
+    const order = Array.isArray(dprLayout.order) ? dprLayout.order : [];
+    headerPinned.sort((a, b) => {
+      const ai = order.indexOf(String(a.dataset.colName || ""));
+      const bi = order.indexOf(String(b.dataset.colName || ""));
+      return (ai < 0 ? 999 : ai) - (bi < 0 ? 999 : bi);
+    });
     let left = 0;
     headerPinned.forEach((th, i) => {
       const name = String(th.dataset.colName || "");
-      const w = th.offsetWidth || 0;
-      const cells = table.querySelectorAll(`[data-col-name="${name}"]`);
-      cells.forEach((c) => {
+      const w = Math.max(0, Math.round(th.getBoundingClientRect().width || th.offsetWidth || 0));
+      table.querySelectorAll(`[data-col-name="${name}"]`).forEach((c) => {
+        if (c.classList.contains("dpr-layout-hidden")) return;
         c.classList.add("is-pinned-left");
         c.style.left = `${left}px`;
-        c.style.zIndex = c.tagName === "TH" ? String(80 - i) : String(20 - i);
+        c.style.zIndex = c.tagName === "TH" ? String(90 - i) : String(25 - i);
       });
       left += w;
+    });
+    table.querySelectorAll("[data-col-name].is-pinned-left-last").forEach((c) => {
+      c.classList.remove("is-pinned-left-last");
     });
     const last = headerPinned[headerPinned.length - 1];
     if (last) {
       const name = String(last.dataset.colName || "");
-      table.querySelectorAll(`[data-col-name="${name}"]`).forEach((c) => c.classList.add("is-pinned-left-last"));
+      table.querySelectorAll(`[data-col-name="${name}"]`).forEach((c) => {
+        if (!c.classList.contains("dpr-layout-hidden")) c.classList.add("is-pinned-left-last");
+      });
     }
   }
 
@@ -1440,16 +2427,29 @@ window.DprPage = (() => {
     const headerRow = table.querySelector("thead tr");
     if (!headerRow) return;
     const ths = Array.from(headerRow.querySelectorAll("th[data-col-name]"));
-    const available = ths.map((th) => String(th.dataset.colName || ""));
-    if (!editable) dprLayout.order = dprLayout.order.filter((c) => c !== "actions");
+    const available = ths
+      .map((th) => String(th.dataset.colName || ""))
+      .filter(Boolean);
+
+    // Never drop Shift from persisted order in edit mode — only hide it.
+    // If a prior edit session stripped it, put it back beside Operator.
+    if (available.includes("shift") && !dprLayout.order.includes("shift")) {
+      dprLayout.order = placeShiftBesideOperator(dprLayout.order);
+    }
+
     let order = [
       ...dprLayout.order.filter((c) => available.includes(c)),
       ...available.filter((c) => !dprLayout.order.includes(c)),
     ];
+    if (!editable) order = order.filter((c) => c !== "actions");
+    if (editable && available.includes("actions") && !order.includes("actions")) {
+      order = ["actions", ...order.filter((c) => c !== "actions")];
+    }
     const pinned = order.filter((c) => dprLayout.pinnedLeft.includes(c));
     const unpinned = order.filter((c) => !dprLayout.pinnedLeft.includes(c));
     order = [...pinned, ...unpinned];
     dprLayout.order = order;
+
     headerRow.innerHTML = "";
     order.forEach((name) => {
       const th = ths.find((x) => String(x.dataset.colName || "") === name);
@@ -1467,6 +2467,15 @@ window.DprPage = (() => {
         if (td) tr.appendChild(td);
       });
     });
+
+    // Edit: hide Shift visually (toolbar owns filter). Readonly/fullscreen: show it.
+    table.querySelectorAll('[data-col-name="shift"]').forEach((el) => {
+      el.classList.toggle("dpr-layout-hidden", !!editable);
+    });
+    table.querySelectorAll('[data-col-name="actions"]').forEach((el) => {
+      el.classList.toggle("dpr-layout-hidden", !editable);
+    });
+
     applyColumnWidths(table);
     applyDprPinnedStyles(table);
     saveDprLayout();
@@ -1603,6 +2612,7 @@ window.DprPage = (() => {
       shiftCode: code,
       shiftCodes: [code],
       idByShift: {},
+      qtyByShift: { [code]: emptyShiftQty() },
       shiftLabel: shiftOptionLabel(code),
       operatorId: null,
       operatorLabel: "",
@@ -1621,13 +2631,429 @@ window.DprPage = (() => {
       strokesConsumed: null,
       pmDue: null,
       remarks: "",
+      machineStatus: null,
+      otFlag: "N",
+      otFrom: null,
+      otTo: null,
     };
   }
 
-  function buildEditorRows(savedRows, seedCode) {
-    const rows = mergeShiftSiblingRows(Array.isArray(savedRows) ? savedRows : []);
+  function normalizeOtFlag(raw) {
+    if (raw === true) return "Y";
+    const s = String(raw || "").trim().toUpperCase();
+    return s === "Y" || s === "1" || s === "TRUE" || s === "YES" || s === "ON" ? "Y" : "N";
+  }
+
+  function rowHasOt(row) {
+    return normalizeOtFlag(row?.otFlag) === "Y";
+  }
+
+  function normalizeOtTimeInput(raw) {
+    const s = String(raw || "").trim();
+    if (!s) return null;
+    const m = s.match(/^(\d{1,2}):(\d{2})(?::\d{2})?$/);
+    if (!m) return null;
+    const h = Number(m[1]);
+    const min = Number(m[2]);
+    if (!Number.isFinite(h) || !Number.isFinite(min) || h > 23 || min > 59) return null;
+    return `${String(h).padStart(2, "0")}:${String(min).padStart(2, "0")}`;
+  }
+
+  function otTimeToMinutes(raw) {
+    const t = normalizeOtTimeInput(raw);
+    if (!t) return null;
+    return Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+  }
+
+  /** When both sides are set, From must be strictly earlier than To (same day). */
+  function isOtFromBeforeTo(fromRaw, toRaw) {
+    const a = otTimeToMinutes(fromRaw);
+    const b = otTimeToMinutes(toRaw);
+    if (a == null || b == null) return true;
+    return a < b;
+  }
+
+  function assertOtFromBeforeTo(fromRaw, toRaw) {
+    if (isOtFromBeforeTo(fromRaw, toRaw)) return true;
+    notify("OT From must be earlier than OT To", true);
+    return false;
+  }
+
+  function formatOtTime12(raw24) {
+    const t = normalizeOtTimeInput(raw24);
+    if (!t) return "";
+    let h = Number(t.slice(0, 2));
+    const minute = t.slice(3, 5);
+    const meridiem = h >= 12 ? "PM" : "AM";
+    h = h % 12;
+    if (h === 0) h = 12;
+    return `${h}:${minute} ${meridiem}`;
+  }
+
+  function parseOtTimeParts(raw24) {
+    const t = normalizeOtTimeInput(raw24);
+    if (!t) return { hour12: 12, minute: 0, meridiem: "AM", empty: true };
+    let h = Number(t.slice(0, 2));
+    const minute = Number(t.slice(3, 5));
+    const meridiem = h >= 12 ? "PM" : "AM";
+    let hour12 = h % 12;
+    if (hour12 === 0) hour12 = 12;
+    return { hour12, minute, meridiem, empty: false };
+  }
+
+  function otPartsTo24(hour12, minute, meridiem) {
+    let h = Number(hour12);
+    const m = Number(minute);
+    if (!Number.isFinite(h) || !Number.isFinite(m) || m < 0 || m > 59) return null;
+    if (meridiem === "AM") {
+      if (h === 12) h = 0;
+    } else if (meridiem === "PM") {
+      if (h !== 12) h += 12;
+    } else {
+      return null;
+    }
+    if (h < 0 || h > 23) return null;
+    return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
+  }
+
+  const OT_TIME_WHEEL_ITEM = 32;
+  const OT_TIME_WHEEL_VISIBLE = 5;
+  let otTimePop = null;
+  let otTimePopAnchor = null;
+  let otTimePopCommit = null;
+  let otTimePopDocBound = false;
+
+  function closeOtTimePopover(opts) {
+    const commit = otTimePopCommit;
+    otTimePopCommit = null;
+    if (otTimePop) {
+      otTimePop.remove();
+      otTimePop = null;
+    }
+    if (otTimePopAnchor) {
+      otTimePopAnchor.classList.remove("is-open");
+      otTimePopAnchor.setAttribute("aria-expanded", "false");
+      otTimePopAnchor = null;
+    }
+    if (!opts?.skipCommit && typeof commit === "function") commit();
+  }
+
+  function paintOtTimeTrigger(btn, value24) {
+    if (!btn) return;
+    const cur = normalizeOtTimeInput(value24) || "";
+    btn.dataset.otValue = cur;
+    const valEl = btn.querySelector(".ti-dpr-ot-time-trigger__val");
+    if (valEl) valEl.textContent = cur ? formatOtTime12(cur) : "Set time";
+  }
+
+  const OT_CLOCK_SVG =
+    '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>';
+
+  function buildOtTimeTrigger(value24, ariaLabel, onPick) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "ti-dpr-ot-time-trigger";
+    btn.setAttribute("aria-haspopup", "dialog");
+    btn.setAttribute("aria-expanded", "false");
+    btn.setAttribute("aria-label", ariaLabel || "Pick time");
+    btn.innerHTML = OT_CLOCK_SVG + '<span class="ti-dpr-ot-time-trigger__val"></span>';
+    paintOtTimeTrigger(btn, value24);
+    btn.addEventListener("click", (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      if (btn.classList.contains("is-open")) {
+        closeOtTimePopover();
+        return;
+      }
+      openOtTimePopover(btn, btn.dataset.otValue || "", (next) => {
+        paintOtTimeTrigger(btn, next);
+        if (typeof onPick === "function") onPick(next);
+      });
+    });
+    return btn;
+  }
+
+  function mountOtTimeHost(host, value24, ariaLabel, onPick) {
+    if (!host) return;
+    host.innerHTML = "";
+    host.dataset.otValue = normalizeOtTimeInput(value24) || "";
+    const btn = buildOtTimeTrigger(value24, ariaLabel, (v) => {
+      const next = normalizeOtTimeInput(v) || "";
+      host.dataset.otValue = next;
+      if (typeof onPick === "function") onPick(next || null, btn);
+    });
+    host.appendChild(btn);
+  }
+
+  function readOtTimeHost(host) {
+    if (!host) return null;
+    const fromBtn = host.querySelector?.(".ti-dpr-ot-time-trigger");
+    return normalizeOtTimeInput(fromBtn?.dataset?.otValue || host.dataset.otValue);
+  }
+
+  function openOtTimePopover(anchor, value24, onPick) {
+    closeOtTimePopover();
+    closeShiftQtyPopover();
+    const parts = parseOtTimeParts(value24);
+    const state = {
+      hour12: parts.hour12,
+      minute: parts.minute,
+      meridiem: parts.meridiem,
+    };
+
+    const pop = document.createElement("div");
+    pop.className = "ti-dpr-ot-time-pop";
+    pop.setAttribute("role", "dialog");
+    pop.setAttribute("aria-label", "Select time");
+
+    const wheels = document.createElement("div");
+    wheels.className = "ti-dpr-ot-time-pop__wheels";
+
+    const band = document.createElement("div");
+    band.className = "ti-dpr-ot-time-pop__band";
+    band.setAttribute("aria-hidden", "true");
+
+    const paintLive = () => {
+      const next = otPartsTo24(state.hour12, state.minute, state.meridiem);
+      if (next) paintOtTimeTrigger(anchor, next);
+    };
+
+    const applyWheelValue = (col, kind, values, v, { scroll } = {}) => {
+      state[kind] = kind === "minute" || kind === "hour12" ? Number(v) : v;
+      col.querySelectorAll(".ti-dpr-ot-time-wheel__item").forEach((el) => {
+        el.classList.toggle("is-selected", el.dataset.value === String(v));
+      });
+      if (scroll) {
+        const idx = Math.max(0, values.findIndex((x) => String(x) === String(v)));
+        const top = idx * OT_TIME_WHEEL_ITEM;
+        if (Math.abs(col.scrollTop - top) > 1) col.scrollTop = top;
+      }
+      paintLive();
+    };
+
+    const makeWheel = (kind, values, selected, formatLabel) => {
+      const col = document.createElement("div");
+      col.className = "ti-dpr-ot-time-wheel";
+      col.dataset.kind = kind;
+      const padH = OT_TIME_WHEEL_ITEM * Math.floor(OT_TIME_WHEEL_VISIBLE / 2);
+      const padTop = document.createElement("div");
+      padTop.className = "ti-dpr-ot-time-wheel__pad";
+      padTop.style.height = `${padH}px`;
+      const padBot = document.createElement("div");
+      padBot.className = "ti-dpr-ot-time-wheel__pad";
+      padBot.style.height = `${padH}px`;
+      col.appendChild(padTop);
+      values.forEach((v) => {
+        const item = document.createElement("div");
+        item.className = "ti-dpr-ot-time-wheel__item";
+        item.dataset.value = String(v);
+        item.setAttribute("role", "option");
+        item.textContent = formatLabel(v);
+        if (String(v) === String(selected)) item.classList.add("is-selected");
+        item.addEventListener("pointerdown", (ev) => {
+          // Keep focus/selection inside the pop; don't let table handlers steal it.
+          ev.stopPropagation();
+        });
+        item.addEventListener("click", (ev) => {
+          ev.preventDefault();
+          ev.stopPropagation();
+          applyWheelValue(col, kind, values, v, { scroll: true });
+        });
+        col.appendChild(item);
+      });
+      col.appendChild(padBot);
+
+      let scrollTimer = null;
+      let snapping = false;
+      col.addEventListener(
+        "wheel",
+        (ev) => {
+          // Keep wheel deltas on this column (table / page must not steal them).
+          ev.stopPropagation();
+        },
+        { passive: true }
+      );
+      col.addEventListener("scroll", () => {
+        if (snapping) return;
+        if (scrollTimer) clearTimeout(scrollTimer);
+        const idx = Math.round(col.scrollTop / OT_TIME_WHEEL_ITEM);
+        const clamped = Math.max(0, Math.min(values.length - 1, idx));
+        const v = values[clamped];
+        state[kind] = kind === "minute" || kind === "hour12" ? Number(v) : v;
+        col.querySelectorAll(".ti-dpr-ot-time-wheel__item").forEach((el) => {
+          el.classList.toggle("is-selected", el.dataset.value === String(v));
+        });
+        paintLive();
+        scrollTimer = setTimeout(() => {
+          const top = clamped * OT_TIME_WHEEL_ITEM;
+          if (Math.abs(col.scrollTop - top) <= 1) return;
+          snapping = true;
+          col.scrollTop = top;
+          requestAnimationFrame(() => {
+            snapping = false;
+          });
+        }, 120);
+      });
+      requestAnimationFrame(() => {
+        const idx = Math.max(0, values.findIndex((x) => String(x) === String(selected)));
+        col.scrollTop = idx * OT_TIME_WHEEL_ITEM;
+      });
+      return col;
+    };
+
+    const hours = Array.from({ length: 12 }, (_, i) => i + 1);
+    const minutes = Array.from({ length: 60 }, (_, i) => i);
+    wheels.appendChild(makeWheel("hour12", hours, state.hour12, (v) => String(v)));
+    wheels.appendChild(
+      makeWheel("minute", minutes, state.minute, (v) => String(v).padStart(2, "0"))
+    );
+    wheels.appendChild(makeWheel("meridiem", ["AM", "PM"], state.meridiem, (v) => v));
+    wheels.appendChild(band);
+    pop.appendChild(wheels);
+
+    // Prevent page/table scroll while interacting with the popup.
+    pop.addEventListener(
+      "wheel",
+      (ev) => {
+        ev.stopPropagation();
+      },
+      { passive: true }
+    );
+    pop.addEventListener(
+      "touchmove",
+      (ev) => {
+        ev.stopPropagation();
+      },
+      { passive: true }
+    );
+
+    document.body.appendChild(pop);
+    otTimePop = pop;
+    otTimePopAnchor = anchor;
+    otTimePopCommit = () => {
+      const next = otPartsTo24(state.hour12, state.minute, state.meridiem);
+      if (!next) return;
+      paintOtTimeTrigger(anchor, next);
+      if (typeof onPick === "function") onPick(next);
+    };
+    anchor.classList.add("is-open");
+    anchor.setAttribute("aria-expanded", "true");
+
+    const place = () => {
+      const rect = anchor.getBoundingClientRect();
+      const pad = 8;
+      const width = Math.max(200, pop.offsetWidth || 200);
+      let left = rect.left;
+      let top = rect.bottom + 6;
+      if (left + width > window.innerWidth - pad) left = window.innerWidth - width - pad;
+      if (left < pad) left = pad;
+      if (top + pop.offsetHeight > window.innerHeight - pad) {
+        top = Math.max(pad, rect.top - pop.offsetHeight - 6);
+      }
+      pop.style.left = `${Math.round(left)}px`;
+      pop.style.top = `${Math.round(top)}px`;
+    };
+    place();
+    requestAnimationFrame(place);
+
+    if (!otTimePopDocBound) {
+      otTimePopDocBound = true;
+      document.addEventListener("mousedown", (ev) => {
+        if (!otTimePop) return;
+        if (otTimePop.contains(ev.target)) return;
+        if (ev.target.closest?.(".ti-dpr-ot-time-trigger")) return;
+        closeOtTimePopover();
+      });
+      document.addEventListener("keydown", (ev) => {
+        if (ev.key === "Escape") closeOtTimePopover();
+      });
+      // Capture-phase scroll fires for wheel columns too — ignore those.
+      window.addEventListener(
+        "scroll",
+        (ev) => {
+          if (!otTimePop) return;
+          const t = ev.target;
+          if (t && t.nodeType === 1 && otTimePop.contains(t)) return;
+          closeOtTimePopover();
+        },
+        true
+      );
+      window.addEventListener("resize", () => closeOtTimePopover());
+    }
+  }
+
+  function normalizeMachineStatus(raw) {
+    const s = String(raw || "").trim();
+    if (!s) return null;
+    const hit = machineStatusOptions.find((o) => {
+      const code = String(o.code || "").trim();
+      const label = String(o.label || "").trim();
+      return (
+        (code && code.toLowerCase() === s.toLowerCase()) ||
+        (label && label.toLowerCase() === s.toLowerCase())
+      );
+    });
+    return hit ? String(hit.code) : null;
+  }
+
+  function formatMachineStatus(raw) {
+    const s = String(raw || "").trim();
+    if (!s) return "";
+    const hit = machineStatusOptions.find((o) => {
+      const code = String(o.code || "").trim();
+      const label = String(o.label || "").trim();
+      return (
+        (code && code.toLowerCase() === s.toLowerCase()) ||
+        (label && label.toLowerCase() === s.toLowerCase())
+      );
+    });
+    return hit ? String(hit.label || hit.code) : s;
+  }
+
+  function fillMachineStatusSelect(sel, selected) {
+    if (!sel) return;
+    const cur = normalizeMachineStatus(selected) || String(selected || "").trim();
+    sel.innerHTML = "";
+    const blank = document.createElement("option");
+    blank.value = "";
+    blank.textContent = "—";
+    sel.appendChild(blank);
+    machineStatusOptions.forEach((opt) => {
+      const code = String(opt.code || "").trim();
+      if (!code) return;
+      const o = document.createElement("option");
+      o.value = code;
+      o.textContent = String(opt.label || code);
+      sel.appendChild(o);
+    });
+    if (cur && !machineStatusOptions.some((o) => String(o.code).toLowerCase() === cur.toLowerCase())) {
+      const extra = document.createElement("option");
+      extra.value = cur;
+      extra.textContent = cur;
+      sel.appendChild(extra);
+    }
+    sel.value = cur;
+  }
+
+  /** Edit-mode rows for one shift only (no multi-shift merge). */
+  function buildEditorRowsForShift(savedRows, seedCode) {
     const code = seedCode || seedShiftCode();
-    // Coverage ignores the shift filter — any existing line for a machine counts.
+    const rows = (Array.isArray(savedRows) ? savedRows : [])
+      .filter((r) => shiftOf(r) === code)
+      .map((raw) =>
+        normalizeRowShifts({
+          ...raw,
+          shiftCode: code,
+          shiftCodes: [code],
+          idByShift: raw.id != null ? { [code]: raw.id } : { ...(raw.idByShift || {}) },
+          qtyByShift: {
+            [code]: {
+              plannedQty: raw.plannedQty ?? raw.qtyByShift?.[code]?.plannedQty ?? null,
+              producedQty: raw.producedQty ?? raw.qtyByShift?.[code]?.producedQty ?? null,
+            },
+          },
+        })
+      );
     const covered = new Set(
       rows.map((r) => String(r.machineId || "").trim()).filter(Boolean)
     );
@@ -1649,6 +3075,11 @@ window.DprPage = (() => {
       return compareCreatedSort(a, b);
     });
     return combined;
+  }
+
+  /** @deprecated use buildEditorRowsForShift — kept name for any stray callers */
+  function buildEditorRows(savedRows, seedCode) {
+    return buildEditorRowsForShift(savedRows, seedCode);
   }
 
   async function refreshDerived(index, opts = {}) {
@@ -1991,28 +3422,41 @@ window.DprPage = (() => {
     const shiftSel = document.getElementById("dprLineShift");
     if (shiftSel) {
       const host = shiftSel.parentElement;
+      const shiftLabelEl = host?.previousElementSibling?.matches?.(".m-sheet__label")
+        ? host.previousElementSibling
+        : document.querySelector('label[for="dprLineShift"]');
       let multi = host?.querySelector(".ti-dpr-shift-multi--sheet");
-      if (!multi && host) {
-        multi = document.createElement("div");
-        multi.className = "ti-dpr-shift-multi ti-dpr-shift-multi--sheet";
-        host.insertBefore(multi, shiftSel);
-      }
-      shiftSel.hidden = true;
-      if (multi) {
-        multi.innerHTML = "";
+      // Edit mode: shift comes from the toolbar filter — hide sheet picker.
+      if (isDprEditMode()) {
+        const code = activeEditShift();
+        row.shiftCode = code;
+        row.shiftCodes = [code];
         normalizeRowShifts(row);
-        SHIFT_OPTIONS.forEach((s) => {
-          const btn = document.createElement("button");
-          btn.type = "button";
-          btn.className = "ti-dpr-shift-chip" + (row.shiftCodes.includes(s.code) ? " is-on" : "");
-          btn.textContent = shiftShortLabel(s.code);
-          btn.title = shiftOptionLabel(s.code);
-          btn.addEventListener("click", () => {
-            if (!toggleRowShiftCode(row, s.code)) return;
-            openDprLineSheet(idx);
+        shiftSel.hidden = true;
+        if (multi) multi.hidden = true;
+        if (shiftLabelEl) shiftLabelEl.hidden = true;
+      } else {
+        if (shiftLabelEl) shiftLabelEl.hidden = true;
+        if (!multi && host) {
+          multi = document.createElement("div");
+          multi.className = "ti-dpr-shift-multi ti-dpr-shift-multi--sheet";
+          host.insertBefore(multi, shiftSel);
+        }
+        shiftSel.hidden = true;
+        if (multi) {
+          multi.hidden = false;
+          multi.innerHTML = "";
+          normalizeRowShifts(row);
+          SHIFT_OPTIONS.forEach((s) => {
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = "ti-dpr-shift-chip" + (row.shiftCodes.includes(s.code) ? " is-on" : "");
+            btn.textContent = shiftShortLabel(s.code);
+            btn.title = shiftOptionLabel(s.code);
+            btn.disabled = true;
+            multi.appendChild(btn);
           });
-          multi.appendChild(btn);
-        });
+        }
       }
     }
     fillSelectOptions(
@@ -2031,37 +3475,57 @@ window.DprPage = (() => {
       "label",
       row.operatorId
     );
+    const statusSel = document.getElementById("dprLineMachineStatus");
+    fillMachineStatusSelect(statusSel, row.machineStatus);
+    const otCb = document.getElementById("dprLineOt");
+    const otTiming = document.getElementById("dprLineOtTiming");
+    const otFrom = document.getElementById("dprLineOtFrom");
+    const otTo = document.getElementById("dprLineOtTo");
+    if (otCb) otCb.checked = rowHasOt(row);
+    const guardSheetOtRange = (which, next, btn) => {
+      const from = which === "from" ? next : readOtTimeHost(otFrom);
+      const to = which === "to" ? next : readOtTimeHost(otTo);
+      if (assertOtFromBeforeTo(from, to)) return;
+      const revert = which === "from" ? row.otFrom : row.otTo;
+      paintOtTimeTrigger(btn, revert);
+      if (which === "from" && otFrom) otFrom.dataset.otValue = normalizeOtTimeInput(revert) || "";
+      if (which === "to" && otTo) otTo.dataset.otValue = normalizeOtTimeInput(revert) || "";
+    };
+    mountOtTimeHost(otFrom, row.otFrom, "OT from", (v, btn) => guardSheetOtRange("from", v, btn));
+    mountOtTimeHost(otTo, row.otTo, "OT to", (v, btn) => guardSheetOtRange("to", v, btn));
+    if (otTiming) otTiming.hidden = !rowHasOt(row);
+    if (otCb && otCb.dataset.bound !== "1") {
+      otCb.dataset.bound = "1";
+      otCb.addEventListener("change", () => {
+        const host = document.getElementById("dprLineOtTiming");
+        if (host) host.hidden = !otCb.checked;
+        if (!otCb.checked) closeOtTimePopover({ skipCommit: true });
+      });
+    }
     const partInput = document.getElementById("dprLinePart");
     if (partInput) partInput.value = row.partNo || "";
     const partName = row.partName || partNameFor(row.partNo);
     setLineSheetHint(document.getElementById("dprLinePartName"), partName || "");
     const remarks = document.getElementById("dprLineRemarks");
     if (remarks) remarks.value = row.remarks || "";
-    const plannedInput = document.getElementById("dprLinePlanned");
-    if (plannedInput) {
-      plannedInput.value =
-        row.plannedQty === null || row.plannedQty === undefined ? "" : String(row.plannedQty);
-    }
-    const producedInput = document.getElementById("dprLineProduced");
-    if (producedInput) {
-      producedInput.value =
-        row.producedQty === null || row.producedQty === undefined ? "" : String(row.producedQty);
-    }
+    const qtyHost = document.getElementById("dprLineShiftQty");
     const syncLinePct = () => {
       const pctEl = document.getElementById("dprLineProducedPct");
       if (!pctEl) return;
-      const p = plannedInput?.value === "" ? null : Number(plannedInput?.value);
-      const q = producedInput?.value === "" ? null : Number(producedInput?.value);
-      pctEl.textContent = `Produced % ${formatProducedPercent(p, q)}`;
+      pctEl.textContent = `Produced % ${formatProducedPercent(row.plannedQty, row.producedQty)}`;
+      const tot = qtyHost?.querySelector(".ti-dpr-shift-qty-total");
+      if (tot) {
+        tot.textContent = `Total ${formatCellNumber(row.producedQty)} / ${formatCellNumber(row.plannedQty)} · ${formatProducedPercent(row.plannedQty, row.producedQty)}`;
+      }
     };
-    if (plannedInput && !plannedInput.dataset.pctWired) {
-      plannedInput.dataset.pctWired = "1";
-      plannedInput.addEventListener("input", syncLinePct);
-    }
-    if (producedInput && !producedInput.dataset.pctWired) {
-      producedInput.dataset.pctWired = "1";
-      producedInput.addEventListener("input", syncLinePct);
-    }
+    paintShiftQtySheetHost(qtyHost, row, {
+      editable: true,
+      onChange: () => {
+        syncLinePct();
+        scheduleRefreshDerived(idx);
+        updateKpiStrip();
+      },
+    });
     syncLinePct();
     const tools = Array.isArray(row.tools)
       ? row.tools.map((t) => String(t || "").trim()).filter(Boolean)
@@ -2086,18 +3550,21 @@ window.DprPage = (() => {
       return;
     }
     const dateVal = document.getElementById("dpr-date")?.value || "";
-    const shiftSel = document.getElementById("dprLineShift");
     const machineSel = document.getElementById("dprLineMachine");
     const opSel = document.getElementById("dprLineOperator");
     const partInput = document.getElementById("dprLinePart");
     const toolSel = document.getElementById("dprLineTool");
     const remarks = document.getElementById("dprLineRemarks");
-    const plannedInput = document.getElementById("dprLinePlanned");
-    const producedInput = document.getElementById("dprLineProduced");
+    const qtyHost = document.getElementById("dprLineShiftQty");
     const prevPart = String(pendingRows[idx].partNo || "").trim();
     const nextPart = String(partInput?.value || "").trim();
     const toolNo = String(toolSel?.value || "").trim();
 
+    if (isDprEditMode()) {
+      const code = activeEditShift();
+      pendingRows[idx].shiftCode = code;
+      pendingRows[idx].shiftCodes = [code];
+    }
     normalizeRowShifts(pendingRows[idx]);
     if (machineSel) {
       pendingRows[idx].machineId = machineSel.value;
@@ -2109,16 +3576,24 @@ window.DprPage = (() => {
       pendingRows[idx].operatorId = raw === "" ? null : Number(raw);
       pendingRows[idx].operatorLabel = raw === "" ? "" : labelByOperatorId(raw);
     }
+    const statusSel = document.getElementById("dprLineMachineStatus");
+    if (statusSel) {
+      pendingRows[idx].machineStatus = normalizeMachineStatus(statusSel.value);
+    }
+    const otCb = document.getElementById("dprLineOt");
+    const otFrom = document.getElementById("dprLineOtFrom");
+    const otTo = document.getElementById("dprLineOtTo");
+    if (otCb) {
+      const on = !!otCb.checked;
+      pendingRows[idx].otFlag = on ? "Y" : "N";
+      const nextFrom = on ? readOtTimeHost(otFrom) : null;
+      const nextTo = on ? readOtTimeHost(otTo) : null;
+      if (on && !assertOtFromBeforeTo(nextFrom, nextTo)) return;
+      pendingRows[idx].otFrom = nextFrom;
+      pendingRows[idx].otTo = nextTo;
+    }
     if (remarks) pendingRows[idx].remarks = remarks.value;
-    const readQty = (input) => {
-      if (!input) return null;
-      const raw = String(input.value || "").trim();
-      if (raw === "") return null;
-      const n = Number(raw);
-      return Number.isFinite(n) ? n : null;
-    };
-    pendingRows[idx].plannedQty = readQty(plannedInput);
-    pendingRows[idx].producedQty = readQty(producedInput);
+    readShiftQtySheetHost(qtyHost, pendingRows[idx]);
 
     if (nextPart !== prevPart) {
       if (!nextPart) {
@@ -2309,12 +3784,14 @@ window.DprPage = (() => {
     id.className = "m-tool-row__id";
     const machineName = document.createElement("span");
     machineName.textContent = machineText;
-    const shiftPill = document.createElement("span");
-    shiftPill.className = "m-dpr-shift-pill";
-    shiftPill.textContent = rowShiftCodes(row).map(shiftShortLabel).join("+");
-    shiftPill.title = rowShiftCodes(row).map(shiftOptionLabel).join(", ");
     id.appendChild(machineName);
-    id.appendChild(shiftPill);
+    if (!editable) {
+      const shiftPill = document.createElement("span");
+      shiftPill.className = "ti-dpr-ot-badge ti-dpr-shift-badge m-dpr-shift-pill";
+      shiftPill.textContent = rowShiftCodes(row).map(shiftShortLabel).join("+");
+      shiftPill.title = rowShiftCodes(row).map(shiftOptionLabel).join(", ");
+      id.appendChild(shiftPill);
+    }
     const chip = document.createElement("span");
     chip.className = `m-status m-status--${tone}`;
     chip.textContent = formatProducedPercent(row.plannedQty, row.producedQty);
@@ -2352,19 +3829,17 @@ window.DprPage = (() => {
 
     const metrics = document.createElement("div");
     metrics.className = "m-metrics m-dpr-qtys";
-    const plannedWrap = document.createElement("div");
-    const producedWrap = document.createElement("div");
-    plannedWrap.innerHTML = "<span>Planned</span>";
-    producedWrap.innerHTML = "<span>Produced</span>";
+    const phoneCodes = rowShiftCodes(row);
     let plannedInput = null;
     let producedInput = null;
 
     function bumpQty(field, delta) {
-      const cur = pendingRows[idx][field];
+      const code = phoneCodes[0] || shiftOf(row);
+      const cur = getShiftQty(pendingRows[idx], code)[field];
       const n = Number(cur);
       const base = Number.isFinite(n) ? n : 0;
       const next = Math.max(0, base + delta);
-      pendingRows[idx][field] = next;
+      setShiftQtyField(pendingRows[idx], code, field, next);
       if (field === "plannedQty" && plannedInput) plannedInput.value = String(next);
       if (field === "producedQty" && producedInput) producedInput.value = String(next);
       refreshMeter();
@@ -2374,38 +3849,104 @@ window.DprPage = (() => {
       scheduleRowAutoSave(pendingRows[idx], dateVal, 180);
     }
 
-    if (editable) {
-      plannedInput = document.createElement("input");
-      plannedInput.type = "number";
-      plannedInput.inputMode = "decimal";
-      plannedInput.step = "any";
-      plannedInput.min = "0";
-      plannedInput.className = "ti-input m-dpr-qty";
-      plannedInput.setAttribute("aria-label", "Planned quantity");
-      plannedInput.placeholder = "0";
-      plannedInput.value = row.plannedQty == null ? "" : String(row.plannedQty);
-      producedInput = document.createElement("input");
-      producedInput.type = "number";
-      producedInput.inputMode = "decimal";
-      producedInput.step = "any";
-      producedInput.min = "0";
-      producedInput.className = "ti-input m-dpr-qty";
-      producedInput.setAttribute("aria-label", "Produced quantity");
-      producedInput.placeholder = "0";
-      producedInput.value = row.producedQty == null ? "" : String(row.producedQty);
-      plannedWrap.appendChild(makeStepper(plannedInput, (d) => bumpQty("plannedQty", d)));
-      producedWrap.appendChild(makeStepper(producedInput, (d) => bumpQty("producedQty", d)));
+    if (phoneCodes.length > 1) {
+      metrics.classList.add("m-dpr-qtys--multi");
+      const stack = document.createElement("div");
+      stack.className = "ti-dpr-shift-qty-stack ti-dpr-shift-qty-stack--phone";
+      phoneCodes.forEach((code) => {
+        const q = getShiftQty(row, code);
+        const line = document.createElement("div");
+        line.className = "ti-dpr-shift-qty-row";
+        const lab = document.createElement("span");
+        lab.className = "ti-dpr-shift-qty-lab";
+        lab.textContent = shiftShortLabel(code);
+        line.appendChild(lab);
+        if (editable) {
+          const pInp = document.createElement("input");
+          pInp.type = "number";
+          pInp.inputMode = "decimal";
+          pInp.step = "any";
+          pInp.min = "0";
+          pInp.className = "ti-input m-dpr-qty";
+          pInp.setAttribute("aria-label", `${shiftShortLabel(code)} planned`);
+          pInp.placeholder = "P";
+          pInp.value = q.plannedQty == null ? "" : String(q.plannedQty);
+          pInp.addEventListener("input", () => {
+            setShiftQtyField(pendingRows[idx], code, "plannedQty", readNumInput(pInp));
+            refreshMeter();
+            updateKpiStrip();
+            scheduleRefreshDerived(idx);
+          });
+          pInp.addEventListener("change", async () => {
+            setShiftQtyField(pendingRows[idx], code, "plannedQty", readNumInput(pInp));
+            await autoSaveReadyRow(idx, dateVal);
+          });
+          const qInp = document.createElement("input");
+          qInp.type = "number";
+          qInp.inputMode = "decimal";
+          qInp.step = "any";
+          qInp.min = "0";
+          qInp.className = "ti-input m-dpr-qty";
+          qInp.setAttribute("aria-label", `${shiftShortLabel(code)} produced`);
+          qInp.placeholder = "Q";
+          qInp.value = q.producedQty == null ? "" : String(q.producedQty);
+          qInp.addEventListener("input", () => {
+            setShiftQtyField(pendingRows[idx], code, "producedQty", readNumInput(qInp));
+            refreshMeter();
+            syncBreakdownButton(article, pendingRows[idx]);
+            updateKpiStrip();
+          });
+          qInp.addEventListener("change", () => scheduleRowAutoSave(pendingRows[idx], dateVal, 180));
+          line.appendChild(pInp);
+          line.appendChild(qInp);
+        } else {
+          const val = document.createElement("b");
+          val.textContent = `${formatCellNumber(q.producedQty)}/${formatCellNumber(q.plannedQty)}`;
+          line.appendChild(val);
+        }
+        stack.appendChild(line);
+      });
+      metrics.appendChild(stack);
     } else {
-      const pb = document.createElement("b");
-      pb.textContent = formatCellNumber(row.plannedQty);
-      const qb = document.createElement("b");
-      qb.className = "is-accent";
-      qb.textContent = formatCellNumber(row.producedQty);
-      plannedWrap.appendChild(pb);
-      producedWrap.appendChild(qb);
+      const plannedWrap = document.createElement("div");
+      const producedWrap = document.createElement("div");
+      plannedWrap.innerHTML = "<span>Planned</span>";
+      producedWrap.innerHTML = "<span>Produced</span>";
+      const code = phoneCodes[0] || "1";
+      const q = getShiftQty(row, code);
+      if (editable) {
+        plannedInput = document.createElement("input");
+        plannedInput.type = "number";
+        plannedInput.inputMode = "decimal";
+        plannedInput.step = "any";
+        plannedInput.min = "0";
+        plannedInput.className = "ti-input m-dpr-qty";
+        plannedInput.setAttribute("aria-label", "Planned quantity");
+        plannedInput.placeholder = "0";
+        plannedInput.value = q.plannedQty == null ? "" : String(q.plannedQty);
+        producedInput = document.createElement("input");
+        producedInput.type = "number";
+        producedInput.inputMode = "decimal";
+        producedInput.step = "any";
+        producedInput.min = "0";
+        producedInput.className = "ti-input m-dpr-qty";
+        producedInput.setAttribute("aria-label", "Produced quantity");
+        producedInput.placeholder = "0";
+        producedInput.value = q.producedQty == null ? "" : String(q.producedQty);
+        plannedWrap.appendChild(makeStepper(plannedInput, (d) => bumpQty("plannedQty", d)));
+        producedWrap.appendChild(makeStepper(producedInput, (d) => bumpQty("producedQty", d)));
+      } else {
+        const pb = document.createElement("b");
+        pb.textContent = formatCellNumber(q.plannedQty);
+        const qb = document.createElement("b");
+        qb.className = "is-accent";
+        qb.textContent = formatCellNumber(q.producedQty);
+        plannedWrap.appendChild(pb);
+        producedWrap.appendChild(qb);
+      }
+      metrics.appendChild(plannedWrap);
+      metrics.appendChild(producedWrap);
     }
-    metrics.appendChild(producedWrap);
-    metrics.appendChild(plannedWrap);
 
     const actions = document.createElement("div");
     actions.className = "m-tool-row__actions";
@@ -2481,25 +4022,30 @@ window.DprPage = (() => {
     }
 
     if (plannedInput) {
+      const code = phoneCodes[0] || "1";
       plannedInput.addEventListener("input", () => {
-        pendingRows[idx].plannedQty = plannedInput.value === "" ? null : Number(plannedInput.value);
+        setShiftQtyField(pendingRows[idx], code, "plannedQty", readNumInput(plannedInput));
         refreshMeter();
         updateKpiStrip();
         scheduleRefreshDerived(idx);
       });
       plannedInput.addEventListener("change", async () => {
-        pendingRows[idx].plannedQty = plannedInput.value === "" ? null : Number(plannedInput.value);
+        setShiftQtyField(pendingRows[idx], code, "plannedQty", readNumInput(plannedInput));
         await autoSaveReadyRow(idx, dateVal);
       });
     }
     if (producedInput) {
+      const code = phoneCodes[0] || "1";
       producedInput.addEventListener("input", () => {
-        pendingRows[idx].producedQty = producedInput.value === "" ? null : Number(producedInput.value);
+        setShiftQtyField(pendingRows[idx], code, "producedQty", readNumInput(producedInput));
         refreshMeter();
         syncBreakdownButton(article, pendingRows[idx]);
         updateKpiStrip();
       });
-      producedInput.addEventListener("change", () => scheduleRowAutoSave(pendingRows[idx], dateVal, 120));
+      producedInput.addEventListener("change", () => {
+        setShiftQtyField(pendingRows[idx], code, "producedQty", readNumInput(producedInput));
+        scheduleRowAutoSave(pendingRows[idx], dateVal, 120);
+      });
     }
     moreBtn.addEventListener("click", () => {
       const open = !article.classList.contains("is-open");
@@ -2539,7 +4085,9 @@ window.DprPage = (() => {
     const scroll = list.scrollTop;
     list.innerHTML = "";
     if (!indexed.length) {
-      list.innerHTML = '<div class="m-list-empty">No lines for this shift. Add a line or pick another shift.</div>';
+      list.innerHTML = editable
+        ? '<div class="m-list-empty">No lines for this shift. Add a line or pick another shift.</div>'
+        : '<div class="m-list-empty">No DPR rows.</div>';
       updateKpiStrip();
       return;
     }
@@ -2550,6 +4098,7 @@ window.DprPage = (() => {
   }
 
   function render() {
+    closeShiftQtyPopover();
     if (hubPhone()) {
       renderDprPhone();
       return;
@@ -2567,8 +4116,8 @@ window.DprPage = (() => {
     const editable = applyEditabilityForDate(dateVal);
     applyPendingSort();
     const allRows = [...pendingRows];
-    const colActions = editable ? 1 : 0;
-    const numCols = 18 + colActions;
+    // actions + shift stay in the DOM (may be visually hidden); colspan counts both.
+    const numCols = 21;
 
     tbody.innerHTML = "";
 
@@ -2606,9 +4155,39 @@ window.DprPage = (() => {
         machineCell.textContent = row.machineLabel || row.machineId || "—";
       }
 
+      const statusCell = document.createElement("td");
+      statusCell.dataset.colName = "machine_status";
+      if (editable) {
+        const sel = document.createElement("select");
+        sel.className = "ti-dpr-select dpr-select";
+        sel.dataset.field = "machineStatus";
+        fillMachineStatusSelect(sel, row.machineStatus);
+        sel.addEventListener("change", async () => {
+          pendingRows[idx].machineStatus = normalizeMachineStatus(sel.value);
+          await autoSaveReadyRow(idx, dateVal);
+        });
+        statusCell.appendChild(sel);
+      } else {
+        statusCell.textContent = formatMachineStatus(row.machineStatus) || "—";
+      }
+
+      const overtimeCell = document.createElement("td");
+      overtimeCell.dataset.colName = "overtime";
+      overtimeCell.appendChild(buildOvertimeCell(row, idx, dateVal, editable));
+
       const shiftCell = document.createElement("td");
       shiftCell.dataset.colName = "shift";
-      shiftCell.appendChild(buildShiftMultiControl(row, idx, dateVal, editable));
+      // Readonly / fullscreen only — edit mode binds shift to the toolbar filter.
+      const shiftCodes = rowShiftCodes(row);
+      if (!shiftCodes.length) {
+        shiftCell.textContent = "—";
+      } else {
+        const shiftPill = document.createElement("span");
+        shiftPill.className = "ti-dpr-ot-badge ti-dpr-shift-badge";
+        shiftPill.textContent = shiftCodes.map(shiftShortLabel).join("+");
+        shiftPill.title = shiftCodes.map(shiftOptionLabel).join(", ");
+        shiftCell.appendChild(shiftPill);
+      }
 
       const operatorCell = document.createElement("td");
       operatorCell.dataset.colName = "operator";
@@ -2733,48 +4312,9 @@ window.DprPage = (() => {
 
       const plannedCell = document.createElement("td");
       plannedCell.dataset.colName = "planned_qty";
-      if (editable) {
-        const inp = document.createElement("input");
-        inp.type = "number";
-        inp.step = "any";
-        inp.className = "ti-dpr-input-num dpr-input-num";
-        inp.value =
-          row.plannedQty === null || row.plannedQty === undefined ? "" : String(row.plannedQty);
-        inp.addEventListener("input", () => {
-          pendingRows[idx].plannedQty = inp.value === "" ? null : Number(inp.value);
-          const tr = inp.closest("tr");
-          const pcel = tr?.querySelector('[data-col-name="produced_pct"]');
-          if (pcel) {
-            pcel.textContent = formatProducedPercent(
-              pendingRows[idx].plannedQty,
-              pendingRows[idx].producedQty,
-            );
-          }
-          updateKpiStrip();
-          scheduleRefreshDerived(idx);
-        });
-        inp.addEventListener("change", async () => {
-          pendingRows[idx].plannedQty = inp.value === "" ? null : Number(inp.value);
-          await autoSaveReadyRow(idx, dateVal);
-        });
-        plannedCell.appendChild(inp);
-      } else {
-        plannedCell.textContent = formatCellNumber(row.plannedQty);
-      }
-
       const producedCell = document.createElement("td");
       producedCell.dataset.colName = "produced_qty";
-      if (editable) {
-        const inp = document.createElement("input");
-        inp.type = "number";
-        inp.step = "any";
-        inp.className = "ti-dpr-input-num dpr-input-num";
-        inp.value =
-          row.producedQty === null || row.producedQty === undefined ? "" : String(row.producedQty);
-        producedCell.appendChild(inp);
-      } else {
-        producedCell.textContent = formatCellNumber(row.producedQty);
-      }
+      fillPlannedProducedCells(plannedCell, producedCell, row, idx, dateVal, editable, tr);
 
       const pctCell = document.createElement("td");
       pctCell.dataset.colName = "produced_pct";
@@ -2783,26 +4323,12 @@ window.DprPage = (() => {
       if (Number.isFinite(initialPct)) {
         pctCell.classList.toggle("dpr-produced-pct-low", initialPct < 70);
         pctCell.classList.toggle("dpr-produced-pct-good", initialPct >= 70);
-      }
-      if (editable) {
-        const inpP = producedCell.querySelector("input");
-        if (inpP) {
-          inpP.addEventListener("input", () => {
-            pendingRows[idx].producedQty = inpP.value === "" ? null : Number(inpP.value);
-            pctCell.textContent = formatProducedPercent(
-              pendingRows[idx].plannedQty,
-              pendingRows[idx].producedQty,
-            );
-            const p = Number(pendingRows[idx].plannedQty);
-            const q = Number(pendingRows[idx].producedQty);
-            const calcPct = Number.isFinite(p) && p > 0 && Number.isFinite(q) ? (100 * q) / p : null;
-            pctCell.classList.toggle("dpr-produced-pct-low", Number.isFinite(calcPct) && calcPct < 70);
-            pctCell.classList.toggle("dpr-produced-pct-good", Number.isFinite(calcPct) && calcPct >= 70);
-            syncBreakdownButton(tr, pendingRows[idx]);
-            updateKpiStrip();
-          });
-          inpP.addEventListener("change", () => scheduleRowAutoSave(row, dateVal, 120));
-        }
+      } else {
+        const p = Number(row.plannedQty);
+        const q = Number(row.producedQty);
+        const calcPct = Number.isFinite(p) && p > 0 && Number.isFinite(q) ? (100 * q) / p : null;
+        pctCell.classList.toggle("dpr-produced-pct-low", Number.isFinite(calcPct) && calcPct < 70);
+        pctCell.classList.toggle("dpr-produced-pct-good", Number.isFinite(calcPct) && calcPct >= 70);
       }
 
       const remarksCell = document.createElement("td");
@@ -2851,8 +4377,13 @@ window.DprPage = (() => {
       }
 
       tr.appendChild(machineCell);
-      tr.appendChild(shiftCell);
+      tr.appendChild(statusCell);
+      tr.appendChild(overtimeCell);
       tr.appendChild(operatorCell);
+      // Always keep Shift in the DOM so edit→fullscreen does not lose cell/order.
+      // Edit mode hides it via dpr-layout-hidden in applyDprColumnLayout.
+      if (editable) shiftCell.classList.add("dpr-layout-hidden");
+      tr.appendChild(shiftCell);
       tr.appendChild(qrCell);
       tr.appendChild(partNoCell);
       tr.appendChild(partNameCell);
@@ -2879,7 +4410,7 @@ window.DprPage = (() => {
       td.className = "ti-dpr-empty";
       td.textContent = editable
         ? "No lines for this shift. Click Add line to create one."
-        : "No lines for this shift.";
+        : "No DPR rows.";
       tr.appendChild(td);
       tbody.appendChild(tr);
     }
@@ -2893,61 +4424,64 @@ window.DprPage = (() => {
 
   async function saveRow(index, dateVal, opts = {}) {
     const silent = !!opts.silent;
+    const skipRender = !!opts.skipRender;
     const row = pendingRows[index];
     if (!row) return;
     if (row._rowSaveLock) return row._rowSaveLock;
     if (!silent) setStatus("");
     const run = (async () => {
       try {
+        const code = isDprEditMode() ? activeEditShift() : shiftOf(row);
+        row.shiftCode = code;
+        row.shiftCodes = [code];
         normalizeRowShifts(row);
-        const codes = rowShiftCodes(row);
-        const prevMap = { ...(row.idByShift || {}) };
         const prevTool = row.toolNo;
-        const nextMap = {};
-        let primary = null;
-
-        // Upsert each selected shift. Never reuse deselected ids (avoids shift_code collisions).
-        for (const code of codes) {
-          const rid = prevMap[code] || null;
-          const payload = {
-            id: rid || null,
-            reviewDate: dateVal,
-            machineId: row.machineId || "",
-            shiftCode: code,
-            operatorId:
-              row.operatorId === null || row.operatorId === undefined ? null : row.operatorId,
-            partNo: row.partNo || "",
-            toolNo: row.toolNo || null,
-            plannedQty: row.plannedQty === null || row.plannedQty === undefined ? 0 : row.plannedQty,
-            producedQty:
-              row.producedQty === null || row.producedQty === undefined ? null : row.producedQty,
-            remarks: row.remarks || "",
-          };
-          const res = await Api.save(payload);
-          if (res.id) nextMap[code] = res.id;
-          if (!primary && res.row) primary = res.row;
-        }
-
-        // Delete DB rows for deselected shifts.
-        for (const [code, rid] of Object.entries(prevMap)) {
-          if (codes.includes(code) || !rid) continue;
-          try {
-            await Api.del(Number(rid));
-          } catch (delErr) {
-            const msg = String(delErr?.message || "");
-            if (!/not found/i.test(msg)) throw delErr;
-          }
-        }
-
-        const keepCodes = [...codes];
-        if (primary) {
-          Object.assign(row, primary);
+        const prevOtFrom = row.otFrom;
+        const prevOtTo = row.otTo;
+        const rid = row.idByShift?.[code] || row.id || null;
+        const q = getShiftQty(row, code);
+        const otOn = rowHasOt(row);
+        const otFromVal = otOn ? normalizeOtTimeInput(row.otFrom) : null;
+        const otToVal = otOn ? normalizeOtTimeInput(row.otTo) : null;
+        if (otOn && !assertOtFromBeforeTo(otFromVal, otToVal)) return false;
+        const payload = {
+          id: rid || null,
+          reviewDate: dateVal,
+          machineId: row.machineId || "",
+          shiftCode: code,
+          operatorId:
+            row.operatorId === null || row.operatorId === undefined ? null : row.operatorId,
+          partNo: row.partNo || "",
+          toolNo: row.toolNo || null,
+          plannedQty: q.plannedQty === null || q.plannedQty === undefined ? 0 : q.plannedQty,
+          producedQty:
+            q.producedQty === null || q.producedQty === undefined ? null : q.producedQty,
+          remarks: row.remarks || "",
+          machineStatus: normalizeMachineStatus(row.machineStatus),
+          otFlag: otOn ? "Y" : "N",
+          otFrom: otFromVal,
+          otTo: otToVal,
+        };
+        const res = await Api.save(payload);
+        if (res.row) {
+          Object.assign(row, res.row);
           if (!row.toolNo && prevTool) row.toolNo = prevTool;
+          // Keep local OT times if response omitted them (avoid wiping the other field).
+          if (otOn && prevOtFrom && !row.otFrom) row.otFrom = prevOtFrom;
+          if (otOn && prevOtTo && !row.otTo) row.otTo = prevOtTo;
+          upsertRawDprRow(res.row);
+        } else if (res.id) {
+          row.id = res.id;
         }
-        row.shiftCodes = keepCodes;
-        row.idByShift = nextMap;
-        row.shiftCode = keepCodes[0] || "1";
-        row.id = nextMap[row.shiftCode] || (primary && primary.id) || null;
+        row.shiftCode = code;
+        row.shiftCodes = [code];
+        row.idByShift = { [code]: row.id };
+        row.qtyByShift = {
+          [code]: {
+            plannedQty: row.plannedQty ?? q.plannedQty ?? null,
+            producedQty: row.producedQty ?? q.producedQty ?? null,
+          },
+        };
         normalizeRowShifts(row);
         suppressRealtimeReloadUntil = Date.now() + 1500;
         setStatus(silent ? "Auto-saved." : "Saved.");
@@ -2957,7 +4491,8 @@ window.DprPage = (() => {
         } catch (_) {
           /* keep prior summary */
         }
-        render();
+        if (skipRender) updateKpiStrip();
+        else render();
         return true;
       } catch (e) {
         console.error(e);
@@ -2972,7 +4507,7 @@ window.DprPage = (() => {
     return run;
   }
 
-  async function autoSaveReadyRow(index, dateVal) {
+  async function autoSaveReadyRow(index, dateVal, opts = {}) {
     const row = pendingRows[index];
     if (!row) return;
     const machineId = String(row.machineId || "").trim();
@@ -2984,7 +4519,7 @@ window.DprPage = (() => {
       planned !== "" &&
       Number.isFinite(Number(planned));
     if (!machineId || !partNo || !hasPlanned) return;
-    await saveRow(index, dateVal, { silent: true });
+    await saveRow(index, dateVal, { silent: true, skipRender: !!opts.skipRender });
   }
 
   function scheduleRowAutoSave(rowRef, dateVal, delayMs = 500) {
@@ -3098,15 +4633,23 @@ window.DprPage = (() => {
         }),
       ]);
       const savedRows = res.rows || [];
+      rawDprRows = savedRows;
       const editable = applyEditabilityForDate(dateVal);
       monthlyKpi = summaryRes;
       if (monthlyKpi && monthlyKpi.currentShift) currentShiftCode = String(monthlyKpi.currentShift);
       if (monthlyKpi && monthlyKpi.currentReviewDate) {
         currentReviewDate = String(monthlyKpi.currentReviewDate);
       }
+      if (editable) {
+        // Keep single-shift filter; prefer live current shift when set is stale/empty.
+        if (shiftFilterCodes.size !== 1) {
+          shiftFilterCodes = new Set([shiftOf({ shiftCode: currentShiftCode })]);
+        }
+      }
       pendingRows = editable
-        ? buildEditorRows(savedRows, seedShiftCode())
-        : mergeShiftSiblingRows(savedRows);
+        ? buildEditorRowsForShift(savedRows, seedShiftCode())
+        : explodeShiftSiblingRows(savedRows);
+      paintShiftFilter();
       render();
       setStatus("");
     } catch (e) {
@@ -3138,11 +4681,26 @@ window.DprPage = (() => {
       machines = opt.machines || [];
       operators = opt.operators || [];
       parts = opt.parts || [];
+      machineStatusOptions = Array.isArray(opt.machineStatuses)
+        ? opt.machineStatuses
+            .map((x) => ({
+              code: String(x?.code || x?.label || "").trim(),
+              label: String(x?.label || x?.code || "").trim(),
+            }))
+            .filter((x) => x.code)
+        : [];
       if (opt.shiftCode) currentShiftCode = String(opt.shiftCode);
       if (opt.reviewDate) {
         currentReviewDate = String(opt.reviewDate);
         dateInput.value = currentReviewDate;
       }
+      // Editors start on the live shift (Gen preferred by server on overlap).
+      if (window.DPR_EDIT_ALLOWED && !dprFullscreenMode) {
+        shiftFilterCodes = new Set([shiftOf({ shiftCode: currentShiftCode })]);
+      } else {
+        shiftFilterCodes = new Set(ALL_SHIFT_CODES);
+      }
+      paintShiftFilter();
       ensurePartDatalist();
     } catch (e) {
       console.error(e);
@@ -3152,6 +4710,9 @@ window.DprPage = (() => {
     dateInput.addEventListener("change", () => {
       lastVersionToken = null;
       applyEditabilityForDate(dateInput.value);
+      if (isDprEditMode()) {
+        shiftFilterCodes = new Set([shiftOf({ shiftCode: currentShiftCode })]);
+      }
       loadRows(dateInput.value, { skeleton: true });
       startDprPollingFallback(dateInput.value);
     });
@@ -3194,22 +4755,83 @@ window.DprPage = (() => {
     if (shiftFilterEl && shiftFilterEl.dataset.bound !== "1") {
       shiftFilterEl.dataset.bound = "1";
       paintShiftFilter();
-      shiftFilterEl.addEventListener("click", (e) => {
-        const btn = e.target.closest("[data-shift]");
-        if (!btn) return;
-        const code = btn.getAttribute("data-shift");
+      /** Readonly: delay single-click toggle so dblclick can isolate one shift. */
+      let shiftFilterClickTimer = null;
+      const SHIFT_FILTER_CLICK_MS = 280;
+
+      const applyReadonlyShiftFilter = async () => {
+        await applyShiftFilterChange({ skipFlush: true });
+      };
+
+      const toggleReadonlyShift = (code) => {
         if (code === "all") {
           shiftFilterCodes = new Set(ALL_SHIFT_CODES);
-        } else if (allShiftsSelected() || shiftFilterCodes.size === 0) {
-          shiftFilterCodes = new Set([code]);
-        } else if (shiftFilterCodes.has(code)) {
+          return;
+        }
+        if (!ALL_SHIFT_CODES.includes(code)) return;
+        if (shiftFilterCodes.has(code)) {
           shiftFilterCodes.delete(code);
           if (shiftFilterCodes.size === 0) shiftFilterCodes = new Set(ALL_SHIFT_CODES);
         } else {
           shiftFilterCodes.add(code);
           if (allShiftsSelected()) shiftFilterCodes = new Set(ALL_SHIFT_CODES);
         }
-        applyShiftFilterChange();
+      };
+
+      const isolateReadonlyShift = (code) => {
+        if (!ALL_SHIFT_CODES.includes(code)) return;
+        shiftFilterCodes = new Set([code]);
+      };
+
+      shiftFilterEl.addEventListener("click", (e) => {
+        const btn = e.target.closest("[data-shift]");
+        if (!btn) return;
+        const code = btn.getAttribute("data-shift");
+        const editMode = isDprEditMode();
+        const run = async () => {
+          if (editMode) {
+            if (code === "all") return;
+            if (!ALL_SHIFT_CODES.includes(code)) return;
+            if (shiftFilterCodes.has(code) && shiftFilterCodes.size === 1) return;
+            // Flush floor/bottleneck for the shift we are leaving, then switch.
+            await flushSnapshotBeforeViewChange();
+            shiftFilterCodes = new Set([code]);
+            await applyShiftFilterChange({ skipFlush: true });
+            return;
+          }
+          // Readonly All: immediate. Shift chips: wait for possible double-click.
+          if (code === "all") {
+            if (shiftFilterClickTimer) {
+              clearTimeout(shiftFilterClickTimer);
+              shiftFilterClickTimer = null;
+            }
+            toggleReadonlyShift("all");
+            await applyReadonlyShiftFilter();
+            return;
+          }
+          if (shiftFilterClickTimer) clearTimeout(shiftFilterClickTimer);
+          shiftFilterClickTimer = setTimeout(() => {
+            shiftFilterClickTimer = null;
+            toggleReadonlyShift(code);
+            applyReadonlyShiftFilter().catch((err) => console.error(err));
+          }, SHIFT_FILTER_CLICK_MS);
+        };
+        run().catch((err) => console.error(err));
+      });
+
+      shiftFilterEl.addEventListener("dblclick", (e) => {
+        if (isDprEditMode()) return;
+        const btn = e.target.closest("[data-shift]");
+        if (!btn) return;
+        const code = btn.getAttribute("data-shift");
+        if (code === "all" || !ALL_SHIFT_CODES.includes(code)) return;
+        e.preventDefault();
+        if (shiftFilterClickTimer) {
+          clearTimeout(shiftFilterClickTimer);
+          shiftFilterClickTimer = null;
+        }
+        isolateReadonlyShift(code);
+        applyReadonlyShiftFilter().catch((err) => console.error(err));
       });
     }
 
@@ -3287,9 +4909,10 @@ window.DprPage = (() => {
       dprFullscreenMode = document.body.classList.contains("dpr-fullscreen-mode");
       applyDprFullscreenState();
       fsBtn.addEventListener("click", () => {
-        dprFullscreenMode = !dprFullscreenMode;
-        applyDprFullscreenState();
-        render();
+        toggleDprFullscreen(!dprFullscreenMode).catch((err) => {
+          console.error(err);
+          setStatus(err?.message || "Could not switch fullscreen", true);
+        });
       });
     }
 
@@ -3318,9 +4941,7 @@ window.DprPage = (() => {
           return;
         }
         if (dprFullscreenMode) {
-          dprFullscreenMode = false;
-          applyDprFullscreenState();
-          render();
+          toggleDprFullscreen(false).catch((err) => console.error(err));
         }
       });
     }
@@ -3385,6 +5006,7 @@ window.DprPage = (() => {
               dprRowId: breakdownModalState.dprRowId,
               dprProducedQty: liveRow.producedQty,
               dprReviewDate: dateVal || null,
+              shiftCode: shiftOf(liveRow),
             });
             breakdownModalState = null;
             breakdownSubmitting = false;

@@ -460,7 +460,7 @@ window.WeighingPage = (() => {
       });
       sfEl.textContent = String(sum);
     }
-    function addReason() {
+    function addReason(prefill) {
       const row = document.createElement("div");
       row.className = "weigh-reason";
       const sel = document.createElement("select");
@@ -475,12 +475,15 @@ window.WeighingPage = (() => {
         opt.textContent = type.label || String(type.id);
         sel.appendChild(opt);
       });
+      if (prefill && prefill.rejectionTypeId != null) {
+        sel.value = String(prefill.rejectionTypeId);
+      }
       const qty = document.createElement("input");
       qty.name = "reasonQty";
       qty.type = "number";
       qty.min = "0";
       qty.step = "1";
-      qty.value = "0";
+      qty.value = prefill && prefill.quantity != null ? String(prefill.quantity) : "0";
       qty.setAttribute("aria-label", "Rejection quantity");
       qty.addEventListener("input", syncSf);
       const del = document.createElement("button");
@@ -494,8 +497,27 @@ window.WeighingPage = (() => {
       row.appendChild(qty);
       row.appendChild(del);
       reasonsEl.appendChild(row);
+      syncSf();
     }
-    form.querySelector("#weigh-add-reason").addEventListener("click", addReason);
+    form.querySelector("#weigh-add-reason").addEventListener("click", () => addReason());
+
+    const sfKg = form.querySelector("[name=sfRejectKg]");
+    const wasteNos = form.querySelector("[name=wastageNos]");
+    const wasteKg = form.querySelector("[name=wastageKg]");
+    const scrapQty = form.querySelector("[name=scrapQty]");
+    if (sfKg && card.sfRejectKg != null) sfKg.value = String(card.sfRejectKg);
+    if (wasteNos && card.wastageNos != null) wasteNos.value = String(card.wastageNos);
+    if (wasteKg && card.wastageKg != null) wasteKg.value = String(card.wastageKg);
+    if (scrapQty && card.scrapKg != null) scrapQty.value = String(card.scrapKg);
+    const draftReasons = payload.reasons || card.reasons || [];
+    draftReasons
+      .filter((r) => Number(r.quantity) > 0 && (r.rejectionTypeId || r.rejection_type_id))
+      .forEach((r) =>
+        addReason({
+          rejectionTypeId: r.rejectionTypeId || r.rejection_type_id,
+          quantity: r.quantity,
+        })
+      );
 
     form.addEventListener("submit", async (ev) => {
       ev.preventDefault();

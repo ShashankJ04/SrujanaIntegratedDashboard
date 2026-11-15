@@ -19,7 +19,11 @@ from . import rbac
 from .db import execute, fetch_all, fetch_one, get_cursor
 from .pm_api import _norm_tool_no
 from . import pm_store
-from .models import _dpr_active_tools_for_part
+from .models import (
+    _dpr_active_tools_for_part,
+    current_shift_context,
+    normalize_shift_code,
+)
 
 tool_breakdowns_bp = Blueprint("tool_breakdowns_bp", __name__, url_prefix="/api/tool-breakdowns")
 
@@ -507,9 +511,17 @@ def create_breakdown():
         except (TypeError, ValueError):
             return jsonify({"error": "Invalid dprProducedQty"}), 400
 
+    shift_code = "G"
+    payload_shift = str(payload.get("shiftCode") or "").strip()
+    if payload_shift:
+        try:
+            shift_code = normalize_shift_code(payload_shift, required=True)
+        except ValueError as e:
+            return jsonify({"error": str(e)}), 400
+
     if dpr_row_id is not None:
         dpr_row = fetch_one(
-            "SELECT id, produced_qty FROM dpr_daily_review WHERE id = %s",
+            "SELECT id, produced_qty, shift_code FROM dpr_daily_review WHERE id = %s",
             (dpr_row_id,),
         )
         if not dpr_row:
@@ -523,41 +535,86 @@ def create_breakdown():
                 "error": "Enter Produced Qty on the DPR line before raising a breakdown (0 is allowed).",
             }), 400
         dpr_produced_qty = float(dpr_row.get("produced_qty"))
+        try:
+            shift_code = normalize_shift_code(dpr_row.get("shift_code"), required=True)
+        except ValueError:
+            shift_code = current_shift_context()["shiftCode"]
+    elif not payload_shift:
+        shift_code = current_shift_context()["shiftCode"]
 
     user_login = str(g.current_user.get("login") or "")
+    insert_params = (
+        tool_no,
+        part_no,
+        part_name,
+        machine_id,
+        machine_name,
+        dpr_row_id,
+        shift_code,
+        dpr_review_date.isoformat() if dpr_review_date else None,
+        dpr_produced_qty,
+        issue,
+        tool_down,
+        priority,
+        operator_row.get("id"),
+        operator_row.get("ecno"),
+        operator_row.get("name"),
+        user_login,
+        user_login,
+    )
     try:
-        execute(
-            """
-            INSERT INTO tool_breakdowns
-                (tool_no, part_no, part_name, machine_id, machine_name,
-                 dpr_row_id, dpr_review_date, dpr_produced_qty, issue,
-                 tool_down, priority, operator_user_id, operator_login, operator_name,
-                 downtime_at, created_by, updated_by)
-            VALUES
-                (%s, %s, %s, %s, %s,
-                 %s, %s, %s, %s,
-                 %s, %s, %s, %s, %s,
-                 NOW(), %s, %s)
-            """,
-            (
-                tool_no,
-                part_no,
-                part_name,
-                machine_id,
-                machine_name,
-                dpr_row_id,
-                dpr_review_date.isoformat() if dpr_review_date else None,
-                dpr_produced_qty,
-                issue,
-                tool_down,
-                priority,
-                operator_row.get("id"),
-                operator_row.get("ecno"),
-                operator_row.get("name"),
-                user_login,
-                user_login,
-            ),
-        )
+        try:
+            execute(
+                """
+                INSERT INTO tool_breakdowns
+                    (tool_no, part_no, part_name, machine_id, machine_name,
+                     dpr_row_id, shift_code, dpr_review_date, dpr_produced_qty, issue,
+                     tool_down, priority, operator_user_id, operator_login, operator_name,
+                     downtime_at, created_by, updated_by)
+                VALUES
+                    (%s, %s, %s, %s, %s,
+                     %s, %s, %s, %s, %s,
+                     %s, %s, %s, %s, %s,
+                     NOW(), %s, %s)
+                """,
+                insert_params,
+            )
+        except Exception as col_exc:
+            # Pre-migration DBs without shift_code — insert without it.
+            if "shift_code" not in str(col_exc).lower():
+                raise
+            execute(
+                """
+                INSERT INTO tool_breakdowns
+                    (tool_no, part_no, part_name, machine_id, machine_name,
+                     dpr_row_id, dpr_review_date, dpr_produced_qty, issue,
+                     tool_down, priority, operator_user_id, operator_login, operator_name,
+                     downtime_at, created_by, updated_by)
+                VALUES
+                    (%s, %s, %s, %s, %s,
+                     %s, %s, %s, %s,
+                     %s, %s, %s, %s, %s,
+                     NOW(), %s, %s)
+                """,
+                (
+                    tool_no,
+                    part_no,
+                    part_name,
+                    machine_id,
+                    machine_name,
+                    dpr_row_id,
+                    dpr_review_date.isoformat() if dpr_review_date else None,
+                    dpr_produced_qty,
+                    issue,
+                    tool_down,
+                    priority,
+                    operator_row.get("id"),
+                    operator_row.get("ecno"),
+                    operator_row.get("name"),
+                    user_login,
+                    user_login,
+                ),
+            )
     except IntegrityError as exc:
         # 1062: unique open_tool_key — concurrent raise for the same open tool
         if getattr(exc, "args", [None])[0] == 1062:

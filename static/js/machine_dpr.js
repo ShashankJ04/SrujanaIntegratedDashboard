@@ -138,6 +138,9 @@ window.MachineDprPage = (() => {
   }
 
   let binCards = [];
+  let rejectionTypes = [];
+  let binSheetRow = null;
+  let binSheetRes = null;
   let operatorOptions = null;
   let partOptions = null;
   /** Filter shift: "" = All shifts. */
@@ -147,6 +150,8 @@ window.MachineDprPage = (() => {
   let shiftBootstrapped = false;
   /** Shifts selected in the add/edit part sheet. */
   let sheetShiftCodes = ["1"];
+  /** @type {Record<string, { plannedQty: number|null, producedQty: number|null }>} */
+  let sheetQtyDraft = {};
 
   const SHIFT_OPTIONS = [
     { code: "1", label: "1st", window: "6am–2pm" },
@@ -184,6 +189,59 @@ window.MachineDprPage = (() => {
     return [normalizeShiftCode(row?.shiftCode)];
   }
 
+  function emptyShiftQty() {
+    return { plannedQty: null, producedQty: null };
+  }
+
+  function ensureQtyByShift(row) {
+    if (!row) return {};
+    if (!row.qtyByShift || typeof row.qtyByShift !== "object") row.qtyByShift = {};
+    return row.qtyByShift;
+  }
+
+  function getShiftQty(row, code) {
+    const c = normalizeShiftCode(code);
+    const map = ensureQtyByShift(row);
+    if (!map[c]) map[c] = emptyShiftQty();
+    return map[c];
+  }
+
+  function syncRowQtyTotals(row) {
+    if (!row) return row;
+    ensureQtyByShift(row);
+    const codes = rowShiftCodes(row);
+    let plannedSum = 0;
+    let producedSum = 0;
+    let plannedAny = false;
+    let producedAny = false;
+    codes.forEach((code) => {
+      const q = getShiftQty(row, code);
+      if (q.plannedQty !== null && q.plannedQty !== undefined && q.plannedQty !== "") {
+        const n = Number(q.plannedQty);
+        if (Number.isFinite(n)) {
+          plannedSum += n;
+          plannedAny = true;
+        }
+      }
+      if (q.producedQty !== null && q.producedQty !== undefined && q.producedQty !== "") {
+        const n = Number(q.producedQty);
+        if (Number.isFinite(n)) {
+          producedSum += n;
+          producedAny = true;
+        }
+      }
+    });
+    row.plannedQty = plannedAny ? plannedSum : null;
+    row.producedQty = producedAny ? producedSum : null;
+    return row;
+  }
+
+  function setShiftQtyField(row, code, field, value) {
+    const q = getShiftQty(row, code);
+    q[field] = value;
+    syncRowQtyTotals(row);
+  }
+
   function normalizeRowShifts(row) {
     if (!row) return row;
     const codes = orderedShiftCodes(rowShiftCodes(row));
@@ -215,15 +273,37 @@ window.MachineDprPage = (() => {
     });
     row.idByShift = nextMap;
     row.id = row.idByShift[row.shiftCode] || row.idByShift[row.shiftCodes[0]] || row.id || null;
+    ensureQtyByShift(row);
+    row.shiftCodes.forEach((c) => getShiftQty(row, c));
+    syncRowQtyTotals(row);
     return row;
   }
 
-  /** One card per part — sibling shift rows become shiftCodes + idByShift. */
+  /** One card per part — sibling shift rows become shiftCodes + idByShift + qtyByShift. */
   function mergeShiftSiblingRows(rows) {
     const out = [];
     const map = new Map();
     (rows || []).forEach((raw) => {
-      const row = normalizeRowShifts({ ...raw, idByShift: { ...(raw.idByShift || {}) } });
+      const origCode = normalizeShiftCode(raw.shiftCode);
+      const qtyByShift = {};
+      Object.entries(raw.qtyByShift || {}).forEach(([code, q]) => {
+        if (!q || typeof q !== "object") return;
+        qtyByShift[normalizeShiftCode(code)] = {
+          plannedQty: q.plannedQty ?? null,
+          producedQty: q.producedQty ?? null,
+        };
+      });
+      if (!qtyByShift[origCode]) {
+        qtyByShift[origCode] = {
+          plannedQty: raw.plannedQty ?? null,
+          producedQty: raw.producedQty ?? null,
+        };
+      }
+      const row = normalizeRowShifts({
+        ...raw,
+        idByShift: { ...(raw.idByShift || {}) },
+        qtyByShift,
+      });
       const part = String(row.partNo || "").trim().toLowerCase();
       if (!part) {
         out.push(row);
@@ -242,12 +322,14 @@ window.MachineDprPage = (() => {
         if (id != null) base.idByShift[code] = id;
       });
       if (row.id != null) base.idByShift[normalizeShiftCode(row.shiftCode)] = row.id;
-      if ((base.plannedQty == null || base.plannedQty === "") && row.plannedQty != null) {
-        base.plannedQty = row.plannedQty;
-      }
-      if ((base.producedQty == null || base.producedQty === "") && row.producedQty != null) {
-        base.producedQty = row.producedQty;
-      }
+      ensureQtyByShift(base);
+      Object.entries(row.qtyByShift || {}).forEach(([code, q]) => {
+        if (!q || typeof q !== "object") return;
+        base.qtyByShift[normalizeShiftCode(code)] = {
+          plannedQty: q.plannedQty ?? null,
+          producedQty: q.producedQty ?? null,
+        };
+      });
       if (!base.operatorId && row.operatorId) {
         base.operatorId = row.operatorId;
         base.operatorLabel = row.operatorLabel || "";
@@ -295,8 +377,116 @@ window.MachineDprPage = (() => {
       set.delete(target);
     } else {
       set.add(target);
+      if (sheetQtyDraft && !sheetQtyDraft[target]) {
+        sheetQtyDraft[target] = emptyShiftQty();
+      }
     }
     sheetShiftCodes = orderedShiftCodes([...set]);
+  }
+
+  function readNumInput(inp) {
+    if (!inp) return null;
+    const raw = String(inp.value || "").trim();
+    if (raw === "") return null;
+    const n = Number(raw);
+    return Number.isFinite(n) ? n : null;
+  }
+
+  function ensureSheetQtyDraft() {
+    if (!sheetQtyDraft || typeof sheetQtyDraft !== "object") sheetQtyDraft = {};
+    orderedShiftCodes(sheetShiftCodes).forEach((c) => {
+      if (!sheetQtyDraft[c]) sheetQtyDraft[c] = emptyShiftQty();
+    });
+    return sheetQtyDraft;
+  }
+
+  function paintSheetShiftQty() {
+    const host = document.getElementById("mdpr-sheet-shift-qty");
+    const pair = document.getElementById("mdpr-sheet-qty-pair");
+    if (!host) return;
+    ensureSheetQtyDraft();
+    const codes = orderedShiftCodes(sheetShiftCodes);
+    host.replaceChildren();
+    host.hidden = false;
+
+    if (codes.length <= 1) {
+      host.hidden = true;
+      if (pair) pair.hidden = false;
+      const code = codes[0] || "1";
+      const q = sheetQtyDraft[code] || emptyShiftQty();
+      const pEl = document.getElementById("mdpr-sheet-planned");
+      const qEl = document.getElementById("mdpr-sheet-produced");
+      if (pEl) pEl.value = q.plannedQty == null ? "" : String(q.plannedQty);
+      if (qEl) qEl.value = q.producedQty == null ? "" : String(q.producedQty);
+      return;
+    }
+
+    if (pair) pair.hidden = true;
+    host.className = "ti-dpr-shift-qty-sheet is-multi mdpr-shift-qty-sheet";
+    const head = document.createElement("div");
+    head.className = "ti-dpr-shift-qty-sheet__head";
+    head.innerHTML = "<span></span><span>Planned</span><span>Produced</span>";
+    host.appendChild(head);
+    codes.forEach((code) => {
+      const q = sheetQtyDraft[code] || emptyShiftQty();
+      const line = document.createElement("div");
+      line.className = "ti-dpr-shift-qty-sheet__line";
+      const lab = document.createElement("span");
+      lab.className = "ti-dpr-shift-qty-lab";
+      lab.textContent = shiftShortLabel(code);
+      lab.title = shiftOptionLabel(code);
+      const pInp = document.createElement("input");
+      pInp.type = "number";
+      pInp.min = "0";
+      pInp.step = "any";
+      pInp.inputMode = "decimal";
+      pInp.dataset.shiftCode = code;
+      pInp.dataset.qtyField = "plannedQty";
+      pInp.setAttribute("aria-label", `${shiftShortLabel(code)} planned`);
+      pInp.value = q.plannedQty == null ? "" : String(q.plannedQty);
+      pInp.addEventListener("input", () => {
+        ensureSheetQtyDraft();
+        sheetQtyDraft[code].plannedQty = readNumInput(pInp);
+      });
+      const qInp = document.createElement("input");
+      qInp.type = "number";
+      qInp.min = "0";
+      qInp.step = "any";
+      qInp.inputMode = "decimal";
+      qInp.dataset.shiftCode = code;
+      qInp.dataset.qtyField = "producedQty";
+      qInp.setAttribute("aria-label", `${shiftShortLabel(code)} produced`);
+      qInp.value = q.producedQty == null ? "" : String(q.producedQty);
+      qInp.addEventListener("input", () => {
+        ensureSheetQtyDraft();
+        sheetQtyDraft[code].producedQty = readNumInput(qInp);
+      });
+      line.appendChild(lab);
+      line.appendChild(pInp);
+      line.appendChild(qInp);
+      host.appendChild(line);
+    });
+  }
+
+  function syncSheetQtyDraftFromDom() {
+    ensureSheetQtyDraft();
+    const codes = orderedShiftCodes(sheetShiftCodes);
+    if (codes.length <= 1) {
+      const code = codes[0] || "1";
+      sheetQtyDraft[code] = {
+        plannedQty: sheetQty("mdpr-sheet-planned"),
+        producedQty: sheetQty("mdpr-sheet-produced"),
+      };
+      return sheetQtyDraft;
+    }
+    const host = document.getElementById("mdpr-sheet-shift-qty");
+    host?.querySelectorAll("input[data-shift-code][data-qty-field]").forEach((inp) => {
+      const code = normalizeShiftCode(inp.getAttribute("data-shift-code"));
+      const field = inp.getAttribute("data-qty-field");
+      if (!sheetQtyDraft[code]) sheetQtyDraft[code] = emptyShiftQty();
+      sheetQtyDraft[code][field] = readNumInput(inp);
+    });
+    return sheetQtyDraft;
   }
 
   function sheetShiftSummary() {
@@ -362,8 +552,10 @@ window.MachineDprPage = (() => {
       opt.addEventListener("click", (ev) => {
         ev.preventDefault();
         ev.stopPropagation();
+        syncSheetQtyDraftFromDom();
         toggleSheetShift(s.code);
         paintSheetShifts();
+        paintSheetShiftQty();
       });
       menu.appendChild(opt);
     });
@@ -386,6 +578,10 @@ window.MachineDprPage = (() => {
 
   function canEdit(res) {
     return !!window.DPR_EDIT_ALLOWED && String(res.date || "") >= earliestEditableDate();
+  }
+
+  function canBin() {
+    return !!(window.MACHINE_BIN_ALLOWED || window.DPR_EDIT_ALLOWED);
   }
 
   function canStartBin(res) {
@@ -493,11 +689,69 @@ window.MachineDprPage = (() => {
     frame.src = `${url}${url.includes("?") ? "&" : "?"}t=${Date.now()}`;
   }
 
+  function lossNum(v) {
+    const n = Number(v);
+    return Number.isFinite(n) ? n : 0;
+  }
+
+  function binHasLosses(bin) {
+    if (!bin) return false;
+    if (
+      lossNum(bin.sfRejectNos) > 0 ||
+      lossNum(bin.sfRejectKg) > 0 ||
+      lossNum(bin.wastageNos) > 0 ||
+      lossNum(bin.wastageKg) > 0 ||
+      lossNum(bin.scrapKg) > 0
+    ) {
+      return true;
+    }
+    return (bin.reasons || []).some((r) => lossNum(r.quantity) > 0);
+  }
+
+  function appendBinLosses(parent, bin) {
+    if (!binHasLosses(bin)) return;
+    const box = document.createElement("div");
+    box.className = "mdpr-bin-losses";
+    const bits = [];
+    if (lossNum(bin.sfRejectNos) > 0 || lossNum(bin.sfRejectKg) > 0) {
+      bits.push(
+        `SF rej ${formatNum(bin.sfRejectNos)} nos / ${formatNum(bin.sfRejectKg)} kg`
+      );
+    }
+    if (lossNum(bin.wastageNos) > 0 || lossNum(bin.wastageKg) > 0) {
+      bits.push(
+        `Setup ${formatNum(bin.wastageNos)} nos / ${formatNum(bin.wastageKg)} kg`
+      );
+    }
+    if (lossNum(bin.scrapKg) > 0) {
+      bits.push(`Scrap ${formatNum(bin.scrapKg)} kg`);
+    }
+    if (bits.length) {
+      const line = document.createElement("p");
+      line.className = "mdpr-bin-losses-line";
+      line.textContent = bits.join(" · ");
+      box.appendChild(line);
+    }
+    const reasons = (bin.reasons || []).filter((r) => lossNum(r.quantity) > 0);
+    if (reasons.length) {
+      const chips = document.createElement("div");
+      chips.className = "mdpr-bin-chips";
+      reasons.forEach((r) => {
+        const chip = document.createElement("span");
+        chip.className = "mdpr-bin-chip";
+        chip.textContent = `${r.label || "Reason"} · ${formatNum(r.quantity)}`;
+        chips.appendChild(chip);
+      });
+      box.appendChild(chips);
+    }
+    parent.appendChild(box);
+  }
+
   function appendPartBins(card, row, res) {
     const mine = binCards.filter(
       (c) => String(c.partNo) === String(row.partNo || "") && c.status !== "void"
     );
-    const canAdd = !!window.DPR_EDIT_ALLOWED && canStartBin(res) && mine.length === 0;
+    const canAdd = canBin() && canStartBin(res) && mine.length === 0;
     const wrap = document.createElement("div");
     wrap.className = "mdpr-add-bin";
     if (canAdd) {
@@ -505,22 +759,31 @@ window.MachineDprPage = (() => {
       btn.type = "button";
       btn.className = "mdpr-save";
       btn.textContent = "Add to bin";
-      btn.addEventListener("click", () => addToBin(row, res));
+      btn.addEventListener("click", () => {
+        openBinSheet(row, res).catch((err) => setStatus(err.message || "Could not open", true));
+      });
       wrap.appendChild(btn);
     }
     mine.forEach((bin) => {
       const line = document.createElement("div");
       line.className = "mdpr-bin-line";
+      const copy = document.createElement("div");
+      copy.className = "mdpr-bin-line-copy";
       const label = document.createElement("span");
       label.textContent =
         bin.status === "posted"
           ? `${bin.lotNo || "Posted"} · ${formatNum(bin.producedQty)} nos`
           : "Waiting at the scale";
-      line.appendChild(label);
+      copy.appendChild(label);
+      appendBinLosses(copy, bin);
+      line.appendChild(copy);
       if (bin.qrToken) {
         const actions = document.createElement("div");
         actions.className = "mdpr-tag-actions";
-        actions.append(tagIcon("Bin tag", qrPath, () => window.open(binTagUrl(bin), "_blank", "noopener"), "qr"));
+        // Same-window navigation keeps PWA history (no splash / no quit-on-back).
+        actions.append(tagIcon("Bin tag", qrPath, () => {
+          window.location.assign(binTagUrl(bin));
+        }, "qr"));
         actions.append(tagIcon("Print tag", printPath, () => printBinTag(bin), "printer"));
         line.appendChild(actions);
       }
@@ -597,10 +860,15 @@ window.MachineDprPage = (() => {
     }
     setSheetHint("Loading tools…");
     try {
-      const planned = sheetQty("mdpr-sheet-planned");
+      syncSheetQtyDraftFromDom();
+      const planned = orderedShiftCodes(sheetShiftCodes).reduce((sum, code) => {
+        const q = sheetQtyDraft[code];
+        const n = q && q.plannedQty != null ? Number(q.plannedQty) : 0;
+        return sum + (Number.isFinite(n) ? n : 0);
+      }, 0);
       const data = await ApiClient.getDprDerived(
         partNo,
-        planned == null ? 0 : planned,
+        planned,
         sheetRes && sheetRes.date,
         document.getElementById("mdpr-sheet-tool").value
       );
@@ -622,14 +890,28 @@ window.MachineDprPage = (() => {
     sheetShiftCodes = row
       ? rowShiftCodes(normalizeRowShifts(row))
       : [defaultSheetShift()];
+    sheetQtyDraft = {};
+    if (row) {
+      normalizeRowShifts(row);
+      Object.entries(row.qtyByShift || {}).forEach(([code, q]) => {
+        sheetQtyDraft[normalizeShiftCode(code)] = {
+          plannedQty: q?.plannedQty ?? null,
+          producedQty: q?.producedQty ?? null,
+        };
+      });
+      sheetShiftCodes.forEach((c) => {
+        if (!sheetQtyDraft[c]) sheetQtyDraft[c] = emptyShiftQty();
+      });
+    } else {
+      sheetShiftCodes.forEach((c) => {
+        sheetQtyDraft[c] = emptyShiftQty();
+      });
+    }
     paintSheetShifts();
+    paintSheetShiftQty();
     const op = document.getElementById("mdpr-sheet-op");
     op.innerHTML = "";
     fillOperatorSelect(op, row || {});
-    document.getElementById("mdpr-sheet-planned").value =
-      row && row.plannedQty != null ? String(row.plannedQty) : "";
-    document.getElementById("mdpr-sheet-produced").value =
-      row && row.producedQty != null ? String(row.producedQty) : "";
     document.getElementById("mdpr-sheet-remarks").value = row ? row.remarks || "" : "";
     paintSheetTools(row && row.tools, row && row.toolNo);
     setSheetHint(row && row.partNo ? "" : "Choose a part to load tools.");
@@ -660,11 +942,10 @@ window.MachineDprPage = (() => {
       return;
     }
     const opRaw = document.getElementById("mdpr-sheet-op").value;
-    const fields = {
+    syncSheetQtyDraftFromDom();
+    const baseFields = {
       partNo,
       operatorId: opRaw ? Number(opRaw) : null,
-      plannedQty: sheetQty("mdpr-sheet-planned"),
-      producedQty: sheetQty("mdpr-sheet-produced"),
       remarks: document.getElementById("mdpr-sheet-remarks").value,
       toolNo: document.getElementById("mdpr-sheet-tool").value || null,
     };
@@ -683,6 +964,12 @@ window.MachineDprPage = (() => {
 
       for (const code of codes) {
         const rid = prevMap[code] || null;
+        const q = sheetQtyDraft[code] || emptyShiftQty();
+        const fields = {
+          ...baseFields,
+          plannedQty: q.plannedQty == null ? 0 : q.plannedQty,
+          producedQty: q.producedQty,
+        };
         if (rid) {
           await ApiClient.putMachineProduced(token, {
             reviewDate: sheetRes.date,
@@ -698,7 +985,6 @@ window.MachineDprPage = (() => {
             machineId: sheetRes.machineId,
             shiftCode: code,
             ...fields,
-            plannedQty: fields.plannedQty == null ? 0 : fields.plannedQty,
           });
         }
       }
@@ -722,13 +1008,155 @@ window.MachineDprPage = (() => {
     }
   }
 
-  async function addToBin(row, res) {
-    const operatorId = row.operatorId ? Number(row.operatorId) : 0;
+  function setBinSheetHint(text, isError) {
+    const el = document.getElementById("mdpr-bin-sheet-hint");
+    if (!el) return;
+    el.textContent = text || "";
+    el.style.color = isError ? "#b91c1c" : "";
+  }
+
+  function syncBinSf() {
+    const reasonsEl = document.getElementById("mdpr-bin-reasons");
+    const sfEl = document.getElementById("mdpr-bin-sf");
+    if (!reasonsEl || !sfEl) return;
+    let sum = 0;
+    reasonsEl.querySelectorAll("[name=reasonQty]").forEach((input) => {
+      sum += Number(input.value) || 0;
+    });
+    sfEl.textContent = String(sum);
+  }
+
+  function addBinReason(prefill) {
+    const reasonsEl = document.getElementById("mdpr-bin-reasons");
+    if (!reasonsEl) return;
+    const row = document.createElement("div");
+    row.className = "mdpr-reason-row";
+    const sel = document.createElement("select");
+    sel.name = "reasonType";
+    const blank = document.createElement("option");
+    blank.value = "";
+    blank.textContent = "Rejection type";
+    sel.appendChild(blank);
+    (rejectionTypes || []).forEach((type) => {
+      const opt = document.createElement("option");
+      opt.value = String(type.id);
+      opt.textContent = type.label || String(type.id);
+      sel.appendChild(opt);
+    });
+    if (prefill && prefill.rejectionTypeId != null) {
+      sel.value = String(prefill.rejectionTypeId);
+    }
+    const qty = document.createElement("input");
+    qty.name = "reasonQty";
+    qty.type = "number";
+    qty.min = "0";
+    qty.step = "1";
+    qty.value = prefill && prefill.quantity != null ? String(prefill.quantity) : "0";
+    qty.setAttribute("aria-label", "Rejection quantity");
+    qty.addEventListener("input", syncBinSf);
+    const del = document.createElement("button");
+    del.type = "button";
+    del.className = "mdpr-linkish";
+    del.textContent = "Remove";
+    del.addEventListener("click", () => {
+      row.remove();
+      syncBinSf();
+    });
+    row.append(sel, qty, del);
+    reasonsEl.appendChild(row);
+    syncBinSf();
+  }
+
+  function collectBinLosses() {
+    const reasons = [];
+    document.querySelectorAll("#mdpr-bin-reasons .mdpr-reason-row").forEach((row) => {
+      const rejectionTypeId = Number(row.querySelector("[name=reasonType]")?.value);
+      const quantity = Number(row.querySelector("[name=reasonQty]")?.value);
+      if (rejectionTypeId > 0 && quantity > 0) reasons.push({ rejectionTypeId, quantity });
+    });
+    return {
+      sfRejectKg: Number(document.getElementById("mdpr-bin-sf-kg")?.value || 0),
+      wastageNos: Number(document.getElementById("mdpr-bin-waste-nos")?.value || 0),
+      wastageKg: Number(document.getElementById("mdpr-bin-waste-kg")?.value || 0),
+      scrapQty: Number(document.getElementById("mdpr-bin-scrap")?.value || 0),
+      reasons,
+    };
+  }
+
+  async function openBinSheet(row, res) {
+    binSheetRow = row;
+    binSheetRes = res;
+    const meta = document.getElementById("mdpr-bin-sheet-meta");
+    if (meta) {
+      meta.textContent = `${row.partNo || ""}${row.partName ? ` · ${row.partName}` : ""}`;
+    }
+    const form = document.getElementById("mdpr-bin-sheet-form");
+    if (form) form.reset();
+    ["mdpr-bin-sf-kg", "mdpr-bin-waste-nos", "mdpr-bin-waste-kg", "mdpr-bin-scrap"].forEach(
+      (id) => {
+        const el = document.getElementById(id);
+        if (el) el.value = "0";
+      }
+    );
+    const reasonsEl = document.getElementById("mdpr-bin-reasons");
+    if (reasonsEl) reasonsEl.innerHTML = "";
+    syncBinSf();
+
+    const opWrap = document.getElementById("mdpr-bin-op-wrap");
+    const opSel = document.getElementById("mdpr-bin-op");
+    const needsOperator = !(row.operatorId && Number(row.operatorId) > 0);
+    if (opWrap && opSel) {
+      if (needsOperator) {
+        try {
+          await ensureEditLists();
+        } catch (err) {
+          setBinSheetHint(err.message || "Could not load operators", true);
+        }
+        opSel.innerHTML = "";
+        fillOperatorSelect(opSel, {});
+        opSel.required = true;
+        opWrap.hidden = false;
+        setBinSheetHint("Select an operator, then enter losses (optional).");
+      } else {
+        opSel.innerHTML = "";
+        opSel.required = false;
+        opWrap.hidden = true;
+        setBinSheetHint("Losses are optional. You can leave everything at 0.");
+      }
+    } else {
+      setBinSheetHint("Losses are optional. You can leave everything at 0.");
+    }
+    document.getElementById("mdpr-bin-sheet").hidden = false;
+    if (needsOperator && opSel) opSel.focus();
+  }
+
+  function closeBinSheet() {
+    const sheet = document.getElementById("mdpr-bin-sheet");
+    if (sheet) sheet.hidden = true;
+    binSheetRow = null;
+    binSheetRes = null;
+  }
+
+  async function confirmAddToBin() {
+    if (!binSheetRow || !binSheetRes) return;
+    const row = binSheetRow;
+    const res = binSheetRes;
+    const opWrap = document.getElementById("mdpr-bin-op-wrap");
+    const opSel = document.getElementById("mdpr-bin-op");
+    let operatorId = row.operatorId ? Number(row.operatorId) : 0;
+    if (opWrap && !opWrap.hidden && opSel) {
+      operatorId = Number(opSel.value) || 0;
+    }
     if (!operatorId) {
-      setStatus("Select this part's operator before adding to a bin", true);
+      setBinSheetHint("Select an operator.", true);
+      if (opSel) {
+        phoneShake(opSel);
+        opSel.focus();
+      }
       return;
     }
-    setStatus("Adding to bin…");
+    const losses = collectBinLosses();
+    setBinSheetHint("Adding to bin…");
     try {
       await ApiClient.postMachineBinCard(token, {
         productionDate: res.date,
@@ -741,12 +1169,14 @@ window.MachineDprPage = (() => {
             liveShiftCode
         ),
         machineQty: row.producedQty,
+        ...losses,
       });
+      closeBinSheet();
       await load();
       setStatus("Added to bin. Print the tag and drop it in.");
       phoneToast("Added to bin");
     } catch (e) {
-      setStatus(e.message || "Could not add to the bin", true);
+      setBinSheetHint(e.message || "Could not add to the bin", true);
     }
   }
 
@@ -906,6 +1336,14 @@ window.MachineDprPage = (() => {
       plannedValue.className = "mdpr-stat-value";
       plannedValue.textContent = formatNum(row.plannedQty);
       plannedBox.appendChild(plannedValue);
+      if (codes.length > 1) {
+        const pBreak = document.createElement("span");
+        pBreak.className = "mdpr-stat-note";
+        pBreak.textContent = codes
+          .map((c) => `${shiftShortLabel(c)} ${formatNum(getShiftQty(row, c).plannedQty)}`)
+          .join(" · ");
+        plannedBox.appendChild(pBreak);
+      }
 
       const producedBox = document.createElement("div");
       producedBox.className = "mdpr-stat-card mdpr-stat-card--produced";
@@ -919,7 +1357,12 @@ window.MachineDprPage = (() => {
       producedBox.appendChild(num);
       const note = document.createElement("span");
       note.className = "mdpr-stat-note";
-      note.textContent = "From posted bin cards";
+      note.textContent =
+        codes.length > 1
+          ? codes
+              .map((c) => `${shiftShortLabel(c)} ${formatNum(getShiftQty(row, c).producedQty)}`)
+              .join(" · ")
+          : "From posted bin cards";
       producedBox.appendChild(note);
 
       primaryMetrics.appendChild(plannedBox);
@@ -983,7 +1426,11 @@ window.MachineDprPage = (() => {
 
   function applyViewOnlyStatus(res) {
     if (!window.DPR_EDIT_ALLOWED) {
-      setStatus("");
+      if (canBin() && !canStartBin(res)) {
+        setStatus("Bins can be added on today’s date.");
+      } else {
+        setStatus("");
+      }
       return;
     }
     if (String(res.date || "") < earliestEditableDate()) {
@@ -1017,7 +1464,7 @@ window.MachineDprPage = (() => {
         }
       }
       if (res.currentReviewDate) liveReviewDate = String(res.currentReviewDate);
-      if (window.DPR_EDIT_ALLOWED && String(dateVal) >= earliestEditableDate()) {
+      if (canBin() && (window.DPR_EDIT_ALLOWED ? String(dateVal) >= earliestEditableDate() : canStartBin(res))) {
         try {
           await ensureEditLists();
         } catch (listErr) {
@@ -1028,9 +1475,11 @@ window.MachineDprPage = (() => {
       try {
         const bins = await ApiClient.getMachineBinCards(token, dateVal, shiftParam);
         binCards = (bins && bins.cards) || [];
+        rejectionTypes = (bins && bins.rejectionTypes) || [];
       } catch (binErr) {
         console.error(binErr);
         binCards = [];
+        rejectionTypes = [];
       }
       render(res);
       applyViewOnlyStatus(res);
@@ -1113,6 +1562,17 @@ window.MachineDprPage = (() => {
     });
     document.getElementById("mdpr-sheet-part")?.addEventListener("change", () => {
       loadSheetTools().catch((err) => setSheetHint(err.message || "Could not load tools.", true));
+    });
+    document.getElementById("mdpr-bin-sheet-close")?.addEventListener("click", closeBinSheet);
+    document.getElementById("mdpr-bin-sheet")?.addEventListener("click", (ev) => {
+      if (ev.target.id === "mdpr-bin-sheet") closeBinSheet();
+    });
+    document.getElementById("mdpr-bin-add-reason")?.addEventListener("click", () => addBinReason());
+    document.getElementById("mdpr-bin-sheet-form")?.addEventListener("submit", (ev) => {
+      ev.preventDefault();
+      confirmAddToBin().catch((err) =>
+        setBinSheetHint(err.message || "Could not add to the bin", true)
+      );
     });
   });
 

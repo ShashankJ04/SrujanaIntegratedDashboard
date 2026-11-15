@@ -12,13 +12,22 @@
         font-family: Arial, Helvetica, sans-serif;
         color-scheme: light;
       }
-      .print-bar { margin-bottom: 12px; }
+      .print-bar {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-bottom: 12px;
+      }
       .print-bar button {
         min-height: 44px;
         padding: 0 16px;
         font: inherit;
         font-weight: 700;
         cursor: pointer;
+      }
+      .print-bar .tag-back {
+        background: #fff;
+        border: 1px solid #ccc;
       }
       .tag {
         width: 420px;
@@ -82,6 +91,11 @@
           padding: max(12px, env(safe-area-inset-top)) 16px 12px;
           background: var(--canvas);
         }
+        .print-bar {
+          display: grid;
+          grid-template-columns: 1fr 1fr;
+          gap: 8px;
+        }
         .print-bar button {
           display: flex;
           align-items: center;
@@ -94,6 +108,11 @@
           background: var(--accent);
           color: var(--on-accent);
           font-size: 16px;
+        }
+        .print-bar .tag-back {
+          background: transparent;
+          border: 1px solid color-mix(in srgb, var(--ink) 22%, transparent);
+          color: var(--ink);
         }
         .print-bar .m-ico {
           display: inline-block;
@@ -117,6 +136,7 @@
   <body>
     {% include '_phone_icons.html' %}
     <div class="print-bar">
+      <button type="button" id="tag-back" class="tag-back"><svg class="m-ico" aria-hidden="true"><use href="#i-chevron-left"></use></svg>Back</button>
       <button type="button" onclick="window.print()"><svg class="m-ico" aria-hidden="true"><use href="#i-printer"></use></svg>Print</button>
     </div>
     {% for copy in copies %}
@@ -188,6 +208,16 @@
     {% endfor %}
     <script>
       (function () {
+        var back = document.getElementById("tag-back");
+        if (back) {
+          back.addEventListener("click", function () {
+            if (window.history.length > 1) {
+              window.history.back();
+              return;
+            }
+            window.location.assign("/app");
+          });
+        }
         var mq = window.matchMedia("screen and (max-width: 768px)");
         function fit() {
           var scale = mq.matches ? Math.min(1, (document.documentElement.clientWidth - 32) / 420) : 1;

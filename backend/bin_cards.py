@@ -128,6 +128,18 @@ def _ensure_bin_card_columns() -> None:
         execute(
             "ALTER TABLE dpr_bin_cards MODIFY shift_code CHAR(1) NOT NULL DEFAULT '1'"
         )
+    execute(
+        """
+        CREATE TABLE IF NOT EXISTS dpr_bin_card_reasons (
+            id INT NOT NULL AUTO_INCREMENT,
+            card_id INT NOT NULL,
+            rejection_type_id INT NOT NULL,
+            quantity DECIMAL(18, 4) NOT NULL,
+            PRIMARY KEY (id),
+            KEY idx_dpr_bin_reason_card (card_id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+        """
+    )
 
 
 def _iso_date(value: Any) -> str:
@@ -178,6 +190,121 @@ def _card_row(row: Dict[str, Any]) -> Dict[str, Any]:
         "lotNo": str(row.get("lot_no") or "") or None,
         "pdId": int(row["pd_id"]) if row.get("pd_id") else None,
         "createdAt": _iso_dt(row.get("created_at")),
+        "reasons": [],
+    }
+
+
+def _draft_reasons_for_cards(card_ids: Sequence[int]) -> Dict[int, List[Dict[str, Any]]]:
+    ids = [int(i) for i in card_ids if i]
+    if not ids:
+        return {}
+    placeholders = ", ".join(["%s"] * len(ids))
+    rows = fetch_all(
+        f"""
+        SELECT
+            r.card_id,
+            r.rejection_type_id AS rejection_type_id,
+            r.quantity AS quantity,
+            COALESCE(t.Rej_type, '') AS label
+        FROM dpr_bin_card_reasons r
+        LEFT JOIN rejectedtype t ON t.Rej_Id = r.rejection_type_id
+        WHERE r.card_id IN ({placeholders})
+        ORDER BY r.id
+        """,
+        tuple(ids),
+    )
+    out: Dict[int, List[Dict[str, Any]]] = {}
+    for row in rows:
+        cid = int(row["card_id"])
+        out.setdefault(cid, []).append(
+            {
+                "rejectionTypeId": int(row["rejection_type_id"]),
+                "quantity": _num(row.get("quantity")),
+                "label": str(row.get("label") or ""),
+            }
+        )
+    return out
+
+
+def _attach_draft_reasons(cards: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    pending_ids = [
+        int(c["id"])
+        for c in cards
+        if c.get("id") is not None and str(c.get("status") or "") == "pending"
+    ]
+    by_card = _draft_reasons_for_cards(pending_ids)
+    for card in cards:
+        if str(card.get("status") or "") == "pending":
+            card["reasons"] = by_card.get(int(card["id"]), [])
+        else:
+            card.setdefault("reasons", [])
+    return cards
+
+
+def _replace_draft_reasons(card_id: int, reasons: Sequence[Dict[str, Any]]) -> None:
+    execute("DELETE FROM dpr_bin_card_reasons WHERE card_id = %s", (int(card_id),))
+    for reason in reasons:
+        execute(
+            """
+            INSERT INTO dpr_bin_card_reasons (card_id, rejection_type_id, quantity)
+            VALUES (%s, %s, %s)
+            """,
+            (int(card_id), int(reason["rejectionTypeId"]), float(reason["quantity"])),
+        )
+
+
+def _parse_reasons_payload(reasons_raw: Any) -> List[Dict[str, Any]]:
+    if reasons_raw in (None, ""):
+        reasons_raw = []
+    if not isinstance(reasons_raw, list):
+        raise ValueError("Rejection reasons are invalid")
+    reasons: List[Dict[str, Any]] = []
+    for item in reasons_raw:
+        if not isinstance(item, dict):
+            raise ValueError("Rejection reasons are invalid")
+        try:
+            rej_type = int(item.get("rejectionTypeId") or 0)
+            rej_qty = float(item.get("quantity") or 0)
+        except (TypeError, ValueError):
+            raise ValueError("Rejection reasons are invalid")
+        if rej_qty <= 0 or rej_type <= 0:
+            continue
+        qty_nos = _whole_number(rej_qty, "rejection quantity")
+        if any(r["rejectionTypeId"] == rej_type for r in reasons):
+            raise ValueError("Each rejection type can be used once")
+        reasons.append({"rejectionTypeId": rej_type, "quantity": qty_nos})
+    return reasons
+
+
+def _parse_losses_payload(
+    payload: Dict[str, Any],
+    *,
+    default_zero: bool = False,
+) -> Dict[str, Any]:
+    """Validate loss fields + reasons. With default_zero, missing keys become 0."""
+
+    def field(key: str, label: str) -> float:
+        if default_zero and payload.get(key) in (None, ""):
+            return 0.0
+        return _require_nonneg(payload, key, label)
+
+    sf_kg = field("sfRejectKg", "shopfloor rejection (kg)")
+    waste_nos = _whole_number(field("wastageNos", "setup wastage (nos)"), "setup wastage (nos)")
+    waste_kg = field("wastageKg", "setup wastage (kg)")
+    scrap = field("scrapQty", "scrap (kg)")
+    if waste_nos == 0 and waste_kg > 0:
+        raise ValueError("Enter setup wastage pieces before the kg")
+    reasons = _parse_reasons_payload(payload.get("reasons"))
+    sf_nos = int(sum(r["quantity"] for r in reasons))
+    if sf_nos == 0 and sf_kg > 0:
+        raise ValueError("Add a rejection reason before the rejection kg")
+    return {
+        "sfRejectNos": sf_nos,
+        "sfRejectKg": sf_kg,
+        "wastageNos": waste_nos,
+        "wastageKg": waste_kg,
+        "scrapQty": scrap,
+        "reasons": reasons,
     }
 
 
@@ -219,7 +346,7 @@ def list_machine_bin_cards(
         params.append(normalize_shift_code(shift_code, required=True))
     sql += " ORDER BY b.id DESC"
     rows = fetch_all(sql, tuple(params))
-    return [_card_row(r) for r in rows]
+    return _attach_draft_reasons([_card_row(r) for r in rows])
 
 
 def list_pending_bin_cards(production_date: Optional[str] = None) -> List[Dict[str, Any]]:
@@ -241,7 +368,7 @@ def list_pending_bin_cards(production_date: Optional[str] = None) -> List[Dict[s
             ORDER BY b.production_date DESC, b.id DESC
             """
         )
-    return [_card_row(r) for r in rows]
+    return _attach_draft_reasons([_card_row(r) for r in rows])
 
 
 def list_posted_bin_cards(production_date: Optional[str] = None, limit: int = 40) -> List[Dict[str, Any]]:
@@ -303,6 +430,7 @@ def create_bin_card(
     machine_qty: Any,
     created_by: int,
     shift_code: Any = None,
+    losses: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     ensure_dpr_bin_cards_table()
     mid = str(machine_id or "").strip()
@@ -327,6 +455,7 @@ def create_bin_card(
             raise ValueError("Produced qty cannot be negative")
         if qty == 0:
             qty = None
+    draft = _parse_losses_payload(losses or {}, default_zero=True)
     already = fetch_one(
         """
         SELECT id FROM dpr_bin_cards
@@ -347,13 +476,19 @@ def create_bin_card(
     if part.lower() not in parts:
         raise ValueError("Select a part from the list")
 
+    known_types = {int(t["id"]) for t in _rejection_types()}
+    for reason in draft["reasons"]:
+        if reason["rejectionTypeId"] not in known_types:
+            raise ValueError("Rejection type is not valid")
+
     comp_id = _component_id_for_part(part)
     new_id = execute_insert(
         """
         INSERT INTO dpr_bin_cards
             (qr_token, production_date, machine_id, op_id, part_no, shift_code, comp_id,
-             machine_qty, status, created_by)
-        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, 'pending', %s)
+             machine_qty, status, created_by,
+             sf_reject_nos, sf_reject_kg, wastage_nos, wastage_kg, scrap_qty)
+        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, 'pending', %s, %s, %s, %s, %s, %s)
         """,
         (
             secrets.token_urlsafe(16),
@@ -365,12 +500,19 @@ def create_bin_card(
             comp_id,
             qty,
             int(created_by),
+            draft["sfRejectNos"],
+            draft["sfRejectKg"],
+            draft["wastageNos"],
+            draft["wastageKg"],
+            draft["scrapQty"],
         ),
     )
+    _replace_draft_reasons(int(new_id), draft["reasons"])
     row = fetch_one(_CARD_SELECT + " WHERE b.id = %s", (new_id,))
     if not row:
         raise RuntimeError("Bin card was not saved")
-    return _card_row(row)
+    card = _card_row(row)
+    return _attach_draft_reasons([card])[0]
 
 
 def _machine_plant(machine_id: str) -> Dict[str, Any]:
@@ -523,6 +665,10 @@ def _rejection_types() -> List[Dict[str, Any]]:
     ]
 
 
+def get_rejection_types() -> List[Dict[str, Any]]:
+    return _rejection_types()
+
+
 def _remaining_pieces(
     sm_id: int, comp_id: int, ps_id: int, tool_id: int, rm_id: int, heat_no: str
 ) -> float:
@@ -607,12 +753,14 @@ def get_bin_card_form(card_id: int) -> Dict[str, Any]:
                         ),
                     }
                 )
+    card = _attach_draft_reasons([card])[0]
     return {
         "card": card,
         "tools": tools,
         "heats": heats,
         "availability": availability,
         "rejectionTypes": _rejection_types(),
+        "reasons": card.get("reasons") or [],
         "scheduleError": schedule_error,
     }
 
@@ -721,14 +869,16 @@ def post_bin_card(
     if produced <= 0:
         raise ValueError("Qty must be greater than 0")
     weight = _require_nonneg(payload, "weightKg", "weight (kg)")
-    sf_kg = _require_nonneg(payload, "sfRejectKg", "shopfloor rejection (kg)")
-    waste_nos = _whole_number(
-        _require_nonneg(payload, "wastageNos", "setup wastage (nos)"), "setup wastage (nos)"
-    )
-    waste_kg = _require_nonneg(payload, "wastageKg", "setup wastage (kg)")
-    scrap = _require_nonneg(payload, "scrapQty", "scrap (kg)")
-    if waste_nos == 0 and waste_kg > 0:
-        raise ValueError("Enter setup wastage pieces before the kg")
+    losses = _parse_losses_payload(payload, default_zero=False)
+    sf_kg = losses["sfRejectKg"]
+    waste_nos = losses["wastageNos"]
+    waste_kg = losses["wastageKg"]
+    scrap = losses["scrapQty"]
+    reasons = losses["reasons"]
+    # Java updateProductionEntry sets SF reject pieces to the sum of the reason rows.
+    sf_nos = int(losses["sfRejectNos"])
+    if sf_nos > produced:
+        raise ValueError("Shopfloor rejection cannot exceed qty")
 
     heat_no = str(payload.get("heatNo") or "").strip()
     if not heat_no:
@@ -737,33 +887,6 @@ def post_bin_card(
         tool_id = int(payload.get("toolId"))
     except (TypeError, ValueError):
         raise ValueError("Select a tool")
-
-    reasons_raw = payload.get("reasons") or []
-    if not isinstance(reasons_raw, list):
-        raise ValueError("Rejection reasons are invalid")
-    reasons: List[Dict[str, Any]] = []
-    reason_sum = 0.0
-    for item in reasons_raw:
-        if not isinstance(item, dict):
-            raise ValueError("Rejection reasons are invalid")
-        try:
-            rej_type = int(item.get("rejectionTypeId") or 0)
-            rej_qty = float(item.get("quantity") or 0)
-        except (TypeError, ValueError):
-            raise ValueError("Rejection reasons are invalid")
-        if rej_qty <= 0 or rej_type <= 0:
-            continue
-        qty_nos = _whole_number(rej_qty, "rejection quantity")
-        if any(r["rejectionTypeId"] == rej_type for r in reasons):
-            raise ValueError("Each rejection type can be used once")
-        reasons.append({"rejectionTypeId": rej_type, "quantity": qty_nos})
-        reason_sum += qty_nos
-    # Java updateProductionEntry sets SF reject pieces to the sum of the reason rows.
-    sf_nos = int(reason_sum)
-    if sf_nos > produced:
-        raise ValueError("Shopfloor rejection cannot exceed qty")
-    if sf_nos == 0 and sf_kg > 0:
-        raise ValueError("Add a rejection reason before the rejection kg")
 
     with get_cursor() as cursor:
         cursor.execute(
@@ -959,6 +1082,11 @@ def post_bin_card(
                 """,
                 (pd_id, reason["quantity"], reason["rejectionTypeId"]),
             )
+
+        cursor.execute(
+            "DELETE FROM dpr_bin_card_reasons WHERE card_id = %s",
+            (int(card_id),),
+        )
 
         cursor.execute(
             """

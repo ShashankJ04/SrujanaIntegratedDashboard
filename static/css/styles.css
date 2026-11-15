@@ -1076,22 +1076,126 @@ body {
   transition: transform var(--transition), box-shadow var(--transition);
 }
 
-.login-trust {
-  margin: 1rem 0 0;
-  text-align: center;
-  font-size: 0.85rem;
-  line-height: 1.35;
-}
-.login-trust a {
-  color: #5ba4e6;
-  text-decoration: none;
-}
-.login-trust a:hover {
-  text-decoration: underline;
-}
 .login-btn:hover {
   transform: translateY(-1px);
   box-shadow: 0 8px 24px rgba(13, 106, 224, 0.3);
+}
+
+.login-scan-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  margin-top: 12px;
+  padding: 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(13, 106, 224, 0.35);
+  background: transparent;
+  color: #1a6fd4;
+  font-size: 0.92rem;
+  font-weight: 700;
+  font-family: inherit;
+  cursor: pointer;
+  transition: background var(--transition), border-color var(--transition);
+}
+
+.login-scan-btn:hover {
+  background: rgba(42, 142, 255, 0.08);
+  border-color: rgba(13, 106, 224, 0.55);
+}
+
+.login-scan-btn__ico {
+  width: 1.15rem;
+  height: 1.15rem;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.login-scan-status {
+  margin: 10px 0 0;
+  min-height: 1.2em;
+  text-align: center;
+  font-size: 0.85rem;
+  line-height: 1.35;
+  color: var(--text-secondary, #5a6a7a);
+}
+
+.login-scan-status.is-error {
+  color: #c0392b;
+}
+
+.login-cam[hidden] {
+  display: none;
+}
+
+.login-cam {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 18px;
+  background: rgba(14, 32, 57, 0.55);
+}
+
+.login-cam-card {
+  width: min(420px, 100%);
+  padding: 12px;
+  background: #fff;
+  border-radius: 14px;
+  box-shadow: 0 8px 28px rgba(8, 20, 40, 0.18);
+}
+
+#login-reader {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 3 / 4;
+  max-height: min(70vh, 420px);
+  overflow: hidden;
+  border-radius: 10px;
+  background: #0e2039;
+}
+
+#login-reader video,
+#login-reader canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100% !important;
+  height: 100% !important;
+  max-width: none !important;
+  object-fit: cover;
+  border-radius: 10px;
+}
+
+#login-reader__dashboard,
+#login-reader__scan_region,
+#login-reader__scan_region > img {
+  display: none !important;
+}
+
+.login-cam p {
+  margin: 10px 0;
+  text-align: center;
+  color: var(--text-secondary, #5a6a7a);
+  font-size: 0.9rem;
+}
+
+.login-cam button {
+  width: 100%;
+  min-height: 44px;
+  border: 1px solid rgba(0, 0, 0, 0.12);
+  border-radius: 8px;
+  background: #fff;
+  color: #1a2a3a;
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
 }
 
 /* Buffer inputs */
@@ -1613,6 +1717,23 @@ body.machine-dpr-body {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 10px;
+}
+
+.mdpr-shift-qty-sheet {
+  margin-top: 4px;
+}
+
+.mdpr-shift-qty-sheet .ti-dpr-shift-qty-sheet__line input,
+.mdpr-shift-qty-sheet input[type="number"] {
+  min-height: 42px;
+  width: 100%;
+  box-sizing: border-box;
+  border: 1px solid var(--border, #d0d5dd);
+  border-radius: 8px;
+  padding: 0 10px;
+  font: inherit;
+  background: var(--surface, #fff);
+  color: inherit;
 }
 
 .mdpr-sheet-body .mdpr-field {
@@ -2381,8 +2502,77 @@ body.machine-dpr-body {
 
 .mdpr-reason-row {
   display: grid;
-  grid-template-columns: 1fr 110px;
+  grid-template-columns: 1fr 90px auto;
   gap: 8px;
+  align-items: center;
+}
+
+.mdpr-bin-op-wrap {
+  margin-bottom: 4px;
+}
+
+.mdpr-bin-losses-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.mdpr-bin-losses-title {
+  margin: 0;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #2563eb;
+}
+
+.mdpr-bin-sf {
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: #334155;
+}
+
+.mdpr-bin-losses-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.mdpr-bin-line-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.mdpr-bin-losses {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.mdpr-bin-losses-line {
+  margin: 0;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: #64748b;
+}
+
+.mdpr-bin-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.mdpr-bin-chip {
+  display: inline-flex;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #e2e8f0;
+  color: #334155;
+  font-size: 0.75rem;
+  font-weight: 700;
 }
 
 .mdpr-reason-row select,

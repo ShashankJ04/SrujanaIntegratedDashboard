@@ -104,11 +104,12 @@ def generate_excel_response(
                 num = _numeric_value_for_excel(val)
                 if num is not None:
                     cell.value = num
-                    cell.number_format = (
-                        _EXCEL_RM_CONVAL_FORMAT
-                        if col.name == "rm_conval"
-                        else _EXCEL_NUMERIC_FORMAT
-                    )
+                    if col.name == "rm_conval":
+                        cell.number_format = _EXCEL_RM_CONVAL_FORMAT
+                    elif col.name == "qty_can_be_produced_nos":
+                        cell.number_format = "#,##0"
+                    else:
+                        cell.number_format = _EXCEL_NUMERIC_FORMAT
                 else:
                     cell.value = val
             else:
