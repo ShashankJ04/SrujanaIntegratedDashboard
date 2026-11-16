@@ -59,13 +59,24 @@
           <article class="ti-card ti-dpr-kpi-card ti-dpr-kpi-card--monthly">
             <div class="ti-dpr-kpi-card-head">
               <h3 class="ti-dpr-kpi-title">This month</h3>
-              <span class="ti-dpr-kpi-pct" id="dpr-kpi-monthly-produced-pct" title="Produced %">—</span>
             </div>
             <div class="ti-dpr-kpi-row ti-dpr-kpi-row--monthly">
               <div class="ti-dpr-kpi-stat"><span class="ti-dpr-kpi-label">Planned</span><span class="ti-dpr-kpi-value" id="dpr-kpi-monthly-planned">—</span></div>
               <div class="ti-dpr-kpi-stat"><span class="ti-dpr-kpi-label">Produced</span><span class="ti-dpr-kpi-value" id="dpr-kpi-monthly-produced">—</span></div>
-              <div class="ti-dpr-kpi-stat"><span class="ti-dpr-kpi-label">Actual</span><span class="ti-dpr-kpi-value" id="dpr-kpi-monthly-actual-produced">—</span></div>
-              <div class="ti-dpr-kpi-stat"><span class="ti-dpr-kpi-label">Excess</span><span class="ti-dpr-kpi-value" id="dpr-kpi-monthly-excess">—</span></div>
+              <div class="ti-dpr-kpi-stat">
+                <div class="ti-dpr-kpi-stat-head">
+                  <span class="ti-dpr-kpi-label">Actual</span>
+                  <span class="ti-dpr-kpi-pct" id="dpr-kpi-monthly-actual-pct" title="Actual % of planned">—</span>
+                </div>
+                <span class="ti-dpr-kpi-value" id="dpr-kpi-monthly-actual-produced">—</span>
+              </div>
+              <div class="ti-dpr-kpi-stat">
+                <div class="ti-dpr-kpi-stat-head">
+                  <span class="ti-dpr-kpi-label">Excess</span>
+                  <span class="ti-dpr-kpi-pct" id="dpr-kpi-monthly-excess-pct" title="Excess % of planned">—</span>
+                </div>
+                <span class="ti-dpr-kpi-value" id="dpr-kpi-monthly-excess">—</span>
+              </div>
             </div>
           </article>
           <article class="ti-card ti-dpr-kpi-card ti-dpr-kpi-card--yesterday">
@@ -180,10 +191,10 @@
       <select id="dprLineMachine" class="ti-input"></select>
       <label class="m-sheet__label" for="dprLineOperator">Operator</label>
       <select id="dprLineOperator" class="ti-input"></select>
-      <label class="m-sheet__label" for="dprLineMachineStatus">Machine status</label>
-      <select id="dprLineMachineStatus" class="ti-input" aria-label="Machine status">
-        <option value="">—</option>
-      </select>
+      <label class="m-sheet__label" for="dprLinePart">Part no</label>
+      <input id="dprLinePart" class="ti-input" type="text" list="dpr-parts-datalist" autocomplete="off" placeholder="Type part number" />
+      <p id="dprLinePartName" class="m-sheet__hint" hidden></p>
+      <div id="dprLineShiftQty" class="ti-dpr-shift-qty-sheet"></div>
       <label class="m-sheet__label" for="dprLineOt">
         <input id="dprLineOt" type="checkbox" /> Overtime (OT)
       </label>
@@ -194,13 +205,13 @@
           <div id="dprLineOtTo" class="ti-dpr-ot-time-host" aria-label="OT to"></div>
         </div>
       </div>
-      <label class="m-sheet__label" for="dprLinePart">Part no</label>
-      <input id="dprLinePart" class="ti-input" type="text" list="dpr-parts-datalist" autocomplete="off" placeholder="Type part number" />
-      <p id="dprLinePartName" class="m-sheet__hint" hidden></p>
       <label class="m-sheet__label" for="dprLineTool">Tool</label>
       <select id="dprLineTool" class="ti-input"></select>
       <p id="dprLineToolHint" class="m-sheet__hint">Choose a part to load tools.</p>
-      <div id="dprLineShiftQty" class="ti-dpr-shift-qty-sheet"></div>
+      <label class="m-sheet__label" for="dprLineMachineStatus">Machine status</label>
+      <select id="dprLineMachineStatus" class="ti-input" aria-label="Machine status">
+        <option value="">—</option>
+      </select>
       <label class="m-sheet__label" for="dprLineRemarks">Remarks</label>
       <input id="dprLineRemarks" class="ti-input" type="text" maxlength="200" placeholder="Optional notes" />
     </div>

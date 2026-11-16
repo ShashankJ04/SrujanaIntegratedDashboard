@@ -2918,9 +2918,9 @@ html[data-theme="dark"] .ti-dpr-shift-qty-pop .dpr-input-num {
   #section-bom {
     max-width: none;
     padding: 0 0 var(--m-phone-list-end);
-    overflow: visible;
-    height: auto;
-    max-height: none;
+    overflow: visible !important;
+    height: auto !important;
+    max-height: none !important;
   }
 
   #section-bom .ti-bom-shell {
@@ -2929,6 +2929,13 @@ html[data-theme="dark"] .ti-dpr-shift-qty-pop .dpr-input-num {
     gap: 8px;
     padding-left: 12px;
     padding-right: 12px;
+    /* Desktop shell is flex:1 + overflow:hidden for split panes; phone must
+       size to content or qty/results lists get clipped to 0 height. */
+    flex: none;
+    height: auto;
+    min-height: 0;
+    max-height: none;
+    overflow: visible;
   }
 
   #section-bom .ti-bom-chrome {
@@ -2943,6 +2950,11 @@ html[data-theme="dark"] .ti-dpr-shift-qty-pop .dpr-input-num {
 
   #section-bom .ti-bom-panel {
     order: 2;
+    flex: none;
+    height: auto;
+    min-height: 0;
+    max-height: none;
+    overflow: visible;
   }
 
   #section-bom .ti-bom-tabs {
@@ -3224,7 +3236,7 @@ html[data-theme="dark"] .ti-dpr-shift-qty-pop .dpr-input-num {
 
   #section-bom .m-bom-view-switch {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 3px;
     width: 100%;
     padding: 3px;
@@ -3236,16 +3248,17 @@ html[data-theme="dark"] .ti-dpr-shift-qty-pop .dpr-input-num {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 6px;
+    gap: 4px;
     min-width: 0;
     min-height: 32px;
-    padding: 4px 8px;
+    padding: 4px 6px;
     border: 0;
     border-radius: 8px;
     background: transparent;
     color: var(--m-muted);
-    font-size: 12px;
+    font-size: 11px;
     font-weight: 700;
+    line-height: 1.15;
     cursor: pointer;
   }
 
@@ -3441,6 +3454,16 @@ html[data-theme="dark"] .ti-dpr-shift-qty-pop .dpr-input-num {
     width: 100%;
     min-width: 0;
     min-height: 0;
+    flex: none;
+    height: auto;
+    max-height: none;
+    overflow: visible;
+  }
+
+  /* Unwrap desktop right-pane card so phone order/stacking still works after
+     RM Rollup introduced #bomResultsCol. */
+  #section-bom .ti-bom-results-col {
+    display: contents;
   }
 
   #section-bom #bomPanelCalc[data-phone-view="assemblies"] #bomResultsWrap {
@@ -3449,12 +3472,31 @@ html[data-theme="dark"] .ti-dpr-shift-qty-pop .dpr-input-num {
 
   #section-bom #bomPanelCalc[data-phone-view="parts"] #bomInputs,
   #section-bom #bomPanelCalc[data-phone-view="parts"] #bomEmpty,
-  #section-bom #bomPanelCalc[data-phone-view="parts"] #bomPhoneTotal {
+  #section-bom #bomPanelCalc[data-phone-view="parts"] #bomPhoneTotal,
+  #section-bom #bomPanelCalc[data-phone-view="rm"] #bomInputs,
+  #section-bom #bomPanelCalc[data-phone-view="rm"] #bomEmpty,
+  #section-bom #bomPanelCalc[data-phone-view="rm"] #bomPhoneTotal {
     display: none !important;
   }
 
-  #section-bom #bomPanelCalc[data-phone-view="parts"] #bomResultsWrap:not([hidden]) {
+  #section-bom #bomPanelCalc[data-phone-view="parts"] #bomResultsWrap:not([hidden]),
+  #section-bom #bomPanelCalc[data-phone-view="rm"] #bomResultsWrap:not([hidden]) {
     display: flex !important;
+  }
+
+  /* Child parts tab: hide RM list. RM rollup tab: hide child-part cards. */
+  #section-bom #bomPanelCalc[data-phone-view="parts"] #bomPhoneRmRollup {
+    display: none !important;
+  }
+
+  #section-bom #bomPanelCalc[data-phone-view="rm"] #bomPhoneResults {
+    display: none !important;
+  }
+
+  #section-bom #bomPanelCalc[data-phone-view="rm"] #bomPhoneRmRollup.m-phone-only:not([hidden]) {
+    margin-top: 0;
+    padding-top: 0;
+    border-top: 0;
   }
 
   #section-bom #bomInputs { order: 1; }
@@ -3469,6 +3511,10 @@ html[data-theme="dark"] .ti-dpr-shift-qty-pop .dpr-input-num {
     width: 100%;
     min-width: 0;
     max-width: 100%;
+    flex: none;
+    height: auto;
+    min-height: 0;
+    max-height: none;
   }
 
   #section-bom .ti-bom-pane-title {
@@ -4696,6 +4742,15 @@ html[data-theme="dark"] .ti-dpr-shift-qty-pop .dpr-input-num {
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+
+  #section-dpr .ti-dpr-kpi-stat-head .ti-dpr-kpi-pct {
+    max-width: none;
+    min-height: 26px;
+    padding: 0 10px;
+    font-size: 13px;
+    line-height: 26px;
+    background: color-mix(in srgb, var(--m-ink) 12%, var(--m-canvas));
   }
 
   #section-dpr .ti-dpr-kpi-pct.dpr-kpi-value--pct-low,

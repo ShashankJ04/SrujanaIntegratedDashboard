@@ -1929,7 +1929,15 @@ window.DprPage = (() => {
       setText("dpr-kpi-monthly-produced", qtyFmt(monthlyKpi.monthlyProduced));
       setText("dpr-kpi-monthly-actual-produced", qtyFmt(monthlyKpi.monthlyActualProduced));
       setText("dpr-kpi-monthly-excess", qtyFmt(monthlyKpi.monthlyExcessProduction));
-      setKpiProducedPctEl("dpr-kpi-monthly-produced-pct", monthlyKpi.monthlyProducedPct, { round: true });
+      const monthlyPlanned = Number(monthlyKpi.monthlyPlanned) || 0;
+      const monthlyActual = Number(monthlyKpi.monthlyActualProduced) || 0;
+      const monthlyExcess = Number(monthlyKpi.monthlyExcessProduction) || 0;
+      const monthlyActualPct =
+        monthlyPlanned > 0 ? (100 * monthlyActual) / monthlyPlanned : null;
+      const monthlyExcessPct =
+        monthlyPlanned > 0 ? (100 * monthlyExcess) / monthlyPlanned : null;
+      setText("dpr-kpi-monthly-actual-pct", formatPercentValue(monthlyActualPct, { round: true }));
+      setText("dpr-kpi-monthly-excess-pct", formatPercentValue(monthlyExcessPct, { round: true }));
       if (hubPhone()) {
         const monthlyEls = [
           ["dpr-kpi-monthly-planned", monthlyKpi.monthlyPlanned],
@@ -1992,7 +2000,8 @@ window.DprPage = (() => {
       setText("dpr-kpi-monthly-produced", "—");
       setText("dpr-kpi-monthly-actual-produced", "—");
       setText("dpr-kpi-monthly-excess", "—");
-      setKpiProducedPctEl("dpr-kpi-monthly-produced-pct", null);
+      setText("dpr-kpi-monthly-actual-pct", "—");
+      setText("dpr-kpi-monthly-excess-pct", "—");
       setSnapshotValue("dpr-operators-read", "—");
       setSnapshotValue("dpr-machines-read", "—");
       setSnapshotValue("dpr-parts-read", "—");
@@ -2958,12 +2967,14 @@ window.DprPage = (() => {
 
     if (!otTimePopDocBound) {
       otTimePopDocBound = true;
-      document.addEventListener("mousedown", (ev) => {
+      const outsideOtPop = (ev) => {
         if (!otTimePop) return;
         if (otTimePop.contains(ev.target)) return;
         if (ev.target.closest?.(".ti-dpr-ot-time-trigger")) return;
         closeOtTimePopover();
-      });
+      };
+      // pointerdown covers mobile taps; mousedown alone can miss touch UIs.
+      document.addEventListener("pointerdown", outsideOtPop, true);
       document.addEventListener("keydown", (ev) => {
         if (ev.key === "Escape") closeOtTimePopover();
       });
@@ -3058,11 +3069,14 @@ window.DprPage = (() => {
       rows.map((r) => String(r.machineId || "").trim()).filter(Boolean)
     );
     const combined = [...rows];
-    machines.forEach((m) => {
-      const mid = String(m.id || "").trim();
-      if (!mid || covered.has(mid)) return;
-      combined.push(blankEditorRow(mid, m.label || mid, code));
-    });
+    // Phone edit: skip empty per-machine seed rows — they clutter the card list.
+    if (!hubPhone()) {
+      machines.forEach((m) => {
+        const mid = String(m.id || "").trim();
+        if (!mid || covered.has(mid)) return;
+        combined.push(blankEditorRow(mid, m.label || mid, code));
+      });
+    }
     const labelById = new Map(machines.map((m) => [String(m.id || ""), String(m.label || m.id || "")]));
     combined.sort((a, b) => {
       const al = String(a.machineLabel || labelById.get(String(a.machineId || "")) || a.machineId || "")

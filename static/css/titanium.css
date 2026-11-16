@@ -3746,6 +3746,31 @@ a.ti-monitor-metric-stack-link:focus-visible {
   min-width: 0;
 }
 
+.ti-dpr-kpi-stat-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+}
+
+.ti-dpr-kpi-stat-head .ti-dpr-kpi-label {
+  margin: 0;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.ti-dpr-kpi-stat-head .ti-dpr-kpi-pct {
+  font-size: 13px;
+  font-weight: 800;
+  padding: 3px 10px;
+  line-height: 1.25;
+  letter-spacing: 0.01em;
+  color: var(--ti-text-bright);
+  background: color-mix(in srgb, var(--ti-surface-2) 70%, var(--ti-text-bright) 8%);
+  border-color: color-mix(in srgb, var(--ti-border) 70%, var(--ti-text-bright) 18%);
+}
+
 .ti-dpr-kpi-row--monthly .ti-dpr-kpi-label {
   white-space: nowrap;
   overflow: hidden;
@@ -4352,7 +4377,8 @@ a.ti-monitor-metric-stack-link:focus-visible {
 
 .ti-dpr-ot-time-pop {
   position: fixed;
-  z-index: 1450;
+  /* Above mobile .m-sheet (10020) so OT picker works in the line editor */
+  z-index: 10050;
   width: 212px;
   padding: 8px;
   border-radius: 12px;

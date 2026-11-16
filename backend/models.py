@@ -3078,42 +3078,6 @@ def ensure_dpr_snapshot_shift() -> None:
         )
 
 
-def ensure_tool_breakdowns_shift_code() -> None:
-    """Persist shift on tool downs for per-shift Floor KPI (legacy → Gen)."""
-    row = fetch_one(
-        """
-        SELECT COUNT(*) AS c
-        FROM information_schema.COLUMNS
-        WHERE TABLE_SCHEMA = DATABASE()
-          AND TABLE_NAME = 'tool_breakdowns'
-          AND COLUMN_NAME = 'shift_code'
-        """
-    )
-    if not row or int(row.get("c") or 0) == 0:
-        execute(
-            "ALTER TABLE tool_breakdowns "
-            "ADD COLUMN shift_code CHAR(1) NULL AFTER dpr_row_id"
-        )
-    # Backfill from linked DPR row when possible.
-    try:
-        execute(
-            """
-            UPDATE tool_breakdowns t
-            INNER JOIN dpr_daily_review d ON d.id = t.dpr_row_id
-            SET t.shift_code = d.shift_code
-            WHERE (t.shift_code IS NULL OR t.shift_code = '')
-              AND d.shift_code IS NOT NULL
-              AND d.shift_code <> ''
-            """
-        )
-    except Exception:
-        pass
-    execute(
-        "UPDATE tool_breakdowns "
-        "SET shift_code = 'G' WHERE shift_code IS NULL OR shift_code = ''"
-    )
-
-
 def ensure_dpr_tool_no_column() -> None:
     """Add tool_no to dpr_daily_review so selected tool survives reload/save."""
     row = fetch_one(
@@ -3935,14 +3899,13 @@ def _empty_snapshots_by_shift() -> Dict[str, Dict[str, Any]]:
 
 
 def _tool_breakdowns_by_shift(review_date: str) -> Dict[str, int]:
-    """Open tool downs for the day, bucketed by shift (DPR row → stored → time)."""
+    """Open tool downs for the day, bucketed by linked DPR shift (else downtime time)."""
     packed = {code: 0 for code in DPR_SHIFT_CODES}
     try:
         rows = fetch_all(
             """
             SELECT
                 t.downtime_at,
-                t.shift_code AS tb_shift,
                 d.shift_code AS dpr_shift
             FROM tool_breakdowns t
             LEFT JOIN dpr_daily_review d ON d.id = t.dpr_row_id
@@ -3955,13 +3918,9 @@ def _tool_breakdowns_by_shift(review_date: str) -> Dict[str, int]:
         return packed
 
     for row in rows or []:
-        code = ""
         raw_dpr = str(row.get("dpr_shift") or "").strip().upper()
-        raw_tb = str(row.get("tb_shift") or "").strip().upper()
         if raw_dpr in DPR_SHIFT_CODES:
             code = raw_dpr
-        elif raw_tb in DPR_SHIFT_CODES:
-            code = raw_tb
         else:
             dt = row.get("downtime_at")
             if isinstance(dt, datetime):

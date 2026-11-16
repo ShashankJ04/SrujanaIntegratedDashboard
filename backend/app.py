@@ -137,17 +137,6 @@ def create_app() -> Flask:
         )
 
     try:
-        from .models import ensure_tool_breakdowns_shift_code
-
-        ensure_tool_breakdowns_shift_code()
-    except Exception as exc:
-        import logging
-
-        logging.getLogger(__name__).warning(
-            "Tool breakdowns shift_code migration skipped: %s", exc
-        )
-
-    try:
         from .bin_cards import ensure_dpr_bin_cards_table
 
         ensure_dpr_bin_cards_table()

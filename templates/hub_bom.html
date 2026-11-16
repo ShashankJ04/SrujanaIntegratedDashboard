@@ -108,6 +108,11 @@
           Child parts
           <span class="m-bom-view-switch__count" id="bomViewPartsCount" hidden>0</span>
         </button>
+        <button type="button" class="m-bom-view-switch__btn" id="bomViewRm"
+          role="tab" aria-selected="false" data-bom-view="rm" disabled>
+          RM rollup
+          <span class="m-bom-view-switch__count" id="bomViewRmCount" hidden>0</span>
+        </button>
       </div>
     </div>
 
@@ -988,7 +993,8 @@
     display: grid;
     grid-template-columns: minmax(220px, 280px) minmax(0, 1fr);
     gap: 14px;
-    min-height: min(62vh, 640px);
+    flex: 1;
+    min-height: 0;
     align-items: stretch;
   }
 
@@ -1118,6 +1124,14 @@
   .ti-bom-sets-form[hidden],
   #bomSetLinesBlock[hidden] {
     display: none;
+  }
+
+  #bomSetLinesBlock {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    flex: 1;
+    min-height: 0;
   }
 
   .ti-bom-sets-detail {
@@ -1316,6 +1330,47 @@
     .ti-bom-set-card-bar > .ti-bom-set-suggest {
       flex-basis: 100%;
       max-width: none;
+    }
+  }
+
+  /* Phone: section styles inject after mobile-shell.css, so restate flow/scroll
+     here or Child parts stays clipped by overflow:hidden + height:100% cards. */
+  @media (max-width: 768px) {
+    #section-bom {
+      overflow: visible !important;
+      height: auto !important;
+      max-height: none !important;
+      min-height: 0 !important;
+    }
+
+    .ti-bom-shell,
+    .ti-bom-panel,
+    .ti-bom-workspace {
+      flex: none !important;
+      height: auto !important;
+      max-height: none !important;
+      min-height: 0 !important;
+      overflow: visible !important;
+    }
+
+    .ti-bom-results-col {
+      display: contents;
+      min-height: 0 !important;
+      height: auto !important;
+      overflow: visible !important;
+    }
+
+    #bomInputs,
+    #bomResultsWrap,
+    #bomEmpty,
+    .ti-bom-inputs,
+    .ti-bom-table-wrap,
+    .ti-bom-table-wrap--results {
+      flex: none !important;
+      height: auto !important;
+      max-height: none !important;
+      min-height: 0 !important;
+      overflow: visible !important;
     }
   }
 
@@ -1756,16 +1811,24 @@
 
     let _phoneBomView = 'assemblies';
     let _phonePartsCount = 0;
+    let _phoneRmCount = 0;
+
+    function normalizePhoneBomView(view) {
+      if (view === 'parts' || view === 'rm') return view;
+      return 'assemblies';
+    }
 
     function setPhoneBomView(view, opts) {
-      const next = view === 'parts' ? 'parts' : 'assemblies';
+      let next = normalizePhoneBomView(view);
       const force = !!(opts && opts.force);
-      if (next === 'parts' && !_phonePartsCount && !force) return;
+      if (next === 'parts' && !_phonePartsCount && !force) next = 'assemblies';
+      if (next === 'rm' && !_phoneRmCount && !force) next = 'assemblies';
       _phoneBomView = next;
       const panel = document.getElementById('bomPanelCalc');
       if (panel) panel.dataset.phoneView = _phoneBomView;
       const assembliesBtn = document.getElementById('bomViewAssemblies');
       const partsBtn = document.getElementById('bomViewParts');
+      const rmBtn = document.getElementById('bomViewRm');
       if (assembliesBtn) {
         assembliesBtn.classList.toggle('is-active', _phoneBomView === 'assemblies');
         assembliesBtn.setAttribute('aria-selected', _phoneBomView === 'assemblies' ? 'true' : 'false');
@@ -1773,6 +1836,10 @@
       if (partsBtn) {
         partsBtn.classList.toggle('is-active', _phoneBomView === 'parts');
         partsBtn.setAttribute('aria-selected', _phoneBomView === 'parts' ? 'true' : 'false');
+      }
+      if (rmBtn) {
+        rmBtn.classList.toggle('is-active', _phoneBomView === 'rm');
+        rmBtn.setAttribute('aria-selected', _phoneBomView === 'rm' ? 'true' : 'false');
       }
       const phoneTotal = document.getElementById('bomPhoneTotal');
       if (phoneTotal) {
@@ -1795,6 +1862,22 @@
         countEl.hidden = _phonePartsCount <= 0;
       }
       if (_phonePartsCount <= 0 && _phoneBomView === 'parts') {
+        setPhoneBomView('assemblies');
+      } else {
+        setPhoneBomView(_phoneBomView);
+      }
+    }
+
+    function syncPhoneRmTab(count) {
+      _phoneRmCount = Math.max(0, Number(count) || 0);
+      const rmBtn = document.getElementById('bomViewRm');
+      const countEl = document.getElementById('bomViewRmCount');
+      if (rmBtn) rmBtn.disabled = _phoneRmCount <= 0;
+      if (countEl) {
+        countEl.textContent = String(_phoneRmCount);
+        countEl.hidden = _phoneRmCount <= 0;
+      }
+      if (_phoneRmCount <= 0 && _phoneBomView === 'rm') {
         setPhoneBomView('assemblies');
       } else {
         setPhoneBomView(_phoneBomView);
@@ -1845,6 +1928,7 @@
         const rmMeta = document.getElementById('bomRmRollupMeta');
         if (rmMeta) rmMeta.textContent = '';
         syncPhonePartsTab(0);
+        syncPhoneRmTab(0);
       }
       if (exportBtn) exportBtn.disabled = !visible || !_lastBomLines.length;
       setPhoneBomView(_phoneBomView);
@@ -2276,10 +2360,6 @@
           phone.hidden = true;
         } else {
           phone.hidden = false;
-          const title = document.createElement('div');
-          title.className = 'm-bom-rm-rollup__title';
-          title.textContent = 'RM Rollup';
-          phone.appendChild(title);
           rows.forEach((row) => {
             const item = document.createElement('div');
             item.className = 'm-bom-rm-rollup__row';
@@ -2295,6 +2375,7 @@
           });
         }
       }
+      syncPhoneRmTab(rows.length);
     }
 
     function renderResults(res) {

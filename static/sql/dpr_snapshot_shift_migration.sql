@@ -17,18 +17,3 @@ ALTER TABLE dpr_daily_snapshot
 -- Else drop unique(review_date) and:
 ALTER TABLE dpr_daily_snapshot
   ADD UNIQUE KEY uq_dpr_snapshot_date_shift (review_date, shift_code);
-
--- Tool downs: persist shift for Floor KPI (backfill Gen when unknown).
-ALTER TABLE tool_breakdowns
-  ADD COLUMN shift_code CHAR(1) NULL AFTER dpr_row_id;
-
-UPDATE tool_breakdowns t
-  INNER JOIN dpr_daily_review d ON d.id = t.dpr_row_id
-  SET t.shift_code = d.shift_code
-  WHERE (t.shift_code IS NULL OR t.shift_code = '')
-    AND d.shift_code IS NOT NULL
-    AND d.shift_code <> '';
-
-UPDATE tool_breakdowns
-  SET shift_code = 'G'
-  WHERE shift_code IS NULL OR shift_code = '';
