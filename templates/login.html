@@ -15,7 +15,7 @@
       rel="stylesheet"
       href="{{ url_for('static', filename='css/styles.css', v='corp-v5') }}"
     />
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/mobile-shell.css', v='plan-phone-35') }}" />
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/mobile-shell.css', v='plan-phone-59') }}" />
     {% include '_phone_skin.html' %}
   </head>
   <body class="login-body">
@@ -105,5 +105,26 @@
     <script src="{{ url_for('static', filename='js/html5-qrcode.min.js', v='1') }}"></script>
     <script src="{{ url_for('static', filename='js/login-scan.js', v='3') }}"></script>
     {% endif %}
+    <script>
+      (function () {
+        var next = {{ (next_url or '')|tojson }};
+        function goApp() {
+          var dest = "/app";
+          if (next && next.charAt(0) === "/" && next.charAt(1) !== "/") dest = next;
+          window.location.replace(dest);
+        }
+        function probe() {
+          fetch("/api/auth/session", { credentials: "same-origin", cache: "no-store" })
+            .then(function (r) {
+              if (r.ok) goApp();
+            })
+            .catch(function () {});
+        }
+        probe();
+        window.addEventListener("pageshow", function (e) {
+          if (e.persisted) probe();
+        });
+      })();
+    </script>
   </body>
 </html>

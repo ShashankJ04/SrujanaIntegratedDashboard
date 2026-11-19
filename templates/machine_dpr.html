@@ -6,14 +6,14 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
     {% include '_pwa_head.html' %}
     <link
-      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=PT+Sans:ital,wght@0,400;0,700;1,400&family=Spline+Sans+Mono:wght@500;600;700&family=Titillium+Web:wght@400;600;700&display=swap"
       rel="stylesheet"
     />
     <link
       rel="stylesheet"
-      href="{{ url_for('static', filename='css/styles.css', v='corp-v24') }}"
+      href="{{ url_for('static', filename='css/styles.css', v='corp-v27') }}"
     />
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/mobile-shell.css', v='plan-phone-40') }}" />
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/mobile-shell.css', v='plan-phone-79') }}" />
     {% include '_phone_skin.html' %}
   </head>
   <body class="machine-dpr-body">
@@ -63,51 +63,85 @@
     </main>
     <div id="mdpr-sheet" class="mdpr-sheet" hidden>
       <div class="mdpr-sheet-card" role="dialog" aria-modal="true" aria-labelledby="mdpr-sheet-title">
+        <div class="mdpr-sheet-grab" aria-hidden="true"></div>
         <div class="mdpr-sheet-head">
-          <h2 id="mdpr-sheet-title">Edit part</h2>
+          <div class="mdpr-sheet-head-copy">
+            <h2 id="mdpr-sheet-title">Edit part</h2>
+            <p id="mdpr-sheet-hint" class="mdpr-bin-note"></p>
+          </div>
           <button type="button" id="mdpr-sheet-close">Close</button>
         </div>
-        <p id="mdpr-sheet-hint" class="mdpr-bin-note"></p>
-        <div class="mdpr-sheet-body">
-          <label class="mdpr-field" for="mdpr-sheet-part">Part no
-            <input id="mdpr-sheet-part" list="mdpr-parts" autocomplete="off" placeholder="Part number" />
-          </label>
-          <p id="mdpr-sheet-name" class="mdpr-sheet-name" hidden></p>
-          <div class="mdpr-field">
-            <span id="mdpr-sheet-shifts-label">Shift</span>
-            <div id="mdpr-sheet-shifts" class="mdpr-shift-dd" aria-labelledby="mdpr-sheet-shifts-label"></div>
-          </div>
-          <label class="mdpr-field" for="mdpr-sheet-op">Operator
-            <select id="mdpr-sheet-op"></select>
-          </label>
-          <div id="mdpr-sheet-qty-pair" class="mdpr-sheet-pair">
-            <label class="mdpr-field" for="mdpr-sheet-planned">Planned
-              <input id="mdpr-sheet-planned" type="number" min="0" step="any" inputmode="decimal" />
+        <div class="mdpr-sheet-scroll">
+          <div class="mdpr-sheet-body">
+            <label class="mdpr-field mdpr-field--part" for="mdpr-sheet-part">
+              <span class="mdpr-field-head">
+                <span>Part no</span>
+                <span id="mdpr-sheet-name" class="mdpr-sheet-name" hidden></span>
+              </span>
+              <input id="mdpr-sheet-part" list="mdpr-parts" autocomplete="off" placeholder="Part number" />
             </label>
-            <label class="mdpr-field" for="mdpr-sheet-produced">Produced
-              <input id="mdpr-sheet-produced" type="number" min="0" step="any" inputmode="decimal" />
+            <div class="mdpr-sheet-meta">
+              <label class="mdpr-field" for="mdpr-sheet-shift">Shift
+                <select id="mdpr-sheet-shift"></select>
+              </label>
+              <label class="mdpr-field" for="mdpr-sheet-op">Operator
+                <select id="mdpr-sheet-op"></select>
+              </label>
+            </div>
+            <div id="mdpr-sheet-qty-pair" class="mdpr-sheet-pair">
+              <label class="mdpr-field" for="mdpr-sheet-planned">Planned
+                <input id="mdpr-sheet-planned" type="number" min="0" step="any" inputmode="decimal" />
+              </label>
+              <label class="mdpr-field" for="mdpr-sheet-produced">Produced
+                <input id="mdpr-sheet-produced" type="number" min="0" step="any" inputmode="decimal" />
+              </label>
+            </div>
+            <div id="mdpr-sheet-shift-qty" class="ti-dpr-shift-qty-sheet mdpr-shift-qty-sheet" hidden></div>
+            <label class="mdpr-field" for="mdpr-sheet-tool">Tool
+              <select id="mdpr-sheet-tool"></select>
+            </label>
+            <label class="mdpr-field" for="mdpr-sheet-remarks">Remarks
+              <input id="mdpr-sheet-remarks" maxlength="200" placeholder="Optional notes" />
             </label>
           </div>
-          <div id="mdpr-sheet-shift-qty" class="ti-dpr-shift-qty-sheet mdpr-shift-qty-sheet" hidden></div>
-          <label class="mdpr-field" for="mdpr-sheet-tool">Tool
-            <select id="mdpr-sheet-tool"></select>
-          </label>
-          <label class="mdpr-field" for="mdpr-sheet-remarks">Remarks
-            <input id="mdpr-sheet-remarks" maxlength="200" placeholder="Optional notes" />
-          </label>
-          <button type="button" id="mdpr-sheet-save" class="mdpr-save">Save</button>
         </div>
+        <footer class="mdpr-sheet-foot">
+          <button type="button" id="mdpr-sheet-save" class="mdpr-save">
+            <svg class="m-ico mdpr-save-ico" aria-hidden="true"><use href="#i-save"></use></svg>
+            <span>Save</span>
+          </button>
+        </footer>
       </div>
     </div>
     <div id="mdpr-bin-sheet" class="mdpr-sheet" hidden>
       <div class="mdpr-sheet-card" role="dialog" aria-modal="true" aria-labelledby="mdpr-bin-sheet-title">
+        <div class="mdpr-sheet-grab" aria-hidden="true"></div>
         <div class="mdpr-sheet-head">
-          <h2 id="mdpr-bin-sheet-title">Add to bin</h2>
+          <div class="mdpr-sheet-head-copy">
+            <h2 id="mdpr-bin-sheet-title">Add to bin</h2>
+            <p id="mdpr-bin-sheet-hint" class="mdpr-bin-note"></p>
+          </div>
           <button type="button" id="mdpr-bin-sheet-close">Close</button>
         </div>
-        <p id="mdpr-bin-sheet-hint" class="mdpr-bin-note"></p>
-        <p id="mdpr-bin-sheet-meta" class="mdpr-bin-meta"></p>
-        <form id="mdpr-bin-sheet-form" class="mdpr-sheet-body mdpr-weigh-form">
+        <form id="mdpr-bin-sheet-form" class="mdpr-sheet-scroll mdpr-weigh-form">
+          <div class="mdpr-bin-banner">
+            <span class="mdpr-bin-banner-ico" aria-hidden="true">
+              <svg class="m-ico" aria-hidden="true"><use href="#i-package"></use></svg>
+            </span>
+            <p id="mdpr-bin-sheet-meta" class="mdpr-bin-meta"></p>
+          </div>
+          <div id="mdpr-bin-ot" class="mdpr-bin-ot" hidden>
+            <p class="mdpr-bin-ot__title">Overtime line</p>
+            <p class="mdpr-bin-ot__note">Enter the OT window.</p>
+            <div class="mdpr-bin-ot__times ti-dpr-ot-timing--sheet">
+              <label class="mdpr-field">From
+                <div id="mdpr-bin-ot-from" class="ti-dpr-ot-time-host" aria-label="OT from"></div>
+              </label>
+              <label class="mdpr-field">To
+                <div id="mdpr-bin-ot-to" class="ti-dpr-ot-time-host" aria-label="OT to"></div>
+              </label>
+            </div>
+          </div>
           <div id="mdpr-bin-op-wrap" class="mdpr-bin-op-wrap" hidden>
             <label class="mdpr-field" for="mdpr-bin-op">Operator
               <select id="mdpr-bin-op" required></select>
@@ -129,12 +163,17 @@
             <label class="mdpr-field" for="mdpr-bin-waste-kg">Setup wastage (kg)
               <input id="mdpr-bin-waste-kg" name="wastageKg" type="number" min="0" step="0.001" value="0" inputmode="decimal" />
             </label>
-            <label class="mdpr-field" for="mdpr-bin-scrap">Scrap (kg)
+            <label class="mdpr-field mdpr-field--scrap" for="mdpr-bin-scrap">Scrap (kg)
               <input id="mdpr-bin-scrap" name="scrapQty" type="number" min="0" step="0.001" value="0" inputmode="decimal" />
             </label>
           </div>
-          <button type="submit" id="mdpr-bin-sheet-save" class="mdpr-save">Add to bin</button>
         </form>
+        <footer class="mdpr-sheet-foot">
+          <button type="submit" form="mdpr-bin-sheet-form" id="mdpr-bin-sheet-save" class="mdpr-save">
+            <svg class="m-ico mdpr-save-ico" aria-hidden="true"><use href="#i-plus"></use></svg>
+            <span>Add to bin</span>
+          </button>
+        </footer>
       </div>
     </div>
 
@@ -146,7 +185,8 @@
       window.DPR_POLL_INTERVAL_MS = {{ dpr_poll_interval_ms|tojson }};
     </script>
     <script src="{{ url_for('static', filename='js/api.js', v='6') }}"></script>
-    <script src="{{ url_for('static', filename='js/phone-ui.js', v='phone-ui-11') }}"></script>
-    <script src="{{ url_for('static', filename='js/machine_dpr.js', v='24') }}"></script>
+    <script src="{{ url_for('static', filename='js/phone-ui.js', v='phone-ui-22') }}"></script>
+    <script src="{{ url_for('static', filename='js/dpr_ot_time.js', v='1') }}"></script>
+    <script src="{{ url_for('static', filename='js/machine_dpr.js', v='30') }}"></script>
   </body>
 </html>

@@ -83,6 +83,13 @@ def resolve_comp_id(part_number: str, cursor: Any = None) -> int:
     return int(row["comp_id"])
 
 
+def _norm_supplier_id(value: Any) -> int:
+    try:
+        return max(0, int(value or 0))
+    except (TypeError, ValueError):
+        return 0
+
+
 def fetch_lot_inventory(
     comp_id: int,
     plant_id: int = LW_ERP_PLANT_ID,
@@ -174,19 +181,334 @@ def fetch_lot_inventory_plants(
     ]
 
 
+def _fetch_eligible_lot_buckets(
+    comp_id: int,
+    plant_id: int,
+    cursor: Any = None,
+    *,
+    next_stages: Optional[Sequence[int]] = None,
+) -> List[Dict[str, Any]]:
+    """Eligible lots only (no untagged O): bifurcate I−O by supplier bucket."""
+    stages = tuple(next_stages or LW_FG_NEXT_STAGES)
+    stage_placeholders = ", ".join(["%s"] * len(stages))
+    sql = f"""
+        SELECT
+            ct.CT_LOT_DC AS lot_no,
+            CASE
+                WHEN ct.CT_MOVEMENT = 'I' THEN
+                    COALESCE(NULLIF(om.CM_SUPPLIERID, 0), COALESCE(ct.CT_SUPPID, 0), 0)
+                ELSE
+                    COALESCE(ct.CT_SUPPID, 0)
+            END AS supplier_id,
+            COALESCE(SUM(
+                CASE
+                    WHEN ct.CT_MOVEMENT = 'I' THEN ct.CT_QTY
+                    WHEN ct.CT_MOVEMENT = 'O' THEN -ct.CT_QTY
+                END
+            ), 0) AS qty
+        FROM comp_transaction ct
+        LEFT JOIN comp_inwarddetails cd
+            ON cd.CD_ID = ct.CT_CDID AND ct.CT_CDID > 0
+        LEFT JOIN comp_inwardmaster om
+            ON om.CM_ID = cd.CD_CMID
+        WHERE ct.CT_COMPID = %s
+          AND ct.CT_PLANTID = %s
+          AND ct.CT_NEXTSTAGE IN ({stage_placeholders})
+          AND ct.CT_LOT_DC IS NOT NULL
+          AND TRIM(ct.CT_LOT_DC) <> ''
+          AND ct.CT_LOT_DC NOT IN (
+            SELECT DISTINCT o.CT_LOT_DC
+            FROM comp_transaction o
+            WHERE o.CT_COMPID = %s
+              AND o.CT_PLANTID = %s
+              AND o.CT_NEXTSTAGE IN ({stage_placeholders})
+              AND o.CT_MOVEMENT = 'O'
+              AND COALESCE(o.CT_SUPPID, 0) = 0
+              AND o.CT_LOT_DC IS NOT NULL
+              AND TRIM(o.CT_LOT_DC) <> ''
+          )
+        GROUP BY ct.CT_LOT_DC, supplier_id
+        HAVING qty > 0
+        ORDER BY ct.CT_LOT_DC, supplier_id
+    """
+    params: Tuple[Any, ...] = (
+        comp_id,
+        plant_id,
+        *stages,
+        comp_id,
+        plant_id,
+        *stages,
+    )
+    if cursor is not None:
+        cursor.execute(sql, params)
+        rows = cursor.fetchall() or []
+    else:
+        rows = fetch_all(sql, params)
+    out: List[Dict[str, Any]] = []
+    for r in rows:
+        lot_no = str(r.get("lot_no") or "").strip()
+        if not lot_no:
+            continue
+        out.append(
+            {
+                "lotNo": lot_no,
+                "availableQty": int(float(r.get("qty") or 0)),
+                "supplierId": _norm_supplier_id(r.get("supplier_id")),
+            }
+        )
+    return out
+
+
+def _fetch_eligible_lot_buckets_plants(
+    comp_id: int,
+    plant_ids: Sequence[int],
+    cursor: Any = None,
+    *,
+    next_stages: Optional[Sequence[int]] = None,
+) -> List[Dict[str, Any]]:
+    plants = tuple(int(p) for p in plant_ids if p is not None)
+    if not plants:
+        return []
+    stages = tuple(next_stages or LW_FG_NEXT_STAGES)
+    plant_placeholders = ", ".join(["%s"] * len(plants))
+    stage_placeholders = ", ".join(["%s"] * len(stages))
+    sql = f"""
+        SELECT
+            ct.CT_LOT_DC AS lot_no,
+            ct.CT_PLANTID AS plant_id,
+            CASE
+                WHEN ct.CT_MOVEMENT = 'I' THEN
+                    COALESCE(NULLIF(om.CM_SUPPLIERID, 0), COALESCE(ct.CT_SUPPID, 0), 0)
+                ELSE
+                    COALESCE(ct.CT_SUPPID, 0)
+            END AS supplier_id,
+            COALESCE(SUM(
+                CASE
+                    WHEN ct.CT_MOVEMENT = 'I' THEN ct.CT_QTY
+                    WHEN ct.CT_MOVEMENT = 'O' THEN -ct.CT_QTY
+                END
+            ), 0) AS qty
+        FROM comp_transaction ct
+        LEFT JOIN comp_inwarddetails cd
+            ON cd.CD_ID = ct.CT_CDID AND ct.CT_CDID > 0
+        LEFT JOIN comp_inwardmaster om
+            ON om.CM_ID = cd.CD_CMID
+        WHERE ct.CT_COMPID = %s
+          AND ct.CT_PLANTID IN ({plant_placeholders})
+          AND ct.CT_NEXTSTAGE IN ({stage_placeholders})
+          AND ct.CT_LOT_DC IS NOT NULL
+          AND TRIM(ct.CT_LOT_DC) <> ''
+          AND NOT EXISTS (
+            SELECT 1
+            FROM comp_transaction o
+            WHERE o.CT_COMPID = ct.CT_COMPID
+              AND o.CT_PLANTID = ct.CT_PLANTID
+              AND o.CT_LOT_DC = ct.CT_LOT_DC
+              AND o.CT_NEXTSTAGE IN ({stage_placeholders})
+              AND o.CT_MOVEMENT = 'O'
+              AND COALESCE(o.CT_SUPPID, 0) = 0
+          )
+        GROUP BY ct.CT_LOT_DC, ct.CT_PLANTID, supplier_id
+        HAVING qty > 0
+        ORDER BY ct.CT_LOT_DC, ct.CT_PLANTID, supplier_id
+    """
+    params: Tuple[Any, ...] = (comp_id, *plants, *stages, *stages)
+    if cursor is not None:
+        cursor.execute(sql, params)
+        rows = cursor.fetchall() or []
+    else:
+        rows = fetch_all(sql, params)
+    out: List[Dict[str, Any]] = []
+    for r in rows:
+        lot_no = str(r.get("lot_no") or "").strip()
+        plant_id = int(r.get("plant_id") or 0)
+        if not lot_no or plant_id <= 0:
+            continue
+        out.append(
+            {
+                "lotNo": lot_no,
+                "availableQty": int(float(r.get("qty") or 0)),
+                "supplierId": _norm_supplier_id(r.get("supplier_id")),
+                "plantId": plant_id,
+            }
+        )
+    return out
+
+
+def fetch_lot_inventory_for_supplier(
+    comp_id: int,
+    plant_id: int = LW_ERP_PLANT_ID,
+    cursor: Any = None,
+    *,
+    next_stages: Optional[Sequence[int]] = None,
+    supplier_id: int = 0,
+) -> List[Dict[str, Any]]:
+    """Bifurcated available qty for one supplier (0 = in-house).
+
+    Eligible lots: no untagged O (CT_SUPPID=0). Supplier >0 → that bucket only.
+    In-house (0): bucket 0 on eligible lots, plus full unsplit qty on ineligible lots.
+    """
+    sid = _norm_supplier_id(supplier_id)
+    buckets = _fetch_eligible_lot_buckets(
+        comp_id, plant_id, cursor, next_stages=next_stages
+    )
+    if sid > 0:
+        return [
+            {
+                "lotNo": r["lotNo"],
+                "availableQty": r["availableQty"],
+                "supplierId": sid,
+            }
+            for r in buckets
+            if int(r.get("supplierId") or 0) == sid
+        ]
+
+    out: List[Dict[str, Any]] = [
+        {
+            "lotNo": r["lotNo"],
+            "availableQty": r["availableQty"],
+            "supplierId": 0,
+        }
+        for r in buckets
+        if int(r.get("supplierId") or 0) == 0
+    ]
+    eligible_lots = {r["lotNo"] for r in buckets}
+    for row in fetch_lot_inventory(
+        comp_id, plant_id, cursor, next_stages=next_stages
+    ):
+        if row["lotNo"] in eligible_lots:
+            continue
+        out.append(
+            {
+                "lotNo": row["lotNo"],
+                "availableQty": row["availableQty"],
+                "supplierId": 0,
+            }
+        )
+    out.sort(key=lambda x: x["lotNo"])
+    return out
+
+
+def fetch_lot_inventory_plants_for_supplier(
+    comp_id: int,
+    plant_ids: Sequence[int],
+    cursor: Any = None,
+    *,
+    next_stages: Optional[Sequence[int]] = None,
+    supplier_id: int = 0,
+) -> List[Dict[str, Any]]:
+    sid = _norm_supplier_id(supplier_id)
+    buckets = _fetch_eligible_lot_buckets_plants(
+        comp_id, plant_ids, cursor, next_stages=next_stages
+    )
+    if sid > 0:
+        return [
+            {
+                "lotNo": r["lotNo"],
+                "availableQty": r["availableQty"],
+                "supplierId": sid,
+                "plantId": r["plantId"],
+            }
+            for r in buckets
+            if int(r.get("supplierId") or 0) == sid
+        ]
+
+    out: List[Dict[str, Any]] = [
+        {
+            "lotNo": r["lotNo"],
+            "availableQty": r["availableQty"],
+            "supplierId": 0,
+            "plantId": r["plantId"],
+        }
+        for r in buckets
+        if int(r.get("supplierId") or 0) == 0
+    ]
+    eligible_keys = {(r["lotNo"], r["plantId"]) for r in buckets}
+    for row in fetch_lot_inventory_plants(
+        comp_id, plant_ids, cursor, next_stages=next_stages
+    ):
+        key = (row["lotNo"], row["plantId"])
+        if key in eligible_keys:
+            continue
+        out.append(
+            {
+                "lotNo": row["lotNo"],
+                "availableQty": row["availableQty"],
+                "supplierId": 0,
+                "plantId": row["plantId"],
+            }
+        )
+    out.sort(key=lambda x: (x["lotNo"], x["plantId"]))
+    return out
+
+
+def fetch_suppliers_for_component(
+    comp_id: int,
+    plant_ids: Sequence[int],
+    cursor: Any = None,
+    *,
+    next_stages: Optional[Sequence[int]] = None,
+) -> List[Dict[str, Any]]:
+    """Suppliers with positive eligible bifurcated stock for this component."""
+    plants = tuple(int(p) for p in plant_ids if p is not None)
+    if not plants:
+        return []
+    if len(plants) == 1:
+        buckets = _fetch_eligible_lot_buckets(
+            comp_id, plants[0], cursor, next_stages=next_stages
+        )
+    else:
+        buckets = _fetch_eligible_lot_buckets_plants(
+            comp_id, plants, cursor, next_stages=next_stages
+        )
+    seen: Dict[int, None] = {}
+    for r in buckets:
+        sid = int(r.get("supplierId") or 0)
+        if sid > 0:
+            seen[sid] = None
+    if not seen:
+        return []
+    ids = tuple(sorted(seen.keys()))
+    ph = ", ".join(["%s"] * len(ids))
+    sql = f"""
+        SELECT SS_Id AS id, TRIM(SS_Name) AS name
+        FROM supplier
+        WHERE SS_Id IN ({ph})
+        ORDER BY SS_Name
+    """
+    if cursor is not None:
+        cursor.execute(sql, ids)
+        rows = cursor.fetchall() or []
+    else:
+        rows = fetch_all(sql, ids)
+    return [
+        {"id": int(r["id"]), "name": str(r.get("name") or "").strip()}
+        for r in rows
+        if int(r.get("id") or 0) > 0
+    ]
+
+
 def lot_inventory_map(
     comp_id: int,
     plant_id: int = LW_ERP_PLANT_ID,
     cursor: Any = None,
     *,
     next_stages: Optional[Sequence[int]] = None,
+    supplier_id: Optional[int] = None,
 ) -> Dict[str, int]:
-    return {
-        row["lotNo"]: row["availableQty"]
-        for row in fetch_lot_inventory(
+    if supplier_id is None:
+        rows = fetch_lot_inventory(
             comp_id, plant_id, cursor, next_stages=next_stages
         )
-    }
+    else:
+        rows = fetch_lot_inventory_for_supplier(
+            comp_id,
+            plant_id,
+            cursor,
+            next_stages=next_stages,
+            supplier_id=_norm_supplier_id(supplier_id),
+        )
+    return {row["lotNo"]: row["availableQty"] for row in rows}
 
 
 def validate_lot_lines(
@@ -214,15 +536,35 @@ def validate_lot_lines(
             continue
         line_plant = line.get("plantId") or line.get("plant_id")
         line_plant_id = int(line_plant) if line_plant is not None else plant_id
-        inv = lot_inventory_map(
-            comp_id, line_plant_id, cursor, next_stages=next_stages
+        sid = _norm_supplier_id(
+            line.get("supplierId")
+            if line.get("supplierId") is not None
+            else line.get("supplier_id")
         )
-        available = inv.get(lot_no)
+        # Prefer supplier bucket when present; fall back to unsplit physical stock.
+        inv_supplier = lot_inventory_map(
+            comp_id,
+            line_plant_id,
+            cursor,
+            next_stages=next_stages,
+            supplier_id=sid,
+        )
+        available = inv_supplier.get(lot_no)
+        if available is None:
+            inv_all = lot_inventory_map(
+                comp_id, line_plant_id, cursor, next_stages=next_stages
+            )
+            available = inv_all.get(lot_no)
         if available is None:
             raise ValueError(
                 f"Lot {lot_no} has no available stock for part {part_number} "
                 f"in plant {line_plant_id}"
             )
+        unsplit = lot_inventory_map(
+            comp_id, line_plant_id, cursor, next_stages=next_stages
+        ).get(lot_no)
+        if unsplit is not None:
+            available = min(int(available), int(unsplit))
         if insp > available:
             raise ValueError(
                 f"Inspected QTY ({insp}) exceeds available stock ({available}) "
@@ -285,6 +627,7 @@ def _insert_outward_transaction(
     op_stage: Optional[int] = None,
     next_stage: Optional[int] = None,
     ct_source: Optional[int] = None,
+    ct_suppid: int = 0,
 ) -> None:
     """Insert outward comp_transaction row (CT_SOURCE 18 stock transfer or 9 FG segregation)."""
     if qty <= 0:
@@ -294,14 +637,15 @@ def _insert_outward_transaction(
     fg_flag = "Y" if op in LW_FG_STAGE_IDS else "N"
     source = int(ct_source if ct_source is not None else CT_SOURCE_STOCK_TRANSFER)
     uid = _user_id(user_id)
+    supp = _norm_supplier_id(ct_suppid)
     cursor.execute(
         """
         INSERT INTO comp_transaction (
             CT_PLANTID, CT_COMPID, CT_MOVEMENT, CT_QTY,
             CT_OPSTAGE, CT_NEXTSTAGE, CT_FG, CT_SOURCE,
-            CT_LOT_DC, CT_CDID, CT_PDID, CT_QAID,
+            CT_LOT_DC, CT_CDID, CT_PDID, CT_QAID, CT_SUPPID,
             CT_DATE, CT_LASTUPDATEDBY, CT_LASTUPDATED
-        ) VALUES (%s, %s, 'O', %s, %s, %s, %s, %s, %s, 0, 0, 0, %s, %s, %s)
+        ) VALUES (%s, %s, 'O', %s, %s, %s, %s, %s, %s, 0, 0, 0, %s, %s, %s, %s)
         """,
         (
             plant_id,
@@ -312,6 +656,7 @@ def _insert_outward_transaction(
             fg_flag,
             source,
             lot_no,
+            supp,
             txn_time,
             uid,
             txn_time,
@@ -329,6 +674,7 @@ def _insert_fg_segregation_outward(
     qty: int,
     user_id: Optional[int],
     txn_time: datetime,
+    ct_suppid: int = 0,
 ) -> None:
     """FG segregation outward — CT_SOURCE=9, stage → stage, QA qty only."""
     _insert_outward_transaction(
@@ -343,6 +689,7 @@ def _insert_fg_segregation_outward(
         op_stage=stage_id,
         next_stage=stage_id,
         ct_source=CR_SRC_FG_SEGREGATION,
+        ct_suppid=ct_suppid,
     )
 
 
@@ -419,6 +766,11 @@ def reduce_stock(
                 qty=txn_qty,
                 user_id=user_id,
                 txn_time=txn_time,
+                ct_suppid=_norm_supplier_id(
+                    line.get("supplierId")
+                    if line.get("supplierId") is not None
+                    else line.get("supplier_id")
+                ),
             )
         _update_lot_despatch(cursor, lot_no, stock_qty)
 
@@ -457,6 +809,11 @@ def whitelist_reduce_stock(
             op_stage=LW_WHITELIST_REDUCE_OP_STAGE,
             next_stage=stock_stage,
             ct_source=CT_SOURCE_WHITELIST_REDUCE,
+            ct_suppid=_norm_supplier_id(
+                line.get("supplierId")
+                if line.get("supplierId") is not None
+                else line.get("supplier_id")
+            ),
         )
 
     if total_stock_qty <= 0:
@@ -621,12 +978,16 @@ def fg_segregate(
     stage_id: Optional[int] = None,
     update_lot_fg: bool = True,
     balance_inward: bool = False,
+    supplier_id: int = 0,
 ) -> None:
     """FG Segregation — comp_transaction (source 9), reject row, optional CL_FG.
 
     Whitelist inspect passes balance_inward=True: full inspect was already outward
     (source 1, includes QA), so insert a CT-only packing-style inward (I, op 19→6,
     source 18, QA qty) before the QA outward. No comp_stock change on that inward.
+
+    supplier_id stamps CT_SUPPID on the QA outward so supplier bifurcation stays
+    eligible (untagged O would force the lot onto the in-house-only path).
     """
     lot_no = str(lot_no or "").strip()
     qty = int(qty or 0)
@@ -636,6 +997,7 @@ def fg_segregate(
     txn_time = _now()
     effective_stage_id = int(stage_id if stage_id is not None else LW_FG_STAGE_ID)
     uid = _user_id(user_id)
+    sid = _norm_supplier_id(supplier_id)
 
     if balance_inward:
         _insert_inward_transaction(
@@ -660,6 +1022,7 @@ def fg_segregate(
         qty=qty,
         user_id=user_id,
         txn_time=txn_time,
+        ct_suppid=sid,
     )
 
     cursor.execute(

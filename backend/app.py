@@ -4,7 +4,7 @@ import os
 import sys
 from typing import Any, Optional
 
-from flask import Flask, current_app, g, make_response, redirect, render_template, request, send_file, send_from_directory, url_for
+from flask import Flask, current_app, g, jsonify, make_response, redirect, render_template, request, send_file, send_from_directory, url_for
 from werkzeug.utils import secure_filename
 
 from .config import Config, DPR_POLL_INTERVAL_MS_DEFAULT
@@ -110,6 +110,7 @@ def create_app() -> Flask:
         from .models import (
             ensure_dpr_machine_status_lookup,
             ensure_dpr_machine_status_ot_columns,
+            ensure_dpr_row_unique_key,
             ensure_dpr_shift_code,
             ensure_dpr_tool_no_column,
         )
@@ -117,6 +118,7 @@ def create_app() -> Flask:
         ensure_dpr_tool_no_column()
         ensure_dpr_shift_code()
         ensure_dpr_machine_status_ot_columns()
+        ensure_dpr_row_unique_key()
         ensure_dpr_machine_status_lookup()
     except Exception as exc:
         import logging
@@ -225,27 +227,30 @@ def create_app() -> Flask:
             return redirect(url_for("hub"))
         return redirect(url_for("login"))
 
+    def _login_html(**kwargs):
+        response = make_response(render_template("login.html", **kwargs))
+        response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+        response.headers["Pragma"] = "no-cache"
+        return response
+
     @app.route("/login", methods=["GET", "POST"])
     def login():
         scan_available = bool(request.is_secure)
         if request.method == "GET":
             user = get_current_user()
             if user:
-                return redirect(url_for("hub"))
+                response = make_response(redirect(url_for("hub")))
+                response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+                return response
             next_url = request.args.get("next", "").strip()
-            return render_template(
-                "login.html",
-                next_url=next_url,
-                scan_available=scan_available,
-            )
+            return _login_html(next_url=next_url, scan_available=scan_available)
 
         login_name = request.form.get("login", "").strip()
         password = request.form.get("password", "").strip()
         next_url = request.form.get("next", "").strip()
 
         if not login_name or not password:
-            return render_template(
-                "login.html",
+            return _login_html(
                 error="Please enter both username and password.",
                 next_url=next_url,
                 scan_available=scan_available,
@@ -253,8 +258,7 @@ def create_app() -> Flask:
 
         user_info = verify_credentials(login_name, password)
         if not user_info:
-            return render_template(
-                "login.html",
+            return _login_html(
                 error="Invalid username or password.",
                 next_url=next_url,
                 scan_available=scan_available,
@@ -264,7 +268,11 @@ def create_app() -> Flask:
         dest = url_for("hub")
         if next_url.startswith("/") and not next_url.startswith("//"):
             dest = next_url
-        response = make_response(redirect(dest))
+        # Bridge page replaces /login in history so Back cannot reopen the form.
+        response = make_response(
+            render_template("login_redirect.html", dest=dest),
+            200,
+        )
         response.set_cookie(
             "auth_token",
             token,
@@ -272,12 +280,29 @@ def create_app() -> Flask:
             samesite="Lax",
             max_age=app.config.get("JWT_EXPIRES_IN", 86400),
         )
+        response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+        response.headers["Pragma"] = "no-cache"
         return response
+
+    @app.route("/api/auth/session")
+    def auth_session():
+        """Lightweight session probe for login bfcache / client guards."""
+        user = get_current_user()
+        if not user:
+            return jsonify({"ok": False}), 401
+        return jsonify({
+            "ok": True,
+            "user": {
+                "login": user.get("login") or user.get("sub"),
+                "name": user.get("name"),
+            },
+        })
 
     @app.route("/logout")
     def logout():
         response = make_response(redirect(url_for("login")))
         response.delete_cookie("auth_token")
+        response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
         return response
 
     # ══════════════════════════════════════════════════════════════

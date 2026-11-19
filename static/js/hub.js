@@ -42,7 +42,8 @@ const Hub = (() => {
         if (timer) clearTimeout(timer);
       }
       if (res.status === 401) {
-        window.location.href = '/login';
+        const next = encodeURIComponent(`${window.location.pathname}${window.location.search}`);
+        window.location.replace(`/login?next=${next}`);
         throw new Error('Session expired');
       }
       if (res.status === 403) {
@@ -73,7 +74,11 @@ const Hub = (() => {
     del(path)         { return this.fetch(path, { method: 'DELETE' }); },
     async postForm(path, formData) {
       const res = await fetch(path, { method: 'POST', credentials: 'same-origin', body: formData });
-      if (res.status === 401) { window.location.href = '/login'; throw new Error('Session expired'); }
+      if (res.status === 401) {
+        const next = encodeURIComponent(`${window.location.pathname}${window.location.search}`);
+        window.location.replace(`/login?next=${next}`);
+        throw new Error('Session expired');
+      }
       if (!res.ok) { let m; try { m = (await res.json()).message; } catch { m = res.statusText; } throw new Error(m || `Error ${res.status}`); }
       return res.json();
     },
@@ -85,7 +90,8 @@ const Hub = (() => {
         body: body ? JSON.stringify(body) : undefined,
       });
       if (res.status === 401) {
-        window.location.href = '/login';
+        const next = encodeURIComponent(`${window.location.pathname}${window.location.search}`);
+        window.location.replace(`/login?next=${next}`);
         throw new Error('Session expired');
       }
       if (res.status === 403) {
@@ -757,7 +763,11 @@ const Hub = (() => {
       await ensureLazyScript(section);
       const res = await fetchSectionHtml(section);
       if (myGen !== navGen) return;
-      if (res.status === 401) { window.location.href = '/login'; return; }
+      if (res.status === 401) {
+        const next = encodeURIComponent(`${window.location.pathname}${window.location.search}`);
+        window.location.replace(`/login?next=${next}`);
+        return;
+      }
       if (!res.ok) throw new Error(`Failed to load section: ${res.status}`);
       const html = await res.text();
       if (myGen !== navGen) return;
@@ -1082,6 +1092,14 @@ const Hub = (() => {
 
   // ── Init ────────────────────────────────────────────────────────────
   function init() {
+    // After login_redirect.html, drop a clean history entry so Back skips login.
+    try {
+      if (sessionStorage.getItem('hub_just_logged_in') === '1') {
+        sessionStorage.removeItem('hub_just_logged_in');
+        history.replaceState(history.state, '', location.href);
+      }
+    } catch (_) { /* ignore */ }
+
     // Sidebar collapse state
     const sidebar = utils.$('.ti-sidebar');
     if (sidebar && sidebarCollapsed) sidebar.classList.add('collapsed');

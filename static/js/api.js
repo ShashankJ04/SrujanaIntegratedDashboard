@@ -10,12 +10,16 @@ const ApiClient = (() => {
     return searchParams.toString();
   }
 
+  function goLogin() {
+    const next = encodeURIComponent(
+      `${window.location.pathname}${window.location.search}`,
+    );
+    window.location.replace(`/login?next=${next}`);
+  }
+
   async function handleResponse(res) {
     if (res.status === 401) {
-      const next = encodeURIComponent(
-        `${window.location.pathname}${window.location.search}`,
-      );
-      window.location.href = `/login?next=${next}`;
+      goLogin();
       throw new Error("Session expired");
     }
     if (!res.ok) {

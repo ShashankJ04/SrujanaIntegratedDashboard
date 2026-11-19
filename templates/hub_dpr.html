@@ -42,15 +42,27 @@
     <div class="ti-dpr-kpi-grid">
       <article class="ti-card ti-dpr-kpi-card ti-dpr-kpi-card--daily">
         <div class="ti-dpr-kpi-card-head">
-          <h3 class="ti-dpr-kpi-title">Today</h3>
+          <h3 class="ti-dpr-kpi-title">Today summary</h3>
           <span class="ti-dpr-kpi-pct" id="dpr-kpi-daily-produced-pct" title="Produced %">—</span>
-          <button type="button" id="dprMoreMetricsBtn" class="m-phone-only m-dpr-more" aria-expanded="false" aria-controls="dprMoreMetrics" aria-label="Show more metrics" title="More metrics">
-            <svg class="m-dpr-more__chev" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+          <button type="button" id="dprMoreMetricsBtn" class="m-phone-only m-dpr-more" aria-expanded="false" aria-controls="dprMoreMetrics" aria-label="Show analytics" title="View Analytics">
+            <span class="m-dpr-more__label">View Analytics</span>
+            <svg class="m-dpr-more__chev" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
           </button>
         </div>
         <div class="ti-dpr-kpi-row ti-dpr-kpi-row--pair">
-          <div class="ti-dpr-kpi-stat"><span class="ti-dpr-kpi-label">Planned</span><span class="ti-dpr-kpi-value" id="dpr-kpi-daily-planned">—</span></div>
-          <div class="ti-dpr-kpi-stat"><span class="ti-dpr-kpi-label">Produced</span><span class="ti-dpr-kpi-value" id="dpr-kpi-daily-produced">—</span></div>
+          <div class="ti-dpr-kpi-stat">
+            <span class="ti-dpr-kpi-label">Planned</span>
+            <span class="ti-dpr-kpi-value" id="dpr-kpi-daily-planned">—</span>
+            <span class="m-phone-only m-dpr-kpi-hint">Target production</span>
+          </div>
+          <div class="ti-dpr-kpi-stat">
+            <span class="ti-dpr-kpi-label">Produced</span>
+            <span class="ti-dpr-kpi-value" id="dpr-kpi-daily-produced">—</span>
+            <span class="m-phone-only m-dpr-kpi-hint">Actual completed</span>
+          </div>
+        </div>
+        <div class="m-dpr-today-bar m-phone-only" aria-hidden="true">
+          <div id="dpr-kpi-daily-bar" class="m-dpr-today-bar__fill"></div>
         </div>
       </article>
       <div id="dprMoreMetrics" class="ti-dpr-more-metrics">
@@ -173,50 +185,105 @@
   <div id="dprPhoneList" class="m-tool-list" hidden></div>
 </section>
 
-<!-- Phone line editor sheet -->
-<div id="dprLineSheet" class="m-sheet dpr-hidden" hidden>
+<!-- Phone line editor. Layout matches the native new-line reference; shift and remarks stay because saves use them. -->
+<div id="dprLineSheet" class="m-sheet m-nl-sheet dpr-hidden" hidden>
   <button type="button" class="m-sheet__backdrop" id="dprLineSheetBackdrop" aria-label="Close editor"></button>
   <div class="m-sheet__panel" role="dialog" aria-modal="true" aria-labelledby="dprLineSheetTitle">
-    <div class="m-sheet__grab" aria-hidden="true"></div>
-    <div class="m-sheet__head">
-      <h3 id="dprLineSheetTitle">Edit line</h3>
-      <button type="button" class="m-sheet-x" id="dprLineSheetClose" aria-label="Close">
-        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
-      </button>
-    </div>
-    <div class="m-sheet__body">
-      <label class="m-sheet__label" for="dprLineShift">Shift</label>
-      <select id="dprLineShift" class="ti-input"></select>
-      <label class="m-sheet__label" for="dprLineMachine">Machine</label>
-      <select id="dprLineMachine" class="ti-input"></select>
-      <label class="m-sheet__label" for="dprLineOperator">Operator</label>
-      <select id="dprLineOperator" class="ti-input"></select>
-      <label class="m-sheet__label" for="dprLinePart">Part no</label>
-      <input id="dprLinePart" class="ti-input" type="text" list="dpr-parts-datalist" autocomplete="off" placeholder="Type part number" />
-      <p id="dprLinePartName" class="m-sheet__hint" hidden></p>
-      <div id="dprLineShiftQty" class="ti-dpr-shift-qty-sheet"></div>
-      <label class="m-sheet__label" for="dprLineOt">
-        <input id="dprLineOt" type="checkbox" /> Overtime (OT)
-      </label>
-      <div id="dprLineOtTiming" class="ti-dpr-ot-timing-sheet" hidden>
-        <div class="ti-dpr-ot-timing ti-dpr-ot-timing--sheet">
-          <div id="dprLineOtFrom" class="ti-dpr-ot-time-host" aria-label="OT from"></div>
-          <span class="ti-dpr-ot-sep">–</span>
-          <div id="dprLineOtTo" class="ti-dpr-ot-time-host" aria-label="OT to"></div>
+    <header class="m-nl-head">
+      <div class="m-sheet__grab" aria-hidden="true"></div>
+      <div class="m-nl-head-row">
+        <div class="m-nl-title">
+          <svg class="m-ico" aria-hidden="true"><use href="#i-factory"></use></svg>
+          <h3 id="dprLineSheetTitle">New line</h3>
         </div>
+        <button type="button" class="m-sheet-x" id="dprLineSheetClose" aria-label="Close">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
       </div>
-      <label class="m-sheet__label" for="dprLineTool">Tool</label>
-      <select id="dprLineTool" class="ti-input"></select>
-      <p id="dprLineToolHint" class="m-sheet__hint">Choose a part to load tools.</p>
-      <label class="m-sheet__label" for="dprLineMachineStatus">Machine status</label>
-      <select id="dprLineMachineStatus" class="ti-input" aria-label="Machine status">
-        <option value="">—</option>
-      </select>
-      <label class="m-sheet__label" for="dprLineRemarks">Remarks</label>
-      <input id="dprLineRemarks" class="ti-input" type="text" maxlength="200" placeholder="Optional notes" />
+    </header>
+    <div class="m-sheet__body m-nl-body">
+      <section class="m-nl-card">
+        <div class="m-nl-field">
+          <label class="m-sheet__label m-nl-label" for="dprLineShift">
+            <svg class="m-ico m-ico--16" aria-hidden="true"><use href="#i-clock"></use></svg>
+            Shift
+          </label>
+          <select id="dprLineShift" class="ti-input"></select>
+        </div>
+        <div class="m-nl-field">
+          <label class="m-sheet__label m-nl-label" for="dprLineMachine">
+            <svg class="m-ico m-ico--16" aria-hidden="true"><use href="#i-factory"></use></svg>
+            Machine
+          </label>
+          <select id="dprLineMachine" class="ti-input"></select>
+        </div>
+        <div class="m-nl-field">
+          <label class="m-sheet__label m-nl-label" for="dprLineOperator">
+            <svg class="m-ico m-ico--16" aria-hidden="true"><use href="#i-user"></use></svg>
+            Operator
+          </label>
+          <select id="dprLineOperator" class="ti-input"></select>
+        </div>
+      </section>
+      <section class="m-nl-card">
+        <div class="m-nl-field">
+          <label class="m-sheet__label m-nl-label" for="dprLinePart">
+            <svg class="m-ico m-ico--16" aria-hidden="true"><use href="#i-package"></use></svg>
+            Part no
+          </label>
+          <input id="dprLinePart" class="ti-input" type="text" list="dpr-parts-datalist" autocomplete="off" placeholder="Type part number" />
+        </div>
+        <p id="dprLinePartName" class="m-sheet__hint" hidden></p>
+        <div id="dprLineShiftQty" class="ti-dpr-shift-qty-sheet"></div>
+      </section>
+      <section class="m-nl-card">
+        <div id="dprLineOtBlock" class="m-dpr-ot-block">
+          <label class="m-sheet__label" for="dprLineOt">
+            <input id="dprLineOt" type="checkbox" /> Overtime (OT)
+          </label>
+          <div id="dprLineOtTiming" class="ti-dpr-ot-timing-sheet" hidden>
+            <div class="m-dpr-ot-timing-inner">
+              <p id="dprLineOtHint" class="m-sheet__hint m-dpr-ot-hint" hidden>
+                Set From and To times to continue.
+              </p>
+              <div class="ti-dpr-ot-timing ti-dpr-ot-timing--sheet">
+                <div id="dprLineOtFrom" class="ti-dpr-ot-time-host" aria-label="OT from"></div>
+                <span class="ti-dpr-ot-sep">–</span>
+                <div id="dprLineOtTo" class="ti-dpr-ot-time-host" aria-label="OT to"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+      <section class="m-nl-card">
+        <div class="m-nl-field">
+          <label class="m-sheet__label m-nl-label" for="dprLineTool">
+            <svg class="m-ico m-ico--16" aria-hidden="true"><use href="#i-wrench"></use></svg>
+            Tool
+          </label>
+          <select id="dprLineTool" class="ti-input"></select>
+        </div>
+        <p id="dprLineToolHint" class="m-sheet__hint">Choose a part to load tools.</p>
+        <div class="m-nl-field">
+          <label class="m-sheet__label m-nl-label" for="dprLineMachineStatus">
+            <svg class="m-ico m-ico--16" aria-hidden="true"><use href="#i-gauge"></use></svg>
+            Machine status
+          </label>
+          <select id="dprLineMachineStatus" class="ti-input" aria-label="Machine status">
+            <option value="">—</option>
+          </select>
+        </div>
+        <div class="m-nl-field">
+          <label class="m-sheet__label m-nl-label" for="dprLineRemarks">Remarks</label>
+          <input id="dprLineRemarks" class="ti-input" type="text" maxlength="200" placeholder="Optional notes" />
+        </div>
+      </section>
     </div>
-    <div class="m-sheet__foot">
-      <button type="button" class="m-sheet-cta" id="dprLineSheetSave">Save line</button>
+    <div class="m-sheet__foot m-nl-foot">
+      <button type="button" class="m-sheet-cta" id="dprLineSheetSave">
+        <svg class="m-ico" aria-hidden="true"><use href="#i-check-circle"></use></svg>
+        <span>Save line</span>
+      </button>
     </div>
   </div>
 </div>

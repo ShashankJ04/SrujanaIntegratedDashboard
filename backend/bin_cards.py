@@ -812,6 +812,7 @@ def _sync_dpr_produced(
         """
         SELECT id FROM dpr_daily_review
         WHERE review_date = %s AND machine_id = %s AND part_no = %s AND shift_code = %s
+          AND ot_flag = 'N'
         LIMIT 1
         FOR UPDATE
         """,

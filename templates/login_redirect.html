@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta http-equiv="Cache-Control" content="no-store" />
+    <title>Signing in…</title>
+  </head>
+  <body>
+    <p style="font: 14px/1.4 system-ui, sans-serif; padding: 1.5rem; color: #444">Signing in…</p>
+    <script>
+      (function () {
+        var dest = {{ dest|tojson }};
+        try {
+          sessionStorage.setItem("hub_just_logged_in", "1");
+        } catch (e) {}
+        window.location.replace(dest || "/app");
+      })();
+    </script>
+    <noscript>
+      <meta http-equiv="refresh" content="0;url={{ dest }}" />
+      <p><a href="{{ dest }}">Continue</a></p>
+    </noscript>
+  </body>
+</html>

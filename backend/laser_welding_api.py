@@ -94,8 +94,18 @@ def source_lots() -> Any:
     part_no = request.args.get("partNo", "").strip()
     if not part_no:
         return jsonify({"error": "partNo is required"}), 400
+    # Omit supplierId → unsplit (pending-row gate). Include it (even 0) → bifurcation.
+    supplier_raw = request.args.get("supplierId")
+    supplier_id: Any = None
+    if supplier_raw is not None and str(supplier_raw).strip() != "":
+        try:
+            supplier_id = int(str(supplier_raw).strip())
+        except ValueError:
+            return jsonify({"error": "supplierId must be an integer"}), 400
+    elif supplier_raw is not None:
+        supplier_id = 0
     try:
-        info = lw.get_source_lots(part_no)
+        info = lw.get_source_lots(part_no, supplier_id=supplier_id)
     except Exception as exc:
         return jsonify({"error": str(exc)}), 500
     lots = info.get("lots") or []
@@ -103,8 +113,22 @@ def source_lots() -> Any:
         "count": len(lots),
         "boMode": bool(info.get("boMode")),
         "availableQty": int(info.get("availableQty") or 0),
+        "supplierId": int(supplier_id) if supplier_id is not None else None,
         "lots": lots,
     })
+
+
+@laser_welding_bp.route("/suppliers", methods=["GET"])
+@require_access("lw")
+def suppliers() -> Any:
+    part_no = request.args.get("partNo", "").strip()
+    if not part_no:
+        return jsonify({"error": "partNo is required"}), 400
+    try:
+        rows = lw.get_part_suppliers(part_no)
+    except Exception as exc:
+        return jsonify({"error": str(exc)}), 500
+    return jsonify({"count": len(rows), "suppliers": rows})
 
 
 @laser_welding_bp.route("/operators", methods=["GET"])

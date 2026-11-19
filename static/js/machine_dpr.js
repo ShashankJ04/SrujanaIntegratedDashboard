@@ -1,5 +1,6 @@
 window.MachineDprPage = (() => {
   const token = window.MACHINE_QR_TOKEN || "";
+  const OtTime = window.DprOtTime;
 
   function todayIso() {
     const t = new Date();
@@ -128,6 +129,7 @@ window.MachineDprPage = (() => {
         if (!next || next === token) return;
         window.location.assign(`/machine/${encodeURIComponent(next)}`);
       });
+      bindMdprSelectSheet(sel, "Machine");
     }
   }
 
@@ -148,10 +150,104 @@ window.MachineDprPage = (() => {
   let liveReviewDate = "";
   let liveShiftCode = "1";
   let shiftBootstrapped = false;
-  /** Shifts selected in the add/edit part sheet. */
+  /** The one shift selected in the add/edit part sheet. */
   let sheetShiftCodes = ["1"];
+  /** Shift the sheet was opened on — used when saving a move. */
+  let sheetOpenedShift = "1";
   /** @type {Record<string, { plannedQty: number|null, producedQty: number|null }>} */
   let sheetQtyDraft = {};
+  let mdprStaggerOnce = true;
+  let mdprPollReloadQueued = false;
+
+  function mdprSheetOpen() {
+    return !!(
+      document.querySelector(".mdpr-sheet:not([hidden])") ||
+      (window.PhoneUI?.anySheetOpen && PhoneUI.anySheetOpen())
+    );
+  }
+
+  function openMdprSheet(el) {
+    if (!el) return;
+    if (window.PhoneUI?.openSheetEl) PhoneUI.openSheetEl(el);
+    else {
+      el.hidden = false;
+      document.body.classList.add("m-sheet-open");
+    }
+  }
+
+  function closeMdprSheet(el) {
+    if (!el) return;
+    const finishQueued = () => {
+      if (!mdprPollReloadQueued) return;
+      if (mdprSheetOpen()) return;
+      mdprPollReloadQueued = false;
+      load();
+    };
+    if (window.PhoneUI?.closeSheetEl) {
+      PhoneUI.closeSheetEl(el);
+      window.setTimeout(finishQueued, 280);
+      return;
+    }
+    el.hidden = true;
+    if (!document.querySelector(".mdpr-sheet:not([hidden])")) {
+      document.body.classList.remove("m-sheet-open");
+    }
+    finishQueued();
+  }
+
+  function bindMdprSelectSheet(sel, title) {
+    if (window.PhoneUI?.bindSelectMenu) {
+      PhoneUI.bindSelectMenu(sel, title);
+      return;
+    }
+    if (!sel || sel.dataset.mSheetPick === "1" || !window.PhoneUI?.sheet) return;
+    sel.dataset.mSheetPick = "1";
+    const openPicker = (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const items = [...sel.options].map((o) => ({
+        label: (o.textContent || "").trim() || o.value || "(blank)",
+        selected: o.selected,
+        onPick: () => {
+          sel.value = o.value;
+          sel.dispatchEvent(new Event("change", { bubbles: true }));
+        },
+      }));
+      if (!items.length) return;
+      PhoneUI.sheet(title || "Choose", items);
+    };
+    sel.addEventListener("pointerdown", openPicker);
+  }
+
+  function wrapMdprStepper(input, step) {
+    if (!input || input.closest(".m-stepper") || !isPhone()) return;
+    const delta = Number(step) > 0 ? Number(step) : 1;
+    const wrap = document.createElement("div");
+    wrap.className = "m-stepper";
+    const minus = document.createElement("button");
+    minus.type = "button";
+    minus.className = "m-stepper__btn";
+    minus.setAttribute("aria-label", "Decrease");
+    minus.textContent = "−";
+    const plus = document.createElement("button");
+    plus.type = "button";
+    plus.className = "m-stepper__btn";
+    plus.setAttribute("aria-label", "Increase");
+    plus.textContent = "+";
+    const bump = (amount) => {
+      const cur = Number(input.value);
+      const base = Number.isFinite(cur) ? cur : 0;
+      input.value = String(Math.max(0, base + amount));
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+    };
+    minus.addEventListener("click", () => bump(-delta));
+    plus.addEventListener("click", () => bump(delta));
+    input.parentNode.insertBefore(wrap, input);
+    wrap.appendChild(minus);
+    wrap.appendChild(input);
+    wrap.appendChild(plus);
+  }
 
   const SHIFT_OPTIONS = [
     { code: "1", label: "1st", window: "6am–2pm" },
@@ -279,6 +375,61 @@ window.MachineDprPage = (() => {
     return row;
   }
 
+  function normalizeOtFlag(raw) {
+    if (raw === true) return "Y";
+    const s = String(raw || "").trim().toUpperCase();
+    return s === "Y" || s === "1" || s === "TRUE" || s === "YES" || s === "ON" ? "Y" : "N";
+  }
+
+  function rowIsOt(row) {
+    const raw = row?.otFlag ?? row?.ot_flag;
+    return normalizeOtFlag(raw) === "Y";
+  }
+
+  function formatOtClock(raw) {
+    const match = String(raw || "").trim().match(/^(\d{1,2}):(\d{2})/);
+    if (!match) return "";
+    let hour = Number(match[1]);
+    const minute = match[2];
+    const meridiem = hour >= 12 ? "PM" : "AM";
+    hour = hour % 12;
+    if (hour === 0) hour = 12;
+    return `${hour}:${minute} ${meridiem}`;
+  }
+
+  function otWindowText(row) {
+    const from = formatOtClock(row?.otFrom);
+    const to = formatOtClock(row?.otTo);
+    if (from && to) return `${from} – ${to}`;
+    return "Set the window when you add to bin";
+  }
+
+  function otRowIds(row) {
+    const ids = [];
+    const push = (id) => {
+      const n = Number(id);
+      if (!Number.isFinite(n) || n <= 0 || ids.includes(n)) return;
+      ids.push(n);
+    };
+    Object.values(row?.idByShift || {}).forEach(push);
+    push(row?.id);
+    return ids;
+  }
+
+  function buildOtBanner(row) {
+    const banner = document.createElement("div");
+    banner.className = "mdpr-ot-banner";
+    banner.setAttribute("role", "status");
+    const badge = document.createElement("span");
+    badge.className = "mdpr-ot-banner__badge";
+    badge.textContent = "OT";
+    const copy = document.createElement("span");
+    copy.className = "mdpr-ot-banner__copy";
+    copy.textContent = `Overtime · ${otWindowText(row)}`;
+    banner.append(badge, copy);
+    return banner;
+  }
+
   /** One card per part — sibling shift rows become shiftCodes + idByShift + qtyByShift. */
   function mergeShiftSiblingRows(rows) {
     const out = [];
@@ -309,12 +460,16 @@ window.MachineDprPage = (() => {
         out.push(row);
         return;
       }
-      if (!map.has(part)) {
-        map.set(part, row);
+      const otKey = `${part}|${normalizeOtFlag(row.otFlag)}`;
+      const base = map.get(otKey);
+      const overlaps =
+        base && rowShiftCodes(row).some((code) => rowShiftCodes(base).includes(code));
+      // Same part on the same shift is a separate DPR line (regular vs OT, or two saves).
+      if (!base || overlaps) {
+        map.set(overlaps ? `${otKey}#${row.id ?? out.length}` : otKey, row);
         out.push(row);
         return;
       }
-      const base = map.get(part);
       rowShiftCodes(row).forEach((code) => {
         if (!base.shiftCodes.includes(code)) base.shiftCodes.push(code);
       });
@@ -336,6 +491,8 @@ window.MachineDprPage = (() => {
       }
       if (!base.toolNo && row.toolNo) base.toolNo = row.toolNo;
       if (!base.remarks && row.remarks) base.remarks = row.remarks;
+      if (!base.otFrom && row.otFrom) base.otFrom = row.otFrom;
+      if (!base.otTo && row.otTo) base.otTo = row.otTo;
       if (!base.partName && row.partName) base.partName = row.partName;
       if (!base.rmCode && row.rmCode) base.rmCode = row.rmCode;
       if ((base.rmIssued == null || base.rmIssued === "") && row.rmIssued != null) {
@@ -369,19 +526,20 @@ window.MachineDprPage = (() => {
     paintShiftFilter();
   }
 
-  function toggleSheetShift(code) {
-    const target = normalizeShiftCode(code);
-    const set = new Set(sheetShiftCodes);
-    if (set.has(target)) {
-      if (set.size <= 1) return;
-      set.delete(target);
-    } else {
-      set.add(target);
-      if (sheetQtyDraft && !sheetQtyDraft[target]) {
-        sheetQtyDraft[target] = emptyShiftQty();
-      }
+  function setSheetShift(code) {
+    const next = normalizeShiftCode(code);
+    const prev = orderedShiftCodes(sheetShiftCodes)[0] || sheetOpenedShift || "1";
+    if (next === prev && sheetQtyDraft[next]) {
+      sheetShiftCodes = [next];
+      return;
     }
-    sheetShiftCodes = orderedShiftCodes([...set]);
+    syncSheetQtyDraftFromDom();
+    const carried = sheetQtyDraft[prev] || sheetQtyDraft[next] || emptyShiftQty();
+    sheetQtyDraft[next] = {
+      plannedQty: carried.plannedQty ?? null,
+      producedQty: carried.producedQty ?? null,
+    };
+    sheetShiftCodes = [next];
   }
 
   function readNumInput(inp) {
@@ -462,8 +620,39 @@ window.MachineDprPage = (() => {
         sheetQtyDraft[code].producedQty = readNumInput(qInp);
       });
       line.appendChild(lab);
-      line.appendChild(pInp);
-      line.appendChild(qInp);
+      if (isPhone()) {
+        const wrapStep = (inp) => {
+          const wrap = document.createElement("div");
+          wrap.className = "m-stepper";
+          const minus = document.createElement("button");
+          minus.type = "button";
+          minus.className = "m-stepper__btn";
+          minus.setAttribute("aria-label", "Decrease");
+          minus.textContent = "−";
+          const plus = document.createElement("button");
+          plus.type = "button";
+          plus.className = "m-stepper__btn";
+          plus.setAttribute("aria-label", "Increase");
+          plus.textContent = "+";
+          const bump = (delta) => {
+            const cur = Number(inp.value);
+            const base = Number.isFinite(cur) ? cur : 0;
+            inp.value = String(Math.max(0, base + delta));
+            inp.dispatchEvent(new Event("input", { bubbles: true }));
+          };
+          minus.addEventListener("click", () => bump(-1));
+          plus.addEventListener("click", () => bump(1));
+          wrap.appendChild(minus);
+          wrap.appendChild(inp);
+          wrap.appendChild(plus);
+          return wrap;
+        };
+        line.appendChild(wrapStep(pInp));
+        line.appendChild(wrapStep(qInp));
+      } else {
+        line.appendChild(pInp);
+        line.appendChild(qInp);
+      }
       host.appendChild(line);
     });
   }
@@ -489,85 +678,32 @@ window.MachineDprPage = (() => {
     return sheetQtyDraft;
   }
 
-  function sheetShiftSummary() {
-    const codes = orderedShiftCodes(sheetShiftCodes);
-    if (!codes.length) return "Select shifts";
-    if (codes.length === ALL_SHIFT_CODES.length) return "All shifts";
-    return codes.map((c) => shiftShortLabel(c)).join(", ");
-  }
-
   function closeSheetShiftMenu() {
-    const root = document.getElementById("mdpr-sheet-shifts");
-    if (!root) return;
-    root.classList.remove("is-open");
-    const btn = root.querySelector(".mdpr-shift-dd__btn");
-    if (btn) btn.setAttribute("aria-expanded", "false");
+    if (window.PhoneUI?.closeAnchoredMenu) PhoneUI.closeAnchoredMenu();
   }
 
   function paintSheetShifts() {
-    const root = document.getElementById("mdpr-sheet-shifts");
-    if (!root) return;
-    const wasOpen = root.classList.contains("is-open");
-    sheetShiftCodes = orderedShiftCodes(sheetShiftCodes.length ? sheetShiftCodes : [defaultSheetShift()]);
-    root.className = "mdpr-shift-dd" + (wasOpen ? " is-open" : "");
-    root.innerHTML = "";
-
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "mdpr-shift-dd__btn";
-    btn.setAttribute("aria-haspopup", "listbox");
-    btn.setAttribute("aria-expanded", wasOpen ? "true" : "false");
-    btn.setAttribute("aria-label", "Shifts");
-    btn.innerHTML =
-      `<span class="mdpr-shift-dd__value">${escapeHtml(sheetShiftSummary())}</span>` +
-      '<span class="mdpr-shift-dd__chev" aria-hidden="true"></span>';
-    btn.addEventListener("click", (ev) => {
-      ev.preventDefault();
-      ev.stopPropagation();
-      const open = !root.classList.contains("is-open");
-      document.querySelectorAll(".mdpr-shift-dd.is-open").forEach((el) => {
-        if (el !== root) el.classList.remove("is-open");
+    const sel = document.getElementById("mdpr-sheet-shift");
+    if (!sel) return;
+    const code = orderedShiftCodes(sheetShiftCodes.length ? sheetShiftCodes : [defaultSheetShift()])[0] || "1";
+    sheetShiftCodes = [code];
+    if (sel.dataset.filled !== "1") {
+      sel.innerHTML = "";
+      SHIFT_OPTIONS.forEach((s) => {
+        const opt = document.createElement("option");
+        opt.value = s.code;
+        opt.textContent = shiftShortLabel(s.code);
+        opt.title = shiftOptionLabel(s.code);
+        sel.appendChild(opt);
       });
-      root.classList.toggle("is-open", open);
-      btn.setAttribute("aria-expanded", open ? "true" : "false");
-    });
-
-    const menu = document.createElement("div");
-    menu.className = "mdpr-shift-dd__menu";
-    menu.setAttribute("role", "listbox");
-    menu.setAttribute("aria-multiselectable", "true");
-    SHIFT_OPTIONS.forEach((s) => {
-      const on = sheetShiftCodes.includes(s.code);
-      const opt = document.createElement("button");
-      opt.type = "button";
-      opt.className = "mdpr-shift-dd__opt" + (on ? " is-on" : "");
-      opt.setAttribute("role", "option");
-      opt.setAttribute("aria-selected", on ? "true" : "false");
-      opt.innerHTML =
-        `<span class="mdpr-shift-dd__check" aria-hidden="true"></span>` +
-        `<span class="mdpr-shift-dd__opt-text">` +
-        `<strong>${escapeHtml(shiftShortLabel(s.code))}</strong>` +
-        `<small>${escapeHtml(s.window)}</small>` +
-        `</span>`;
-      opt.addEventListener("click", (ev) => {
-        ev.preventDefault();
-        ev.stopPropagation();
-        syncSheetQtyDraftFromDom();
-        toggleSheetShift(s.code);
-        paintSheetShifts();
+      sel.dataset.filled = "1";
+      sel.addEventListener("change", () => {
+        setSheetShift(sel.value);
         paintSheetShiftQty();
       });
-      menu.appendChild(opt);
-    });
-
-    root.appendChild(btn);
-    root.appendChild(menu);
-    if (!root.dataset.boundDoc) {
-      root.dataset.boundDoc = "1";
-      document.addEventListener("click", (ev) => {
-        if (!root.contains(ev.target)) closeSheetShiftMenu();
-      });
     }
+    sel.value = code;
+    bindMdprSelectSheet(sel, "Shift");
   }
 
   function earliestEditableDate() {
@@ -758,7 +894,8 @@ window.MachineDprPage = (() => {
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "mdpr-save";
-      btn.textContent = "Add to bin";
+      btn.innerHTML =
+        '<svg class="m-ico mdpr-save-ico" aria-hidden="true"><use href="#i-plus"></use></svg><span>Add to bin</span>';
       btn.addEventListener("click", () => {
         openBinSheet(row, res).catch((err) => setStatus(err.message || "Could not open", true));
       });
@@ -887,9 +1024,13 @@ window.MachineDprPage = (() => {
     document.getElementById("mdpr-sheet-part").value = row ? row.partNo || "" : "";
     setSheetPartName(row ? row.partName || "" : "");
     closeSheetShiftMenu();
-    sheetShiftCodes = row
-      ? rowShiftCodes(normalizeRowShifts(row))
-      : [defaultSheetShift()];
+    const openedCodes = row ? rowShiftCodes(normalizeRowShifts(row)) : [defaultSheetShift()];
+    const preferred =
+      activeShift && openedCodes.includes(normalizeShiftCode(activeShift))
+        ? normalizeShiftCode(activeShift)
+        : openedCodes[0] || defaultSheetShift();
+    sheetOpenedShift = preferred;
+    sheetShiftCodes = [preferred];
     sheetQtyDraft = {};
     if (row) {
       normalizeRowShifts(row);
@@ -915,14 +1056,17 @@ window.MachineDprPage = (() => {
     document.getElementById("mdpr-sheet-remarks").value = row ? row.remarks || "" : "";
     paintSheetTools(row && row.tools, row && row.toolNo);
     setSheetHint(row && row.partNo ? "" : "Choose a part to load tools.");
-    document.getElementById("mdpr-sheet").hidden = false;
+    bindMdprSelectSheet(document.getElementById("mdpr-sheet-op"), "Operator");
+    bindMdprSelectSheet(document.getElementById("mdpr-sheet-tool"), "Tool");
+    wrapMdprStepper(document.getElementById("mdpr-sheet-planned"), 1000);
+    wrapMdprStepper(document.getElementById("mdpr-sheet-produced"), 1);
+    openMdprSheet(document.getElementById("mdpr-sheet"));
     if (row && row.partNo) loadSheetTools();
   }
 
   function closePartModal() {
     closeSheetShiftMenu();
-    const sheet = document.getElementById("mdpr-sheet");
-    if (sheet) sheet.hidden = true;
+    closeMdprSheet(document.getElementById("mdpr-sheet"));
     sheetRow = null;
     sheetRes = null;
   }
@@ -935,10 +1079,10 @@ window.MachineDprPage = (() => {
       phoneShake(document.getElementById("mdpr-sheet-part"));
       return;
     }
-    const codes = orderedShiftCodes(sheetShiftCodes);
-    if (!codes.length) {
-      setSheetHint("Select at least one shift.", true);
-      phoneShake(document.getElementById("mdpr-sheet-shifts"));
+    const code = orderedShiftCodes(sheetShiftCodes)[0] || "";
+    if (!code) {
+      setSheetHint("Select a shift.", true);
+      phoneShake(document.getElementById("mdpr-sheet-shift"));
       return;
     }
     const opRaw = document.getElementById("mdpr-sheet-op").value;
@@ -951,52 +1095,31 @@ window.MachineDprPage = (() => {
     };
     setSheetHint("Saving…");
     try {
-      const prevMap = {};
-      if (sheetRow) {
-        normalizeRowShifts(sheetRow);
-        Object.entries(sheetRow.idByShift || {}).forEach(([code, id]) => {
-          if (id != null && id !== "") prevMap[normalizeShiftCode(code)] = id;
+      const openedId = sheetRow
+        ? sheetRow.idByShift?.[sheetOpenedShift] || sheetRow.id || null
+        : null;
+      const q = sheetQtyDraft[code] || emptyShiftQty();
+      const fields = {
+        ...baseFields,
+        plannedQty: q.plannedQty == null ? 0 : q.plannedQty,
+        producedQty: q.producedQty,
+      };
+      if (openedId) {
+        await ApiClient.putMachineProduced(token, {
+          reviewDate: sheetRes.date,
+          rowId: Number(openedId),
+          shiftCode: code,
+          updateToolNo: true,
+          ...fields,
         });
-        if (sheetRow.id != null && !Object.values(prevMap).some((id) => Number(id) === Number(sheetRow.id))) {
-          prevMap[normalizeShiftCode(sheetRow.shiftCode)] = sheetRow.id;
-        }
-      }
-
-      for (const code of codes) {
-        const rid = prevMap[code] || null;
-        const q = sheetQtyDraft[code] || emptyShiftQty();
-        const fields = {
-          ...baseFields,
-          plannedQty: q.plannedQty == null ? 0 : q.plannedQty,
-          producedQty: q.producedQty,
-        };
-        if (rid) {
-          await ApiClient.putMachineProduced(token, {
-            reviewDate: sheetRes.date,
-            rowId: Number(rid),
-            shiftCode: code,
-            updateToolNo: true,
-            ...fields,
-          });
-        } else {
-          await ApiClient.saveDprRow({
-            id: null,
-            reviewDate: sheetRes.date,
-            machineId: sheetRes.machineId,
-            shiftCode: code,
-            ...fields,
-          });
-        }
-      }
-
-      for (const [code, rid] of Object.entries(prevMap)) {
-        if (codes.includes(code) || !rid) continue;
-        try {
-          await ApiClient.deleteDprRow(Number(rid));
-        } catch (delErr) {
-          const msg = String(delErr?.message || "");
-          if (!/not found/i.test(msg)) throw delErr;
-        }
+      } else {
+        await ApiClient.saveDprRow({
+          id: null,
+          reviewDate: sheetRes.date,
+          machineId: sheetRes.machineId,
+          shiftCode: code,
+          ...fields,
+        });
       }
 
       closePartModal();
@@ -1102,6 +1225,23 @@ window.MachineDprPage = (() => {
     if (reasonsEl) reasonsEl.innerHTML = "";
     syncBinSf();
 
+    const otWrap = document.getElementById("mdpr-bin-ot");
+    const otFromHost = document.getElementById("mdpr-bin-ot-from");
+    const otToHost = document.getElementById("mdpr-bin-ot-to");
+    const lineIsOt = rowIsOt(row);
+    if (otWrap) {
+      otWrap.hidden = !lineIsOt;
+      otWrap.toggleAttribute("hidden", !lineIsOt);
+      otWrap.setAttribute("aria-hidden", lineIsOt ? "false" : "true");
+    }
+    if (lineIsOt && OtTime) {
+      OtTime.mountOtTimeHost(otFromHost, row.otFrom, "OT from");
+      OtTime.mountOtTimeHost(otToHost, row.otTo, "OT to");
+    } else {
+      if (otFromHost) otFromHost.innerHTML = "";
+      if (otToHost) otToHost.innerHTML = "";
+    }
+
     const opWrap = document.getElementById("mdpr-bin-op-wrap");
     const opSel = document.getElementById("mdpr-bin-op");
     const needsOperator = !(row.operatorId && Number(row.operatorId) > 0);
@@ -1116,23 +1256,36 @@ window.MachineDprPage = (() => {
         fillOperatorSelect(opSel, {});
         opSel.required = true;
         opWrap.hidden = false;
-        setBinSheetHint("Select an operator, then enter losses (optional).");
+        setBinSheetHint(
+          lineIsOt
+            ? "This line is overtime. Set the OT window, then an operator."
+            : "Select an operator, then enter losses (optional)."
+        );
       } else {
         opSel.innerHTML = "";
         opSel.required = false;
         opWrap.hidden = true;
-        setBinSheetHint("Losses are optional. You can leave everything at 0.");
+        setBinSheetHint(
+          lineIsOt
+            ? "This line is overtime. Set From and To — they replace the DPR times."
+            : "Losses are optional."
+        );
       }
     } else {
-      setBinSheetHint("Losses are optional. You can leave everything at 0.");
+      setBinSheetHint(
+        lineIsOt
+          ? "This line is overtime. Set From and To — they replace the DPR times."
+          : "Losses are optional."
+      );
     }
-    document.getElementById("mdpr-bin-sheet").hidden = false;
+    bindMdprSelectSheet(opSel, "Operator");
+    openMdprSheet(document.getElementById("mdpr-bin-sheet"));
     if (needsOperator && opSel) opSel.focus();
   }
 
   function closeBinSheet() {
-    const sheet = document.getElementById("mdpr-bin-sheet");
-    if (sheet) sheet.hidden = true;
+    OtTime?.closeOtTimePopover?.({ skipCommit: true });
+    closeMdprSheet(document.getElementById("mdpr-bin-sheet"));
     binSheetRow = null;
     binSheetRes = null;
   }
@@ -1155,6 +1308,27 @@ window.MachineDprPage = (() => {
       }
       return;
     }
+    let otPayload = null;
+    if (rowIsOt(row)) {
+      const from = OtTime?.readOtTimeHost?.(document.getElementById("mdpr-bin-ot-from")) || "";
+      const to = OtTime?.readOtTimeHost?.(document.getElementById("mdpr-bin-ot-to")) || "";
+      if (!from || !to) {
+        setBinSheetHint("Enter overtime From and To.", true);
+        phoneShake(document.getElementById("mdpr-bin-ot"));
+        return;
+      }
+      if (from >= to) {
+        setBinSheetHint("OT From must be earlier than OT To.", true);
+        phoneShake(document.getElementById("mdpr-bin-ot"));
+        return;
+      }
+      const ids = otRowIds(row);
+      if (!ids.length) {
+        setBinSheetHint("This overtime line is not saved on the DPR yet.", true);
+        return;
+      }
+      otPayload = { otFrom: from, otTo: to, otRowIds: ids };
+    }
     const losses = collectBinLosses();
     setBinSheetHint("Adding to bin…");
     try {
@@ -1170,6 +1344,7 @@ window.MachineDprPage = (() => {
         ),
         machineQty: row.producedQty,
         ...losses,
+        ...(otPayload || {}),
       });
       closeBinSheet();
       await load();
@@ -1189,7 +1364,14 @@ window.MachineDprPage = (() => {
     const dayTotal = document.getElementById("mdpr-day-total");
     if (dayTotal) {
       dayTotal.hidden = false;
-      dayTotal.textContent = `Day · Planned ${formatNum(res.dayPlanned)} · Produced ${formatNum(res.dayProduced)}`;
+      dayTotal.replaceChildren();
+      const plannedBit = document.createElement("span");
+      plannedBit.className = "mdpr-day-planned";
+      plannedBit.textContent = `Day · Planned ${formatNum(res.dayPlanned)}`;
+      const producedBit = document.createElement("span");
+      producedBit.className = "mdpr-day-produced";
+      producedBit.textContent = `Produced ${formatNum(res.dayProduced)}`;
+      dayTotal.append(plannedBit, producedBit);
     }
     const main = document.querySelector(".mdpr-toolbar-main");
     const board = document.querySelector(".mdpr-toolbar");
@@ -1200,8 +1382,8 @@ window.MachineDprPage = (() => {
       const add = document.createElement("button");
       add.type = "button";
       add.className = "mdpr-add-part mdpr-add-part--icon";
-      add.setAttribute("aria-label", "Add part");
-      add.title = "Add part";
+      add.setAttribute("aria-label", "Add new");
+      add.title = "Add new";
       add.innerHTML = '<svg class="m-ico" aria-hidden="true"><use href="#i-plus"></use></svg>';
       add.addEventListener("click", () => openPartModal(null, res));
       actions.appendChild(add);
@@ -1301,16 +1483,19 @@ window.MachineDprPage = (() => {
         const edit = document.createElement("button");
         edit.type = "button";
         edit.className = "mdpr-edit";
-        edit.textContent = "Edit";
+        edit.innerHTML =
+          '<svg class="m-ico mdpr-save-ico" aria-hidden="true"><use href="#i-pencil"></use></svg><span>Edit</span>';
         edit.addEventListener("click", () => openPartModal(row, res));
-        top.appendChild(edit);
+        if (isPhone()) badgeRow.appendChild(edit);
+        else top.appendChild(edit);
       }
 
       function syncBadge() {
         const v = row.producedQty;
         const pct = formatPct(row.plannedQty, v);
-        badge.textContent =
-          pct.text === "—"
+        badge.textContent = isPhone()
+          ? pct.text
+          : pct.text === "—"
             ? "—"
             : pct.low
               ? `${pct.text} Below target`
@@ -1375,7 +1560,7 @@ window.MachineDprPage = (() => {
           <span class="mdpr-detail-label">RM Code</span>
           <span class="mdpr-detail-value mdpr-detail-value--text">${escapeHtml(formatAny(row.rmCode))}</span>
         </div>
-        <div class="mdpr-detail-card">
+        <div class="mdpr-detail-card mdpr-detail-card--issued">
           <span class="mdpr-detail-label">RM Issued</span>
           <span class="mdpr-detail-value">${escapeHtml(formatNum(row.rmIssued))}</span>
         </div>
@@ -1411,6 +1596,10 @@ window.MachineDprPage = (() => {
       opRead.textContent = row.operatorLabel || "—";
       opField.appendChild(opRead);
 
+      if (rowIsOt(row)) {
+        card.classList.add("mdpr-card--ot");
+        card.appendChild(buildOtBanner(row));
+      }
       card.appendChild(top);
       card.appendChild(opField);
       card.appendChild(primaryMetrics);
@@ -1421,7 +1610,10 @@ window.MachineDprPage = (() => {
       syncBadge();
       cards.appendChild(card);
     });
-    if (window.PhoneUI) PhoneUI.stagger(cards, ".mdpr-card");
+    if (mdprStaggerOnce && window.PhoneUI) {
+      PhoneUI.stagger(cards, ".mdpr-card");
+      mdprStaggerOnce = false;
+    }
   }
 
   function applyViewOnlyStatus(res) {
@@ -1442,8 +1634,16 @@ window.MachineDprPage = (() => {
     }
   }
 
-  async function load() {
-    setStatus("Loading…");
+  async function load(opts = {}) {
+    const cards = document.getElementById("machine-dpr-cards");
+    const showSkel = opts.skeleton !== false && isPhone() && window.PhoneUI?.skeleton && cards;
+    if (showSkel && !mdprSheetOpen()) {
+      PhoneUI.skeleton(cards, 3);
+      setStatus("");
+      mdprStaggerOnce = true;
+    } else {
+      setStatus("Loading…");
+    }
     const dateVal = getSelectedDate();
     try {
       const shiftParam = activeShift || null;
@@ -1510,7 +1710,11 @@ window.MachineDprPage = (() => {
         }
         if (token !== lastToken) {
           lastToken = token;
-          await load();
+          if (mdprSheetOpen()) {
+            mdprPollReloadQueued = true;
+            return;
+          }
+          await load({ skeleton: false });
         }
       } catch (e) {
         console.warn("Machine DPR version poll failed:", e);

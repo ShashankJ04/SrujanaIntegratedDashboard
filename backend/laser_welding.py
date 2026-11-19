@@ -1316,6 +1316,7 @@ def _validate_line(item: Dict[str, Any], *, require_lot: bool = True) -> Dict[st
         "qaRemark": extras["qa_remark"],
         "reworkRemark": extras["rework_remark"],
         "reworkQty": extras["rework_qty"],
+        "supplierId": int(item.get("supplierId") or item.get("supplier_id") or 0),
     }
     plant_raw = item.get("plantId") or item.get("plant_id")
     if plant_raw is not None:
@@ -1690,7 +1691,97 @@ def get_parts(mode: Optional[str] = None) -> List[Dict[str, str]]:
     return sorted(result_by_part.values(), key=lambda x: x["partNo"])
 
 
-def get_source_lots(part_number: str) -> Dict[str, Any]:
+def _supplier_balance_by_lot(
+    comp_id: int,
+    supplier_id: int,
+    plant_ids: Sequence[int],
+) -> Dict[str, Dict[str, int]]:
+    """Pending outward balance per lot for a supplier (comp_inward*).
+
+    Returns lotNo → {balanceQty, plantId?} (plant from deliver/plant on the outward).
+    """
+    sid = int(supplier_id or 0)
+    plants = tuple(int(p) for p in plant_ids if p is not None)
+    if sid <= 0 or not plants:
+        return {}
+    plant_ph = ", ".join(["%s"] * len(plants))
+    rows = fetch_all(
+        f"""
+        SELECT
+            o.CD_LOTNO AS lot_no,
+            COALESCE(NULLIF(om.CM_DELIVERPLANT, 0), NULLIF(om.CM_PLANT, 0), 0)
+                AS plant_id,
+            SUM(o.CD_QTY - COALESCE(t.qty, 0)) AS balance_qty
+        FROM comp_inwarddetails o
+        INNER JOIN comp_inwardmaster om ON om.CM_ID = o.CD_CMID
+        LEFT JOIN (
+            SELECT
+                CD_OutwardId AS outward_id,
+                COALESCE(SUM(
+                    IF(QD_Status = 'P', CD_Qty, QD_ReceivedQty)
+                ), 0)
+                + COALESCE(SUM(SD_Qty), 0)
+                + COALESCE(SUM(CR_Qty), 0) AS qty
+            FROM comp_inwarddetails
+            INNER JOIN comp_inwardmaster ON CM_Id = CD_CMID
+            LEFT JOIN qa_details ON QD_CMID = CM_Id AND QD_CRID = 0
+            LEFT JOIN comp_scrapdetails
+                ON SD_RefNo = CM_Id AND SD_Source = 'S'
+            LEFT JOIN comp_rejectdetails
+                ON CR_CMID = CM_Id AND CR_SOURCE = 'S'
+            WHERE CM_Movement = 'I' AND CD_Source = 'C'
+            GROUP BY CD_OutwardId
+        ) t ON t.outward_id = o.CD_ID
+        WHERE om.CM_MOVEMENT = 'O'
+          AND om.CM_SUPPLIERID = %s
+          AND o.CD_COMPID = %s
+          AND o.CD_SOURCE = 'C'
+          AND (
+                om.CM_DELIVERPLANT IN ({plant_ph})
+             OR (om.CM_DELIVERPLANT = 0 AND om.CM_PLANT IN ({plant_ph}))
+          )
+        GROUP BY o.CD_LOTNO, plant_id
+        HAVING balance_qty > 0
+        """,
+        (sid, comp_id, *plants, *plants),
+    )
+    out: Dict[str, Dict[str, int]] = {}
+    for r in rows:
+        lot_no = str(r.get("lot_no") or "").strip()
+        if not lot_no:
+            continue
+        bal = int(float(r.get("balance_qty") or 0))
+        if bal <= 0:
+            continue
+        plant_id = int(r.get("plant_id") or 0)
+        prev = out.get(lot_no)
+        if prev is None or bal > int(prev.get("balanceQty") or 0):
+            entry: Dict[str, int] = {"balanceQty": bal}
+            if plant_id > 0:
+                entry["plantId"] = plant_id
+            out[lot_no] = entry
+    return out
+
+
+def get_part_suppliers(part_number: str) -> List[Dict[str, Any]]:
+    part = _part_inspection_part_no(part_number)
+    if not part or bo_inventory.is_bo_sub_assembly_part(part):
+        return []
+    _, next_stages = _erp_stages_for_part(part)
+    comp_id = erp_stock.resolve_comp_id(part)
+    if _is_part_inspection_part(part):
+        plant_ids = _whitelist_erp_plant_ids()
+    else:
+        plant_ids = (_erp_plant_for_part(part),)
+    return erp_stock.fetch_suppliers_for_component(
+        comp_id, plant_ids, next_stages=next_stages
+    )
+
+
+def get_source_lots(
+    part_number: str,
+    supplier_id: Optional[int] = None,
+) -> Dict[str, Any]:
     part = _part_inspection_part_no(part_number)
     if not part:
         return {"boMode": False, "availableQty": 0, "lots": []}
@@ -1699,29 +1790,85 @@ def get_source_lots(part_number: str) -> Dict[str, Any]:
         return {"boMode": True, "availableQty": qty, "lots": []}
     _, next_stages = _erp_stages_for_part(part)
     comp_id = erp_stock.resolve_comp_id(part)
-    if _is_part_inspection_part(part):
-        rows = erp_stock.fetch_lot_inventory_plants(
-            comp_id, _whitelist_erp_plant_ids(), next_stages=next_stages
-        )
+    whitelist = _is_part_inspection_part(part)
+    # None = legacy unsplit (pending-row gate). int (incl. 0) = supplier bifurcation.
+    if supplier_id is None:
+        if whitelist:
+            rows = erp_stock.fetch_lot_inventory_plants(
+                comp_id, _whitelist_erp_plant_ids(), next_stages=next_stages
+            )
+        else:
+            plant_id = _erp_plant_for_part(part)
+            rows = erp_stock.fetch_lot_inventory(
+                comp_id, plant_id, next_stages=next_stages
+            )
+        sid = None
+        balance_map: Dict[str, int] = {}
     else:
-        plant_id = _erp_plant_for_part(part)
-        rows = erp_stock.fetch_lot_inventory(
-            comp_id, plant_id, next_stages=next_stages
+        sid = int(supplier_id or 0)
+        if whitelist:
+            plant_ids = _whitelist_erp_plant_ids()
+            rows = erp_stock.fetch_lot_inventory_plants_for_supplier(
+                comp_id,
+                plant_ids,
+                next_stages=next_stages,
+                supplier_id=sid,
+            )
+        else:
+            plant_id = _erp_plant_for_part(part)
+            plant_ids = (plant_id,)
+            rows = erp_stock.fetch_lot_inventory_for_supplier(
+                comp_id,
+                plant_id,
+                next_stages=next_stages,
+                supplier_id=sid,
+            )
+        balance_map = (
+            _supplier_balance_by_lot(comp_id, sid, plant_ids) if sid > 0 else {}
         )
     lots = []
+    seen_lots: set = set()
     for r in rows:
-        avail = r["availableQty"]
-        if avail <= 0:
+        avail = int(r["availableQty"] or 0)
+        lot_no = str(r.get("lotNo") or "").strip()
+        if not lot_no:
+            continue
+        bal_info = balance_map.get(lot_no) or {}
+        bal = int(bal_info.get("balanceQty") or 0)
+        if avail <= 0 and bal <= 0:
             continue
         lot_entry = {
-            "lotNo": r["lotNo"],
-            "availableQty": avail,
-            "noOfComp": avail,
+            "lotNo": lot_no,
+            "availableQty": max(0, avail),
+            "noOfComp": max(0, avail),
+            "balanceQty": bal,
+            "supplierId": int(r.get("supplierId") if r.get("supplierId") is not None else (sid or 0)),
             "productionDate": "",
         }
         if r.get("plantId") is not None:
             lot_entry["plantId"] = int(r["plantId"])
+        elif bal_info.get("plantId"):
+            lot_entry["plantId"] = int(bal_info["plantId"])
         lots.append(lot_entry)
+        seen_lots.add(lot_no)
+    # Supplier selected: also surface lots that only have pending balance (avail 0).
+    if sid and sid > 0:
+        for lot_no, bal_info in balance_map.items():
+            bal = int((bal_info or {}).get("balanceQty") or 0)
+            if lot_no in seen_lots or bal <= 0:
+                continue
+            lot_entry = {
+                "lotNo": lot_no,
+                "availableQty": 0,
+                "noOfComp": 0,
+                "balanceQty": bal,
+                "supplierId": sid,
+                "productionDate": "",
+            }
+            if bal_info.get("plantId"):
+                lot_entry["plantId"] = int(bal_info["plantId"])
+            lots.append(lot_entry)
+    lots.sort(key=lambda x: (x.get("lotNo") or "", int(x.get("plantId") or 0)))
     return {"boMode": False, "availableQty": 0, "lots": lots}
 
 
@@ -2551,8 +2698,14 @@ def inspect_production(
         if _is_part_inspection_part(part):
             for v in non_zero:
                 if v.get("plantId") is None:
-                    raise ValueError(
-                        f"Unit (plant) is required for whitelist lot {v['sourceLotNo']}"
+                    # Balance-only lots have no plant in the payload; resolve from
+                    # live stock (raises a clear "no available stock" when empty).
+                    v["plantId"] = _resolve_whitelist_plant_for_lot_stock(
+                        cursor,
+                        comp_id,
+                        v["sourceLotNo"],
+                        int(v["inspectedQty"] or 0),
+                        next_stages,
                     )
             erp_stock.validate_lot_lines(
                 part,
@@ -2567,7 +2720,11 @@ def inspect_production(
                 by_plant.setdefault(pid, []).append(v)
             for wl_plant_id, plant_lines in by_plant.items():
                 wl_lot_lines = [
-                    {"lotNo": v["sourceLotNo"], "qty": v["inspectedQty"]}
+                    {
+                        "lotNo": v["sourceLotNo"],
+                        "qty": v["inspectedQty"],
+                        "supplierId": int(v.get("supplierId") or 0),
+                    }
                     for v in plant_lines
                 ]
                 erp_stock.whitelist_reduce_stock(
@@ -2591,6 +2748,7 @@ def inspect_production(
                         stage_id=erp_stock.LW_WHITELIST_QA_OUTWARD_STAGE_ID,
                         update_lot_fg=False,
                         balance_inward=True,
+                        supplier_id=int(v.get("supplierId") or 0),
                     )
         else:
             erp_stock.validate_lot_lines(
@@ -2605,6 +2763,7 @@ def inspect_production(
                     "lotNo": v["sourceLotNo"],
                     "qty": v["inspectedQty"],
                     "txnQty": max(0, int(v["inspectedQty"]) - int(v["qaQty"])),
+                    "supplierId": int(v.get("supplierId") or 0),
                 }
                 for v in non_zero
             ]
@@ -2628,6 +2787,7 @@ def inspect_production(
                     qa_qty,
                     processed_by,
                     stage_id=stage_id,
+                    supplier_id=int(v.get("supplierId") or 0),
                 )
 
         created_lots: List[Dict[str, Any]] = []

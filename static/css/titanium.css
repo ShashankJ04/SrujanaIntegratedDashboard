@@ -4255,6 +4255,7 @@ a.ti-monitor-metric-stack-link:focus-visible {
 }
 
 .ti-dpr-ot-cell {
+  position: relative;
   display: inline-flex;
   flex-wrap: nowrap;
   align-items: center;
@@ -4264,10 +4265,150 @@ a.ti-monitor-metric-stack-link:focus-visible {
   line-height: 1;
 }
 
+/* Inline chip — keeps table row height stable */
+.ti-dpr-ot-required-hint {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+  margin: 0 0 0 2px;
+  max-width: 148px;
+  padding: 4px 8px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, #f59e0b 50%, transparent);
+  background: #fffbeb;
+  color: #92400e;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  animation: ti-dpr-ot-tip-in 0.38s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.ti-dpr-ot-timing-sheet .ti-dpr-ot-required-hint {
+  display: block;
+  max-width: none;
+  margin: 0 0 8px;
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-size: 12px;
+  white-space: normal;
+  overflow: visible;
+  text-overflow: unset;
+}
+
+html[data-theme="dark"] .ti-dpr-ot-required-hint {
+  background: color-mix(in srgb, #f59e0b 18%, #1e2433);
+  color: #fbbf24;
+  border-color: color-mix(in srgb, #f59e0b 40%, transparent);
+}
+
+.ti-dpr-ot-timing.is-required .ti-dpr-ot-time-trigger,
+.ti-dpr-ot-timing-sheet.is-required .ti-dpr-ot-time-trigger {
+  border-color: #d97706;
+  background: color-mix(in srgb, #f59e0b 16%, var(--ti-surface, #fff));
+  color: #92400e;
+  animation: ti-dpr-ot-ring 1.5s ease-out infinite;
+}
+
+.ti-dpr-ot-cell.is-attention .ti-dpr-ot-timing.is-required {
+  animation: ti-dpr-ot-nudge 0.55s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}
+
+.ti-dpr-ot-cell.is-attention .ti-dpr-ot-timing.is-required .ti-dpr-ot-time-trigger {
+  animation:
+    ti-dpr-ot-ring 1.5s ease-out infinite,
+    ti-dpr-ot-pop 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes ti-dpr-ot-tip-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes ti-dpr-ot-ring {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, #f59e0b 42%, transparent);
+  }
+  70% {
+    box-shadow: 0 0 0 8px color-mix(in srgb, #f59e0b 0%, transparent);
+  }
+  100% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, #f59e0b 0%, transparent);
+  }
+}
+
+@keyframes ti-dpr-ot-nudge {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  20% {
+    transform: translateX(-3px);
+  }
+  40% {
+    transform: translateX(3px);
+  }
+  60% {
+    transform: translateX(-2px);
+  }
+  80% {
+    transform: translateX(1px);
+  }
+}
+
+@keyframes ti-dpr-ot-pop {
+  0% {
+    transform: scale(0.92);
+  }
+  60% {
+    transform: scale(1.06);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ti-dpr-ot-required-hint,
+  .ti-dpr-ot-timing.is-required .ti-dpr-ot-time-trigger,
+  .ti-dpr-ot-timing-sheet.is-required .ti-dpr-ot-time-trigger,
+  .ti-dpr-ot-cell.is-attention .ti-dpr-ot-timing.is-required,
+  .ti-dpr-ot-cell.is-attention .ti-dpr-ot-timing.is-required .ti-dpr-ot-time-trigger {
+    animation: none !important;
+  }
+}
+
+/* Phone sheet OT block is styled in mobile-shell.css; keep desktop hint readable */
+.m-dpr-ot-block {
+  display: contents;
+}
+
+.ti-dpr-table tr.is-ot-pending td:not([data-col-name="overtime"]) {
+  opacity: 0.55;
+  pointer-events: none;
+  transition: opacity 0.22s ease;
+}
+
+.ti-dpr-table tr.is-ot-pending td[data-col-name="overtime"] {
+  position: relative;
+  z-index: 4;
+  overflow: visible;
+}
+
 .ti-dpr-table td[data-col-name="overtime"],
 .ti-dpr-table-wrap .data-table td[data-col-name="overtime"] {
   white-space: nowrap;
   vertical-align: middle;
+  overflow: visible;
 }
 
 .ti-dpr-ot-flag {
@@ -7846,7 +7987,8 @@ body.dpr-col-resizing {
 
 .ti-laser-welding .lw-production-modal,
 .ti-laser-welding .lw-rework-modal {
-  max-width: min(96vw, 1000px);
+  max-width: min(96vw, 1400px);
+  width: min(96vw, 1400px);
 }
 
 .ti-laser-welding .lw-rework-modal-table th:nth-child(1),
@@ -7893,14 +8035,27 @@ body.dpr-col-resizing {
   vertical-align: middle;
 }
 
+.ti-laser-welding .lw-prod-modal-table th.lw-prod-col-supplier,
+.ti-laser-welding .lw-prod-modal-table td.lw-prod-col-supplier {
+  width: 14%;
+  min-width: 0;
+}
+
 .ti-laser-welding .lw-prod-modal-table th.lw-prod-col-lot,
 .ti-laser-welding .lw-prod-modal-table td.lw-prod-col-lot {
-  width: 28%;
+  width: 18%;
+  min-width: 0;
+}
+
+.ti-laser-welding .lw-prod-modal-table th.lw-prod-col-balance,
+.ti-laser-welding .lw-prod-modal-table td.lw-prod-col-balance {
+  width: 6%;
   min-width: 0;
 }
 
 .ti-laser-welding .lw-production-modal.lw-production-modal--qa {
-  max-width: min(96vw, 1080px);
+  max-width: min(96vw, 1400px);
+  width: min(96vw, 1400px);
 }
 
 .ti-laser-welding .lw-prod-modal-table tr.lw-qa-data-row:has(+ .lw-qa-origin-row) td {
@@ -7965,19 +8120,19 @@ body.dpr-col-resizing {
 
 .ti-laser-welding .lw-prod-modal-table th.lw-prod-col-avail,
 .ti-laser-welding .lw-prod-modal-table td.lw-prod-col-avail {
-  width: 9%;
+  width: 7%;
   min-width: 0;
 }
 
 .ti-laser-welding .lw-prod-modal-table th.lw-prod-col-num,
 .ti-laser-welding .lw-prod-modal-table td.lw-prod-col-num {
-  width: 8%;
+  width: 7%;
   min-width: 0;
 }
 
 .ti-laser-welding .lw-prod-modal-table th.lw-prod-col-remark,
 .ti-laser-welding .lw-prod-modal-table td.lw-prod-col-remark {
-  width: 15%;
+  width: 12%;
   min-width: 0;
 }
 
@@ -8167,13 +8322,13 @@ body.dpr-col-resizing {
   margin-bottom: 0;
 }
 
-.ti-laser-welding .lw-prod-time-inputs {
+.ti-laser-welding .lw-prod-time-inputs:not(.lw-prod-time-inputs--native) {
   display: flex;
   align-items: center;
   gap: 6px;
 }
 
-.ti-laser-welding .lw-prod-time-inputs .ti-input {
+.ti-laser-welding .lw-prod-time-inputs:not(.lw-prod-time-inputs--native) .ti-input {
   width: 72px;
   min-width: 0;
 }
@@ -8373,7 +8528,8 @@ body.dpr-col-resizing {
 }
 
 .ti-laser-welding .lw-production-modal {
-  max-width: 900px;
+  max-width: min(96vw, 1400px);
+  width: min(96vw, 1400px);
 }
 
 .ti-laser-welding .lw-weld-qty-field .ti-input[type="number"] {

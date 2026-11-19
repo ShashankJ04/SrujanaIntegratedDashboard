@@ -118,13 +118,176 @@ const PhoneUI = (() => {
       icon('chevron-down', { size: 16, cls: 'm-more-chev' }) + '</button>';
   }
 
+  // ── Shared debounce for phone list filters ──
+  function debounce(fn, ms = 250) {
+    let t = 0;
+    const wrapped = (...args) => {
+      clearTimeout(t);
+      t = window.setTimeout(() => fn(...args), ms);
+    };
+    wrapped.cancel = () => clearTimeout(t);
+    return wrapped;
+  }
+
+  // ── Keyboard inset + sheet scroll lock ──
+  function kbInsetPx() {
+    const vv = window.visualViewport;
+    if (!vv) return 0;
+    return Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop));
+  }
+
+  function scrollFieldAboveKeyboard(el) {
+    if (!el || !el.getBoundingClientRect) return;
+    const scroller =
+      el.closest('.ti-modal-body, .m-sheet__body, .mdpr-sheet-card, .m-sheet__panel') ||
+      el.closest('.ti-modal, .m-sheet, .mdpr-sheet');
+    const vv = window.visualViewport;
+    const visibleBottom = vv ? vv.offsetTop + vv.height : window.innerHeight;
+    const pad = 28;
+    const run = () => {
+      const rect = el.getBoundingClientRect();
+      if (rect.bottom <= visibleBottom - pad && rect.top >= (vv ? vv.offsetTop : 0) + 8) return;
+      if (scroller && scroller.scrollHeight > scroller.clientHeight) {
+        const sRect = scroller.getBoundingClientRect();
+        const comfort = Math.min(100, Math.max(48, sRect.height * 0.22));
+        const next = scroller.scrollTop + (rect.top - sRect.top) - comfort;
+        scroller.scrollTo({
+          top: Math.max(0, next),
+          behavior: reducedMotion() ? 'auto' : 'smooth',
+        });
+        return;
+      }
+      try {
+        el.scrollIntoView({ block: 'center', behavior: reducedMotion() ? 'auto' : 'smooth' });
+      } catch (_) { /* ignore */ }
+    };
+    requestAnimationFrame(() => requestAnimationFrame(run));
+  }
+
+  function applyKeyboardInset() {
+    const inset = isPhone() ? kbInsetPx() : 0;
+    document.documentElement.style.setProperty('--m-kb-inset', inset + 'px');
+    document.body.classList.toggle('m-kb-open', inset > 72);
+    if (!inset) return;
+    const focused = document.activeElement;
+    if (!focused || focused === document.body) return;
+    if (!focused.closest?.('.m-sheet, .ti-modal-overlay.open, .mdpr-sheet')) return;
+    if (focused.matches?.('input, textarea, select, [contenteditable="true"]')) {
+      scrollFieldAboveKeyboard(focused);
+    }
+  }
+
+  let kbBound = false;
+  function bindKeyboardInset() {
+    if (!isPhone() || kbBound) {
+      applyKeyboardInset();
+      return;
+    }
+    kbBound = true;
+    const vv = window.visualViewport;
+    if (vv) {
+      vv.addEventListener('resize', applyKeyboardInset);
+      vv.addEventListener('scroll', applyKeyboardInset);
+    }
+    window.addEventListener('resize', applyKeyboardInset);
+    window.addEventListener('focusin', applyKeyboardInset);
+    applyKeyboardInset();
+  }
+
+  function unbindKeyboardInset() {
+    if (!kbBound) {
+      document.documentElement.style.setProperty('--m-kb-inset', '0px');
+      document.body.classList.remove('m-kb-open');
+      return;
+    }
+    kbBound = false;
+    const vv = window.visualViewport;
+    if (vv) {
+      vv.removeEventListener('resize', applyKeyboardInset);
+      vv.removeEventListener('scroll', applyKeyboardInset);
+    }
+    window.removeEventListener('resize', applyKeyboardInset);
+    window.removeEventListener('focusin', applyKeyboardInset);
+    document.documentElement.style.setProperty('--m-kb-inset', '0px');
+    document.body.classList.remove('m-kb-open');
+  }
+
+  function anySheetOpen() {
+    return !!(
+      document.querySelector('.m-sheet:not([hidden]):not(.dpr-hidden)') ||
+      document.querySelector('.ti-modal-overlay.open') ||
+      document.querySelector('.mdpr-sheet:not([hidden])')
+    );
+  }
+
+  function setSheetOpen(open) {
+    const on = !!open || anySheetOpen();
+    document.body.classList.toggle('m-sheet-open', on);
+    if (!on) {
+      document.documentElement.style.overflow = '';
+      unbindKeyboardInset();
+      return;
+    }
+    document.documentElement.style.overflow = 'hidden';
+    bindKeyboardInset();
+  }
+
+  function openSheetEl(el, opts = {}) {
+    if (!el) return;
+    el.hidden = false;
+    el.classList.remove('dpr-hidden', 'is-closing');
+    el.classList.add('is-open');
+    setSheetOpen(true);
+    if (opts.haptic !== false && isPhone() && navigator.vibrate && !reducedMotion()) {
+      navigator.vibrate(8);
+    }
+    const panel = el.querySelector('.m-sheet__panel, .mdpr-sheet-card, .ti-modal');
+    if (panel && !reducedMotion()) {
+      panel.style.animation = 'none';
+      void panel.offsetWidth;
+      panel.style.animation = '';
+    }
+  }
+
+  function closeSheetEl(el) {
+    if (!el) return;
+    const finish = () => {
+      el.hidden = true;
+      el.classList.add('dpr-hidden');
+      el.classList.remove('is-open', 'is-closing');
+      if (!anySheetOpen()) setSheetOpen(false);
+      else document.body.classList.add('m-sheet-open');
+    };
+    if (!isPhone() || reducedMotion() || el.hidden) {
+      finish();
+      return;
+    }
+    el.classList.add('is-closing');
+    const panel = el.querySelector('.m-sheet__panel, .mdpr-sheet-card, .ti-modal');
+    let done = false;
+    const end = () => {
+      if (done) return;
+      done = true;
+      finish();
+    };
+    if (panel) {
+      panel.addEventListener('animationend', end, { once: true });
+      window.setTimeout(end, 280);
+    } else {
+      end();
+    }
+  }
+
   // ── Bottom-sheet dialogs: x close in every .ti-modal header ──
   function closeModal(overlay) {
     if (overlay._mClose) return overlay._mClose();
     const footBtns = [...overlay.querySelectorAll('.ti-modal-footer button')];
     const dismiss = footBtns.find((b) => /^(cancel|close|no)\b/i.test(b.textContent.trim()));
     if (dismiss) dismiss.click();
-    else overlay.classList.remove('open');
+    else {
+      overlay.classList.remove('open');
+      if (!anySheetOpen()) setSheetOpen(false);
+    }
   }
 
   function enhanceModal(overlay) {
@@ -168,6 +331,7 @@ const PhoneUI = (() => {
     function close() {
       document.removeEventListener('keydown', onKey);
       overlay.classList.remove('open');
+      if (!anySheetOpen()) setSheetOpen(false);
       setTimeout(() => overlay.remove(), 300);
     }
     overlay._mClose = close;
@@ -182,6 +346,8 @@ const PhoneUI = (() => {
     document.addEventListener('keydown', onKey);
     void overlay.offsetWidth;
     overlay.classList.add('open');
+    setSheetOpen(true);
+    if (isPhone() && navigator.vibrate && !reducedMotion()) navigator.vibrate(8);
     const first = overlay.querySelector('.m-sort-opt.is-on') || overlay.querySelector('.m-sort-opt');
     if (first) first.focus({ preventScroll: true });
   }
@@ -693,6 +859,103 @@ const PhoneUI = (() => {
     document.addEventListener('pointercancel', end);
   }
 
+  let anchoredMenu = null;
+  let anchoredMenuCloser = null;
+
+  function closeAnchoredMenu() {
+    if (anchoredMenuCloser) {
+      document.removeEventListener('pointerdown', anchoredMenuCloser, true);
+      window.removeEventListener('scroll', anchoredMenuCloser, true);
+      window.removeEventListener('resize', anchoredMenuCloser);
+      anchoredMenuCloser = null;
+    }
+    if (anchoredMenu) {
+      anchoredMenu.remove();
+      anchoredMenu = null;
+    }
+  }
+
+  /** Option list on document.body so it paints above full-screen sheets. */
+  function openAnchoredMenu(anchor, title, items) {
+    closeAnchoredMenu();
+    if (!anchor || !items || !items.length) return;
+    const menu = document.createElement('div');
+    menu.className = 'm-anchored-menu';
+    menu.setAttribute('role', 'listbox');
+    menu.setAttribute('aria-label', title || 'Choose');
+    items.forEach((it) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'm-anchored-menu__opt' + (it.selected ? ' is-on' : '');
+      btn.setAttribute('role', 'option');
+      btn.setAttribute('aria-selected', it.selected ? 'true' : 'false');
+      btn.textContent = it.label;
+      btn.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        closeAnchoredMenu();
+        if (it.onPick) it.onPick();
+      });
+      menu.appendChild(btn);
+    });
+    document.body.appendChild(menu);
+    const rect = anchor.getBoundingClientRect();
+    const width = Math.max(rect.width, 160);
+    const left = Math.max(8, Math.min(rect.left, window.innerWidth - width - 8));
+    menu.style.width = width + 'px';
+    menu.style.left = left + 'px';
+    const spaceBelow = window.innerHeight - rect.bottom;
+    if (spaceBelow < 160 && rect.top > spaceBelow) {
+      menu.style.top = 'auto';
+      menu.style.bottom = Math.max(8, window.innerHeight - rect.top + 4) + 'px';
+    } else {
+      menu.style.top = Math.max(8, rect.bottom + 4) + 'px';
+      menu.style.bottom = 'auto';
+    }
+    anchoredMenu = menu;
+    const closer = (e) => {
+      if (e && e.target && (menu.contains(e.target) || anchor.contains(e.target))) return;
+      closeAnchoredMenu();
+    };
+    anchoredMenuCloser = closer;
+    setTimeout(() => {
+      document.addEventListener('pointerdown', closer, true);
+      window.addEventListener('scroll', closer, true);
+      window.addEventListener('resize', closer);
+    }, 0);
+  }
+
+  function bindSelectMenu(sel, title) {
+    if (!sel || sel.dataset.mAnchored === '1') return;
+    sel.dataset.mAnchored = '1';
+    let lock = false;
+    const open = (e) => {
+      if (e.type === 'mousedown' && e.button !== 0) return;
+      if (sel.disabled) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (lock) return;
+      lock = true;
+      setTimeout(() => { lock = false; }, 280);
+      const items = [...sel.options].map((o) => ({
+        label: (o.textContent || '').trim() || o.value || '—',
+        selected: o.value === sel.value,
+        onPick: () => {
+          sel.value = o.value;
+          sel.dispatchEvent(new Event('change', { bubbles: true }));
+          sel.dispatchEvent(new Event('input', { bubbles: true }));
+        },
+      }));
+      if (!items.length) return;
+      openAnchoredMenu(sel, title || 'Choose', items);
+    };
+    sel.addEventListener('pointerdown', open);
+    sel.addEventListener('mousedown', open);
+    sel.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ' || e.key === 'ArrowDown') open(e);
+    });
+  }
+
   function pinDock() {
     const bar = document.querySelector('.m-tabbar');
     if (!bar || !isPhone()) return;
@@ -719,7 +982,41 @@ const PhoneUI = (() => {
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();
 
-  return { isPhone, reducedMotion, icon, escHtml, enhance, stagger, paged, toast, shake, countUp, skeleton, skeletonHtml, pendingCounts, emptyHtml, errorHtml, sortSheet, sheet, actions, dangerHtml, detailsBtnHtml, bindCalSearchLens };
+  return {
+    isPhone,
+    reducedMotion,
+    icon,
+    escHtml,
+    enhance,
+    stagger,
+    paged,
+    toast,
+    shake,
+    countUp,
+    skeleton,
+    skeletonHtml,
+    pendingCounts,
+    emptyHtml,
+    errorHtml,
+    sortSheet,
+    sheet,
+    bindSelectMenu,
+    closeAnchoredMenu,
+    actions,
+    dangerHtml,
+    detailsBtnHtml,
+    bindCalSearchLens,
+    debounce,
+    bindKeyboardInset,
+    unbindKeyboardInset,
+    applyKeyboardInset,
+    scrollFieldAboveKeyboard,
+    setSheetOpen,
+    openSheetEl,
+    closeSheetEl,
+    anySheetOpen,
+    stagger,
+  };
 })();
 
 window.PhoneUI = PhoneUI;

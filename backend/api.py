@@ -41,6 +41,7 @@ from .models import (
     list_dpr_rows,
     get_machine_dpr_payload,
     upsert_dpr_row,
+    overwrite_dpr_ot_windows,
     delete_dpr_row,
     get_dpr_derived_preview,
     get_dpr_summary,
@@ -864,6 +865,18 @@ def dpr_machine_bin_card_create(token: str) -> Any:
         user_id = 0
     if not request.is_secure and user_id <= 0:
         return jsonify({"error": "Sign in again before starting a bin card"}), 401
+    ot_row_ids = payload.get("otRowIds")
+    if ot_row_ids or payload.get("otFrom") or payload.get("otTo"):
+        try:
+            overwrite_dpr_ot_windows(
+                ot_row_ids if isinstance(ot_row_ids, list) else [],
+                str(qr_row.get("machine_id") or ""),
+                payload.get("otFrom"),
+                payload.get("otTo"),
+                str(user.get("login") or "") or None,
+            )
+        except ValueError as exc:
+            return jsonify({"error": str(exc)}), 400
     try:
         operator_id = int(payload.get("operatorId"))
     except (TypeError, ValueError):

@@ -3008,6 +3008,48 @@ def ensure_dpr_shift_code() -> None:
         )
 
 
+def ensure_dpr_row_unique_key() -> None:
+    """Unique (date, machine, part, shift, ot_flag) — regular and OT lines may coexist."""
+    execute(
+        "UPDATE dpr_daily_review SET ot_flag = 'N' "
+        "WHERE ot_flag IS NULL OR ot_flag = ''"
+    )
+    stats = fetch_all(
+        """
+        SELECT INDEX_NAME, NON_UNIQUE, SEQ_IN_INDEX, COLUMN_NAME
+        FROM information_schema.STATISTICS
+        WHERE TABLE_SCHEMA = DATABASE()
+          AND TABLE_NAME = 'dpr_daily_review'
+        """
+    )
+    grouped: Dict[str, Dict[str, Any]] = {}
+    for stat in stats:
+        name = str(stat.get("INDEX_NAME") or "")
+        bucket = grouped.setdefault(
+            name, {"unique": int(stat.get("NON_UNIQUE") or 0) == 0, "cols": []}
+        )
+        bucket["cols"].append((int(stat.get("SEQ_IN_INDEX") or 0), str(stat.get("COLUMN_NAME") or "")))
+
+    target = ["review_date", "machine_id", "part_no", "shift_code", "ot_flag"]
+    has_target = False
+    for name, info in grouped.items():
+        cols = [col for _, col in sorted(info["cols"], key=lambda pair: pair[0])]
+        if info["unique"] and cols == target:
+            has_target = True
+        if name == "PRIMARY" or not info["unique"]:
+            continue
+        if cols == ["review_date", "machine_id", "part_no", "shift_code"]:
+            execute(f"ALTER TABLE dpr_daily_review DROP INDEX `{name}`")
+        elif cols == target and name != "uq_dpr_date_machine_part_shift_ot":
+            execute(f"ALTER TABLE dpr_daily_review DROP INDEX `{name}`")
+    if not has_target:
+        execute(
+            "ALTER TABLE dpr_daily_review "
+            "ADD UNIQUE KEY uq_dpr_date_machine_part_shift_ot "
+            "(review_date, machine_id, part_no, shift_code, ot_flag)"
+        )
+
+
 def ensure_dpr_snapshot_shift() -> None:
     """Add shift_code to dpr_daily_snapshot. Legacy day rows → Gen (G)."""
     row = fetch_one(
@@ -3424,6 +3466,9 @@ def get_machine_dpr_payload(
                 "toolNo": r.get("toolNo"),
                 "tools": r.get("tools") or [],
                 "remarks": r.get("remarks") or "",
+                "otFlag": r.get("otFlag") or "N",
+                "otFrom": r.get("otFrom"),
+                "otTo": r.get("otTo"),
             }
         )
     live = current_shift_context()
@@ -3441,6 +3486,58 @@ def get_machine_dpr_payload(
         "machines": list_dpr_machine_pages(),
         "rows": out_rows,
     }
+
+
+def overwrite_dpr_ot_windows(
+    row_ids: List[int],
+    machine_id: str,
+    ot_from: Any,
+    ot_to: Any,
+    updated_by: Optional[str],
+) -> None:
+    """Replace OT from/to on existing overtime DPR rows for this machine."""
+    ot_from_val = normalize_dpr_ot_time(ot_from)
+    ot_to_val = normalize_dpr_ot_time(ot_to)
+    if not ot_from_val or not ot_to_val:
+        raise ValueError("OT From and OT To are required")
+    if ot_from_val >= ot_to_val:
+        raise ValueError("OT From must be earlier than OT To")
+    ids: List[int] = []
+    for raw in row_ids or []:
+        try:
+            rid = int(raw)
+        except (TypeError, ValueError) as exc:
+            raise ValueError("Invalid DPR row") from exc
+        if rid <= 0 or rid in ids:
+            continue
+        ids.append(rid)
+    if not ids:
+        raise ValueError("This overtime line is not saved on the DPR yet")
+    mid = str(machine_id or "").strip()
+    for rid in ids:
+        existing = fetch_one(
+            """
+            SELECT id, machine_id, ot_flag
+            FROM dpr_daily_review
+            WHERE id = %s
+            """,
+            (rid,),
+        )
+        if not existing or str(existing.get("machine_id") or "").strip() != mid:
+            raise ValueError("DPR line not found for this machine")
+        if normalize_dpr_ot_flag(existing.get("ot_flag")) != "Y":
+            raise ValueError("This line is not overtime")
+    for rid in ids:
+        execute(
+            """
+            UPDATE dpr_daily_review
+            SET ot_from = %s,
+                ot_to = %s,
+                updated_by = COALESCE(%s, updated_by)
+            WHERE id = %s
+            """,
+            (ot_from_val, ot_to_val, updated_by, rid),
+        )
 
 
 def _dpr_apply_status_ot(
@@ -3506,20 +3603,34 @@ def upsert_dpr_row(
     if update_status_ot:
         status_val = normalize_dpr_machine_status(machine_status)
         ot_flag_val = normalize_dpr_ot_flag(ot_flag)
-        ot_from_val = normalize_dpr_ot_time(ot_from) if ot_flag_val == "Y" else None
-        ot_to_val = normalize_dpr_ot_time(ot_to) if ot_flag_val == "Y" else None
-        if ot_flag_val == "Y" and ot_from_val and ot_to_val and ot_from_val >= ot_to_val:
-            raise ValueError("OT From must be earlier than OT To")
+        if ot_flag_val == "Y":
+            ot_from_val = normalize_dpr_ot_time(ot_from)
+            ot_to_val = normalize_dpr_ot_time(ot_to)
+            if not ot_from_val or not ot_to_val:
+                raise ValueError("OT From and OT To are required when OT is selected")
+            if ot_from_val >= ot_to_val:
+                raise ValueError("OT From must be earlier than OT To")
+        else:
+            ot_from_val = None
+            ot_to_val = None
+    elif row_id:
+        existing_ot = fetch_one(
+            "SELECT ot_flag FROM dpr_daily_review WHERE id = %s",
+            (row_id,),
+        )
+        if existing_ot:
+            ot_flag_val = normalize_dpr_ot_flag(existing_ot.get("ot_flag"))
 
     if row_id:
         clash = fetch_one(
             """
             SELECT id FROM dpr_daily_review
             WHERE review_date = %s AND machine_id = %s AND part_no = %s AND shift_code = %s
+              AND ot_flag = %s
               AND id <> %s
             LIMIT 1
             """,
-            (review_date, machine_id, part_no, shift, row_id),
+            (review_date, machine_id, part_no, shift, ot_flag_val, row_id),
         )
         if clash:
             # Shift move landed on an orphan duplicate — keep the existing shift row, drop ours.
@@ -3626,8 +3737,9 @@ def upsert_dpr_row(
 
     sql = """
         INSERT INTO dpr_daily_review
-            (review_date, machine_id, op_id, part_no, shift_code, tool_no, planned_qty, produced_qty, remarks, created_by, updated_by)
-        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+            (review_date, machine_id, op_id, part_no, shift_code, ot_flag, tool_no,
+             planned_qty, produced_qty, remarks, created_by, updated_by)
+        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
         ON DUPLICATE KEY UPDATE
             op_id = VALUES(op_id),
             tool_no = COALESCE(VALUES(tool_no), tool_no),
@@ -3644,6 +3756,7 @@ def upsert_dpr_row(
             op_id,
             part_no,
             shift,
+            ot_flag_val,
             tool_no_val if update_tool_no else None,
             planned_qty,
             produced_qty,
@@ -3656,9 +3769,10 @@ def upsert_dpr_row(
         """
         SELECT id FROM dpr_daily_review
         WHERE review_date = %s AND machine_id = %s AND part_no = %s AND shift_code = %s
+          AND ot_flag = %s
         LIMIT 1
         """,
-        (review_date, machine_id, part_no, shift),
+        (review_date, machine_id, part_no, shift, ot_flag_val),
     )
     if not found:
         raise RuntimeError("Failed to resolve row id after save")

@@ -42,6 +42,8 @@ window.LaserWeldingPage = (() => {
   let _rows = [];
   let _expanded = {};
   let _sourceLotsCache = {};
+  let _sourceLotsInflight = {};
+  let _partSuppliersCache = {};
   let _childLotsCache = {};
   let _asmRows = [];
   let _saRows = [];
@@ -184,7 +186,8 @@ window.LaserWeldingPage = (() => {
       body: body ? JSON.stringify(body) : undefined,
     });
     if (res.status === 401) {
-      window.location.href = '/login';
+      const next = encodeURIComponent(`${window.location.pathname}${window.location.search}`);
+      window.location.replace(`/login?next=${next}`);
       throw new Error('Session expired');
     }
     if (!res.ok) {
@@ -300,6 +303,8 @@ window.LaserWeldingPage = (() => {
       productionDate: '',
       noOfComp: 0,
       availableQty: 0,
+      balanceQty: 0,
+      supplierId: 0,
       inspectedQty: 0,
       qaQty: 0,
       scrapQty: 0,
@@ -317,8 +322,13 @@ window.LaserWeldingPage = (() => {
     const lotNo = String(ln?.sourceLotNo || '').trim();
     if (!lotNo) return '';
     const plantId = ln?.plantId;
-    if (plantId != null && plantId !== '') return `${plantId}::${lotNo}`;
-    return lotNo;
+    const sid = Number(ln?.supplierId) || 0;
+    const lotKey = (plantId != null && plantId !== '') ? `${plantId}::${lotNo}` : lotNo;
+    return `${sid}||${lotKey}`;
+  }
+
+  function sourceLotsCacheKey(partNo, supplierId) {
+    return `${String(partNo || '').trim()}::${Number(supplierId) || 0}`;
   }
 
   function lotOptionValue(lot) {
@@ -412,8 +422,10 @@ window.LaserWeldingPage = (() => {
     return Number(lot.noOfComp) || 0;
   }
 
-  function sourceLotsInfo(partNo) {
-    const cached = _sourceLotsCache[partNo];
+  function sourceLotsInfo(partNo, supplierId) {
+    const hasSupplier = arguments.length >= 2 && supplierId !== undefined && supplierId !== null;
+    const key = hasSupplier ? sourceLotsCacheKey(partNo, supplierId) : String(partNo || '').trim();
+    const cached = _sourceLotsCache[key];
     if (!cached) return { lots: [], boMode: false, availableQty: 0 };
     if (Array.isArray(cached)) {
       return { lots: cached, boMode: false, availableQty: 0 };
@@ -444,6 +456,8 @@ window.LaserWeldingPage = (() => {
   function invalidateLwCaches(force) {
     if (!force && isLwModalOpen()) return;
     _sourceLotsCache = {};
+    _sourceLotsInflight = {};
+    _partSuppliersCache = {};
     _cleaningLotsCache = {};
     _childLotsCache = {};
     _reworkTargetLotsCache = {};
@@ -1012,12 +1026,40 @@ window.LaserWeldingPage = (() => {
     const btn = wrap?.querySelector('.lw-operator-multi-toggle');
     const menu = wrap?.querySelector('.lw-operator-multi-menu');
     if (!btn || !menu) return;
+    // Phone sheets: keep absolute dropdown so it stays inside the sheet and scrolls.
+    if (wrap.closest('#lwPhoneSheet, #lwPhoneStepSheet, .m-sheet')) {
+      resetOperatorMultiMenuPosition(wrap);
+      const body = wrap.closest('.m-sheet__body');
+      const bodyBox = body?.getBoundingClientRect();
+      const btnBox = btn.getBoundingClientRect();
+      if (bodyBox) {
+        const space = Math.max(120, bodyBox.bottom - btnBox.bottom - 8);
+        menu.style.maxHeight = `${Math.min(220, space)}px`;
+      }
+      return;
+    }
     const rect = btn.getBoundingClientRect();
+    const width = Math.max(rect.width, 180);
+    const left = Math.min(
+      Math.max(8, rect.left),
+      Math.max(8, window.innerWidth - width - 8),
+    );
+    const spaceBelow = Math.max(80, window.innerHeight - rect.bottom - 16);
+    const spaceAbove = Math.max(80, rect.top - 16);
+    const openUp = spaceBelow < 160 && spaceAbove > spaceBelow;
+    const maxH = Math.min(220, openUp ? spaceAbove : spaceBelow);
     menu.style.position = 'fixed';
-    menu.style.left = `${Math.max(8, rect.left)}px`;
-    menu.style.top = `${rect.bottom + 4}px`;
-    menu.style.width = `${Math.max(rect.width, 180)}px`;
+    menu.style.left = `${left}px`;
+    menu.style.width = `${width}px`;
     menu.style.right = 'auto';
+    menu.style.maxHeight = `${maxH}px`;
+    if (openUp) {
+      menu.style.top = 'auto';
+      menu.style.bottom = `${Math.max(8, window.innerHeight - rect.top + 4)}px`;
+    } else {
+      menu.style.bottom = 'auto';
+      menu.style.top = `${rect.bottom + 4}px`;
+    }
   }
 
   function resetOperatorMultiMenuPosition(wrap) {
@@ -1026,8 +1068,10 @@ window.LaserWeldingPage = (() => {
     menu.style.position = '';
     menu.style.left = '';
     menu.style.top = '';
+    menu.style.bottom = '';
     menu.style.width = '';
     menu.style.right = '';
+    menu.style.maxHeight = '';
   }
 
   function initOperatorMultiSelect(root) {
@@ -1281,6 +1325,10 @@ window.LaserWeldingPage = (() => {
   }
 
   function renderTable() {
+    if (phoneLw()) {
+      updateRowCount();
+      return;
+    }
     const tbody = $('#lw-table-body');
     if (!tbody) return;
 
@@ -1300,16 +1348,63 @@ window.LaserWeldingPage = (() => {
     updateRowCount();
   }
 
-  async function fetchSourceLots(partNo) {
+  async function fetchSourceLots(partNo, supplierId) {
     const pn = String(partNo || '').trim();
     if (!pn) return { lots: [], boMode: false, availableQty: 0 };
-    const data = await apiFetch('/api/laser-welding/source-lots?partNo=' + encodeURIComponent(pn));
-    _sourceLotsCache[pn] = {
-      lots: data.lots || [],
-      boMode: !!data.boMode,
-      availableQty: Number(data.availableQty) || 0,
-    };
-    return sourceLotsInfo(pn);
+    const hasSupplier = arguments.length >= 2 && supplierId !== undefined && supplierId !== null;
+    const sid = hasSupplier ? (Number(supplierId) || 0) : null;
+    const key = hasSupplier ? sourceLotsCacheKey(pn, sid) : pn;
+    if (_sourceLotsCache[key]) {
+      return hasSupplier ? sourceLotsInfo(pn, sid) : sourceLotsInfo(pn);
+    }
+    if (_sourceLotsInflight[key]) return _sourceLotsInflight[key];
+    let qs = '/api/laser-welding/source-lots?partNo=' + encodeURIComponent(pn);
+    if (hasSupplier) qs += '&supplierId=' + encodeURIComponent(String(sid));
+    _sourceLotsInflight[key] = (async () => {
+      try {
+        const data = await apiFetch(qs);
+        _sourceLotsCache[key] = {
+          lots: data.lots || [],
+          boMode: !!data.boMode,
+          availableQty: Number(data.availableQty) || 0,
+          supplierId: sid,
+        };
+        return hasSupplier ? sourceLotsInfo(pn, sid) : sourceLotsInfo(pn);
+      } finally {
+        delete _sourceLotsInflight[key];
+      }
+    })();
+    return _sourceLotsInflight[key];
+  }
+
+  async function prefetchPartInspectionLots(partNo) {
+    const pn = String(partNo || '').trim();
+    if (!pn) return;
+    const suppliers = _partSuppliersCache[pn] || [];
+    const ids = [0, ...suppliers.map(s => Number(s.id) || 0).filter(Boolean)];
+    await Promise.all(ids.map(sid => fetchSourceLots(pn, sid)));
+  }
+
+  async function fetchPartSuppliers(partNo) {
+    const pn = String(partNo || '').trim();
+    if (!pn) return [];
+    if (_partSuppliersCache[pn]) return _partSuppliersCache[pn];
+    const data = await apiFetch('/api/laser-welding/suppliers?partNo=' + encodeURIComponent(pn));
+    _partSuppliersCache[pn] = data.suppliers || [];
+    return _partSuppliersCache[pn];
+  }
+
+  function prodSupplierOptionsHtml(partNo, selectedSupplierId) {
+    const suppliers = _partSuppliersCache[String(partNo || '').trim()] || [];
+    const selId = Number(selectedSupplierId) || 0;
+    let html = `<option value="0"${selId === 0 ? ' selected' : ''}>In-house</option>`;
+    suppliers.forEach(s => {
+      const id = Number(s.id) || 0;
+      if (!id) return;
+      const sel = id === selId ? ' selected' : '';
+      html += `<option value="${id}"${sel}>${escapeHtml(s.name || String(id))}</option>`;
+    });
+    return html;
   }
 
   async function fetchQaSourceLots(partNo) {
@@ -1494,6 +1589,10 @@ window.LaserWeldingPage = (() => {
   }
 
   function renderTraysCartonTable() {
+    if (phoneLw()) {
+      updateRowCount();
+      return;
+    }
     const tbody = $('#lw-tc-table-body');
     if (!tbody) return;
     tbody.innerHTML = '';
@@ -1828,6 +1927,12 @@ window.LaserWeldingPage = (() => {
     await previewTcBox();
     overlay.classList.add('open');
     overlay.setAttribute('aria-hidden', 'false');
+    if (window.PhoneUI?.setSheetOpen) PhoneUI.setSheetOpen(true);
+    if (phoneLw()) {
+      const modalBody = overlay.querySelector('.ti-modal-body');
+      if (modalBody) modalBody.scrollTop = 0;
+      enhancePhoneTcSheet();
+    }
   }
 
   function closeTcModal() {
@@ -1835,6 +1940,7 @@ window.LaserWeldingPage = (() => {
     if (!overlay) return;
     overlay.classList.remove('open');
     overlay.setAttribute('aria-hidden', 'true');
+    if (window.PhoneUI?.setSheetOpen) PhoneUI.setSheetOpen(false);
   }
 
   async function saveTcModal() {
@@ -2018,6 +2124,29 @@ window.LaserWeldingPage = (() => {
     return html;
   }
 
+  function prodErpLotOptionsHtml(partNo, selectedLot, usedLotKeys, selectedPlantId, supplierId) {
+    const sid = Number(supplierId) || 0;
+    const lots = sourceLotsInfo(partNo, sid).lots;
+    let html = '<option value="">Select lot…</option>';
+    lots.forEach(l => {
+      const lotNo = l.lotNo;
+      if (!lotNo) return;
+      const optVal = lotOptionValue(l);
+      const lineKey = `${sid}||${optVal}`;
+      const selected = lotMatchesLine(l, { sourceLotNo: selectedLot, plantId: selectedPlantId });
+      if (usedLotKeys.has(lineKey) && !selected) return;
+      const sel = selected ? ' selected' : '';
+      const unitLabel = lotUnitLabel(l.plantId);
+      const avail = Number(l.availableQty) || 0;
+      const bal = Number(l.balanceQty) || 0;
+      const qtyLabel = avail > 0
+        ? `avail: ${avail}`
+        : (bal > 0 ? `avail: 0, bal: ${bal}` : 'avail: 0');
+      html += `<option value="${escapeAttr(optVal)}"${sel}>${escapeHtml(lotNo)}${escapeHtml(unitLabel)} (${qtyLabel})</option>`;
+    });
+    return html;
+  }
+
   function isModalLineEmpty(ln) {
     if (_prodModalMode === 'qa') {
       return !ln?.targetLotId
@@ -2115,10 +2244,15 @@ window.LaserWeldingPage = (() => {
     const maxAvail = Number(inspInp.max) || 0;
     let insp = parseInt(inspInp.value, 10);
     if (Number.isNaN(insp) || insp < 0) insp = 0;
-    if (maxAvail > 0 && insp > maxAvail) {
+    if (insp > maxAvail) {
       insp = maxAvail;
       inspInp.value = String(insp);
-      showSnackbar('Inspected QTY cannot exceed available quantity', 'warning');
+      showSnackbar(
+        maxAvail <= 0
+          ? 'No available stock to inspect for this lot (balance is not stock)'
+          : 'Inspected QTY cannot exceed available quantity',
+        'warning',
+      );
     }
 
     let qa = parseInt(qaInp.value, 10);
@@ -2322,6 +2456,11 @@ window.LaserWeldingPage = (() => {
     } else if (isBo) {
       html += '<th class="lw-prod-col-avail">Available</th>';
       html += '<th class="lw-prod-col-num">Inspected</th><th class="lw-prod-col-num">Scrap</th><th class="lw-prod-col-remark">Scrap Remarks</th>';
+    } else if (_prodModalMode === 'production') {
+      html += '<th class="lw-prod-col-supplier">Supplier</th><th class="lw-prod-col-lot">Lot No</th>';
+      html += '<th class="lw-prod-col-avail">Available</th><th class="lw-prod-col-balance">Balance</th>';
+      html += '<th class="lw-prod-col-num">Inspected</th><th class="lw-prod-col-num">QA</th><th class="lw-prod-col-num">Scrap</th>';
+      html += '<th class="lw-prod-col-remark">QA Remarks</th><th class="lw-prod-col-remark">Scrap Remarks</th><th class="lw-prod-col-action"></th>';
     } else {
       html += '<th class="lw-prod-col-lot">Lot No</th><th class="lw-prod-col-avail">Available</th>';
       html += '<th class="lw-prod-col-num">Inspected</th><th class="lw-prod-col-num">QA</th><th class="lw-prod-col-num">Scrap</th>';
@@ -2336,11 +2475,11 @@ window.LaserWeldingPage = (() => {
       const insp = Number(ln.inspectedQty) || 0;
       const scrap = Number(ln.scrapQty) || 0;
       const remark = escapeAttr(ln.scrapRemark || '');
-      html += '<tr>';
+      html += '<tr class="lw-prod-line lw-prod-line--active">';
       html += `<td class="lw-prod-col-avail lw-prod-line-comp" data-idx="0">${max || '—'}</td>`;
-      html += `<td class="lw-prod-col-num"><input type="number" class="ti-input lw-prod-line-insp" data-idx="0" min="0" max="${max}" value="${insp}" /></td>`;
-      html += `<td class="lw-prod-col-num"><input type="number" class="ti-input lw-prod-line-scrap" data-idx="0" min="0" max="${insp}" value="${scrap}" /></td>`;
-      html += `<td class="lw-prod-col-remark"><input type="text" class="ti-input lw-prod-line-scrap-remark" data-idx="0" value="${remark}" placeholder="Scrap remarks"${scrap > 0 ? '' : ' disabled'} /></td>`;
+      html += `<td class="lw-prod-col-num lw-prod-col-insp"><input type="number" class="ti-input lw-prod-line-insp" data-idx="0" min="0" max="${max}" value="${insp}" /></td>`;
+      html += `<td class="lw-prod-col-num lw-prod-col-scrap"><input type="number" class="ti-input lw-prod-line-scrap" data-idx="0" min="0" max="${insp}" value="${scrap}" /></td>`;
+      html += `<td class="lw-prod-col-remark lw-prod-col-scrap-remark"><input type="text" class="ti-input lw-prod-line-scrap-remark" data-idx="0" value="${remark}" placeholder="Scrap remarks"${scrap > 0 ? '' : ' disabled'} /></td>`;
       html += '</tr>';
     } else {
       _prodModalLines.forEach((ln, idx) => {
@@ -2352,20 +2491,23 @@ window.LaserWeldingPage = (() => {
           const scrap = Number(ln.scrapQty) || 0;
           const rework = Number(ln.reworkQty) || 0;
           const qaLot = (_qaLotsCache[partNo] || []).find(l => Number(l.lotId) === Number(ln.targetLotId));
-          html += '<tr class="lw-qa-data-row">';
+          const qaRowCls = isTrailingEmpty
+            ? 'lw-qa-data-row lw-prod-line lw-prod-line--pending'
+            : 'lw-qa-data-row lw-prod-line lw-prod-line--active';
+          html += `<tr class="${qaRowCls}">`;
           html += `<td class="lw-prod-col-lot">`;
           html += `<select class="ti-input lw-prod-line-lot" data-idx="${idx}">`;
           html += prodLotOptionsHtml(partNo, ln.sourceLotNo, usedLots, ln.targetLotId, usedTargetIds, ln.plantId);
           html += '</select>';
           html += '</td>';
           html += `<td class="lw-prod-col-avail lw-prod-line-comp" data-idx="${idx}">${max || '—'}</td>`;
-          html += `<td class="lw-prod-col-num"><input type="number" class="ti-input lw-prod-line-passed" data-idx="${idx}" min="0" max="${max}" value="${passed}" /></td>`;
-          html += `<td class="lw-prod-col-num"><input type="number" class="ti-input lw-prod-line-scrap" data-idx="${idx}" min="0" value="${scrap}" /></td>`;
-          html += `<td class="lw-prod-col-num"><input type="number" class="ti-input lw-prod-line-rework" data-idx="${idx}" min="0" value="${rework}" /></td>`;
-          html += `<td class="lw-prod-col-remark"><input type="text" class="ti-input lw-prod-line-scrap-remark" data-idx="${idx}" value="${escapeAttr(ln.scrapRemark || '')}" placeholder="Scrap remarks"${scrap > 0 ? '' : ' disabled'} /></td>`;
-          html += `<td class="lw-prod-col-remark"><input type="text" class="ti-input lw-prod-line-rework-remark" data-idx="${idx}" value="${escapeAttr(ln.reworkRemark || '')}" placeholder="Rework remark"${rework > 0 ? '' : ' disabled'} /></td>`;
+          html += `<td class="lw-prod-col-num lw-prod-col-insp"><input type="number" class="ti-input lw-prod-line-passed" data-idx="${idx}" min="0" max="${max}" value="${passed}" /></td>`;
+          html += `<td class="lw-prod-col-num lw-prod-col-qa"><input type="number" class="ti-input lw-prod-line-scrap" data-idx="${idx}" min="0" value="${scrap}" /></td>`;
+          html += `<td class="lw-prod-col-num lw-prod-col-scrap"><input type="number" class="ti-input lw-prod-line-rework" data-idx="${idx}" min="0" value="${rework}" /></td>`;
+          html += `<td class="lw-prod-col-remark lw-prod-col-qa-remark"><input type="text" class="ti-input lw-prod-line-scrap-remark" data-idx="${idx}" value="${escapeAttr(ln.scrapRemark || '')}" placeholder="Scrap remarks"${scrap > 0 ? '' : ' disabled'} /></td>`;
+          html += `<td class="lw-prod-col-remark lw-prod-col-scrap-remark"><input type="text" class="ti-input lw-prod-line-rework-remark" data-idx="${idx}" value="${escapeAttr(ln.reworkRemark || '')}" placeholder="Rework remark"${rework > 0 ? '' : ' disabled'} /></td>`;
           html += !isTrailingEmpty
-            ? `<td class="lw-prod-col-action"><button type="button" class="ti-btn ti-btn-outline ti-btn-xs lw-prod-line-remove" data-idx="${idx}">✕</button></td>`
+            ? phoneLineRemoveHtml(idx)
             : '<td class="lw-prod-col-action"></td>';
           html += '</tr>';
           const origin = qaLotOriginHtml(qaLot);
@@ -2379,18 +2521,21 @@ window.LaserWeldingPage = (() => {
           const qa = Number(ln.qaQty) || 0;
           const scrap = Number(ln.scrapQty) || 0;
           const scrapMax = Math.max(0, consumed - qa);
-          html += '<tr>';
+          const packRowCls = isTrailingEmpty
+            ? 'lw-prod-line lw-prod-line--pending'
+            : 'lw-prod-line lw-prod-line--active';
+          html += `<tr class="${packRowCls}">`;
           html += `<td class="lw-prod-col-lot"><select class="ti-input lw-prod-line-lot" data-idx="${idx}">`;
           html += prodLotOptionsHtml(partNo, ln.sourceLotNo, usedLots, ln.targetLotId, usedTargetIds, ln.plantId);
           html += '</select></td>';
           html += `<td class="lw-prod-col-avail lw-prod-line-comp" data-idx="${idx}">${max || '—'}</td>`;
-          html += `<td class="lw-prod-col-num"><input type="number" class="ti-input lw-prod-line-pack" data-idx="${idx}" min="0" max="${max}" value="${consumed}" /></td>`;
-          html += `<td class="lw-prod-col-num"><input type="number" class="ti-input lw-prod-line-qa" data-idx="${idx}" min="0" max="${consumed}" value="${qa}" /></td>`;
-          html += `<td class="lw-prod-col-num"><input type="number" class="ti-input lw-prod-line-scrap" data-idx="${idx}" min="0" max="${scrapMax}" value="${scrap}" /></td>`;
-          html += `<td class="lw-prod-col-remark"><input type="text" class="ti-input lw-prod-line-qa-remark" data-idx="${idx}" value="${escapeAttr(ln.qaRemark || '')}" placeholder="QA remarks"${qa > 0 ? '' : ' disabled'} /></td>`;
-          html += `<td class="lw-prod-col-remark"><input type="text" class="ti-input lw-prod-line-scrap-remark" data-idx="${idx}" value="${escapeAttr(ln.scrapRemark || '')}" placeholder="Scrap remarks"${scrap > 0 ? '' : ' disabled'} /></td>`;
+          html += `<td class="lw-prod-col-num lw-prod-col-insp"><input type="number" class="ti-input lw-prod-line-pack" data-idx="${idx}" min="0" max="${max}" value="${consumed}" /></td>`;
+          html += `<td class="lw-prod-col-num lw-prod-col-qa"><input type="number" class="ti-input lw-prod-line-qa" data-idx="${idx}" min="0" max="${consumed}" value="${qa}" /></td>`;
+          html += `<td class="lw-prod-col-num lw-prod-col-scrap"><input type="number" class="ti-input lw-prod-line-scrap" data-idx="${idx}" min="0" max="${scrapMax}" value="${scrap}" /></td>`;
+          html += `<td class="lw-prod-col-remark lw-prod-col-qa-remark"><input type="text" class="ti-input lw-prod-line-qa-remark" data-idx="${idx}" value="${escapeAttr(ln.qaRemark || '')}" placeholder="QA remarks"${qa > 0 ? '' : ' disabled'} /></td>`;
+          html += `<td class="lw-prod-col-remark lw-prod-col-scrap-remark"><input type="text" class="ti-input lw-prod-line-scrap-remark" data-idx="${idx}" value="${escapeAttr(ln.scrapRemark || '')}" placeholder="Scrap remarks"${scrap > 0 ? '' : ' disabled'} /></td>`;
           html += !isTrailingEmpty
-            ? `<td class="lw-prod-col-action"><button type="button" class="ti-btn ti-btn-outline ti-btn-xs lw-prod-line-remove" data-idx="${idx}">✕</button></td>`
+            ? phoneLineRemoveHtml(idx)
             : '<td class="lw-prod-col-action"></td>';
           html += '</tr>';
           return;
@@ -2399,14 +2544,17 @@ window.LaserWeldingPage = (() => {
         if (_prodModalMode === 'lw_cleaning') {
           const max = lotAvailableQty(ln);
           const cleaned = Number(ln.inspectedQty) || 0;
-          html += '<tr>';
+          const rowCls = isTrailingEmpty
+            ? 'lw-prod-line lw-prod-line--pending'
+            : 'lw-prod-line lw-prod-line--active';
+          html += `<tr class="${rowCls}">`;
           html += `<td class="lw-prod-col-lot"><select class="ti-input lw-prod-line-lot" data-idx="${idx}">`;
           html += prodLotOptionsHtml(partNo, ln.sourceLotNo, usedLots, ln.targetLotId, usedTargetIds, ln.plantId);
           html += '</select></td>';
           html += `<td class="lw-prod-col-avail lw-prod-line-comp" data-idx="${idx}">${max || '—'}</td>`;
-          html += `<td class="lw-prod-col-num"><input type="number" class="ti-input lw-prod-line-insp" data-idx="${idx}" min="0" max="${max}" value="${cleaned}" /></td>`;
+          html += `<td class="lw-prod-col-num lw-prod-col-insp"><input type="number" class="ti-input lw-prod-line-insp" data-idx="${idx}" min="0" max="${max}" value="${cleaned}" /></td>`;
           html += !isTrailingEmpty
-            ? `<td class="lw-prod-col-action"><button type="button" class="ti-btn ti-btn-outline ti-btn-xs lw-prod-line-remove" data-idx="${idx}">✕</button></td>`
+            ? phoneLineRemoveHtml(idx)
             : '<td class="lw-prod-col-action"></td>';
           html += '</tr>';
           return;
@@ -2417,18 +2565,33 @@ window.LaserWeldingPage = (() => {
         const qa = Number(ln.qaQty) || 0;
         const scrap = Number(ln.scrapQty) || 0;
         const scrapMax = Math.max(0, insp - qa);
-        html += '<tr>';
-        html += `<td class="lw-prod-col-lot"><select class="ti-input lw-prod-line-lot" data-idx="${idx}">`;
-        html += prodLotOptionsHtml(partNo, ln.sourceLotNo, usedLots, ln.targetLotId, usedTargetIds, ln.plantId);
-        html += '</select></td>';
-        html += `<td class="lw-prod-col-avail lw-prod-line-comp" data-idx="${idx}">${max || '—'}</td>`;
-        html += `<td class="lw-prod-col-num"><input type="number" class="ti-input lw-prod-line-insp" data-idx="${idx}" min="0" max="${max}" value="${insp}" /></td>`;
-        html += `<td class="lw-prod-col-num"><input type="number" class="ti-input lw-prod-line-qa" data-idx="${idx}" min="0" max="${insp}" value="${qa}" /></td>`;
-        html += `<td class="lw-prod-col-num"><input type="number" class="ti-input lw-prod-line-scrap" data-idx="${idx}" min="0" max="${scrapMax}" value="${scrap}" /></td>`;
-        html += `<td class="lw-prod-col-remark"><input type="text" class="ti-input lw-prod-line-qa-remark" data-idx="${idx}" value="${escapeAttr(ln.qaRemark || '')}" placeholder="QA remarks"${qa > 0 ? '' : ' disabled'} /></td>`;
-        html += `<td class="lw-prod-col-remark"><input type="text" class="ti-input lw-prod-line-scrap-remark" data-idx="${idx}" value="${escapeAttr(ln.scrapRemark || '')}" placeholder="Scrap remarks"${scrap > 0 ? '' : ' disabled'} /></td>`;
+        const rowCls = isTrailingEmpty ? 'lw-prod-line lw-prod-line--pending' : 'lw-prod-line lw-prod-line--active';
+        html += `<tr class="${rowCls}">`;
+        if (_prodModalMode === 'production') {
+          const sid = Number(ln.supplierId) || 0;
+          const bal = Number(ln.balanceQty) || 0;
+          const hasLot = !!String(ln.sourceLotNo || '').trim();
+          html += `<td class="lw-prod-col-supplier"><select class="ti-input lw-prod-line-supplier" data-idx="${idx}">`;
+          html += prodSupplierOptionsHtml(partNo, sid);
+          html += '</select></td>';
+          html += `<td class="lw-prod-col-lot"><select class="ti-input lw-prod-line-lot" data-idx="${idx}">`;
+          html += prodErpLotOptionsHtml(partNo, ln.sourceLotNo, usedLots, ln.plantId, sid);
+          html += '</select></td>';
+          html += `<td class="lw-prod-col-avail lw-prod-line-comp" data-idx="${idx}">${hasLot ? max : '—'}</td>`;
+          html += `<td class="lw-prod-col-balance">${sid > 0 ? bal : '—'}</td>`;
+        } else {
+          html += `<td class="lw-prod-col-lot"><select class="ti-input lw-prod-line-lot" data-idx="${idx}">`;
+          html += prodLotOptionsHtml(partNo, ln.sourceLotNo, usedLots, ln.targetLotId, usedTargetIds, ln.plantId);
+          html += '</select></td>';
+          html += `<td class="lw-prod-col-avail lw-prod-line-comp" data-idx="${idx}">${max || '—'}</td>`;
+        }
+        html += `<td class="lw-prod-col-num lw-prod-col-insp"><input type="number" class="ti-input lw-prod-line-insp" data-idx="${idx}" min="0" max="${max}" value="${insp}" /></td>`;
+        html += `<td class="lw-prod-col-num lw-prod-col-qa"><input type="number" class="ti-input lw-prod-line-qa" data-idx="${idx}" min="0" max="${insp}" value="${qa}" /></td>`;
+        html += `<td class="lw-prod-col-num lw-prod-col-scrap"><input type="number" class="ti-input lw-prod-line-scrap" data-idx="${idx}" min="0" max="${scrapMax}" value="${scrap}" /></td>`;
+        html += `<td class="lw-prod-col-remark lw-prod-col-qa-remark"><input type="text" class="ti-input lw-prod-line-qa-remark" data-idx="${idx}" value="${escapeAttr(ln.qaRemark || '')}" placeholder="QA remarks"${qa > 0 ? '' : ' disabled'} /></td>`;
+        html += `<td class="lw-prod-col-remark lw-prod-col-scrap-remark"><input type="text" class="ti-input lw-prod-line-scrap-remark" data-idx="${idx}" value="${escapeAttr(ln.scrapRemark || '')}" placeholder="Scrap remarks"${scrap > 0 ? '' : ' disabled'} /></td>`;
         html += !isTrailingEmpty
-          ? `<td class="lw-prod-col-action"><button type="button" class="ti-btn ti-btn-outline ti-btn-xs lw-prod-line-remove" data-idx="${idx}">✕</button></td>`
+          ? phoneLineRemoveHtml(idx)
           : '<td class="lw-prod-col-action"></td>';
         html += '</tr>';
       });
@@ -2437,6 +2600,392 @@ window.LaserWeldingPage = (() => {
     html += '</tbody></table>';
     body.innerHTML = html;
     stampPhoneLabels(body);
+    enhancePhoneProdForm(body);
+    enhancePhoneQtySteppers(body);
+    if (phoneLw() && window.PhoneUI?.stagger) {
+      PhoneUI.stagger(body, '.lw-prod-modal-table tbody > tr.lw-prod-line, .lw-prod-modal-table tbody > tr');
+    }
+  }
+
+  function setPhoneMetricText(el, text) {
+    if (!el) return;
+    const val = el.querySelector('.lw-prod-metric-val');
+    if (val) {
+      val.textContent = text;
+      return;
+    }
+    const lab = el.querySelector('.m-field-lab');
+    [...el.childNodes].forEach((n) => {
+      if (n.nodeType === 3) n.remove();
+    });
+    if (lab) {
+      el.appendChild(document.createTextNode(text));
+      return;
+    }
+    el.textContent = text;
+  }
+
+  function stampPhoneModalTitle(titleSel, iconName, fallback) {
+    const title = $(titleSel);
+    if (!title || !phoneLw()) return;
+    const textEl = title.querySelector('.m-modal-title-text');
+    const text = (textEl ? textEl.textContent : title.textContent).trim() || fallback || 'Modal';
+    if (textEl) {
+      textEl.textContent = text;
+      return;
+    }
+    title.innerHTML = `${phoneIco(iconName || 'clipboard', 20)}<span class="m-modal-title-text">${escapeHtml(text)}</span>`;
+  }
+
+  function stampPhoneProdTitle() {
+    stampPhoneModalTitle('#lw-production-modal-title', 'clipboard', 'Inspect');
+  }
+
+  function ensurePhoneSheetHandle(overlaySel) {
+    if (!phoneLw()) return;
+    const header = document.querySelector(`${overlaySel} .ti-modal-header`);
+    if (!header || header.querySelector('.m-sheet-handle')) return;
+    const handle = document.createElement('div');
+    handle.className = 'm-sheet-handle';
+    handle.setAttribute('aria-hidden', 'true');
+    header.insertBefore(handle, header.firstChild);
+  }
+
+  function ensurePhoneProdSheetHandle() {
+    ensurePhoneSheetHandle('#lw-production-modal-overlay');
+  }
+
+  function decoratePhoneSaveBtn(btnSel) {
+    const saveBtn = $(btnSel);
+    if (!saveBtn || !phoneLw()) return;
+    const oldIco = saveBtn.querySelector('.m-ico');
+    if (oldIco) oldIco.remove();
+    saveBtn.insertAdjacentHTML('afterbegin', phoneIco('save', 18));
+  }
+
+  function nativeTimeInputs(timeInputs, hourSel, minSel) {
+    if (!timeInputs || timeInputs.classList.contains('lw-prod-time-inputs--native')) return;
+    const hours = typeof hourSel === 'string' ? timeInputs.querySelector(hourSel) : hourSel;
+    const mins = typeof minSel === 'string' ? timeInputs.querySelector(minSel) : minSel;
+    const units = [...timeInputs.querySelectorAll('.lw-prod-time-unit')];
+    timeInputs.innerHTML = '';
+    timeInputs.classList.add('lw-prod-time-inputs--native');
+    [
+      { el: hours, unit: units[0]?.textContent || 'h' },
+      { el: mins, unit: units[1]?.textContent || 'm' },
+    ].forEach(({ el, unit }) => {
+      if (!el) return;
+      const cell = document.createElement('div');
+      cell.className = 'lw-prod-time-cell';
+      cell.appendChild(el);
+      const u = document.createElement('span');
+      u.className = 'lw-prod-time-unit';
+      u.textContent = unit;
+      cell.appendChild(u);
+      timeInputs.appendChild(cell);
+    });
+  }
+
+  function enhancePhoneNativeMeta(meta, opts) {
+    if (!meta || !phoneLw()) return;
+    meta.classList.add('lw-prod-modal-meta--native');
+    const timeField = meta.querySelector(opts?.timeFieldSel || '.lw-prod-time-field');
+    const otItem = meta.querySelector(opts?.otSel || '.lw-prod-meta-ot');
+    if (timeField && otItem && otItem.parentElement !== timeField) {
+      timeField.appendChild(otItem);
+    }
+    const timeInputs = timeField?.querySelector('.lw-prod-time-inputs')
+      || meta.querySelector(opts?.timeInputsSel || '.lw-prod-time-inputs');
+    if (timeInputs) {
+      nativeTimeInputs(
+        timeInputs,
+        opts?.hoursSel || '#lw-prod-modal-hours',
+        opts?.minsSel || '#lw-prod-modal-mins',
+      );
+    }
+    if (meta.dataset.icons) return;
+    meta.dataset.icons = '1';
+    (opts?.labels || []).forEach(({ sel, icon, text, required }) => {
+      const lab = meta.querySelector(sel);
+      if (!lab || lab.querySelector('.m-ico')) return;
+      lab.innerHTML = phoneIco(icon, 14)
+        + `<span>${escapeHtml(text)}</span>`
+        + (required ? '<span class="lw-required">*</span>' : '');
+    });
+  }
+
+  function enhancePhoneProdForm(root) {
+    if (!phoneLw() || !root || !window.PhoneUI) return;
+    const map = {
+      Supplier: 'truck',
+      'Lot No': 'layers',
+      Lot: 'layers',
+      'Child Lot': 'layers',
+      Available: 'inbox',
+      Avail: 'inbox',
+      Balance: 'scale',
+      Inspected: 'clipboard',
+      Cleaned: 'clipboard',
+      Packed: 'package',
+      Consumed: 'clipboard',
+      Cons: 'clipboard',
+      'Cons.': 'clipboard',
+      QA: 'check-circle',
+      Passed: 'clipboard',
+      Scrap: 'alert-triangle',
+      Rework: 'refresh',
+      'QA Remarks': 'file-text',
+      'Scrap Remarks': 'file-text',
+      'Rework remark': 'file-text',
+      'Rework Remark': 'file-text',
+    };
+    root.querySelectorAll('td[data-label]').forEach((td) => {
+      if (td.querySelector('.m-field-lab')) return;
+      const label = String(td.dataset.label || '').trim();
+      if (!label) return;
+      const ico = map[label];
+      const lab = document.createElement('span');
+      lab.className = 'm-field-lab';
+      lab.innerHTML = (ico ? phoneIco(ico, 14) : '') + `<span>${escapeHtml(label)}</span>`;
+      td.insertBefore(lab, td.firstChild);
+      td.classList.add('has-field-lab');
+    });
+
+    root.querySelectorAll('td.lw-prod-col-avail, td.lw-prod-col-balance').forEach((td) => {
+      if (td.querySelector('.lw-prod-metric-val')) return;
+      let lab = td.querySelector('.m-field-lab');
+      const labelText = String(td.dataset.label || lab?.textContent || '').replace(/\s+/g, ' ').trim();
+      const raw = [...td.childNodes]
+        .filter((n) => n.nodeType === 3)
+        .map((n) => n.textContent.trim())
+        .join('')
+        .trim();
+      [...td.childNodes].forEach((n) => {
+        if (n.nodeType === 3) n.remove();
+      });
+      if (!lab && labelText) {
+        lab = document.createElement('span');
+        lab.className = 'm-field-lab';
+        lab.innerHTML = `<span>${escapeHtml(labelText)}</span>`;
+        td.classList.add('has-field-lab');
+      } else if (lab) {
+        lab.querySelectorAll('.m-ico').forEach((el) => el.remove());
+      }
+      const icoName = td.classList.contains('lw-prod-col-balance')
+        ? 'scale'
+        : (labelText === 'QA QTY' ? 'check-circle' : 'inbox');
+      const ico = document.createElement('span');
+      ico.className = 'lw-prod-metric-ico';
+      ico.innerHTML = phoneIco(icoName, 16);
+      const copy = document.createElement('span');
+      copy.className = 'lw-prod-metric-copy';
+      if (lab) copy.appendChild(lab);
+      const val = document.createElement('span');
+      val.className = 'lw-prod-metric-val';
+      val.textContent = raw || '—';
+      copy.appendChild(val);
+      td.classList.add('lw-prod-metric-tile');
+      if (td.classList.contains('lw-prod-col-avail')) td.classList.add('lw-prod-metric-tile--avail');
+      td.appendChild(ico);
+      td.appendChild(copy);
+    });
+
+    const overlay = root.closest('.lw-native-sheet');
+    root.querySelectorAll('td.lw-prod-col-insp').forEach((td) => {
+      if (td.querySelector('.lw-prod-insp-badge') || td.querySelector('.lw-prod-insp-head')) return;
+      const lab = td.querySelector('.m-field-lab');
+      const head = document.createElement('div');
+      head.className = 'lw-prod-insp-head';
+      if (lab) head.appendChild(lab);
+      const isPrimaryInspect = overlay?.id === 'lw-production-modal-overlay'
+        && (_prodModalMode === 'production' || _prodModalMode === 'lw_inspection'
+          || _prodModalMode === 'sa_cleaning');
+      if (isPrimaryInspect) {
+        const badge = document.createElement('span');
+        badge.className = 'lw-prod-insp-badge';
+        badge.textContent = 'Primary Total';
+        head.appendChild(badge);
+      }
+      td.insertBefore(head, td.firstChild);
+    });
+
+    if (overlay?.id === 'lw-production-modal-overlay') {
+      enhancePhoneNativeMeta(overlay.querySelector('.lw-prod-modal-meta'), {
+        labels: [
+          { sel: '.lw-prod-meta-part > label', icon: 'package', text: 'Part' },
+          { sel: '.lw-prod-meta-operator > label', icon: 'user', text: 'Operator' },
+          { sel: '.lw-prod-time-field > label', icon: 'clock', text: 'Time', required: true },
+        ],
+      });
+      ensurePhoneSheetHandle('#lw-production-modal-overlay');
+      stampPhoneProdTitle();
+      decoratePhoneSaveBtn('#lw-production-modal-save');
+      enhancePhonePackMaterials(overlay);
+    } else if (overlay?.id === 'lw-weld-modal-overlay') {
+      enhancePhoneWeldSheet();
+    }
+  }
+
+  function enhancePhonePackMaterials(overlay) {
+    if (!phoneLw() || !overlay) return;
+    const box = overlay.querySelector('#lw-prod-modal-pack-materials');
+    if (!box || box.style.display === 'none') return;
+    const icons = {
+      Tray: 'package',
+      Carton: 'package',
+      Avail: 'inbox',
+      Consumed: 'package',
+    };
+    box.querySelectorAll('.lw-pack-material-row').forEach((row) => {
+      const select = row.querySelector('select');
+      if (select && !select.parentElement.classList.contains('lw-pack-select')) {
+        const wrap = document.createElement('div');
+        wrap.className = 'lw-pack-select';
+        select.parentNode.insertBefore(wrap, select);
+        wrap.appendChild(select);
+      }
+      row.querySelectorAll('label').forEach((lab) => {
+        if (lab.querySelector('.m-ico')) return;
+        const text = (lab.textContent || '').replace(/\s+/g, ' ').trim();
+        const icon = icons[text];
+        if (!icon) return;
+        lab.innerHTML = phoneIco(icon, 14) + `<span>${escapeHtml(text)}</span>`;
+      });
+    });
+    enhancePhoneQtySteppers(box);
+  }
+
+  function enhancePhoneWeldSheet() {
+    if (!phoneLw()) return;
+    const meta = document.querySelector('#lw-weld-modal-overlay .lw-weld-meta');
+    enhancePhoneNativeMeta(meta, {
+      hoursSel: '#lw-weld-modal-hours',
+      minsSel: '#lw-weld-modal-mins',
+      labels: [
+        { sel: '.lw-prod-meta-part > label', icon: 'layers', text: 'BOM' },
+        { sel: '.lw-prod-meta-operator > label', icon: 'user', text: 'Operator' },
+        { sel: '#lw-weld-modal-machine-wrap > label', icon: 'factory', text: 'Machine' },
+        { sel: '.lw-weld-meta-row--info .lw-prod-time-field > label', icon: 'clock', text: 'Time', required: true },
+        { sel: '#lw-weld-target-lot-wrap > label', icon: 'layers', text: 'Assembly Lot', required: true },
+        { sel: 'label[for="lw-weld-modal-parent-qa"]', icon: 'check-circle', text: 'QA QTY' },
+        { sel: 'label[for="lw-weld-modal-parent-scrap"]', icon: 'alert-triangle', text: 'Scrap QTY' },
+        { sel: 'label[for="lw-weld-modal-parent-qa-remark"]', icon: 'file-text', text: 'QA Remarks' },
+        { sel: 'label[for="lw-weld-modal-parent-scrap-remark"]', icon: 'file-text', text: 'Scrap Remarks' },
+        { sel: '#lw-weld-modal-parent-time-wrap > label', icon: 'clock', text: 'Inspection Time' },
+      ],
+    });
+    const parentTime = document.querySelector('#lw-weld-modal-parent-time-wrap .lw-prod-time-inputs');
+    if (parentTime) {
+      nativeTimeInputs(parentTime, '#lw-weld-modal-parent-hours', '#lw-weld-modal-parent-mins');
+    }
+    enhancePhoneQtySteppers(document.querySelector('#lw-weld-modal-overlay .lw-weld-meta-row--qty') || meta);
+    ensurePhoneSheetHandle('#lw-weld-modal-overlay');
+    stampPhoneModalTitle('#lw-weld-modal-title', 'zap', 'Welded');
+    decoratePhoneSaveBtn('#lw-weld-modal-save');
+    document.querySelectorAll('#lw-weld-modal-overlay .lw-weld-line-remove').forEach((btn) => {
+      if (btn.querySelector('.m-ico')) return;
+      btn.classList.add('m-lw-trash');
+      btn.innerHTML = phoneIco('trash', 16);
+      btn.setAttribute('aria-label', 'Remove line');
+    });
+  }
+
+  function enhancePhoneTcSheet() {
+    if (!phoneLw()) return;
+    ensurePhoneSheetHandle('#lw-tc-modal-overlay');
+    stampPhoneModalTitle('#lw-tc-modal-title', 'package', 'Trays / Carton mapping');
+    decoratePhoneSaveBtn('#lw-tc-modal-save');
+    const root = document.querySelector('#lw-tc-modal-overlay .ti-modal-body');
+    if (!root || root.dataset.icons) return;
+    root.dataset.icons = '1';
+    const map = {
+      'lw-tc-cust': ['users', 'Customer'],
+      'lw-tc-part': ['tag', 'Part No'],
+      'lw-tc-part-name': ['file-text', 'Part Name'],
+      'lw-tc-type-mode': ['sliders', 'Type'],
+      'lw-tc-no-parts': ['layers', 'No. parts'],
+      'lw-tc-tray-cavity': ['grid', 'Cavity'],
+      'lw-tc-tray-capacity': ['inbox', 'Tray capacity'],
+      'lw-tc-tray-existing': ['layers', 'Use existing tray'],
+      'lw-tc-box-type': ['package', 'Type'],
+      'lw-tc-box-l': ['sliders', 'L (mm)'],
+      'lw-tc-box-w': ['sliders', 'W (mm)'],
+      'lw-tc-box-h': ['sliders', 'H (mm)'],
+      'lw-tc-bin-seq': ['tag', 'Bin seq'],
+      'lw-tc-carton-capacity': ['package', 'Carton capacity'],
+    };
+    Object.entries(map).forEach(([id, [icon, text]]) => {
+      const lab = root.querySelector(`label[for="${id}"]`);
+      if (!lab || lab.querySelector('.m-ico')) return;
+      lab.innerHTML = phoneIco(icon, 14) + `<span>${escapeHtml(text)}</span>`;
+    });
+    root.querySelectorAll('.lw-tc-field--preview > label').forEach((lab) => {
+      if (lab.querySelector('.m-ico')) return;
+      const text = (lab.textContent || '').trim() || 'Preview';
+      lab.innerHTML = phoneIco('eye', 14) + `<span>${escapeHtml(text)}</span>`;
+    });
+  }
+
+  function enhancePhoneQtySteppers(root) {
+    if (!phoneLw() || !root) return;
+    const sel =
+      'input[type="number"].lw-prod-line-insp, input[type="number"].lw-prod-line-qa, ' +
+      'input[type="number"].lw-prod-line-scrap, input[type="number"].lw-prod-line-passed, ' +
+      'input[type="number"].lw-prod-line-rework, input[type="number"].lw-prod-line-pack, ' +
+      'input[type="number"].lw-weld-consumed, input[type="number"].lw-weld-qa, input[type="number"].lw-weld-scrap, ' +
+      '#lw-weld-modal-qty, #lw-weld-modal-parent-qa, #lw-weld-modal-parent-scrap, ' +
+      '#lw-prod-tray-qty, #lw-prod-carton-qty';
+    root.querySelectorAll(sel).forEach((inp) => {
+      if (inp.closest('.m-stepper')) return;
+      inp.inputMode = 'decimal';
+      inp.style.MozAppearance = 'textfield';
+      const wrap = document.createElement('div');
+      const isPrimary = inp.classList.contains('lw-prod-line-insp')
+        || inp.classList.contains('lw-prod-line-passed')
+        || inp.classList.contains('lw-prod-line-pack')
+        || inp.classList.contains('lw-weld-consumed')
+        || inp.id === 'lw-weld-modal-qty';
+      wrap.className = 'm-stepper' + (isPrimary ? ' m-stepper--primary' : ' m-stepper--compact');
+      const minus = document.createElement('button');
+      minus.type = 'button';
+      minus.className = 'm-stepper__btn m-tap';
+      minus.setAttribute('aria-label', 'Decrease');
+      minus.textContent = '−';
+      const plus = document.createElement('button');
+      plus.type = 'button';
+      plus.className = 'm-stepper__btn m-tap';
+      plus.setAttribute('aria-label', 'Increase');
+      plus.textContent = '+';
+      const bump = (delta) => {
+        const cur = Number(inp.value);
+        const base = Number.isFinite(cur) ? cur : 0;
+        const min = inp.min !== '' ? Number(inp.min) : 0;
+        const max = inp.max !== '' ? Number(inp.max) : Infinity;
+        let next = base + delta;
+        if (Number.isFinite(min)) next = Math.max(min, next);
+        if (Number.isFinite(max)) next = Math.min(max, next);
+        inp.value = String(next);
+        wrap.classList.remove('is-bump');
+        void wrap.offsetWidth;
+        wrap.classList.add('is-bump');
+        inp.dispatchEvent(new Event('input', { bubbles: true }));
+        inp.dispatchEvent(new Event('change', { bubbles: true }));
+      };
+      minus.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        bump(-1);
+      });
+      plus.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        bump(1);
+      });
+      inp.parentNode.insertBefore(wrap, inp);
+      wrap.appendChild(minus);
+      wrap.appendChild(inp);
+      wrap.appendChild(plus);
+    });
   }
 
   function cleaningSubAssemblyPartNo(row) {
@@ -2549,16 +3098,20 @@ window.LaserWeldingPage = (() => {
       _prodModalIsBo = false;
       _prodModalLines = [emptyLine()];
     } else {
-      const lotInfo = await fetchSourceLots(partNo);
-      if (openSeq !== _prodModalOpenSeq) return;
       _prodModalIsBo = partIsBo(partNo);
       if (_prodModalIsBo) {
+        const lotInfo = await fetchSourceLots(partNo, 0);
+        if (openSeq !== _prodModalOpenSeq) return;
         _prodModalLines = [{
           ...emptyLine(),
           noOfComp: lotInfo.availableQty,
           availableQty: lotInfo.availableQty,
         }];
       } else {
+        await fetchPartSuppliers(partNo);
+        if (openSeq !== _prodModalOpenSeq) return;
+        await prefetchPartInspectionLots(partNo);
+        if (openSeq !== _prodModalOpenSeq) return;
         _prodModalLines = [emptyLine()];
       }
     }
@@ -2567,6 +3120,17 @@ window.LaserWeldingPage = (() => {
     renderProductionModalLines({ skipSync: true });
     overlay.classList.add('open');
     overlay.setAttribute('aria-hidden', 'false');
+    if (window.PhoneUI?.setSheetOpen) PhoneUI.setSheetOpen(true);
+    if (phoneLw()) {
+      ['#lw-prod-modal-hours', '#lw-prod-modal-mins', '#lw-prod-modal-qty',
+        '#lw-weld-modal-hours', '#lw-weld-modal-mins', '#lw-weld-modal-qty',
+        '#lw-weld-modal-parent-qa', '#lw-weld-modal-parent-scrap'].forEach((id) => {
+        const el = $(id);
+        if (el && el.type === 'number') el.inputMode = 'decimal';
+      });
+      const modalBody = overlay.querySelector('.ti-modal-body');
+      if (modalBody) modalBody.scrollTop = 0;
+    }
   }
 
   function closeProductionModal() {
@@ -2575,6 +3139,7 @@ window.LaserWeldingPage = (() => {
     _prodModalOpenSeq += 1;
     overlay.classList.remove('open');
     overlay.setAttribute('aria-hidden', 'true');
+    if (window.PhoneUI?.setSheetOpen) PhoneUI.setSheetOpen(false);
     overlay.querySelector('.lw-production-modal')?.classList.remove('lw-production-modal--qa');
     _prodModalLines = [];
     _prodModalMode = 'production';
@@ -2759,14 +3324,26 @@ window.LaserWeldingPage = (() => {
         return;
       }
 
+      const supplierSel = $(`.lw-prod-line-supplier[data-idx="${idx}"]`);
+      const supplierId = supplierSel ? (parseInt(supplierSel.value, 10) || 0) : (Number(_prodModalLines[idx]?.supplierId) || 0);
+      const lineErpLots = (_prodModalMode === 'production')
+        ? sourceLotsInfo(partNo, supplierId).lots
+        : erpLots;
       const parsed = parseLotOptionValue(sel.value || '');
       const lotNo = parsed.lotNo;
-      const match = erpLots.find(l => lotMatchesLine(l, { sourceLotNo: lotNo, plantId: parsed.plantId }));
+      const match = lineErpLots.find(l => lotMatchesLine(l, { sourceLotNo: lotNo, plantId: parsed.plantId }));
       const max = lotAvailableQty(match);
+      const balanceQty = Number(match?.balanceQty) || 0;
       if (qa + scrap > insp) {
         throw new Error(`QA + Scrap cannot exceed Inspected QTY for lot ${lotNo}`);
       }
-      if (insp > max && max > 0) {
+      if (insp > 0 && max <= 0) {
+        const balHint = balanceQty > 0
+          ? ` — pending balance ${balanceQty} is not available to inspect`
+          : '';
+        throw new Error(`Lot ${lotNo} has no available stock${balHint}`);
+      }
+      if (insp > max) {
         throw new Error(`Inspected QTY cannot exceed available stock (${max}) for lot ${lotNo}`);
       }
       if (lotNo || insp > 0 || qa > 0 || scrap > 0) {
@@ -2776,6 +3353,8 @@ window.LaserWeldingPage = (() => {
           productionDate: match?.productionDate || '',
           noOfComp: max,
           availableQty: max,
+          balanceQty,
+          supplierId,
           inspectedQty: insp,
           qaQty: qa,
           scrapQty: scrap,
@@ -2946,20 +3525,26 @@ window.LaserWeldingPage = (() => {
       _prodModalLines[idx].noOfComp = avail;
       _prodModalLines[idx].availableQty = avail;
     } else {
+      const supplierId = Number(_prodModalLines[idx].supplierId) || 0;
       const parsed = parseLotOptionValue(sel.value);
       const lotNo = parsed.lotNo;
-      const match = sourceLotsInfo(partNo).lots.find(l => lotMatchesLine(l, { sourceLotNo: lotNo, plantId: parsed.plantId }));
+      const match = sourceLotsInfo(partNo, supplierId).lots.find(
+        l => lotMatchesLine(l, { sourceLotNo: lotNo, plantId: parsed.plantId })
+      );
       _prodModalLines[idx].sourceLotNo = lotNo;
       _prodModalLines[idx].plantId = match?.plantId ?? parsed.plantId ?? null;
+      _prodModalLines[idx].supplierId = supplierId;
       if (match) {
         const avail = lotAvailableQty(match);
         _prodModalLines[idx].productionDate = match.productionDate || '';
         _prodModalLines[idx].noOfComp = avail;
         _prodModalLines[idx].availableQty = avail;
+        _prodModalLines[idx].balanceQty = Number(match.balanceQty) || 0;
       } else {
         _prodModalLines[idx].productionDate = '';
         _prodModalLines[idx].noOfComp = 0;
         _prodModalLines[idx].availableQty = 0;
+        _prodModalLines[idx].balanceQty = 0;
       }
     }
 
@@ -3522,6 +4107,10 @@ window.LaserWeldingPage = (() => {
   }
 
   function renderAssemblyTable() {
+    if (phoneLw()) {
+      updateRowCount();
+      return;
+    }
     const tbody = $('#lw-asm-table-body');
     if (!tbody) return;
     tbody.innerHTML = '';
@@ -3844,6 +4433,10 @@ window.LaserWeldingPage = (() => {
   }
 
   function renderSubAssemblyTable() {
+    if (phoneLw()) {
+      updateRowCount();
+      return;
+    }
     const tbody = $('#lw-sa-table-body');
     if (!tbody) return;
     tbody.innerHTML = '';
@@ -3966,18 +4559,20 @@ window.LaserWeldingPage = (() => {
     const qtyLabel = $('#lw-weld-modal-qty-label');
     const targetWrap = $('#lw-weld-target-lot-wrap');
     const qtyInp = $('#lw-weld-modal-qty');
-    if (title) {
-      if (isSa) title.textContent = isRw ? 'Re-Work Sub-Assembly' : 'Assembled';
-      else title.textContent = isRw ? 'Re-Work Welding' : 'Welded';
-    }
+    const titleText = isSa
+      ? (isRw ? 'Re-Work Sub-Assembly' : 'Assembled')
+      : (isRw ? 'Re-Work Welding' : 'Welded');
+    if (title) title.textContent = titleText;
+    const qtyText = isRw ? 'Re-work QTY' : completeQtyLabel(isSa);
     if (qtyLabel) {
-      qtyLabel.innerHTML = isRw
-        ? 'Re-work QTY <span class="lw-required">*</span>'
-        : `${completeQtyLabel(isSa)} <span class="lw-required">*</span>`;
+      qtyLabel.innerHTML = phoneLw()
+        ? `${phoneIco('clipboard', 14)}<span>${escapeHtml(qtyText)}</span><span class="lw-required">*</span>`
+        : `${escapeHtml(qtyText)} <span class="lw-required">*</span>`;
     }
     if (targetWrap) targetWrap.style.display = isRw ? '' : 'none';
     if (qtyInp) qtyInp.removeAttribute('max');
     syncWeldParentScrapRemarkVisibility();
+    if (phoneLw()) stampPhoneModalTitle('#lw-weld-modal-title', 'zap', titleText);
   }
 
   function syncWeldParentScrapRemarkVisibility() {
@@ -4294,8 +4889,11 @@ window.LaserWeldingPage = (() => {
         const scrap = Number(ln.scrapQty) || 0;
         const scrapMax = ch.isBoPart ? consumed : Math.max(0, consumed - qa);
 
-        html += '<tr>';
-        html += `<td class="lw-weld-col-lot"><select class="ti-input lw-weld-child-lot" data-part-idx="${partIdx}" data-line-idx="${lineIdx}">`;
+        const rowCls = isTrailing
+          ? 'lw-prod-line lw-prod-line--pending'
+          : 'lw-prod-line lw-prod-line--active';
+        html += `<tr class="${rowCls}">`;
+        html += `<td class="lw-weld-col-lot lw-prod-col-lot"><select class="ti-input lw-weld-child-lot" data-part-idx="${partIdx}" data-line-idx="${lineIdx}">`;
         html += '<option value="">Select lot…</option>';
         (ch.lots || []).forEach(l => {
           const lid = Number(l.lotId);
@@ -4304,22 +4902,22 @@ window.LaserWeldingPage = (() => {
           html += `<option value="${l.lotId}"${sel}>${escapeHtml(l.newLotNo)} (ok: ${l.totalOkayed})</option>`;
         });
         html += '</select></td>';
-        html += `<td class="lw-weld-col-num"><input type="number" class="ti-input lw-weld-consumed" data-part-idx="${partIdx}" data-line-idx="${lineIdx}" min="0" value="${consumed}" /></td>`;
+        html += `<td class="lw-weld-col-num lw-weld-col-cons lw-prod-col-insp"><input type="number" class="ti-input lw-weld-consumed" data-part-idx="${partIdx}" data-line-idx="${lineIdx}" min="0" value="${consumed}" /></td>`;
         if (ch.isBoPart) {
-          html += '<td class="lw-weld-col-num lw-weld-qa-placeholder">—</td>';
+          html += '<td class="lw-weld-col-num lw-weld-col-qa lw-prod-col-qa lw-weld-qa-placeholder">—</td>';
         } else {
-          html += `<td class="lw-weld-col-num"><input type="number" class="ti-input lw-weld-qa" data-part-idx="${partIdx}" data-line-idx="${lineIdx}" min="0" max="${consumed}" value="${qa}" /></td>`;
+          html += `<td class="lw-weld-col-num lw-weld-col-qa lw-prod-col-qa"><input type="number" class="ti-input lw-weld-qa" data-part-idx="${partIdx}" data-line-idx="${lineIdx}" min="0" max="${consumed}" value="${qa}" /></td>`;
         }
-        html += `<td class="lw-weld-col-num"><input type="number" class="ti-input lw-weld-scrap" data-part-idx="${partIdx}" data-line-idx="${lineIdx}" min="0" max="${scrapMax}" value="${scrap}" /></td>`;
+        html += `<td class="lw-weld-col-num lw-weld-col-scrap lw-prod-col-scrap"><input type="number" class="ti-input lw-weld-scrap" data-part-idx="${partIdx}" data-line-idx="${lineIdx}" min="0" max="${scrapMax}" value="${scrap}" /></td>`;
         if (ch.isBoPart) {
-          html += '<td class="lw-weld-col-remark lw-weld-qa-placeholder">—</td>';
+          html += '<td class="lw-weld-col-remark lw-prod-col-remark lw-prod-col-qa-remark lw-weld-qa-placeholder">—</td>';
         } else {
-          html += `<td class="lw-weld-col-remark"><input type="text" class="ti-input lw-weld-qa-remark" data-part-idx="${partIdx}" data-line-idx="${lineIdx}" value="${escapeAttr(ln.qaRemark || '')}" placeholder="QA remarks"${qa > 0 ? '' : ' disabled'} /></td>`;
+          html += `<td class="lw-weld-col-remark lw-prod-col-remark lw-prod-col-qa-remark"><input type="text" class="ti-input lw-weld-qa-remark" data-part-idx="${partIdx}" data-line-idx="${lineIdx}" value="${escapeAttr(ln.qaRemark || '')}" placeholder="QA remarks"${qa > 0 ? '' : ' disabled'} /></td>`;
         }
-        html += `<td class="lw-weld-col-remark"><input type="text" class="ti-input lw-weld-scrap-remark" data-part-idx="${partIdx}" data-line-idx="${lineIdx}" value="${escapeAttr(ln.scrapRemark || '')}" placeholder="Scrap remarks"${scrap > 0 ? '' : ' disabled'} /></td>`;
+        html += `<td class="lw-weld-col-remark lw-prod-col-remark lw-prod-col-scrap-remark"><input type="text" class="ti-input lw-weld-scrap-remark" data-part-idx="${partIdx}" data-line-idx="${lineIdx}" value="${escapeAttr(ln.scrapRemark || '')}" placeholder="Scrap remarks"${scrap > 0 ? '' : ' disabled'} /></td>`;
         html += !isTrailing
-          ? `<td class="lw-weld-col-action"><button type="button" class="ti-btn ti-btn-outline ti-btn-xs lw-weld-line-remove" data-part-idx="${partIdx}" data-line-idx="${lineIdx}">✕</button></td>`
-          : '<td class="lw-weld-col-action"></td>';
+          ? `<td class="lw-weld-col-action lw-prod-col-action"><button type="button" class="ti-btn ti-btn-outline ti-btn-xs lw-weld-line-remove" data-part-idx="${partIdx}" data-line-idx="${lineIdx}">✕</button></td>`
+          : '<td class="lw-weld-col-action lw-prod-col-action"></td>';
         html += '</tr>';
       });
 
@@ -4327,6 +4925,44 @@ window.LaserWeldingPage = (() => {
     });
     body.innerHTML = html;
     stampPhoneLabels(body);
+    enhancePhoneProdForm(body);
+    enhancePhoneQtySteppers(body);
+  }
+
+  /** Patch required totals when parent weld qty changes — avoids full innerHTML rebuild. */
+  function patchWeldModalRequiredFromQty() {
+    const body = $('#lw-weld-modal-children');
+    if (!body || !body.children.length) {
+      renderWeldModalChildren();
+      return;
+    }
+    syncWeldModalLinesFromDom();
+    const weldQty = parseInt($('#lw-weld-modal-qty')?.value, 10) || 0;
+    const isRw = isWeldReworkMode();
+    _weldModalChildren.forEach((ch, partIdx) => {
+      const block = body.querySelector(`.lw-weld-part-block[data-part-idx="${partIdx}"]`);
+      if (!block) return;
+      const required = weldRequiredForPart(ch, weldQty);
+      const weldedTotal = weldWeldedTotal(ch);
+      const reqStrong = block.querySelector('.lw-weld-part-req strong');
+      if (reqStrong) reqStrong.textContent = String(required);
+      const weldedEl = block.querySelector('.lw-weld-part-welded');
+      if (weldedEl) {
+        let weldedCls = '';
+        if (required > 0) {
+          if (isRw) {
+            weldedCls = weldedTotal > 0 && weldedTotal <= required
+              ? 'lw-weld-part-welded--ok'
+              : (weldedTotal > required ? 'lw-weld-part-welded--over' : '');
+          } else {
+            weldedCls = weldedTotal === required
+              ? 'lw-weld-part-welded--ok'
+              : 'lw-weld-part-welded--over';
+          }
+        }
+        weldedEl.className = 'lw-weld-part-welded' + (weldedCls ? ' ' + weldedCls : '');
+      }
+    });
   }
 
   async function openWeldModal(row) {
@@ -4401,6 +5037,12 @@ window.LaserWeldingPage = (() => {
     renderWeldModalChildren();
     overlay.classList.add('open');
     overlay.setAttribute('aria-hidden', 'false');
+    if (window.PhoneUI?.setSheetOpen) PhoneUI.setSheetOpen(true);
+    if (phoneLw()) {
+      const modalBody = overlay.querySelector('.ti-modal-body');
+      if (modalBody) modalBody.scrollTop = 0;
+      enhancePhoneWeldSheet();
+    }
   }
 
   function closeWeldModal() {
@@ -4408,6 +5050,7 @@ window.LaserWeldingPage = (() => {
     if (!overlay) return;
     overlay.classList.remove('open');
     overlay.setAttribute('aria-hidden', 'true');
+    if (window.PhoneUI?.setSheetOpen) PhoneUI.setSheetOpen(false);
     _weldModalDraftLineId = null;
     _weldModalBomId = null;
     _weldModalOperatorIds = [];
@@ -4880,8 +5523,103 @@ window.LaserWeldingPage = (() => {
   }
 
   function onProductionModalChange(e) {
+    const supplierSel = e.target.closest('.lw-prod-line-supplier');
+    if (supplierSel) {
+      onProductionModalSupplierChange(supplierSel);
+      return;
+    }
     const lotSel = e.target.closest('.lw-prod-line-lot');
     if (lotSel) onProductionModalLotChange(lotSel);
+  }
+
+  function refreshProdLineLotOptions(idx, { resetQtyDom = false } = {}) {
+    if (_prodModalMode !== 'production') return;
+    const partNo = $('#lw-prod-modal-part')?.dataset.partNumber || '';
+    const ln = _prodModalLines[idx];
+    if (!ln) return;
+    const lotSel = $(`.lw-prod-line-lot[data-idx="${idx}"]`);
+    if (!lotSel) return;
+
+    const sid = Number(ln.supplierId) || 0;
+    const usedLots = new Set(_prodModalLines.map(lotLineKey).filter(Boolean));
+    lotSel.innerHTML = prodErpLotOptionsHtml(
+      partNo, ln.sourceLotNo, usedLots, ln.plantId, sid
+    );
+
+    const row = lotSel.closest('tr');
+    if (!row) return;
+    const hasLot = !!String(ln.sourceLotNo || '').trim();
+    const max = lotAvailableQty(ln);
+    const bal = Number(ln.balanceQty) || 0;
+    const availEl = row.querySelector(`.lw-prod-line-comp[data-idx="${idx}"]`);
+    const balEl = row.querySelector('.lw-prod-col-balance');
+    setPhoneMetricText(availEl, hasLot ? String(max) : '—');
+    setPhoneMetricText(balEl, sid > 0 ? String(bal) : '—');
+
+    if (!resetQtyDom) return;
+    const insp = row.querySelector(`.lw-prod-line-insp[data-idx="${idx}"]`);
+    const qa = row.querySelector(`.lw-prod-line-qa[data-idx="${idx}"]`);
+    const scrap = row.querySelector(`.lw-prod-line-scrap[data-idx="${idx}"]`);
+    const qaRemark = row.querySelector(`.lw-prod-line-qa-remark[data-idx="${idx}"]`);
+    const scrapRemark = row.querySelector(`.lw-prod-line-scrap-remark[data-idx="${idx}"]`);
+    if (insp) {
+      insp.value = '0';
+      insp.max = String(max);
+    }
+    if (qa) {
+      qa.value = '0';
+      qa.max = '0';
+    }
+    if (scrap) {
+      scrap.value = '0';
+      scrap.max = '0';
+    }
+    if (qaRemark) {
+      qaRemark.value = '';
+      qaRemark.disabled = true;
+    }
+    if (scrapRemark) {
+      scrapRemark.value = '';
+      scrapRemark.disabled = true;
+    }
+  }
+
+  function refreshAllProdLineLotOptions(resetQtyIdx) {
+    _prodModalLines.forEach((_, idx) => {
+      refreshProdLineLotOptions(idx, { resetQtyDom: idx === resetQtyIdx });
+    });
+  }
+
+  async function onProductionModalSupplierChange(sel) {
+    const idx = Number(sel.getAttribute('data-idx'));
+    const partNo = $('#lw-prod-modal-part')?.dataset.partNumber || '';
+    if (_prodModalMode !== 'production') return;
+    syncProdModalLinesFromDom();
+    if (!_prodModalLines[idx]) _prodModalLines[idx] = emptyLine();
+    const supplierId = parseInt(sel.value, 10) || 0;
+    _prodModalLines[idx].supplierId = supplierId;
+    _prodModalLines[idx].sourceLotNo = '';
+    _prodModalLines[idx].plantId = null;
+    _prodModalLines[idx].noOfComp = 0;
+    _prodModalLines[idx].availableQty = 0;
+    _prodModalLines[idx].balanceQty = 0;
+    resetProdLineQtys(_prodModalLines[idx]);
+    // Keep supplier <select> focus/state — only swap lot option lists in place.
+    refreshAllProdLineLotOptions(idx);
+
+    const cacheKey = sourceLotsCacheKey(partNo, supplierId);
+    if (_sourceLotsCache[cacheKey]) return;
+    try {
+      await fetchSourceLots(partNo, supplierId);
+    } catch (err) {
+      showSnackbar(err.message || 'Failed to load lots for supplier', 'error');
+      return;
+    }
+    if (
+      _prodModalMode !== 'production'
+      || Number(_prodModalLines[idx]?.supplierId) !== supplierId
+    ) return;
+    refreshAllProdLineLotOptions(idx);
   }
 
   function onProductionModalInput(e) {
@@ -6767,24 +7505,41 @@ window.LaserWeldingPage = (() => {
   function openLwSheet(id) {
     const sheet = $(id);
     if (!sheet) return;
+    if (window.PhoneUI?.openSheetEl) {
+      PhoneUI.openSheetEl(sheet);
+      return;
+    }
     sheet.hidden = false;
     sheet.classList.remove('dpr-hidden');
+    document.body.classList.add('m-sheet-open');
   }
 
   function closeLwSheet(id) {
     const sheet = $(id);
     if (!sheet) return;
+    if (window.PhoneUI?.closeSheetEl) {
+      PhoneUI.closeSheetEl(sheet);
+      return;
+    }
     sheet.hidden = true;
     sheet.classList.add('dpr-hidden');
+    if (!document.querySelector('#lw-root .m-sheet:not([hidden]):not(.dpr-hidden)')) {
+      document.body.classList.remove('m-sheet-open');
+    }
   }
 
   function phoneQtyText(row) {
     return formatQtyDisplay(row?.totalQty ?? row?.weldQty ?? row?.pendingQty);
   }
 
+  function phoneIco(name, size = 16) {
+    if (window.PhoneUI?.icon) return PhoneUI.icon(name, { size });
+    return '';
+  }
+
   function phoneCardHtml(opts) {
     const dismiss = opts.dismiss
-      ? '<button type="button" class="m-lw-x" data-lw-dismiss="1" aria-label="Remove">×</button>'
+      ? `<button type="button" class="m-lw-x m-lw-trash" data-lw-dismiss="1" aria-label="Remove">${phoneIco('trash', 16)}</button>`
       : '';
     return `<article class="m-plan-card m-lw-card" role="button" tabindex="0" data-lw-kind="${escapeAttr(opts.kind)}" data-lw-key="${escapeAttr(opts.key)}">
       <span class="m-plan-card__id">${escapeHtml(opts.id || '—')}</span>
@@ -6792,6 +7547,13 @@ window.LaserWeldingPage = (() => {
       <span class="m-plan-card__name">${escapeHtml(opts.name || '')}</span>
       <span class="m-plan-card__metrics"><span>${escapeHtml(opts.label || '')}</span>${dismiss}</span>
     </article>`;
+  }
+
+  function phoneLineRemoveHtml(idx) {
+    if (phoneLw()) {
+      return `<td class="lw-prod-col-action"><button type="button" class="m-lw-trash lw-prod-line-remove" data-idx="${idx}" aria-label="Remove line">${phoneIco('trash', 16)}</button></td>`;
+    }
+    return `<td class="lw-prod-col-action"><button type="button" class="ti-btn ti-btn-outline ti-btn-xs lw-prod-line-remove" data-idx="${idx}">✕</button></td>`;
   }
 
   function canPhoneAdd() {
@@ -6973,16 +7735,24 @@ window.LaserWeldingPage = (() => {
       });
     }
 
-    if ((_loading || _saLoading || _asmLoading) && !cards.length) {
-      list.innerHTML = PhoneUI.skeletonHtml(3);
+    if (_loading || _saLoading || _asmLoading) {
+      list.innerHTML = window.PhoneUI ? PhoneUI.skeletonHtml(3) : '<p class="m-list-empty">Loading…</p>';
       return;
     }
-    list.innerHTML = cards.length
-      ? cards.join('')
-      : PhoneUI.emptyHtml(canPhoneAdd()
-        ? 'Nothing at this step for the selected date. Add a part to start.'
-        : 'Nothing at this step for the selected date.');
-    if (cards.length && window.PhoneUI) PhoneUI.stagger(list);
+    if (!cards.length) {
+      list.innerHTML = window.PhoneUI
+        ? PhoneUI.emptyHtml(canPhoneAdd()
+          ? 'Nothing at this step for the selected date. Add a part to start.'
+          : 'Nothing at this step for the selected date.')
+        : '<p class="m-list-empty">Nothing at this step for the selected date.</p>';
+      return;
+    }
+    if (window.PhoneUI?.paged && cards.length > 40) {
+      PhoneUI.paged(list, cards, (html) => html, 40);
+      return;
+    }
+    list.innerHTML = cards.join('');
+    if (window.PhoneUI) PhoneUI.stagger(list);
   }
 
   function stampPhoneLabels(root) {
@@ -7021,7 +7791,7 @@ window.LaserWeldingPage = (() => {
     const operator = kind === 'asm-eligible'
       ? `<label class="m-sheet__label">Operators</label><div class="lw-col-operator">${operatorMultiSelectHtml()}</div>`
       : `<label class="m-sheet__label">Operator</label><select class="ti-input lw-eligible-operator">${operatorSelectHtml()}</select>`;
-    body.innerHTML = `${operator}${machine}<button type="button" class="m-sheet-cta" id="lwPhoneAssignSave">Assign</button>`;
+    body.innerHTML = `<div class="m-lw-add-form">${operator}${machine}<button type="button" class="m-sheet-cta" id="lwPhoneAssignSave">Assign</button></div>`;
     if (kind === 'asm-eligible') initOperatorMultiSelect(body);
     body.querySelector('#lwPhoneAssignSave')?.addEventListener('click', () => {
       if (kind === 'asm-eligible') {
@@ -7058,38 +7828,35 @@ window.LaserWeldingPage = (() => {
     const body = $('#lwPhoneSheetBody');
     if (!body) return;
     if (titleEl) titleEl.textContent = 'Add part';
+    const wrapForm = (fieldsHtml) => `<div class="m-lw-add-form">${fieldsHtml}<button type="button" class="m-sheet-cta" id="lwPhoneAddSave">Add</button></div>`;
     if (isCleaningTab()) {
-      body.innerHTML = `
+      body.innerHTML = wrapForm(`
         <label class="m-sheet__label" for="lwPhoneAddPart">BOM</label>
         <input id="lwPhoneAddPart" class="ti-input" list="lw-parts-datalist" placeholder="Select BOM…" autocomplete="off" />
-        <p class="m-sheet__hint" id="lwPhoneAddName"></p>
         <label class="m-sheet__label" for="lwPhoneAddOp">Operator</label>
-        <select id="lwPhoneAddOp" class="ti-input">${operatorSelectHtml()}</select>
-        <button type="button" class="m-sheet-cta" id="lwPhoneAddSave">Add</button>`;
-      body.querySelector('#lwPhoneAddPart')?.addEventListener('input', (e) => {
-        const name = $('#lwPhoneAddName');
-        if (name) name.textContent = partNameFor(e.target.value) || '';
-      });
+        <select id="lwPhoneAddOp" class="ti-input">${operatorSelectHtml()}</select>`);
       body.querySelector('#lwPhoneAddSave')?.addEventListener('click', () => {
         void tryCommitCleaningNewRow($('#lwPhoneAddPart'), $('#lwPhoneAddOp'));
       });
     } else if (isGridTab()) {
-      body.innerHTML = `
+      body.innerHTML = wrapForm(`
         <label class="m-sheet__label" for="lwPhoneAddPart">Part</label>
         <input id="lwPhoneAddPart" class="ti-input" list="lw-parts-datalist" placeholder="Select part…" autocomplete="off" />
-        <p class="m-sheet__hint" id="lwPhoneAddName"></p>
+        <p class="m-sheet__hint" id="lwPhoneAddName" hidden></p>
         <label class="m-sheet__label" for="lwPhoneAddOp">Operator</label>
-        <select id="lwPhoneAddOp" class="ti-input">${operatorSelectHtml()}</select>
-        <button type="button" class="m-sheet-cta" id="lwPhoneAddSave">Add</button>`;
+        <select id="lwPhoneAddOp" class="ti-input">${operatorSelectHtml()}</select>`);
       body.querySelector('#lwPhoneAddPart')?.addEventListener('input', (e) => {
         const name = $('#lwPhoneAddName');
-        if (name) name.textContent = partNameFor(e.target.value) || '';
+        if (!name) return;
+        const text = partNameFor(e.target.value) || '';
+        name.textContent = text;
+        name.hidden = !text;
       });
       body.querySelector('#lwPhoneAddSave')?.addEventListener('click', () => {
         void tryCommitNewRow($('#lwPhoneAddPart'), $('#lwPhoneAddOp'));
       });
     } else if (SA_TABS.has(_tab)) {
-      body.innerHTML = `
+      body.innerHTML = wrapForm(`
         <label class="m-sheet__label">Customer</label>
         <select class="ti-input lw-sa-new-customer">${saCustomerSelectHtml()}</select>
         <label class="m-sheet__label">BOM</label>
@@ -7099,8 +7866,7 @@ window.LaserWeldingPage = (() => {
         <label class="m-sheet__label">Operator</label>
         <select class="ti-input lw-sa-new-operator">${operatorSelectHtml()}</select>
         <label class="m-sheet__label">Machine</label>
-        <select class="ti-input lw-sa-new-machine">${saMachineSelectHtml()}</select>
-        <button type="button" class="m-sheet-cta" id="lwPhoneAddSave">Add</button>`;
+        <select class="ti-input lw-sa-new-machine">${saMachineSelectHtml()}</select>`);
       body.querySelector('.lw-sa-new-customer')?.addEventListener('change', () => refreshSaNewRowFilters(body));
       body.querySelector('.lw-sa-new-bom')?.addEventListener('change', () => refreshSaNewRowPartSelect(body));
       body.querySelector('#lwPhoneAddSave')?.addEventListener('click', () => {
@@ -7111,26 +7877,19 @@ window.LaserWeldingPage = (() => {
         );
       });
     } else if (ASM_TABS.has(_tab)) {
-      body.innerHTML = `
+      body.innerHTML = wrapForm(`
         <label class="m-sheet__label">Customer</label>
         <select class="ti-input lw-asm-new-customer">${customerSelectHtml()}</select>
         <label class="m-sheet__label">BOM</label>
         <select class="ti-input lw-asm-new-bom">${bomSelectHtml('', '')}</select>
-        <p class="m-sheet__hint lw-asm-new-product">—</p>
         <label class="m-sheet__label">Operators</label>
         <div class="lw-new-operator-cell">${operatorMultiSelectHtml()}</div>
         <label class="m-sheet__label">Machine</label>
-        <select class="ti-input lw-asm-new-machine">${machineSelectHtml()}</select>
-        <button type="button" class="m-sheet-cta" id="lwPhoneAddSave">Add</button>`;
+        <select class="ti-input lw-asm-new-machine">${machineSelectHtml()}</select>`);
       initOperatorMultiSelect(body);
       const bomSel = body.querySelector('.lw-asm-new-bom');
       const custSel = body.querySelector('.lw-asm-new-customer');
-      const productEl = body.querySelector('.lw-asm-new-product');
       custSel?.addEventListener('change', () => refreshAsmNewRowBomSelect(body));
-      bomSel?.addEventListener('change', () => {
-        const bom = _boms.find((b) => bomIdKey(b.bomId) === bomIdKey(bomSel.value));
-        if (productEl) productEl.textContent = bom ? (bom.productName || '—') : '—';
-      });
       body.querySelector('#lwPhoneAddSave')?.addEventListener('click', () => {
         void tryCommitAsmNewRow(custSel, bomSel, body.querySelector('.lw-new-operator-cell'), body.querySelector('.lw-asm-new-machine'));
       });
@@ -7240,12 +7999,18 @@ window.LaserWeldingPage = (() => {
     $('#lw-asm-table-body')?.addEventListener('click', onAsmTableClick);
     $('#lw-sa-table-body')?.addEventListener('click', onSaTableClick);
 
-    $('#lw-grid-search')?.addEventListener('input', e => {
-      _filterQuery = e.target.value || '';
+    const applyLwSearch = (value) => {
+      _filterQuery = value || '';
       if (_tab === 'trays_carton') renderTraysCartonTable();
       else if (ASM_TABS.has(_tab)) renderAssemblyTable();
       else if (SA_TABS.has(_tab)) renderSubAssemblyTable();
       else renderTable();
+    };
+    const debouncedLwSearch = window.PhoneUI?.debounce
+      ? PhoneUI.debounce(applyLwSearch, 250)
+      : applyLwSearch;
+    $('#lw-grid-search')?.addEventListener('input', e => {
+      debouncedLwSearch(e.target.value || '');
     });
 
     $('#lw-work-date')?.addEventListener('change', e => {
@@ -7287,7 +8052,11 @@ window.LaserWeldingPage = (() => {
     $('#lw-weld-modal-overlay')?.addEventListener('click', e => {
       if (e.target.id === 'lw-weld-modal-overlay') closeWeldModal();
     });
-    $('#lw-weld-modal-qty')?.addEventListener('input', () => renderWeldModalChildren());
+    let _weldQtyPatchTimer = 0;
+    $('#lw-weld-modal-qty')?.addEventListener('input', () => {
+      clearTimeout(_weldQtyPatchTimer);
+      _weldQtyPatchTimer = window.setTimeout(() => patchWeldModalRequiredFromQty(), 80);
+    });
     $('#lw-weld-modal-parent-scrap')?.addEventListener('input', syncWeldParentScrapRemarkVisibility);
     $('#lw-weld-modal-parent-qa')?.addEventListener('input', syncWeldParentScrapRemarkVisibility);
     $('#lw-weld-modal-target-lot')?.addEventListener('change', onWeldTargetLotChange);

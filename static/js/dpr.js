@@ -27,6 +27,21 @@ window.DprPage = (() => {
   let breakdownOperatorByLabel = new Map();
   let breakdownModalState = null;
   let breakdownSubmitting = false;
+  const OtTime = window.DprOtTime;
+  if (!OtTime) {
+    console.error("dpr_ot_time.js must load before dpr.js");
+  }
+  const {
+    normalizeOtTimeInput,
+    formatOtTime12,
+    mountOtTimeHost,
+    readOtTimeHost,
+    paintOtTimeTrigger,
+    closeOtTimePopover,
+    buildOtTimeTrigger,
+    openOtTimePopover,
+  } = OtTime || {};
+
   const DPR_POLL_MS = Number(
     window.DPR_POLL_INTERVAL_MS != null ? window.DPR_POLL_INTERVAL_MS : DPR_POLL_FALLBACK_MS
   );
@@ -165,9 +180,13 @@ window.DprPage = (() => {
     rawDprRows = rawDprRows.filter((r) => Number(r.id) !== n);
   }
 
-  function shiftOf(row) {
-    const code = String(row?.shiftCode || "1").trim().toUpperCase();
+  function normalizeShiftCode(raw) {
+    const code = String(raw ?? "1").trim().toUpperCase();
     return SHIFT_OPTIONS.some((s) => s.code === code) ? code : "1";
+  }
+
+  function shiftOf(row) {
+    return normalizeShiftCode(row?.shiftCode);
   }
 
   function orderedShiftCodes(codes) {
@@ -351,7 +370,7 @@ window.DprPage = (() => {
         out.push(row);
         return;
       }
-      const key = `${mid.toLowerCase()}|${part}`;
+      const key = `${mid.toLowerCase()}|${part}|${normalizeOtFlag(row.otFlag)}`;
       if (!map.has(key)) {
         map.set(key, row);
         out.push(row);
@@ -547,25 +566,35 @@ window.DprPage = (() => {
 
     const syncOtAndSave = async () => {
       pendingRows[idx].otFlag = cb.checked ? "Y" : "N";
+      const tr = wrap.closest("tr");
       if (cb.checked) {
         const from = normalizeOtTimeInput(fromBtn.dataset.otValue) || pendingRows[idx].otFrom;
         const to = normalizeOtTimeInput(toBtn.dataset.otValue) || pendingRows[idx].otTo;
-        if (!assertOtFromBeforeTo(from, to)) {
-          paintOtTimeTrigger(fromBtn, pendingRows[idx].otFrom);
-          paintOtTimeTrigger(toBtn, pendingRows[idx].otTo);
-          return;
-        }
         pendingRows[idx].otFrom = from;
         pendingRows[idx].otTo = to;
+        timing.hidden = false;
+        const pending = !from || !to;
+        setOtPendingVisual(wrap, timing, pending);
+        applyRowOtPendingLock(tr, pending);
+        // Keep OT checked and show pickers; only persist once both times are set.
+        if (pending) return;
+        if (!assertOtFromBeforeTo(from, to)) {
+          paintOtTimeTrigger(fromBtn, from);
+          paintOtTimeTrigger(toBtn, to);
+          return;
+        }
       } else {
         pendingRows[idx].otFrom = null;
         pendingRows[idx].otTo = null;
         closeOtTimePopover({ skipCommit: true });
+        timing.hidden = true;
+        setOtPendingVisual(wrap, timing, false);
+        applyRowOtPendingLock(tr, false);
       }
-      timing.hidden = !cb.checked;
       // Skip full table re-render so the other time control isn't wiped mid-edit.
       await autoSaveReadyRow(idx, dateVal, { skipRender: true });
     };
+    setOtPendingVisual(wrap, timing, otOn && rowOtTimesPending(row));
     cb.addEventListener("change", () => {
       syncOtAndSave().catch((e) => console.error(e));
     });
@@ -843,60 +872,55 @@ window.DprPage = (() => {
     host.hidden = false;
 
     if (codes.length <= 1) {
-      host.className = "ti-dpr-shift-qty-sheet is-single";
+      host.className = "ti-dpr-shift-qty-sheet is-single m-nl-qty";
       const code = codes[0] || "1";
       const q = getShiftQty(row, code);
-      const pair = document.createElement("div");
-      pair.className = "m-sheet__pair";
-      const pWrap = document.createElement("div");
-      const pLab = document.createElement("label");
-      pLab.className = "m-sheet__label";
-      pLab.textContent = "Planned";
-      const pInp = document.createElement("input");
-      pInp.className = "ti-input";
-      pInp.type = "number";
-      pInp.inputMode = "decimal";
-      pInp.step = "any";
-      pInp.min = "0";
-      pInp.placeholder = "0";
-      pInp.dataset.shiftCode = code;
-      pInp.dataset.qtyField = "plannedQty";
-      pInp.id = "dprLinePlanned";
-      pInp.value = q.plannedQty == null ? "" : String(q.plannedQty);
-      pInp.disabled = !editable;
-      pWrap.appendChild(pLab);
-      pWrap.appendChild(pInp);
-      const qWrap = document.createElement("div");
-      const qLab = document.createElement("label");
-      qLab.className = "m-sheet__label";
-      qLab.textContent = "Produced";
-      const qInp = document.createElement("input");
-      qInp.className = "ti-input";
-      qInp.type = "number";
-      qInp.inputMode = "decimal";
-      qInp.step = "any";
-      qInp.min = "0";
-      qInp.placeholder = "0";
-      qInp.dataset.shiftCode = code;
-      qInp.dataset.qtyField = "producedQty";
-      qInp.id = "dprLineProduced";
-      qInp.value = q.producedQty == null ? "" : String(q.producedQty);
-      qInp.disabled = !editable;
-      qWrap.appendChild(qLab);
-      qWrap.appendChild(qInp);
-      pair.appendChild(pWrap);
-      pair.appendChild(qWrap);
-      host.appendChild(pair);
-      const wire = (inp, field) => {
-        inp.addEventListener("input", () => {
-          setShiftQtyField(row, code, field, readNumInput(inp));
-          if (onChange) onChange();
-        });
+      const box = document.createElement("div");
+      box.className = "m-nl-metrics";
+      const makeQty = (field, id, label, caption, value, tone) => {
+        const block = document.createElement("div");
+        block.className = "m-nl-metric" + (tone ? ` m-nl-metric--${tone}` : "");
+        const head = document.createElement("div");
+        head.className = "m-nl-metric-head";
+        const lab = document.createElement("span");
+        lab.className = "m-nl-label";
+        lab.textContent = label;
+        const cap = document.createElement("span");
+        cap.className = "m-nl-caption" + (tone === "produced" ? " m-nl-caption--ok" : "");
+        cap.textContent = caption;
+        head.append(lab, cap);
+        const inp = document.createElement("input");
+        inp.className = "ti-input";
+        inp.type = "number";
+        inp.inputMode = "decimal";
+        inp.step = "any";
+        inp.min = "0";
+        inp.placeholder = "0";
+        inp.dataset.shiftCode = code;
+        inp.dataset.qtyField = field;
+        inp.id = id;
+        inp.value = value == null ? "" : String(value);
+        inp.disabled = !editable;
+        block.appendChild(head);
+        if (editable) {
+          inp.addEventListener("input", () => {
+            setShiftQtyField(row, code, field, readNumInput(inp));
+            if (onChange) onChange();
+          });
+          block.appendChild(makeStepper(inp, (delta) => {
+            const cur = Number(inp.value);
+            const base = Number.isFinite(cur) ? cur : 0;
+            inp.value = String(Math.max(0, base + delta));
+            inp.dispatchEvent(new Event("input", { bubbles: true }));
+          }, true));
+        } else {
+          block.appendChild(inp);
+        }
+        return block;
       };
-      if (editable) {
-        wire(pInp, "plannedQty");
-        wire(qInp, "producedQty");
-      }
+      box.appendChild(makeQty("plannedQty", "dprLinePlanned", "Planned", "Target units", q.plannedQty, ""));
+      box.appendChild(makeQty("producedQty", "dprLineProduced", "Produced", "Actual completed", q.producedQty, "produced"));
+      host.appendChild(box);
       return;
     }
 
@@ -948,8 +972,19 @@ window.DprPage = (() => {
         });
       }
       line.appendChild(lab);
-      line.appendChild(pInp);
-      line.appendChild(qInp);
+      if (editable) {
+        const bumpInp = (inp, field) => (delta) => {
+          const cur = Number(inp.value);
+          const base = Number.isFinite(cur) ? cur : 0;
+          inp.value = String(Math.max(0, base + delta));
+          inp.dispatchEvent(new Event("input", { bubbles: true }));
+        };
+        line.appendChild(makeStepper(pInp, bumpInp(pInp, "plannedQty"), true));
+        line.appendChild(makeStepper(qInp, bumpInp(qInp, "producedQty"), true));
+      } else {
+        line.appendChild(pInp);
+        line.appendChild(qInp);
+      }
       host.appendChild(line);
     });
     const tot = document.createElement("p");
@@ -1108,7 +1143,8 @@ window.DprPage = (() => {
     }
     const r = await fetch(url, opts);
     if (r.status === 401) {
-      window.location.href = "/login";
+      const next = encodeURIComponent(`${window.location.pathname}${window.location.search}`);
+      window.location.replace(`/login?next=${next}`);
       throw new Error("Session expired");
     }
     if (!r.ok) {
@@ -1185,13 +1221,15 @@ window.DprPage = (() => {
     if (modal) modal.classList.add("dpr-hidden");
   }
 
-  function openDprWarningModal(message) {
+  function openDprWarningModal(message, title) {
     const modal = document.getElementById("dpr-warning-modal");
     const messageEl = document.getElementById("dpr-warning-modal-message");
+    const titleEl = document.getElementById("dpr-warning-modal-title");
     if (!modal || !messageEl) {
       notify(message || "Selection blocked", true);
       return;
     }
+    if (titleEl) titleEl.textContent = title || "Selection blocked";
     messageEl.textContent = message || "Selection blocked";
     modal.classList.remove("dpr-hidden");
   }
@@ -1920,6 +1958,11 @@ window.DprPage = (() => {
     setText("dpr-kpi-daily-produced", formatKpiQty(dailyProduced));
     const dailyProducedPct = dailyPlanned > 0 ? (100 * dailyProduced) / dailyPlanned : null;
     setKpiProducedPctEl("dpr-kpi-daily-produced-pct", dailyProducedPct);
+    const dailyBar = document.getElementById("dpr-kpi-daily-bar");
+    if (dailyBar) {
+      const width = dailyProducedPct == null ? 0 : Math.max(0, Math.min(100, dailyProducedPct));
+      dailyBar.style.width = `${width}%`;
+    }
     paintShiftBreakdown();
 
     if (monthlyKpi && typeof monthlyKpi === "object") {
@@ -2657,17 +2700,6 @@ window.DprPage = (() => {
     return normalizeOtFlag(row?.otFlag) === "Y";
   }
 
-  function normalizeOtTimeInput(raw) {
-    const s = String(raw || "").trim();
-    if (!s) return null;
-    const m = s.match(/^(\d{1,2}):(\d{2})(?::\d{2})?$/);
-    if (!m) return null;
-    const h = Number(m[1]);
-    const min = Number(m[2]);
-    if (!Number.isFinite(h) || !Number.isFinite(min) || h > 23 || min > 59) return null;
-    return `${String(h).padStart(2, "0")}:${String(min).padStart(2, "0")}`;
-  }
-
   function otTimeToMinutes(raw) {
     const t = normalizeOtTimeInput(raw);
     if (!t) return null;
@@ -2688,308 +2720,105 @@ window.DprPage = (() => {
     return false;
   }
 
-  function formatOtTime12(raw24) {
-    const t = normalizeOtTimeInput(raw24);
-    if (!t) return "";
-    let h = Number(t.slice(0, 2));
-    const minute = t.slice(3, 5);
-    const meridiem = h >= 12 ? "PM" : "AM";
-    h = h % 12;
-    if (h === 0) h = 12;
-    return `${h}:${minute} ${meridiem}`;
+  function rowOtTimesPending(row) {
+    if (!rowHasOt(row)) return false;
+    return !normalizeOtTimeInput(row?.otFrom) || !normalizeOtTimeInput(row?.otTo);
   }
 
-  function parseOtTimeParts(raw24) {
-    const t = normalizeOtTimeInput(raw24);
-    if (!t) return { hour12: 12, minute: 0, meridiem: "AM", empty: true };
-    let h = Number(t.slice(0, 2));
-    const minute = Number(t.slice(3, 5));
-    const meridiem = h >= 12 ? "PM" : "AM";
-    let hour12 = h % 12;
-    if (hour12 === 0) hour12 = 12;
-    return { hour12, minute, meridiem, empty: false };
-  }
-
-  function otPartsTo24(hour12, minute, meridiem) {
-    let h = Number(hour12);
-    const m = Number(minute);
-    if (!Number.isFinite(h) || !Number.isFinite(m) || m < 0 || m > 59) return null;
-    if (meridiem === "AM") {
-      if (h === 12) h = 0;
-    } else if (meridiem === "PM") {
-      if (h !== 12) h += 12;
+  function setOtPendingVisual(wrap, timing, pending) {
+    if (!wrap) return;
+    const wasPending = wrap.classList.contains("is-pending");
+    wrap.classList.toggle("is-pending", !!pending);
+    timing?.classList.toggle("is-required", !!pending);
+    let hint = wrap.querySelector(":scope > .ti-dpr-ot-required-hint");
+    if (pending) {
+      if (!hint) {
+        hint = document.createElement("p");
+        hint.className = "ti-dpr-ot-required-hint";
+        hint.setAttribute("role", "status");
+        hint.textContent = "Set times to unlock";
+        hint.title = "Set OT From and To times to unlock other fields.";
+        wrap.appendChild(hint);
+      }
+      if (!wasPending) {
+        wrap.classList.remove("is-attention");
+        // Retrigger entrance animation
+        void wrap.offsetWidth;
+        wrap.classList.add("is-attention");
+        window.setTimeout(() => wrap.classList.remove("is-attention"), 900);
+      }
     } else {
-      return null;
+      hint?.remove();
+      wrap.classList.remove("is-attention");
     }
-    if (h < 0 || h > 23) return null;
-    return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
   }
 
-  const OT_TIME_WHEEL_ITEM = 32;
-  const OT_TIME_WHEEL_VISIBLE = 5;
-  let otTimePop = null;
-  let otTimePopAnchor = null;
-  let otTimePopCommit = null;
-  let otTimePopDocBound = false;
-
-  function closeOtTimePopover(opts) {
-    const commit = otTimePopCommit;
-    otTimePopCommit = null;
-    if (otTimePop) {
-      otTimePop.remove();
-      otTimePop = null;
-    }
-    if (otTimePopAnchor) {
-      otTimePopAnchor.classList.remove("is-open");
-      otTimePopAnchor.setAttribute("aria-expanded", "false");
-      otTimePopAnchor = null;
-    }
-    if (!opts?.skipCommit && typeof commit === "function") commit();
-  }
-
-  function paintOtTimeTrigger(btn, value24) {
-    if (!btn) return;
-    const cur = normalizeOtTimeInput(value24) || "";
-    btn.dataset.otValue = cur;
-    const valEl = btn.querySelector(".ti-dpr-ot-time-trigger__val");
-    if (valEl) valEl.textContent = cur ? formatOtTime12(cur) : "Set time";
-  }
-
-  const OT_CLOCK_SVG =
-    '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>';
-
-  function buildOtTimeTrigger(value24, ariaLabel, onPick) {
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "ti-dpr-ot-time-trigger";
-    btn.setAttribute("aria-haspopup", "dialog");
-    btn.setAttribute("aria-expanded", "false");
-    btn.setAttribute("aria-label", ariaLabel || "Pick time");
-    btn.innerHTML = OT_CLOCK_SVG + '<span class="ti-dpr-ot-time-trigger__val"></span>';
-    paintOtTimeTrigger(btn, value24);
-    btn.addEventListener("click", (ev) => {
-      ev.preventDefault();
-      ev.stopPropagation();
-      if (btn.classList.contains("is-open")) {
-        closeOtTimePopover();
-        return;
+  function applyRowOtPendingLock(tr, pending) {
+    if (!tr) return;
+    tr.classList.toggle("is-ot-pending", !!pending);
+    tr.querySelectorAll("input, select, button, textarea").forEach((el) => {
+      if (el.closest('[data-col-name="overtime"], .ti-dpr-ot-cell')) return;
+      if (pending) {
+        if (el.dataset.otLock == null) {
+          el.dataset.otLock = el.disabled ? "keep" : "off";
+        }
+        if (el.dataset.otLock === "off") el.disabled = true;
+      } else if (el.dataset.otLock != null) {
+        if (el.dataset.otLock === "off") el.disabled = false;
+        delete el.dataset.otLock;
       }
-      openOtTimePopover(btn, btn.dataset.otValue || "", (next) => {
-        paintOtTimeTrigger(btn, next);
-        if (typeof onPick === "function") onPick(next);
-      });
     });
-    return btn;
   }
 
-  function mountOtTimeHost(host, value24, ariaLabel, onPick) {
-    if (!host) return;
-    host.innerHTML = "";
-    host.dataset.otValue = normalizeOtTimeInput(value24) || "";
-    const btn = buildOtTimeTrigger(value24, ariaLabel, (v) => {
-      const next = normalizeOtTimeInput(v) || "";
-      host.dataset.otValue = next;
-      if (typeof onPick === "function") onPick(next || null, btn);
+  function syncDprLineSheetOtGate() {
+    const otCb = document.getElementById("dprLineOt");
+    const otBlock = document.getElementById("dprLineOtBlock");
+    const otTiming = document.getElementById("dprLineOtTiming");
+    const otFrom = document.getElementById("dprLineOtFrom");
+    const otTo = document.getElementById("dprLineOtTo");
+    const hint = document.getElementById("dprLineOtHint");
+    const on = !!otCb?.checked;
+    const from = on ? readOtTimeHost(otFrom) : null;
+    const to = on ? readOtTimeHost(otTo) : null;
+    const pending = on && (!from || !to);
+    const sheet = document.getElementById("dprLineSheet");
+    const root = sheet?.querySelector(".m-sheet__panel") || sheet;
+    const wasPending = !!root?.classList.contains("is-ot-pending");
+
+    if (otTiming) {
+      otTiming.hidden = !on;
+      otTiming.classList.toggle("is-open", on);
+      otTiming.classList.toggle("is-required", pending);
+    }
+    if (hint) hint.hidden = !pending;
+    otBlock?.classList.toggle("is-pending", pending);
+    otBlock?.classList.toggle("is-on", on);
+
+    if (!root) return;
+    root.classList.toggle("is-ot-pending", pending);
+    root.querySelectorAll("input, select, button, textarea").forEach((el) => {
+      if (el.id === "dprLineOt" || el.id === "dprLineSheetClose") return;
+      if (el.closest("#dprLineOtBlock")) return;
+      if (el.closest(".m-sheet__backdrop")) return;
+      if (pending) {
+        if (el.dataset.otLock == null) {
+          el.dataset.otLock = el.disabled ? "keep" : "off";
+        }
+        if (el.dataset.otLock === "off") el.disabled = true;
+      } else if (el.dataset.otLock != null) {
+        if (el.dataset.otLock === "off") el.disabled = false;
+        delete el.dataset.otLock;
+      }
     });
-    host.appendChild(btn);
-  }
 
-  function readOtTimeHost(host) {
-    if (!host) return null;
-    const fromBtn = host.querySelector?.(".ti-dpr-ot-time-trigger");
-    return normalizeOtTimeInput(fromBtn?.dataset?.otValue || host.dataset.otValue);
-  }
-
-  function openOtTimePopover(anchor, value24, onPick) {
-    closeOtTimePopover();
-    closeShiftQtyPopover();
-    const parts = parseOtTimeParts(value24);
-    const state = {
-      hour12: parts.hour12,
-      minute: parts.minute,
-      meridiem: parts.meridiem,
-    };
-
-    const pop = document.createElement("div");
-    pop.className = "ti-dpr-ot-time-pop";
-    pop.setAttribute("role", "dialog");
-    pop.setAttribute("aria-label", "Select time");
-
-    const wheels = document.createElement("div");
-    wheels.className = "ti-dpr-ot-time-pop__wheels";
-
-    const band = document.createElement("div");
-    band.className = "ti-dpr-ot-time-pop__band";
-    band.setAttribute("aria-hidden", "true");
-
-    const paintLive = () => {
-      const next = otPartsTo24(state.hour12, state.minute, state.meridiem);
-      if (next) paintOtTimeTrigger(anchor, next);
-    };
-
-    const applyWheelValue = (col, kind, values, v, { scroll } = {}) => {
-      state[kind] = kind === "minute" || kind === "hour12" ? Number(v) : v;
-      col.querySelectorAll(".ti-dpr-ot-time-wheel__item").forEach((el) => {
-        el.classList.toggle("is-selected", el.dataset.value === String(v));
+    if (pending && !wasPending) {
+      otBlock?.classList.remove("is-attention");
+      void otBlock?.offsetWidth;
+      otBlock?.classList.add("is-attention");
+      window.setTimeout(() => otBlock?.classList.remove("is-attention"), 1900);
+      window.requestAnimationFrame(() => {
+        otTiming?.scrollIntoView({ behavior: "smooth", block: "nearest" });
       });
-      if (scroll) {
-        const idx = Math.max(0, values.findIndex((x) => String(x) === String(v)));
-        const top = idx * OT_TIME_WHEEL_ITEM;
-        if (Math.abs(col.scrollTop - top) > 1) col.scrollTop = top;
-      }
-      paintLive();
-    };
-
-    const makeWheel = (kind, values, selected, formatLabel) => {
-      const col = document.createElement("div");
-      col.className = "ti-dpr-ot-time-wheel";
-      col.dataset.kind = kind;
-      const padH = OT_TIME_WHEEL_ITEM * Math.floor(OT_TIME_WHEEL_VISIBLE / 2);
-      const padTop = document.createElement("div");
-      padTop.className = "ti-dpr-ot-time-wheel__pad";
-      padTop.style.height = `${padH}px`;
-      const padBot = document.createElement("div");
-      padBot.className = "ti-dpr-ot-time-wheel__pad";
-      padBot.style.height = `${padH}px`;
-      col.appendChild(padTop);
-      values.forEach((v) => {
-        const item = document.createElement("div");
-        item.className = "ti-dpr-ot-time-wheel__item";
-        item.dataset.value = String(v);
-        item.setAttribute("role", "option");
-        item.textContent = formatLabel(v);
-        if (String(v) === String(selected)) item.classList.add("is-selected");
-        item.addEventListener("pointerdown", (ev) => {
-          // Keep focus/selection inside the pop; don't let table handlers steal it.
-          ev.stopPropagation();
-        });
-        item.addEventListener("click", (ev) => {
-          ev.preventDefault();
-          ev.stopPropagation();
-          applyWheelValue(col, kind, values, v, { scroll: true });
-        });
-        col.appendChild(item);
-      });
-      col.appendChild(padBot);
-
-      let scrollTimer = null;
-      let snapping = false;
-      col.addEventListener(
-        "wheel",
-        (ev) => {
-          // Keep wheel deltas on this column (table / page must not steal them).
-          ev.stopPropagation();
-        },
-        { passive: true }
-      );
-      col.addEventListener("scroll", () => {
-        if (snapping) return;
-        if (scrollTimer) clearTimeout(scrollTimer);
-        const idx = Math.round(col.scrollTop / OT_TIME_WHEEL_ITEM);
-        const clamped = Math.max(0, Math.min(values.length - 1, idx));
-        const v = values[clamped];
-        state[kind] = kind === "minute" || kind === "hour12" ? Number(v) : v;
-        col.querySelectorAll(".ti-dpr-ot-time-wheel__item").forEach((el) => {
-          el.classList.toggle("is-selected", el.dataset.value === String(v));
-        });
-        paintLive();
-        scrollTimer = setTimeout(() => {
-          const top = clamped * OT_TIME_WHEEL_ITEM;
-          if (Math.abs(col.scrollTop - top) <= 1) return;
-          snapping = true;
-          col.scrollTop = top;
-          requestAnimationFrame(() => {
-            snapping = false;
-          });
-        }, 120);
-      });
-      requestAnimationFrame(() => {
-        const idx = Math.max(0, values.findIndex((x) => String(x) === String(selected)));
-        col.scrollTop = idx * OT_TIME_WHEEL_ITEM;
-      });
-      return col;
-    };
-
-    const hours = Array.from({ length: 12 }, (_, i) => i + 1);
-    const minutes = Array.from({ length: 60 }, (_, i) => i);
-    wheels.appendChild(makeWheel("hour12", hours, state.hour12, (v) => String(v)));
-    wheels.appendChild(
-      makeWheel("minute", minutes, state.minute, (v) => String(v).padStart(2, "0"))
-    );
-    wheels.appendChild(makeWheel("meridiem", ["AM", "PM"], state.meridiem, (v) => v));
-    wheels.appendChild(band);
-    pop.appendChild(wheels);
-
-    // Prevent page/table scroll while interacting with the popup.
-    pop.addEventListener(
-      "wheel",
-      (ev) => {
-        ev.stopPropagation();
-      },
-      { passive: true }
-    );
-    pop.addEventListener(
-      "touchmove",
-      (ev) => {
-        ev.stopPropagation();
-      },
-      { passive: true }
-    );
-
-    document.body.appendChild(pop);
-    otTimePop = pop;
-    otTimePopAnchor = anchor;
-    otTimePopCommit = () => {
-      const next = otPartsTo24(state.hour12, state.minute, state.meridiem);
-      if (!next) return;
-      paintOtTimeTrigger(anchor, next);
-      if (typeof onPick === "function") onPick(next);
-    };
-    anchor.classList.add("is-open");
-    anchor.setAttribute("aria-expanded", "true");
-
-    const place = () => {
-      const rect = anchor.getBoundingClientRect();
-      const pad = 8;
-      const width = Math.max(200, pop.offsetWidth || 200);
-      let left = rect.left;
-      let top = rect.bottom + 6;
-      if (left + width > window.innerWidth - pad) left = window.innerWidth - width - pad;
-      if (left < pad) left = pad;
-      if (top + pop.offsetHeight > window.innerHeight - pad) {
-        top = Math.max(pad, rect.top - pop.offsetHeight - 6);
-      }
-      pop.style.left = `${Math.round(left)}px`;
-      pop.style.top = `${Math.round(top)}px`;
-    };
-    place();
-    requestAnimationFrame(place);
-
-    if (!otTimePopDocBound) {
-      otTimePopDocBound = true;
-      const outsideOtPop = (ev) => {
-        if (!otTimePop) return;
-        if (otTimePop.contains(ev.target)) return;
-        if (ev.target.closest?.(".ti-dpr-ot-time-trigger")) return;
-        closeOtTimePopover();
-      };
-      // pointerdown covers mobile taps; mousedown alone can miss touch UIs.
-      document.addEventListener("pointerdown", outsideOtPop, true);
-      document.addEventListener("keydown", (ev) => {
-        if (ev.key === "Escape") closeOtTimePopover();
-      });
-      // Capture-phase scroll fires for wheel columns too — ignore those.
-      window.addEventListener(
-        "scroll",
-        (ev) => {
-          if (!otTimePop) return;
-          const t = ev.target;
-          if (t && t.nodeType === 1 && otTimePop.contains(t)) return;
-          closeOtTimePopover();
-        },
-        true
-      );
-      window.addEventListener("resize", () => closeOtTimePopover());
     }
   }
 
@@ -3260,9 +3089,22 @@ window.DprPage = (() => {
   let phoneDeletePending = null;
   let phoneLineTools = [];
   let phoneLinePartFetchGen = 0;
+  let dprPhoneStaggerOnce = true;
+  let dprPollReloadQueued = false;
+
+  function dprSheetOpen() {
+    return !!(
+      document.querySelector("#section-dpr .m-sheet:not([hidden]):not(.dpr-hidden)") ||
+      document.querySelector("#dpr-qr-modal.open, #dpr-warning-modal.open, .ti-modal-overlay.open")
+    );
+  }
 
   function openSheet(el) {
     if (!el) return;
+    if (window.PhoneUI?.openSheetEl) {
+      PhoneUI.openSheetEl(el);
+      return;
+    }
     el.hidden = false;
     el.classList.remove("dpr-hidden");
     document.body.classList.add("m-sheet-open");
@@ -3270,6 +3112,15 @@ window.DprPage = (() => {
 
   function closeSheet(el) {
     if (!el) return;
+    if (window.PhoneUI?.closeSheetEl) {
+      PhoneUI.closeSheetEl(el);
+      if (dprPollReloadQueued) {
+        dprPollReloadQueued = false;
+        const dateVal = document.getElementById("dpr-date")?.value;
+        if (dateVal) loadRows(dateVal);
+      }
+      return;
+    }
     el.hidden = true;
     el.classList.add("dpr-hidden");
     if (!document.querySelector(".m-sheet:not([hidden]):not(.dpr-hidden)")) {
@@ -3277,11 +3128,73 @@ window.DprPage = (() => {
     }
   }
 
+  function bindSelectSheetPicker(sel, title) {
+    if (window.PhoneUI?.bindSelectMenu) {
+      PhoneUI.bindSelectMenu(sel, title);
+      return;
+    }
+    if (!sel || sel.dataset.mSheetPick === "1" || !window.PhoneUI?.sheet) return;
+    sel.dataset.mSheetPick = "1";
+    const openPicker = (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const items = [...sel.options].map((o) => ({
+        label: (o.textContent || "").trim() || o.value || "(blank)",
+        selected: o.selected,
+        onPick: () => {
+          sel.value = o.value;
+          sel.dispatchEvent(new Event("change", { bubbles: true }));
+          sel.dispatchEvent(new Event("input", { bubbles: true }));
+        },
+      }));
+      if (!items.length) return;
+      PhoneUI.sheet(title || "Choose", items);
+    };
+    sel.addEventListener("pointerdown", openPicker);
+  }
+
+  function paintDprLineShift(row) {
+    const shiftSel = document.getElementById("dprLineShift");
+    if (!shiftSel || !row) return;
+    const label = document.querySelector('label[for="dprLineShift"]');
+    if (label) label.hidden = false;
+    shiftSel.hidden = false;
+    shiftSel.parentElement?.querySelector(".ti-dpr-shift-multi--sheet")?.remove();
+    const code = normalizeShiftCode(row.shiftCode || (row.shiftCodes && row.shiftCodes[0]) || seedShiftCode());
+    row.shiftCode = code;
+    row.shiftCodes = [code];
+    normalizeRowShifts(row);
+    shiftSel.innerHTML = "";
+    SHIFT_OPTIONS.forEach((s) => {
+      const opt = document.createElement("option");
+      opt.value = s.code;
+      opt.textContent = shiftShortLabel(s.code);
+      opt.title = shiftOptionLabel(s.code);
+      shiftSel.appendChild(opt);
+    });
+    shiftSel.value = code;
+    bindSelectSheetPicker(shiftSel, "Shift");
+  }
+
+  function isBlankUnsavedPhoneLine(row) {
+    if (!row || row.id != null) return false;
+    const hasIdByShift =
+      row.idByShift && Object.values(row.idByShift).some((id) => id != null && id !== "");
+    if (hasIdByShift) return false;
+    return !String(row.machineId || "").trim() && !String(row.partNo || "").trim();
+  }
+
   function closeDprLineSheet() {
+    const idx = phoneLineEditIdx;
     phoneLineEditIdx = null;
     phoneLineTools = [];
     phoneLinePartFetchGen += 1;
     closeSheet(document.getElementById("dprLineSheet"));
+    // Closing Add line without a machine/part should drop the draft card.
+    if (idx != null && isBlankUnsavedPhoneLine(pendingRows[idx])) {
+      pendingRows.splice(idx, 1);
+      render();
+    }
   }
 
   function closeDprDeleteSheet() {
@@ -3433,46 +3346,7 @@ window.DprPage = (() => {
     phoneLinePartFetchGen += 1;
     const title = document.getElementById("dprLineSheetTitle");
     if (title) title.textContent = row.machineLabel || row.machineId || (row.id ? "Edit line" : "New line");
-    const shiftSel = document.getElementById("dprLineShift");
-    if (shiftSel) {
-      const host = shiftSel.parentElement;
-      const shiftLabelEl = host?.previousElementSibling?.matches?.(".m-sheet__label")
-        ? host.previousElementSibling
-        : document.querySelector('label[for="dprLineShift"]');
-      let multi = host?.querySelector(".ti-dpr-shift-multi--sheet");
-      // Edit mode: shift comes from the toolbar filter — hide sheet picker.
-      if (isDprEditMode()) {
-        const code = activeEditShift();
-        row.shiftCode = code;
-        row.shiftCodes = [code];
-        normalizeRowShifts(row);
-        shiftSel.hidden = true;
-        if (multi) multi.hidden = true;
-        if (shiftLabelEl) shiftLabelEl.hidden = true;
-      } else {
-        if (shiftLabelEl) shiftLabelEl.hidden = true;
-        if (!multi && host) {
-          multi = document.createElement("div");
-          multi.className = "ti-dpr-shift-multi ti-dpr-shift-multi--sheet";
-          host.insertBefore(multi, shiftSel);
-        }
-        shiftSel.hidden = true;
-        if (multi) {
-          multi.hidden = false;
-          multi.innerHTML = "";
-          normalizeRowShifts(row);
-          SHIFT_OPTIONS.forEach((s) => {
-            const btn = document.createElement("button");
-            btn.type = "button";
-            btn.className = "ti-dpr-shift-chip" + (row.shiftCodes.includes(s.code) ? " is-on" : "");
-            btn.textContent = shiftShortLabel(s.code);
-            btn.title = shiftOptionLabel(s.code);
-            btn.disabled = true;
-            multi.appendChild(btn);
-          });
-        }
-      }
-    }
+    paintDprLineShift(row);
     fillSelectOptions(
       document.getElementById("dprLineMachine"),
       machines,
@@ -3489,8 +3363,12 @@ window.DprPage = (() => {
       "label",
       row.operatorId
     );
+    bindSelectSheetPicker(document.getElementById("dprLineMachine"), "Machine");
+    bindSelectSheetPicker(document.getElementById("dprLineOperator"), "Operator");
     const statusSel = document.getElementById("dprLineMachineStatus");
     fillMachineStatusSelect(statusSel, row.machineStatus);
+    bindSelectSheetPicker(statusSel, "Machine status");
+    bindSelectSheetPicker(document.getElementById("dprLineTool"), "Tool");
     const otCb = document.getElementById("dprLineOt");
     const otTiming = document.getElementById("dprLineOtTiming");
     const otFrom = document.getElementById("dprLineOtFrom");
@@ -3499,11 +3377,15 @@ window.DprPage = (() => {
     const guardSheetOtRange = (which, next, btn) => {
       const from = which === "from" ? next : readOtTimeHost(otFrom);
       const to = which === "to" ? next : readOtTimeHost(otTo);
-      if (assertOtFromBeforeTo(from, to)) return;
+      if (assertOtFromBeforeTo(from, to)) {
+        syncDprLineSheetOtGate();
+        return;
+      }
       const revert = which === "from" ? row.otFrom : row.otTo;
       paintOtTimeTrigger(btn, revert);
       if (which === "from" && otFrom) otFrom.dataset.otValue = normalizeOtTimeInput(revert) || "";
       if (which === "to" && otTo) otTo.dataset.otValue = normalizeOtTimeInput(revert) || "";
+      syncDprLineSheetOtGate();
     };
     mountOtTimeHost(otFrom, row.otFrom, "OT from", (v, btn) => guardSheetOtRange("from", v, btn));
     mountOtTimeHost(otTo, row.otTo, "OT to", (v, btn) => guardSheetOtRange("to", v, btn));
@@ -3511,11 +3393,11 @@ window.DprPage = (() => {
     if (otCb && otCb.dataset.bound !== "1") {
       otCb.dataset.bound = "1";
       otCb.addEventListener("change", () => {
-        const host = document.getElementById("dprLineOtTiming");
-        if (host) host.hidden = !otCb.checked;
         if (!otCb.checked) closeOtTimePopover({ skipCommit: true });
+        syncDprLineSheetOtGate();
       });
     }
+    syncDprLineSheetOtGate();
     const partInput = document.getElementById("dprLinePart");
     if (partInput) partInput.value = row.partNo || "";
     const partName = row.partName || partNameFor(row.partNo);
@@ -3574,11 +3456,6 @@ window.DprPage = (() => {
     const nextPart = String(partInput?.value || "").trim();
     const toolNo = String(toolSel?.value || "").trim();
 
-    if (isDprEditMode()) {
-      const code = activeEditShift();
-      pendingRows[idx].shiftCode = code;
-      pendingRows[idx].shiftCodes = [code];
-    }
     normalizeRowShifts(pendingRows[idx]);
     if (machineSel) {
       pendingRows[idx].machineId = machineSel.value;
@@ -3602,12 +3479,32 @@ window.DprPage = (() => {
       pendingRows[idx].otFlag = on ? "Y" : "N";
       const nextFrom = on ? readOtTimeHost(otFrom) : null;
       const nextTo = on ? readOtTimeHost(otTo) : null;
+      if (on && (!nextFrom || !nextTo)) {
+        syncDprLineSheetOtGate();
+        return;
+      }
       if (on && !assertOtFromBeforeTo(nextFrom, nextTo)) return;
       pendingRows[idx].otFrom = nextFrom;
       pendingRows[idx].otTo = nextTo;
     }
     if (remarks) pendingRows[idx].remarks = remarks.value;
     readShiftQtySheetHost(qtyHost, pendingRows[idx]);
+    const shiftSel = document.getElementById("dprLineShift");
+    if (shiftSel && shiftSel.value) {
+      const code = normalizeShiftCode(shiftSel.value);
+      const prev = normalizeShiftCode(pendingRows[idx].shiftCode);
+      if (code !== prev) {
+        const q = getShiftQty(pendingRows[idx], prev);
+        if (!pendingRows[idx].qtyByShift) pendingRows[idx].qtyByShift = {};
+        pendingRows[idx].qtyByShift[code] = {
+          plannedQty: q.plannedQty,
+          producedQty: q.producedQty,
+        };
+      }
+      pendingRows[idx].shiftCode = code;
+      pendingRows[idx].shiftCodes = [code];
+      normalizeRowShifts(pendingRows[idx]);
+    }
 
     if (nextPart !== prevPart) {
       if (!nextPart) {
@@ -3675,7 +3572,7 @@ window.DprPage = (() => {
       );
       return false;
     }
-    return saveRow(idx, dateVal, { silent: false });
+    return saveRow(idx, dateVal, { silent: false, keepShift: true });
   }
 
   function openDprDeleteSheet(index, id, label) {
@@ -3704,19 +3601,21 @@ window.DprPage = (() => {
     return btn;
   }
 
-  function makeStepper(input, onBump) {
+  function makeStepper(input, onBump, plain) {
     const wrap = document.createElement("div");
     wrap.className = "m-stepper";
     const minus = document.createElement("button");
     minus.type = "button";
     minus.className = "m-stepper__btn";
     minus.setAttribute("aria-label", "Decrease");
-    minus.innerHTML = DPR_ICO.minus;
+    if (plain) minus.textContent = "−";
+    else minus.innerHTML = DPR_ICO.minus;
     const plus = document.createElement("button");
     plus.type = "button";
     plus.className = "m-stepper__btn";
     plus.setAttribute("aria-label", "Increase");
-    plus.innerHTML = DPR_ICO.plus;
+    if (plain) plus.textContent = "+";
+    else plus.innerHTML = DPR_ICO.plus;
     minus.addEventListener("click", () => onBump(-1));
     plus.addEventListener("click", () => onBump(1));
     wrap.appendChild(minus);
@@ -3789,11 +3688,17 @@ window.DprPage = (() => {
     const partBits = [row.partNo, row.partName || partNameFor(row.partNo)].filter(Boolean);
     const operatorText = row.operatorLabel || labelByOperatorId(row.operatorId) || "";
     const toolText = row.toolNo ? `Tool ${row.toolNo}` : "";
-    const subText = [partBits.join(" · "), operatorText].filter(Boolean).join(" · ");
     const qinfo = qrByMachine.get(String(row.machineId || ""));
 
     const top = document.createElement("div");
     top.className = "m-tool-row__top";
+    const head = document.createElement("div");
+    head.className = "m-dpr-head";
+    const dot = document.createElement("span");
+    dot.className = `m-dpr-dot m-dpr-dot--${tone === "neutral" ? "idle" : tone}`;
+    dot.setAttribute("aria-hidden", "true");
+    const titles = document.createElement("div");
+    titles.className = "m-dpr-titles";
     const id = document.createElement("div");
     id.className = "m-tool-row__id";
     const machineName = document.createElement("span");
@@ -3806,28 +3711,37 @@ window.DprPage = (() => {
       shiftPill.title = rowShiftCodes(row).map(shiftOptionLabel).join(", ");
       id.appendChild(shiftPill);
     }
-    const chip = document.createElement("span");
-    chip.className = `m-status m-status--${tone}`;
-    chip.textContent = formatProducedPercent(row.plannedQty, row.producedQty);
-    chip.hidden = pct == null;
-    top.appendChild(id);
-    top.appendChild(chip);
-
+    titles.appendChild(id);
     const sub = document.createElement("div");
     sub.className = "m-tool-row__sub";
-    if (subText) sub.textContent = subText;
+    const partLine = partBits.join(" · ");
+    if (partLine) sub.textContent = partLine;
     else sub.hidden = true;
-
+    titles.appendChild(sub);
     const meta = document.createElement("div");
     meta.className = "m-dpr-meta";
+    if (operatorText) {
+      const op = document.createElement("span");
+      op.className = "m-dpr-op";
+      op.textContent = operatorText;
+      meta.appendChild(op);
+    }
     if (toolText) {
       const toolChip = document.createElement("span");
       toolChip.className = "m-dpr-meta__chip";
       toolChip.textContent = toolText;
       meta.appendChild(toolChip);
-    } else {
-      meta.hidden = true;
     }
+    if (!meta.childNodes.length) meta.hidden = true;
+    titles.appendChild(meta);
+    head.appendChild(dot);
+    head.appendChild(titles);
+    const chip = document.createElement("span");
+    chip.className = `m-status m-status--${tone}`;
+    chip.textContent = formatProducedPercent(row.plannedQty, row.producedQty);
+    chip.hidden = pct == null;
+    top.appendChild(head);
+    top.appendChild(chip);
 
     const meter = document.createElement("div");
     meter.className = "m-dpr-meter";
@@ -3846,6 +3760,7 @@ window.DprPage = (() => {
     const phoneCodes = rowShiftCodes(row);
     let plannedInput = null;
     let producedInput = null;
+    let plannedWrap = null;
 
     function bumpQty(field, delta) {
       const code = phoneCodes[0] || shiftOf(row);
@@ -3856,6 +3771,7 @@ window.DprPage = (() => {
       setShiftQtyField(pendingRows[idx], code, field, next);
       if (field === "plannedQty" && plannedInput) plannedInput.value = String(next);
       if (field === "producedQty" && producedInput) producedInput.value = String(next);
+      if (field === "plannedQty" && plannedWrap) plannedWrap.classList.toggle("is-target", next > 0);
       refreshMeter();
       updateKpiStrip();
       if (field === "plannedQty") scheduleRefreshDerived(idx);
@@ -3911,8 +3827,20 @@ window.DprPage = (() => {
             updateKpiStrip();
           });
           qInp.addEventListener("change", () => scheduleRowAutoSave(pendingRows[idx], dateVal, 180));
-          line.appendChild(pInp);
-          line.appendChild(qInp);
+          const bumpField = (field, inp, delta) => {
+            const cur = Number(inp.value);
+            const base = Number.isFinite(cur) ? cur : 0;
+            const next = Math.max(0, base + delta);
+            inp.value = String(next);
+            setShiftQtyField(pendingRows[idx], code, field, next);
+            refreshMeter();
+            updateKpiStrip();
+            if (field === "plannedQty") scheduleRefreshDerived(idx);
+            if (field === "producedQty") syncBreakdownButton(article, pendingRows[idx]);
+            scheduleRowAutoSave(pendingRows[idx], dateVal, 180);
+          };
+          line.appendChild(makeStepper(pInp, (d) => bumpField("plannedQty", pInp, d), true));
+          line.appendChild(makeStepper(qInp, (d) => bumpField("producedQty", qInp, d), true));
         } else {
           const val = document.createElement("b");
           val.textContent = `${formatCellNumber(q.producedQty)}/${formatCellNumber(q.plannedQty)}`;
@@ -3922,8 +3850,10 @@ window.DprPage = (() => {
       });
       metrics.appendChild(stack);
     } else {
-      const plannedWrap = document.createElement("div");
+      plannedWrap = document.createElement("div");
+      plannedWrap.className = "m-dpr-qtycell";
       const producedWrap = document.createElement("div");
+      producedWrap.className = "m-dpr-qtycell";
       plannedWrap.innerHTML = "<span>Planned</span>";
       producedWrap.innerHTML = "<span>Produced</span>";
       const code = phoneCodes[0] || "1";
@@ -3947,8 +3877,9 @@ window.DprPage = (() => {
         producedInput.setAttribute("aria-label", "Produced quantity");
         producedInput.placeholder = "0";
         producedInput.value = q.producedQty == null ? "" : String(q.producedQty);
-        plannedWrap.appendChild(makeStepper(plannedInput, (d) => bumpQty("plannedQty", d)));
-        producedWrap.appendChild(makeStepper(producedInput, (d) => bumpQty("producedQty", d)));
+        plannedWrap.appendChild(makeStepper(plannedInput, (d) => bumpQty("plannedQty", d), true));
+        producedWrap.appendChild(makeStepper(producedInput, (d) => bumpQty("producedQty", d), true));
+        plannedWrap.classList.toggle("is-target", Number(q.plannedQty) > 0);
       } else {
         const pb = document.createElement("b");
         pb.textContent = formatCellNumber(q.plannedQty);
@@ -3957,6 +3888,7 @@ window.DprPage = (() => {
         qb.textContent = formatCellNumber(q.producedQty);
         plannedWrap.appendChild(pb);
         producedWrap.appendChild(qb);
+        plannedWrap.classList.toggle("is-target", Number(q.plannedQty) > 0);
       }
       metrics.appendChild(plannedWrap);
       metrics.appendChild(producedWrap);
@@ -3965,14 +3897,14 @@ window.DprPage = (() => {
     const actions = document.createElement("div");
     actions.className = "m-tool-row__actions";
     if (editable) {
-      actions.appendChild(makePhoneAct("", "pencil", "Edit", () => openDprLineSheet(idx)));
+      actions.appendChild(makePhoneAct("m-dpr-act m-dpr-act--edit", "pencil", "Edit", () => openDprLineSheet(idx)));
     }
     if (qinfo) {
-      actions.appendChild(makePhoneAct("", "qr", "QR", () => openQrModal(qinfo)));
+      actions.appendChild(makePhoneAct("m-dpr-act m-dpr-act--qr", "qr", "QR", () => openQrModal(qinfo)));
     }
     if (editable && breakdownAccess) {
       actions.appendChild(
-        makePhoneAct("dpr-breakdown-btn", "wrench", "Tool down", () => openBreakdownModal(pendingRows[idx]))
+        makePhoneAct("m-dpr-act m-dpr-act--tool dpr-breakdown-btn", "wrench", "Tool down", () => openBreakdownModal(pendingRows[idx]))
       );
     }
 
@@ -4026,6 +3958,7 @@ window.DprPage = (() => {
     function refreshMeter() {
       const next = producedPctNumber(pendingRows[idx].plannedQty, pendingRows[idx].producedQty);
       const nextTone = dprPctTone(next);
+      dot.className = `m-dpr-dot m-dpr-dot--${nextTone === "neutral" ? "idle" : nextTone}`;
       chip.className = `m-status m-status--${nextTone}`;
       chip.textContent = formatProducedPercent(pendingRows[idx].plannedQty, pendingRows[idx].producedQty);
       chip.hidden = next == null;
@@ -4039,6 +3972,7 @@ window.DprPage = (() => {
       const code = phoneCodes[0] || "1";
       plannedInput.addEventListener("input", () => {
         setShiftQtyField(pendingRows[idx], code, "plannedQty", readNumInput(plannedInput));
+        if (plannedWrap) plannedWrap.classList.toggle("is-target", Number(plannedInput.value) > 0);
         refreshMeter();
         updateKpiStrip();
         scheduleRefreshDerived(idx);
@@ -4068,8 +4002,6 @@ window.DprPage = (() => {
     });
 
     article.appendChild(top);
-    article.appendChild(sub);
-    article.appendChild(meta);
     article.appendChild(meter);
     article.appendChild(metrics);
     article.appendChild(foot);
@@ -4078,7 +4010,7 @@ window.DprPage = (() => {
     return article;
   }
 
-  function renderDprPhone() {
+  function renderDprPhone(opts = {}) {
     const list = document.getElementById("dprPhoneList");
     if (!list) return;
     list.hidden = false;
@@ -4107,7 +4039,11 @@ window.DprPage = (() => {
     }
     indexed.forEach(({ row, idx }) => list.appendChild(buildDprPhoneCard(row, idx, editable, dateVal)));
     list.scrollTop = scroll;
-    if (window.PhoneUI) PhoneUI.stagger(list);
+    const doStagger = opts.stagger === true || (opts.stagger !== false && dprPhoneStaggerOnce);
+    if (doStagger && window.PhoneUI) {
+      PhoneUI.stagger(list);
+      dprPhoneStaggerOnce = false;
+    }
     updateKpiStrip();
   }
 
@@ -4414,6 +4350,7 @@ window.DprPage = (() => {
       tr.appendChild(mkDerived("strokes_consumed", row.strokesConsumed));
       tr.appendChild(mkDerived("pm_due", row.pmDue));
 
+      if (editable) applyRowOtPendingLock(tr, rowOtTimesPending(row));
       tbody.appendChild(tr);
     });
 
@@ -4445,7 +4382,11 @@ window.DprPage = (() => {
     if (!silent) setStatus("");
     const run = (async () => {
       try {
-        const code = isDprEditMode() ? activeEditShift() : shiftOf(row);
+        const code = opts.keepShift
+          ? normalizeShiftCode(row.shiftCode || shiftOf(row))
+          : isDprEditMode()
+            ? activeEditShift()
+            : shiftOf(row);
         row.shiftCode = code;
         row.shiftCodes = [code];
         normalizeRowShifts(row);
@@ -4457,6 +4398,7 @@ window.DprPage = (() => {
         const otOn = rowHasOt(row);
         const otFromVal = otOn ? normalizeOtTimeInput(row.otFrom) : null;
         const otToVal = otOn ? normalizeOtTimeInput(row.otTo) : null;
+        if (otOn && (!otFromVal || !otToVal)) return false;
         if (otOn && !assertOtFromBeforeTo(otFromVal, otToVal)) return false;
         const payload = {
           id: rid || null,
@@ -4616,6 +4558,10 @@ window.DprPage = (() => {
         }
         if (token !== lastVersionToken) {
           lastVersionToken = token;
+          if (dprSheetOpen()) {
+            dprPollReloadQueued = true;
+            return;
+          }
           isRefreshing = true;
           await loadRows(currentDate);
         }
@@ -4635,6 +4581,7 @@ window.DprPage = (() => {
       : null;
     if (skelList) PhoneUI.skeleton(skelList);
     setStatus(skelList ? "" : "Loading…");
+    if (opts.skeleton) dprPhoneStaggerOnce = true;
     dprSortBy = null;
     dprSortDir = "asc";
     try {
@@ -4678,6 +4625,7 @@ window.DprPage = (() => {
   }
 
   async function init() {
+    OtTime?.setBeforeOpen?.(() => closeShiftQtyPopover());
     const gen = ++dprMountGen;
     stopDprPolling();
     loadDprLayout();
@@ -4871,8 +4819,10 @@ window.DprPage = (() => {
         const open = !moreBox.classList.contains("is-open");
         moreBox.classList.toggle("is-open", open);
         moreBtn.setAttribute("aria-expanded", open ? "true" : "false");
-        moreBtn.setAttribute("aria-label", open ? "Hide extra metrics" : "Show more metrics");
-        moreBtn.title = open ? "Hide metrics" : "More metrics";
+        moreBtn.setAttribute("aria-label", open ? "Hide analytics" : "Show analytics");
+        moreBtn.title = open ? "Hide Analytics" : "View Analytics";
+        const moreLabel = moreBtn.querySelector(".m-dpr-more__label");
+        if (moreLabel) moreLabel.textContent = open ? "Hide Analytics" : "View Analytics";
       });
     }
 
