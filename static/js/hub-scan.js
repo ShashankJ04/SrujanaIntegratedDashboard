@@ -135,23 +135,21 @@
 
   async function scanPhoto(file) {
     closeSections();
-    if (!file || !window.Html5Qrcode) return;
+    if (!file) return;
     panel.hidden = false;
     setStatus("Reading the photo…");
-    const fileScanner = new window.Html5Qrcode("hub-reader", {
-      formatsToSupport: [window.Html5QrcodeSupportedFormats.QR_CODE],
-      verbose: false,
-    });
+    if (!window.ShopFloorScan || !window.ShopFloorScan.readPhoto) {
+      setStatus("The QR reader did not load. Refresh the page and try again.", true);
+      return;
+    }
     try {
-      const text = await fileScanner.scanFile(file, true);
-      try { fileScanner.clear(); } catch (err) { console.warn(err); }
+      const text = await window.ShopFloorScan.readPhoto(file);
       if (!text) {
         setStatus("No QR in that photo. Try again.", true);
         return;
       }
       openDestination(text);
     } catch (err) {
-      try { fileScanner.clear(); } catch (clearErr) { console.warn(clearErr); }
       setStatus(err.message || "Could not read that photo.", true);
     }
   }

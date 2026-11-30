@@ -2245,21 +2245,12 @@ window.MachineDprPage = (() => {
       if (!file) return;
       setStatus("Reading the photo…");
       await stopScan();
-      if (!window.Html5Qrcode) {
+      if (!window.ShopFloorScan || !window.ShopFloorScan.readPhoto) {
         setStatus("The QR reader did not load. Refresh the page and try again.", true);
         return;
       }
-      const fileScanner = new window.Html5Qrcode("mdpr-reader", {
-        formatsToSupport: [window.Html5QrcodeSupportedFormats.QR_CODE],
-        verbose: false,
-      });
       try {
-        const text = await fileScanner.scanFile(file, true);
-        try {
-          fileScanner.clear();
-        } catch (err) {
-          console.warn(err);
-        }
+        const text = await window.ShopFloorScan.readPhoto(file);
         if (!text) {
           setStatus("No QR in that photo. Move closer so the code is in the picture, then try again.", true);
           return;
@@ -2267,11 +2258,6 @@ window.MachineDprPage = (() => {
         setStatus("");
         openScannedQr(text);
       } catch (err) {
-        try {
-          fileScanner.clear();
-        } catch (clearErr) {
-          console.warn(clearErr);
-        }
         setStatus(err.message || "Could not read that photo.", true);
       }
     }

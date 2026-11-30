@@ -97,6 +97,10 @@ def _require_auth():
     ):
         # Handler validates machine QR token; guests may only change floor fields.
         return None
+    if request.method == "POST" and path == "/api/dpr/bin/scan":
+        # Phone photo decode for login, Machine DPR, hub, and weighing.
+        # The response is only the text printed in the QR.
+        return None
     return api_login_required()
 
 
@@ -1151,12 +1155,13 @@ def dpr_bin_card_post(card_id: int) -> Any:
 
 @api_bp.post("/dpr/bin/scan")
 def dpr_bin_scan() -> Any:
-    """Read a tag QR from a phone photo. Used while the page is plain HTTP."""
+    """Read a tag QR from a phone photo. Used while the page is plain HTTP.
+
+    Open to the shop floor, including the login screen, because the photo
+    already contains the code and the response is only that text.
+    """
     from .dpr_qr_util import decode_qr_text
 
-    denied = _dpr_editor_or_403()
-    if denied:
-        return denied
     upload = request.files.get("photo")
     if upload is None:
         return jsonify({"error": "Choose a photo of the tag."}), 400

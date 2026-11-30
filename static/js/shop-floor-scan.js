@@ -35,8 +35,30 @@
     return !!parseShopFloorScan(raw);
   }
 
+  async function readPhoto(file) {
+    const body = new FormData();
+    body.append("photo", file);
+    const res = await fetch("/api/dpr/bin/scan", {
+      method: "POST",
+      body,
+      credentials: "same-origin",
+    });
+    let payload = null;
+    try {
+      payload = await res.json();
+    } catch (err) {
+      payload = null;
+    }
+    if (!res.ok) {
+      const msg = payload && payload.error ? String(payload.error) : "Could not read that photo.";
+      throw new Error(msg);
+    }
+    return (payload && payload.text) || "";
+  }
+
   global.ShopFloorScan = {
     parse: parseShopFloorScan,
     looksLike: looksLikeShopFloorScan,
+    readPhoto: readPhoto,
   };
 })(window);
