@@ -153,6 +153,14 @@ const ApiClient = (() => {
     return handleResponse(res);
   }
 
+  async function getMachineRmBatches(token, partNo, date) {
+    const qs = buildQuery({ partNo, date });
+    const res = await fetch(
+      `${BASE}/dpr/machine/${encodeURIComponent(token)}/rm-batches?${qs}`,
+    );
+    return handleResponse(res);
+  }
+
   async function postMachineBinCard(token, payload) {
     const res = await fetch(`${BASE}/dpr/machine/${encodeURIComponent(token)}/bin-cards`, {
       method: "POST",
@@ -162,15 +170,25 @@ const ApiClient = (() => {
     return handleResponse(res);
   }
 
-  async function getPendingBinCards(date) {
-    const qs = buildQuery(date ? { date } : {});
+  async function getPendingBinCards(date, range) {
+    const params = {};
+    if (date) {
+      params.date = date;
+      if (range === "month") params.range = "month";
+    }
+    const qs = buildQuery(params);
     const suffix = qs ? `?${qs}` : "";
     const res = await fetch(`${BASE}/dpr/bin-cards${suffix}`);
     return handleResponse(res);
   }
 
-  async function getPostedBinCards(date) {
-    const qs = buildQuery(date ? { scope: "posted", date } : { scope: "posted" });
+  async function getPostedBinCards(date, range) {
+    const params = { scope: "posted" };
+    if (date) {
+      params.date = date;
+      if (range === "month") params.range = "month";
+    }
+    const qs = buildQuery(params);
     const res = await fetch(`${BASE}/dpr/bin-cards?${qs}`);
     return handleResponse(res);
   }
@@ -217,6 +235,7 @@ const ApiClient = (() => {
     getMachineDprToday,
     putMachineProduced,
     getMachineBinCards,
+    getMachineRmBatches,
     getDprOptions,
     getDprDerived,
     saveDprRow,

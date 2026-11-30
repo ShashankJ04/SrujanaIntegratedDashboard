@@ -4,9 +4,18 @@ window.WeighingPage = (() => {
   const postedEl = document.getElementById("weigh-posted");
   const detailEl = document.getElementById("weigh-detail");
   const dateEl = document.getElementById("weigh-date");
+  const rangeDayBtn = document.getElementById("weigh-range-day");
+  const rangeMonthBtn = document.getElementById("weigh-range-month");
   const queryEl = document.getElementById("weigh-query");
+  const listTabWaiting = document.getElementById("weigh-tab-waiting");
+  const listTabPosted = document.getElementById("weigh-tab-posted");
+  const SHIFT_LABELS = { "1": "1st", "2": "2nd", "3": "3rd", G: "General" };
   let openToken = "";
   let dateFilter = "";
+  /** Waiting + posted lists: "day" = exact date, "month" = calendar month of dateFilter. */
+  let pendingRange = "month";
+  /** Active rail list tab: "waiting" | "posted". */
+  let listTab = "waiting";
   let lastPending = [];
   let lastPosted = [];
 
@@ -15,6 +24,37 @@ window.WeighingPage = (() => {
     const m = String(t.getMonth() + 1).padStart(2, "0");
     const d = String(t.getDate()).padStart(2, "0");
     return `${t.getFullYear()}-${m}-${d}`;
+  }
+
+  function shiftLabel(code) {
+    const key = String(code || "").trim().toUpperCase() || "1";
+    return SHIFT_LABELS[key] || key;
+  }
+
+  function isOtCard(card) {
+    return String(card?.otFlag || "").trim().toUpperCase() === "Y";
+  }
+
+  function formatOtClock(raw) {
+    const s = String(raw || "").trim();
+    if (!s) return "";
+    const parts = s.split(":");
+    if (parts.length < 2) return s;
+    const h = Number(parts[0]);
+    const m = Number(parts[1]);
+    if (!Number.isFinite(h) || !Number.isFinite(m)) return s.slice(0, 5);
+    return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
+  }
+
+  function prodTolerancePct(payload) {
+    const pct = Number(payload && payload.prodTolerancePct);
+    return Number.isFinite(pct) && pct > 0 ? pct : 0;
+  }
+
+  function maxProducibleQty(available, tolerancePct) {
+    const rem = Math.max(0, Number(available) || 0);
+    const pct = Math.max(0, Number(tolerancePct) || 0);
+    return rem * (1 + pct / 100);
   }
 
   function setStatus(msg, isError) {
@@ -45,10 +85,25 @@ window.WeighingPage = (() => {
   }
 
   function tokenFrom(raw) {
+    const parsed = window.ShopFloorScan?.parse(raw);
+    if (parsed && parsed.kind === "bin") return parsed.token;
     const s = String(raw || "").trim();
     const match = s.match(/\/bin\/([^/?#]+)/);
     if (match) return decodeURIComponent(match[1]);
     return s;
+  }
+
+  function openScannedQr(raw) {
+    const parsed = window.ShopFloorScan?.parse(raw);
+    if (!parsed) {
+      setStatus("That QR is not a machine or bin card. Try again.", true);
+      return;
+    }
+    if (parsed.kind === "machine") {
+      window.location.assign(`/machine/${encodeURIComponent(parsed.token)}`);
+      return;
+    }
+    void openCard(parsed.token);
   }
 
   function esc(value) {
@@ -61,6 +116,18 @@ window.WeighingPage = (() => {
     if (v === null || v === undefined || v === "") return "—";
     const n = Number(v);
     return Number.isFinite(n) ? String(n) : String(v);
+  }
+
+  function cardTagCode(card) {
+    const lot = String(card?.lotNo || "").trim();
+    if (lot) return lot;
+    return String(card?.partNo || "").trim();
+  }
+
+  function cardTagDisplay(card) {
+    const code = cardTagCode(card);
+    if (!code) return "";
+    return String(card?.lotNo || "").trim() ? `# ${code}` : code;
   }
 
   function groupByMachine(cards) {
@@ -95,10 +162,28 @@ window.WeighingPage = (() => {
   }
 
   function looksLikeTag(raw) {
+    if (window.ShopFloorScan?.looksLike(raw)) return true;
     const text = String(raw || "").trim();
     if (!text) return false;
-    if (/\/bin\//i.test(text)) return true;
+    if (/\/bin\//i.test(text) || /\/machine\//i.test(text)) return true;
     return !/\s/.test(text) && text.length >= 16;
+  }
+
+  function partFields(card) {
+    const partNo = String(card?.partNo || "").trim();
+    const partName = String(card?.partName || "").trim();
+    return {
+      partNo: partNo || partName || "Part",
+      partName: partName && partName !== partNo ? partName : "",
+    };
+  }
+
+  function formatProdDate(raw) {
+    const text = String(raw || "").trim();
+    if (!text) return "";
+    const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(text);
+    if (m) return `${m[3]}-${m[2]}-${m[1]}`;
+    return text;
   }
 
   function cardButton(card, posted) {
@@ -106,11 +191,45 @@ window.WeighingPage = (() => {
     btn.type = "button";
     btn.className = "weigh-pick" + (card.qrToken === openToken ? " is-on" : "");
     const qty = posted ? card.producedQty : card.machineQty;
-    const title = card.partName || card.partNo || "Part";
-    const meta = [card.partNo, card.operatorLabel, `${fmt(qty)} nos`]
-      .filter((part) => part)
-      .join(" · ");
-    btn.innerHTML = `<strong>${esc(title)}</strong><small>${esc(meta)}</small>`;
+    const { partNo, partName } = partFields(card);
+    const tagDisplay = cardTagDisplay(card);
+    const operator = card.operatorLabel || "";
+    const prodDate = formatProdDate(card.productionDate);
+    btn.innerHTML = `
+      <span class="weigh-pick-body">
+        <span class="weigh-pick-top">
+          <strong class="weigh-pick-title">
+            <span class="material-symbols-outlined weigh-pick-part-ico" aria-hidden="true">deployed_code</span>
+            <span class="weigh-pick-partno">${esc(partNo)}</span>
+          </strong>
+          ${
+            prodDate
+              ? `<span class="weigh-pick-date" title="Production date">${esc(prodDate)}</span>`
+              : ""
+          }
+        </span>
+        ${partName ? `<span class="weigh-pick-name">${esc(partName)}</span>` : ""}
+        <span class="weigh-pick-meta">
+          ${
+            tagDisplay
+              ? `<span class="weigh-pick-part"><span class="material-symbols-outlined" aria-hidden="true">tag</span>${esc(tagDisplay)}</span>`
+              : ""
+          }
+          ${
+            operator
+              ? `<span class="weigh-pick-op"><span class="material-symbols-outlined" aria-hidden="true">person</span><span>${esc(operator)}</span></span>`
+              : ""
+          }
+          ${
+            posted
+              ? `<span class="weigh-pick-qty"><span class="material-symbols-outlined" aria-hidden="true">inventory_2</span>${esc(fmt(qty))} nos</span>`
+              : ""
+          }
+        </span>
+      </span>
+      <span class="weigh-pick-chev" aria-hidden="true">
+        <span class="material-symbols-outlined">chevron_right</span>
+      </span>`;
     btn.addEventListener("click", () => openCard(card.qrToken));
     return btn;
   }
@@ -162,13 +281,31 @@ window.WeighingPage = (() => {
   function renderGroup(parent, cards, posted) {
     groupByMachine(cards).forEach((groupCards, machine) => {
       const group = document.createElement("div");
-      group.className = "weigh-group";
-      const h = document.createElement("h3");
-      h.textContent = machine;
-      group.appendChild(h);
+      group.className =
+        "weigh-group" + (posted ? " weigh-group--posted" : " weigh-group--waiting");
+      const head = document.createElement("div");
+      head.className = "weigh-group-head";
+      head.innerHTML = `
+        <div class="weigh-group-machine">
+          <span class="material-symbols-outlined weigh-group-status" aria-hidden="true">precision_manufacturing</span>
+          <h3 class="weigh-group-name">${esc(machine)}</h3>
+        </div>
+        <span class="weigh-group-hint">${
+          posted
+            ? `<span class="material-symbols-outlined" aria-hidden="true">check_circle</span>Posted`
+            : `<span class="material-symbols-outlined" aria-hidden="true">touch_app</span>Tap to weigh`
+        }</span>`;
+      group.appendChild(head);
       groupCards.forEach((card) => group.appendChild(cardButton(card, posted)));
       parent.appendChild(group);
     });
+  }
+
+  function setListCounts(waitingCount, postedCount) {
+    const waitEl = document.getElementById("weigh-waiting-count");
+    const postEl = document.getElementById("weigh-posted-count");
+    if (waitEl) waitEl.textContent = String(waitingCount);
+    if (postEl) postEl.textContent = String(postedCount);
   }
 
   function renderLists(pending, posted) {
@@ -177,18 +314,23 @@ window.WeighingPage = (() => {
     const done = posted.filter((card) => cardMatches(card, query));
     pendingEl.innerHTML = "";
     postedEl.innerHTML = "";
+    setListCounts(waiting.length, done.length);
     if (!waiting.length) {
+      const waitScope =
+        !dateFilter ? "" : pendingRange === "month" ? " this month" : " on this date";
       pendingEl.innerHTML = isPhone()
-        ? `<div class="weigh-empty m-empty"><svg class="m-ico m-ico--40" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-inbox"></use></svg><p>${query ? "No waiting bins match that search." : `Nothing waiting${dateFilter ? " on this date" : ""}.`}</p></div>`
-        : `<p class="weigh-empty">${query ? "No waiting bins match that search." : `Nothing waiting${dateFilter ? " on this date" : ""}.`}</p>`;
+        ? `<div class="weigh-empty m-empty"><svg class="m-ico m-ico--40" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-inbox"></use></svg><p>${query ? "No waiting bins match that search." : `Nothing waiting${waitScope}.`}</p></div>`
+        : `<p class="weigh-empty">${query ? "No waiting bins match that search." : `Nothing waiting${waitScope}.`}</p>`;
     } else {
       renderGroup(pendingEl, waiting, false);
       if (window.PhoneUI) PhoneUI.stagger(pendingEl, ".weigh-pick");
     }
     if (!done.length) {
+      const postScope =
+        !dateFilter ? "" : pendingRange === "month" ? " this month" : " on this date";
       postedEl.innerHTML = isPhone()
-        ? `<div class="weigh-empty m-empty"><svg class="m-ico m-ico--40" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check-circle"></use></svg><p>${query ? "No posted bins match that search." : `Nothing posted${dateFilter ? " on this date" : ""}.`}</p></div>`
-        : `<p class="weigh-empty">${query ? "No posted bins match that search." : `Nothing posted${dateFilter ? " on this date" : ""}.`}</p>`;
+        ? `<div class="weigh-empty m-empty"><svg class="m-ico m-ico--40" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check-circle"></use></svg><p>${query ? "No posted bins match that search." : `Nothing posted${postScope}.`}</p></div>`
+        : `<p class="weigh-empty">${query ? "No posted bins match that search." : `Nothing posted${postScope}.`}</p>`;
     } else {
       renderGroup(postedEl, done, true);
       if (window.PhoneUI) PhoneUI.stagger(postedEl, ".weigh-pick");
@@ -197,12 +339,41 @@ window.WeighingPage = (() => {
 
   async function refreshLists() {
     const [pendingRes, postedRes] = await Promise.all([
-      ApiClient.getPendingBinCards(dateFilter || undefined),
-      ApiClient.getPostedBinCards(dateFilter || undefined),
+      ApiClient.getPendingBinCards(dateFilter || undefined, pendingRange),
+      ApiClient.getPostedBinCards(dateFilter || undefined, pendingRange),
     ]);
     lastPending = (pendingRes && pendingRes.cards) || [];
     lastPosted = (postedRes && postedRes.cards) || [];
     renderLists(lastPending, lastPosted);
+  }
+
+  function setPendingRange(next) {
+    pendingRange = next === "day" ? "day" : "month";
+    if (rangeDayBtn) {
+      rangeDayBtn.classList.toggle("is-on", pendingRange === "day");
+      rangeDayBtn.setAttribute("aria-pressed", pendingRange === "day" ? "true" : "false");
+    }
+    if (rangeMonthBtn) {
+      rangeMonthBtn.classList.toggle("is-on", pendingRange === "month");
+      rangeMonthBtn.setAttribute("aria-pressed", pendingRange === "month" ? "true" : "false");
+    }
+    const dateCap = document.querySelector(".weigh-date-cap");
+    if (dateCap) dateCap.textContent = pendingRange === "month" ? "Month of" : "Day";
+  }
+
+  function setListTab(next) {
+    listTab = next === "posted" ? "posted" : "waiting";
+    const waitingOn = listTab === "waiting";
+    if (listTabWaiting) {
+      listTabWaiting.classList.toggle("is-on", waitingOn);
+      listTabWaiting.setAttribute("aria-selected", waitingOn ? "true" : "false");
+    }
+    if (listTabPosted) {
+      listTabPosted.classList.toggle("is-on", !waitingOn);
+      listTabPosted.setAttribute("aria-selected", waitingOn ? "false" : "true");
+    }
+    if (pendingEl) pendingEl.hidden = !waitingOn;
+    if (postedEl) postedEl.hidden = waitingOn;
   }
 
   function setCardOpen(open) {
@@ -249,6 +420,10 @@ window.WeighingPage = (() => {
 
   function backButton() {
     const btn = iconButton("weigh-back weigh-icon", "Back to bins", "M15.4 19.4 8 12l7.4-7.4 1.4 1.4L10.8 12l6 6z", "chevron-left", false);
+    if (isPhone()) {
+      btn.innerHTML =
+        '<span class="material-symbols-outlined" aria-hidden="true">chevron_left</span>';
+    }
     btn.addEventListener("click", backToList);
     return btn;
   }
@@ -278,7 +453,24 @@ window.WeighingPage = (() => {
     const back = backButton();
     const copy = document.createElement("div");
     copy.className = "weigh-head-copy";
-    copy.innerHTML = `<h2>${esc(card.partName || card.partNo || "")}</h2><p class="weigh-meta"><span>${esc(card.partNo || "")}</span><span>${esc(card.machineLabel || "")}</span><span>${esc(card.operatorLabel || "")}</span></p><p class="weigh-lot">${esc(card.lotNo || "Posted")}</p>`;
+    const otBit = isOtCard(card)
+      ? [formatOtClock(card.otFrom), formatOtClock(card.otTo)].filter(Boolean).join("–") || "OT"
+      : "No";
+    const otChip = isOtCard(card)
+      ? `<span class="weigh-meta-ot"><span class="material-symbols-outlined" aria-hidden="true">more_time</span>OT ${esc([formatOtClock(card.otFrom), formatOtClock(card.otTo)].filter(Boolean).join("–") || "yes")}</span>`
+      : "";
+    const { partNo, partName } = partFields(card);
+    copy.innerHTML = `
+      <span class="weigh-kicker"><span class="material-symbols-outlined" aria-hidden="true">scale</span><span>SCALE · Weighing</span></span>
+      <h2 class="weigh-head-partno">${esc(partNo)}</h2>
+      ${partName ? `<p class="weigh-head-partname">${esc(partName)}</p>` : ""}
+      <p class="weigh-meta">
+        ${cardTagDisplay(card) ? `<span class="weigh-meta-part"><span class="material-symbols-outlined" aria-hidden="true">tag</span>${esc(cardTagDisplay(card))}</span>` : ""}
+        ${card.machineLabel ? `<span class="weigh-meta-machine"><span class="material-symbols-outlined" aria-hidden="true">precision_manufacturing</span>${esc(card.machineLabel)}</span>` : ""}
+        ${card.operatorLabel ? `<span class="weigh-meta-op"><span class="material-symbols-outlined" aria-hidden="true">person</span>${esc(card.operatorLabel)}</span>` : ""}
+        ${otChip}
+      </p>
+      <p class="weigh-lot">${esc(card.lotNo || "Posted")}</p>`;
     top.append(back, copy);
     const actions = document.createElement("div");
     actions.className = "weigh-icon-row";
@@ -288,7 +480,9 @@ window.WeighingPage = (() => {
       "M12 5C7 5 2.7 8.1 1 12c1.7 3.9 6 7 11 7s9.3-3.1 11-7c-1.7-3.9-6-7-11-7zm0 11a4 4 0 1 1 0-8 4 4 0 0 1 0 8z",
       "eye"
     );
-    viewTag.addEventListener("click", () => window.open(tagUrl(card), "_blank", "noopener"));
+    viewTag.addEventListener("click", () => {
+      window.location.assign(tagUrl(card));
+    });
     const print = iconButton(
       "weigh-icon weigh-icon-print",
       "Print card",
@@ -303,7 +497,10 @@ window.WeighingPage = (() => {
     body.className = "weigh-section";
     const stats = [
       ["Date", card.productionDate],
-      ["Qty (nos)", card.producedQty],
+      ["Shift", shiftLabel(card.shiftCode)],
+      ["Category", card.category || (Number(card.ecsId) === 6 ? "NPD" : "Regular")],
+      ["Overtime", otBit],
+      ["Weighed qty (nos)", card.producedQty],
       ["Weight (kg)", card.weightKg],
       ["Bins", card.binsCount],
       ["Tool", card.toolNo],
@@ -339,13 +536,40 @@ window.WeighingPage = (() => {
     detailEl.innerHTML = "";
     detailEl.classList.remove("weigh-detail--posted");
     setCardOpen(true);
+    const otOn = isOtCard(card);
+    const otChip = otOn
+      ? `<span class="weigh-meta-ot"><span class="material-symbols-outlined" aria-hidden="true">more_time</span>OT ${esc([formatOtClock(card.otFrom), formatOtClock(card.otTo)].filter(Boolean).join("–") || "yes")}</span>`
+      : "";
+
     const head = document.createElement("div");
     head.className = "weigh-head";
-    head.appendChild(backButton());
-    head.insertAdjacentHTML(
-      "beforeend",
-      `<h2>${esc(card.partName || card.partNo)}</h2><p>${esc(card.partNo)} · ${esc(card.machineLabel || "")} · ${esc(card.operatorLabel || "")} · estimate ${esc(fmt(card.machineQty))} nos</p>`
-    );
+    const main = document.createElement("div");
+    main.className = "weigh-head-main";
+    const top = document.createElement("div");
+    top.className = "weigh-head-top";
+    const copy = document.createElement("div");
+    copy.className = "weigh-head-copy";
+    const { partNo, partName } = partFields(card);
+    copy.innerHTML = `
+      <span class="weigh-kicker"><span class="material-symbols-outlined" aria-hidden="true">scale</span><span>SCALE · Weighing</span></span>
+      <h2 class="weigh-head-partno">${esc(partNo)}</h2>
+      ${partName ? `<p class="weigh-head-partname">${esc(partName)}</p>` : ""}
+      <p class="weigh-meta">
+        ${cardTagDisplay(card) ? `<span class="weigh-meta-part"><span class="material-symbols-outlined" aria-hidden="true">tag</span>${esc(cardTagDisplay(card))}</span>` : ""}
+        ${card.machineLabel ? `<span class="weigh-meta-machine"><span class="material-symbols-outlined" aria-hidden="true">precision_manufacturing</span>${esc(card.machineLabel)}</span>` : ""}
+        ${card.operatorLabel ? `<span class="weigh-meta-op"><span class="material-symbols-outlined" aria-hidden="true">person</span>${esc(card.operatorLabel)}</span>` : ""}
+        <span class="weigh-meta-shift"><span class="material-symbols-outlined" aria-hidden="true">schedule</span>${esc(shiftLabel(card.shiftCode))}</span>
+        ${otChip}
+        <span class="weigh-meta-est"><span class="material-symbols-outlined" aria-hidden="true">inventory_2</span>estimate ${esc(fmt(card.machineQty))} nos</span>
+      </p>`;
+    const logout = document.createElement("a");
+    logout.className = "weigh-logout weigh-logout--detail";
+    logout.href = "/logout";
+    logout.innerHTML =
+      `<span class="material-symbols-outlined" aria-hidden="true">logout</span><span>Log out</span>`;
+    top.append(backButton(), copy, logout);
+    main.appendChild(top);
+    head.appendChild(main);
     detailEl.appendChild(head);
     if (payload.scheduleError) {
       const err = document.createElement("p");
@@ -358,43 +582,82 @@ window.WeighingPage = (() => {
     form.className = "weigh-form";
     form.innerHTML = `
       <div class="weigh-form-body">
-        <section class="weigh-section">
-          <h3>Output</h3>
-          <div class="weigh-grid weigh-grid-3">
-            <label class="weigh-field">Weight of 100 nos (kg)<input name="sampleKg" type="number" min="0" step="0.0001" inputmode="decimal" /></label>
-            <label class="weigh-field">Weight (kg)<input name="weightKg" type="number" min="0" step="0.001" required inputmode="decimal" /></label>
-            <label class="weigh-field">Qty (nos)<input name="producedQty" type="number" min="1" step="1" required inputmode="numeric" /></label>
+        <section class="weigh-section weigh-section--output">
+          <div class="weigh-section-line">
+            <h3><span class="material-symbols-outlined" aria-hidden="true">hourglass_top</span>Output</h3>
+            <span class="weigh-section-badge"><span class="material-symbols-outlined" aria-hidden="true">monitor_weight</span>Weighing</span>
+          </div>
+          <div class="weigh-grid weigh-grid-3 weigh-output-fields">
+            <label class="weigh-field weigh-field--sample"><span class="weigh-field-label"><span class="material-symbols-outlined" aria-hidden="true">balance</span>Weight of 100 nos (kg)</span>
+              <span class="weigh-input-unit">
+                <input name="sampleKg" type="number" min="0" step="0.0001" inputmode="decimal" placeholder="0.000" />
+                <span class="weigh-unit">kg</span>
+              </span>
+            </label>
+            <label class="weigh-field weigh-field--weight"><span class="weigh-field-label"><span class="material-symbols-outlined" aria-hidden="true">scale</span>Weight (kg)</span>
+              <span class="weigh-input-unit weigh-input-unit--accent">
+                <input name="weightKg" type="number" min="0" step="0.001" required inputmode="decimal" placeholder="0.000" />
+                <span class="weigh-unit">kg</span>
+              </span>
+            </label>
+            <label class="weigh-field weigh-field--qty"><span class="weigh-field-label"><span class="material-symbols-outlined" aria-hidden="true">calculate</span>Weighed qty (nos)</span>
+              <span class="weigh-input-unit">
+                <input name="producedQty" type="number" min="1" step="1" required inputmode="numeric" placeholder="0" />
+                <span class="weigh-unit">nos</span>
+              </span>
+            </label>
           </div>
         </section>
-        <section class="weigh-section">
-          <h3>Material</h3>
+        <section class="weigh-section weigh-section--material">
+          <h3><span class="material-symbols-outlined" aria-hidden="true">layers</span>Material</h3>
           <div class="weigh-grid">
-            <label class="weigh-field">Tool<select name="toolId" required></select></label>
-            <label class="weigh-field">RM batch<select name="heatNo" required></select></label>
+            <label class="weigh-field"><span class="weigh-field-label"><span class="material-symbols-outlined" aria-hidden="true">category</span>Category</span>
+              <select name="ecsId" required>
+                <option value="8">Regular</option>
+                <option value="6">NPD</option>
+              </select>
+            </label>
+            <label class="weigh-field"><span class="weigh-field-label"><span class="material-symbols-outlined" aria-hidden="true">build</span>Tool</span><select name="toolId" required></select></label>
+            <label class="weigh-field"><span class="weigh-field-label"><span class="material-symbols-outlined" aria-hidden="true">qr_code_2</span>RM batch</span><select name="heatNo" required></select></label>
           </div>
           <p class="weigh-avail" id="weigh-avail"></p>
         </section>
-        <section class="weigh-section">
+        <section class="weigh-section weigh-section--losses">
           <div class="weigh-section-line">
-            <h3>Losses</h3>
+            <h3><span class="material-symbols-outlined" aria-hidden="true">report_problem</span>Losses</h3>
             <span class="weigh-computed">SF rejection (nos): <strong id="weigh-sf">0</strong></span>
-            <button type="button" class="weigh-add-reason" id="weigh-add-reason">Add rejection reason</button>
+            <button type="button" class="weigh-add-reason" id="weigh-add-reason">
+              <span class="material-symbols-outlined" aria-hidden="true">add_circle</span>
+              Add rejection reason
+            </button>
           </div>
           <div id="weigh-reasons"></div>
-          <div class="weigh-grid weigh-grid-4">
-            <label class="weigh-field">SF rejection (kg)<input name="sfRejectKg" type="number" min="0" step="0.001" value="0" inputmode="decimal" /></label>
-            <label class="weigh-field">Setup wastage (nos)<input name="wastageNos" type="number" min="0" step="1" value="0" inputmode="numeric" /></label>
-            <label class="weigh-field">Setup wastage (kg)<input name="wastageKg" type="number" min="0" step="0.001" value="0" inputmode="decimal" /></label>
-            <label class="weigh-field">Scrap (kg)<input name="scrapQty" type="number" min="0" step="0.001" value="0" inputmode="decimal" /></label>
+          <div class="weigh-grid weigh-grid-4 weigh-grid-losses">
+            <label class="weigh-field"><span class="weigh-field-label"><span class="material-symbols-outlined" aria-hidden="true">warning</span>SF rejection (kg)</span><input name="sfRejectKg" type="number" min="0" step="0.001" value="0" readonly tabindex="-1" /></label>
+            <label class="weigh-field"><span class="weigh-field-label"><span class="material-symbols-outlined" aria-hidden="true">tune</span>Setup wastage (nos)</span><input name="wastageNos" type="number" min="0" step="1" value="0" inputmode="numeric" /></label>
+            <label class="weigh-field"><span class="weigh-field-label"><span class="material-symbols-outlined" aria-hidden="true">tune</span>Setup wastage (kg)</span><input name="wastageKg" type="number" min="0" step="0.001" value="0" readonly tabindex="-1" /></label>
+            <label class="weigh-field"><span class="weigh-field-label"><span class="material-symbols-outlined" aria-hidden="true">delete_sweep</span>Scrap (kg)</span><input name="scrapQty" type="number" min="0" step="0.001" value="0" inputmode="decimal" /></label>
           </div>
         </section>
       </div>
       <div class="weigh-post">
-        <label class="weigh-field weigh-bins">Bins<input name="binsCount" type="number" min="1" step="1" value="1" required inputmode="numeric" /></label>
-        <button type="submit"><svg class="m-ico" aria-hidden="true"><use href="#i-check"></use></svg>Post production entry</button>
+        <label class="weigh-field weigh-bins"><span class="weigh-field-label"><span class="material-symbols-outlined" aria-hidden="true">inventory_2</span>Bins</span>
+          <input name="binsCount" type="number" min="1" step="1" value="" required inputmode="numeric" placeholder="Enter bins" />
+        </label>
+        <button type="submit"><span class="material-symbols-outlined" aria-hidden="true">check_circle</span>Post production entry</button>
       </div>
     `;
     detailEl.appendChild(form);
+
+    const ecsSel = form.querySelector("[name=ecsId]");
+    if (ecsSel) {
+      const fromCard = Number(card.ecsId);
+      if (fromCard === 6 || fromCard === 8) ecsSel.value = String(fromCard);
+      else {
+        const part = String(card.partNo || "").trim().toUpperCase();
+        ecsSel.value = part.startsWith("NPD-") ? "6" : "8";
+      }
+    }
 
     const sampleInput = form.querySelector("[name=sampleKg]");
     const weightInput = form.querySelector("[name=weightKg]");
@@ -425,30 +688,83 @@ window.WeighingPage = (() => {
       opt.textContent = tool.toolNo || String(tool.id);
       toolSel.appendChild(opt);
     });
+    // Prefer a tool whose RM matches the batch chosen at Add to bin.
+    if (card.heatNo || card.rdId) {
+      const heat = (payload.heats || []).find(
+        (h) =>
+          (card.rdId && Number(h.rdId) === Number(card.rdId)) ||
+          h.heatNo === card.heatNo
+      );
+      if (heat && heat.rmId != null) {
+        const match = (payload.tools || []).find(
+          (t) => t.rmId != null && Number(t.rmId) === Number(heat.rmId)
+        );
+        if (match) toolSel.value = String(match.id);
+      }
+    }
 
     function fillHeats() {
-      const current = heatSel.value;
+      const preferredRd = card.rdId != null ? String(card.rdId) : "";
+      const current = heatSel.value || preferredRd || "";
       heatSel.innerHTML = "";
       heatsForTool(payload, toolSel.value).forEach((heat) => {
         const opt = document.createElement("option");
         opt.value = heat.heatNo;
-        opt.textContent = `${heat.heatNo} · ${heat.rmCode || ""}`.trim();
+        opt.dataset.rdId = heat.rdId != null ? String(heat.rdId) : "";
+        const nos =
+          heat.pieces != null && heat.pieces !== ""
+            ? String(Math.round(Number(heat.pieces)))
+            : "";
+        const kg = heat.kg != null && heat.kg !== "" ? String(Number(heat.kg)) : "";
+        opt.textContent = [heat.heatNo, nos, kg].filter(Boolean).join("----");
         heatSel.appendChild(opt);
       });
-      if (current) heatSel.value = current;
+      if (preferredRd) {
+        const byRd = [...heatSel.options].find((o) => o.dataset.rdId === preferredRd);
+        if (byRd) heatSel.value = byRd.value;
+        else if (card.heatNo) heatSel.value = card.heatNo;
+      } else if (current) {
+        heatSel.value = current;
+      }
       showAvail();
     }
 
-    function showAvail() {
-      const hit = (payload.availability || []).find(
-        (row) => String(row.toolId) === toolSel.value && row.heatNo === heatSel.value
+    function selectedAvailability() {
+      const sel = heatSel.selectedOptions[0];
+      const rdId = sel?.dataset?.rdId || "";
+      const fromAvail = (payload.availability || []).find(
+        (row) =>
+          String(row.toolId) === toolSel.value &&
+          ((rdId && String(row.rdId) === rdId) || row.heatNo === heatSel.value)
       );
+      if (fromAvail) return fromAvail;
+      return (payload.heats || []).find(
+        (row) =>
+          (rdId && String(row.rdId) === rdId) || row.heatNo === heatSel.value
+      );
+    }
+
+    function showAvail() {
+      const hit = selectedAvailability();
       const el = form.querySelector("#weigh-avail");
-      el.textContent = hit ? `${fmt(hit.pieces)} nos still available on this batch` : "";
+      if (!hit) {
+        el.textContent = "";
+        el.innerHTML = "";
+        el.classList.remove("is-warn");
+        return;
+      }
+      const kgBit =
+        hit.kg != null && hit.kg !== "" ? ` · ${Number(hit.kg)} kg` : "";
+      const rem = Number(hit.pieces);
+      const maxQty = maxProducibleQty(rem, prodTolerancePct(payload));
+      el.innerHTML = `<span class="material-symbols-outlined" aria-hidden="true">info</span><span>${esc(fmt(hit.pieces))} nos still available on this batch${esc(kgBit)}</span>`;
+      const qtyNow = Number(qtyInput.value);
+      el.classList.toggle("is-warn", Number.isFinite(qtyNow) && qtyNow > 0 && qtyNow - maxQty > 1e-9);
     }
 
     toolSel.addEventListener("change", fillHeats);
     heatSel.addEventListener("change", showAvail);
+    qtyInput.addEventListener("input", showAvail);
     fillHeats();
 
     const reasonsEl = form.querySelector("#weigh-reasons");
@@ -505,9 +821,10 @@ window.WeighingPage = (() => {
     const wasteNos = form.querySelector("[name=wastageNos]");
     const wasteKg = form.querySelector("[name=wastageKg]");
     const scrapQty = form.querySelector("[name=scrapQty]");
-    if (sfKg && card.sfRejectKg != null) sfKg.value = String(card.sfRejectKg);
+    // ERP production entry locks SF/wastage kg at 0.
+    if (sfKg) sfKg.value = "0";
     if (wasteNos && card.wastageNos != null) wasteNos.value = String(card.wastageNos);
-    if (wasteKg && card.wastageKg != null) wasteKg.value = String(card.wastageKg);
+    if (wasteKg) wasteKg.value = "0";
     if (scrapQty && card.scrapKg != null) scrapQty.value = String(card.scrapKg);
     const draftReasons = payload.reasons || card.reasons || [];
     draftReasons
@@ -521,6 +838,7 @@ window.WeighingPage = (() => {
 
     form.addEventListener("submit", async (ev) => {
       ev.preventDefault();
+      if (form.dataset.posting === "1") return;
       const data = new FormData(form);
       const weightVal = Number(data.get("weightKg"));
       const qtyVal = Number(data.get("producedQty"));
@@ -544,24 +862,46 @@ window.WeighingPage = (() => {
         setStatus("RM batch is required", true);
         return;
       }
+      const avail = selectedAvailability();
+      if (avail && avail.pieces != null && avail.pieces !== "") {
+        const rem = Number(avail.pieces);
+        const limit = maxProducibleQty(rem, prodTolerancePct(payload));
+        if (qtyVal - limit > 1e-9) {
+          phoneShake(qtyInput);
+          setStatus("Qty exceeds RM available for this batch", true);
+          showAvail();
+          return;
+        }
+      }
       const reasons = [];
       reasonsEl.querySelectorAll(".weigh-reason").forEach((row) => {
         const rejectionTypeId = Number(row.querySelector("[name=reasonType]").value);
         const quantity = Number(row.querySelector("[name=reasonQty]").value);
         if (rejectionTypeId > 0 && quantity > 0) reasons.push({ rejectionTypeId, quantity });
       });
+      const submitBtn = form.querySelector('button[type="submit"]');
+      form.dataset.posting = "1";
+      if (submitBtn) submitBtn.disabled = true;
       setStatus("Posting production entry…");
       try {
+        const heatOpt = heatSel.selectedOptions[0];
+        const rdId = Number(heatOpt?.dataset?.rdId || card.rdId || 0) || undefined;
         const saved = await ApiClient.postBinCard(card.id, {
           binsCount: Number(data.get("binsCount")),
           producedQty: Number(data.get("producedQty")),
           weightKg: Number(data.get("weightKg")),
-          sfRejectKg: Number(data.get("sfRejectKg")),
+          sfRejectKg: 0,
           wastageNos: Number(data.get("wastageNos")),
-          wastageKg: Number(data.get("wastageKg")),
+          wastageKg: 0,
           scrapQty: Number(data.get("scrapQty")),
           toolId: Number(data.get("toolId")),
           heatNo: data.get("heatNo"),
+          rdId,
+          ecsId: Number(data.get("ecsId")) || undefined,
+          shiftCode: card.shiftCode,
+          otFlag: isOtCard(card) ? "Y" : "N",
+          otFrom: isOtCard(card) ? card.otFrom || undefined : undefined,
+          otTo: isOtCard(card) ? card.otTo || undefined : undefined,
           reasons,
         });
         const lot = saved.lotNumber || "";
@@ -569,6 +909,8 @@ window.WeighingPage = (() => {
         setStatus(`Posted. Lot ${lot}. Print card when you want the tags.`);
         phoneToast(`Posted ${Number(data.get("producedQty") || 0).toLocaleString("en-IN")} nos`, true);
       } catch (e) {
+        form.dataset.posting = "0";
+        if (submitBtn) submitBtn.disabled = false;
         setStatus(e.message || "Could not post the production entry", true);
         phoneToast(e.message || "Could not post the production entry", false);
       }
@@ -583,8 +925,13 @@ window.WeighingPage = (() => {
     try {
       const payload = await ApiClient.getBinByToken(tok);
       setStatus("");
-      if (payload.posted) postedDetail(payload.card, payload.reasons || []);
-      else renderForm(payload);
+      if (payload.posted) {
+        setListTab("posted");
+        postedDetail(payload.card, payload.reasons || []);
+      } else {
+        setListTab("waiting");
+        renderForm(payload);
+      }
       refreshLists().catch((e) => setStatus(e.message || "Could not load bins", true));
     } catch (e) {
       setStatus(e.message || "Tag not found", true);
@@ -686,7 +1033,7 @@ window.WeighingPage = (() => {
           const codes = await reader.detect(video);
           const raw = codes[0] && codes[0].rawValue;
           if (raw && session === scanSession) {
-            void openCard(raw);
+            openScannedQr(raw);
             void stopScan();
             return;
           }
@@ -751,7 +1098,7 @@ window.WeighingPage = (() => {
     });
     const onHit = (text) => {
       if (!text || session !== scanSession) return;
-      void openCard(text);
+      openScannedQr(text);
       void stopScan();
     };
     const cameras = [scanConfig("environment", true), scanConfig("environment", false), scanConfig("user", false)];
@@ -809,7 +1156,7 @@ window.WeighingPage = (() => {
         return;
       }
       setStatus("");
-      openCard(text);
+      openScannedQr(text);
     } catch (err) {
       setStatus(err.message || "Could not read that photo.", true);
     }
@@ -836,7 +1183,7 @@ window.WeighingPage = (() => {
     if (looksLikeTag(raw)) {
       queryEl.value = "";
       renderLists(lastPending, lastPosted);
-      openCard(raw);
+      openScannedQr(raw);
       return;
     }
     const query = raw.toLowerCase();
@@ -853,6 +1200,15 @@ window.WeighingPage = (() => {
   });
   dateEl.value = todayIso();
   dateFilter = todayIso();
+  setPendingRange("month");
+  dateEl.addEventListener("click", () => {
+    if (typeof dateEl.showPicker !== "function") return;
+    try {
+      dateEl.showPicker();
+    } catch (_) {
+      /* non-gesture or unsupported */
+    }
+  });
   dateEl.addEventListener("change", async () => {
     dateFilter = dateEl.value;
     try {
@@ -861,16 +1217,136 @@ window.WeighingPage = (() => {
       setStatus(e.message || "Could not load bins", true);
     }
   });
+  [rangeDayBtn, rangeMonthBtn].forEach((btn) => {
+    if (!btn) return;
+    btn.addEventListener("click", async () => {
+      const next = btn.getAttribute("data-range") || "month";
+      if (next === pendingRange) return;
+      setPendingRange(next);
+      try {
+        await refreshLists();
+      } catch (e) {
+        setStatus(e.message || "Could not load bins", true);
+      }
+    });
+  });
+  [listTabWaiting, listTabPosted].forEach((btn) => {
+    if (!btn) return;
+    btn.addEventListener("click", () => {
+      const next = btn.getAttribute("data-list") || "waiting";
+      if (next === listTab) return;
+      setListTab(next);
+    });
+  });
+
+  function readMachinePathCookie() {
+    try {
+      const match = document.cookie.match(/(?:^|;\s*)sf_machine_path=([^;]*)/);
+      return match ? decodeURIComponent(match[1]) : "";
+    } catch (_) {
+      return "";
+    }
+  }
+
+  function normalizeMachinePath(raw) {
+    const path = String(raw || "").trim();
+    if (!path.startsWith("/machine/")) return "";
+    if (path.includes("://") || path.startsWith("//") || path.includes("\\")) return "";
+    const rest = path.slice("/machine/".length);
+    if (!rest || rest.split("/").includes("..")) return "";
+    return path;
+  }
+
+  function rememberMachinePath(path) {
+    const clean = normalizeMachinePath(path);
+    if (!clean) return "";
+    try {
+      sessionStorage.setItem("sfMachineDprPath", clean);
+    } catch (_) {
+      /* private mode */
+    }
+    try {
+      document.cookie =
+        `sf_machine_path=${encodeURIComponent(clean)}; path=/; max-age=${30 * 24 * 60 * 60}; SameSite=Lax`;
+    } catch (_) {
+      /* ignore */
+    }
+    return clean;
+  }
+
+  function resolveMachineDprPath() {
+    const fromServer = normalizeMachinePath(window.SF_MACHINE_DPR_PATH || "");
+    if (fromServer) return rememberMachinePath(fromServer);
+    let fromStorage = "";
+    try {
+      fromStorage = normalizeMachinePath(sessionStorage.getItem("sfMachineDprPath") || "");
+    } catch (_) {
+      fromStorage = "";
+    }
+    if (fromStorage) return rememberMachinePath(fromStorage);
+    return rememberMachinePath(readMachinePathCookie());
+  }
+
+  function wireMachineDprTab() {
+    const tab = document.getElementById("sf-tab-dpr");
+    if (!tab) return Promise.resolve();
+    const applyPath = (path) => {
+      tab.href = path;
+      tab.hidden = false;
+      tab.classList.remove("sf-tab--disabled");
+      tab.removeAttribute("aria-disabled");
+      tab.removeAttribute("title");
+    };
+    const path = resolveMachineDprPath();
+    if (path) {
+      applyPath(path);
+      return Promise.resolve();
+    }
+    return fetch("/api/dpr/machine-pages")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        const first = data && Array.isArray(data.pages) ? data.pages[0] : null;
+        const tok = first && first.qrToken ? String(first.qrToken) : "";
+        if (!tok) {
+          tab.href = "#";
+          tab.classList.add("sf-tab--disabled");
+          tab.setAttribute("aria-disabled", "true");
+          tab.title = "No machine QR yet";
+          tab.addEventListener("click", (ev) => {
+            if (tab.getAttribute("aria-disabled") === "true") ev.preventDefault();
+          });
+          return;
+        }
+        applyPath(rememberMachinePath(`/machine/${encodeURIComponent(tok)}`));
+      })
+      .catch(() => {
+        tab.href = "#";
+        tab.classList.add("sf-tab--disabled");
+        tab.setAttribute("aria-disabled", "true");
+      });
+  }
 
   async function boot() {
+    wireMachineDprTab();
+    setListTab("waiting");
     emptyDetail();
     queryEl.focus();
-    const initial = new URLSearchParams(location.search).get("card");
+    const params = new URLSearchParams(location.search);
+    const initial = params.get("card");
+    const wantScan = params.get("scan") === "1";
     if (initial) void openCard(initial);
     try {
       await refreshLists();
     } catch (e) {
       setStatus(e.message || "Could not load bins", true);
+    }
+    if (wantScan && !initial) {
+      try {
+        history.replaceState({}, "", "/weighing");
+      } catch (_) {
+        /* ignore */
+      }
+      startScan();
     }
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);

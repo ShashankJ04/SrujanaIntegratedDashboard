@@ -1,6 +1,5 @@
 -- BOM Sets (RM Calculator): one customer, auto-named set, BOM or child-part lines.
--- Matches backend/bom_sets.py ensure_bom_set_tables() final schema.
--- Safe to re-run (CREATE IF NOT EXISTS). Skip ALTER lines that already applied.
+-- Run once. Safe to re-run CREATE IF NOT EXISTS. Skip ALTER lines that already applied.
 
 CREATE TABLE IF NOT EXISTS bom_set (
     set_id INT NOT NULL AUTO_INCREMENT,

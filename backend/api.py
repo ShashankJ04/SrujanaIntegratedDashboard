@@ -7,7 +7,7 @@ from typing import Any, Dict, List
 
 from flask import Blueprint, current_app, g, jsonify, request, send_file, url_for
 
-from .auth import api_login_required, is_dpr_editor
+from .auth import api_login_required, is_dpr_editor, is_machine_qr_manager
 from .dispatch_calendar import build_dispatch_calendar_payload
 from .production_calendar import build_production_calendar_payload
 from .component_stock import build_component_stock_payload, get_plant_options, search_parts
@@ -37,8 +37,12 @@ from .models import (
     fetch_dpr_machine_qr_row,
     fetch_dpr_machine_by_qr_token,
     get_dpr_qr_storage_dir,
+    repair_dpr_machine_qr_png,
+    preview_dpr_machine_qr,
+    create_dpr_machine_qr,
     get_dpr_part_options,
     list_dpr_rows,
+    list_dpr_machine_pages,
     get_machine_dpr_payload,
     upsert_dpr_row,
     overwrite_dpr_ot_windows,
@@ -48,6 +52,20 @@ from .models import (
     get_dpr_version,
     upsert_dpr_snapshot,
 )
+# Load with this module, before the server accepts requests. Weighing asks
+# for pending and posted cards at the same time; importing bin_cards inside
+# those views races in the frozen exe and leaves the module half-initialized.
+from .bin_cards import (
+    create_bin_card,
+    get_bin_card_by_token,
+    get_bin_card_form,
+    get_rejection_types,
+    list_machine_bin_cards,
+    list_pending_bin_cards,
+    list_posted_bin_cards,
+    list_rm_batches_for_bin,
+    post_bin_card,
+)
 
 
 api_bp = Blueprint("api", __name__)
@@ -55,22 +73,29 @@ api_bp = Blueprint("api", __name__)
 
 @api_bp.before_request
 def _require_auth():
-    """Allow anonymous Machine DPR reads; HTTPS also unlocks floor bin create + options."""
+    """Allow anonymous Machine DPR reads, options, floor bin create, and floor field edits."""
     path = request.path or ""
     if request.method == "GET" and (
         (path.startswith("/api/dpr/machine/") and path.endswith("/today"))
         or (path.startswith("/api/dpr/machine/") and path.endswith("/bin-cards"))
+        or (path.startswith("/api/dpr/machine/") and path.endswith("/rm-batches"))
         or (path.startswith("/api/dpr/bin/") and path.endswith("/qr.png"))
         or path.startswith("/api/dpr/version")
-        or (request.is_secure and path == "/api/dpr/options")
+        or path == "/api/dpr/options"
     ):
         return None
     if (
         request.method == "POST"
-        and request.is_secure
         and path.startswith("/api/dpr/machine/")
         and path.endswith("/bin-cards")
     ):
+        return None
+    if (
+        request.method == "PUT"
+        and path.startswith("/api/dpr/machine/")
+        and path.endswith("/produced")
+    ):
+        # Handler validates machine QR token; guests may only change floor fields.
         return None
     return api_login_required()
 
@@ -390,26 +415,18 @@ def dpr_options() -> Any:
     )
 
 
+@api_bp.get("/dpr/machine-pages")
+def dpr_machine_pages() -> Any:
+    """Machine switcher list (label + QR token), same order as the Machine DPR dropdown."""
+    return jsonify({"pages": list_dpr_machine_pages()})
+
+
 @api_bp.get("/dpr/qr-list")
 def dpr_qr_list() -> Any:
-    """DPR machine QR: `dpr_machine_qr` table + `qr-codes/` files. Scan URL = http://MACHINE_IP:PORT/machine/<qr_token>."""
-    # #region agent log
-    try:
-        import json as _json
-        import time as _time
-        with open(r"d:\SRUJANA Projects\Data Dashboard\debug-595054.log", "a", encoding="utf-8") as _df:
-            _df.write(_json.dumps({
-                "sessionId": "595054",
-                "runId": "post-fix-dpr",
-                "hypothesisId": "F",
-                "location": "api.py:dpr_qr_list",
-                "message": "qr-list start",
-                "timestamp": int(_time.time() * 1000),
-                "data": {},
-            }) + "\n")
-    except Exception:
-        pass
-    # #endregion
+    """DPR machine QR: `dpr_machine_qr` table + `qr-codes/` files.
+
+    If a token exists but the PNG is missing, regenerate the image automatically.
+    """
     from .dpr_qr_util import build_dpr_machine_scan_url
 
     cfg = current_app.config
@@ -430,7 +447,12 @@ def dpr_qr_list() -> Any:
         safe_name = os.path.basename(png_fn) if png_fn else f"{token}.png"
         fp = qr_dir / safe_name
         if not fp.is_file():
-            continue
+            repaired = repair_dpr_machine_qr_png(mid, row=row, scan_url=scan_url)
+            if repaired:
+                safe_name = repaired["pngFilename"]
+                fp = qr_dir / safe_name
+            if not fp.is_file():
+                continue
         # Same-origin URL so the Hub modal img loads regardless of MACHINE_IP / how the user opened the app.
         png_url = url_for("qr_codes_file", filename=safe_name)
         items.append(
@@ -442,7 +464,45 @@ def dpr_qr_list() -> Any:
                 "qrToken": token,
             }
         )
-    return jsonify({"items": items})
+    return jsonify({"items": items, "canGenerate": is_machine_qr_manager(g.current_user)})
+
+
+@api_bp.get("/dpr/qr-preview")
+def dpr_qr_preview() -> Any:
+    """Suggested scan URL for creating a machine QR (vivaan only)."""
+    if not is_machine_qr_manager(g.current_user):
+        return jsonify({"error": "Only vivaan can generate machine QR codes"}), 403
+    machine_id = (request.args.get("machineId") or "").strip()
+    try:
+        return jsonify(preview_dpr_machine_qr(machine_id))
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 400
+
+
+@api_bp.post("/dpr/qr-create")
+def dpr_qr_create() -> Any:
+    """Create one machine QR with an editable scan URL (vivaan only)."""
+    if not is_machine_qr_manager(g.current_user):
+        return jsonify({"error": "Only vivaan can generate machine QR codes"}), 403
+    payload = request.get_json(silent=True) or {}
+    machine_id = str(payload.get("machineId") or "").strip()
+    scan_url = str(payload.get("scanUrl") or "").strip()
+    try:
+        created = create_dpr_machine_qr(machine_id, scan_url)
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 400
+    except RuntimeError as e:
+        return jsonify({"error": str(e)}), 500
+    except Exception:
+        current_app.logger.exception("dpr qr-create failed")
+        return jsonify({"error": "Could not create machine QR code"}), 500
+    safe_name = created["pngFilename"]
+    return jsonify(
+        {
+            **created,
+            "pngUrl": url_for("qr_codes_file", filename=safe_name),
+        }
+    )
 
 
 @api_bp.get("/dpr/derived")
@@ -686,9 +746,19 @@ def dpr_machine_today(token: str) -> Any:
 
 @api_bp.put("/dpr/machine/<path:token>/produced")
 def dpr_machine_produced(token: str) -> Any:
-    """Update produced qty / remarks for one DPR row — requires DPR editor session."""
-    if not is_dpr_editor(g.current_user):
-        return jsonify({"error": "You are not allowed to edit Daily Production Review"}), 403
+    """Update a DPR row for this machine QR.
+
+    Editors may change the full row. Guests (valid machine token, no edit_dpr)
+    may only change operator, tool, and machine status.
+    """
+    from .auth import get_current_user
+    from .models import normalize_dpr_machine_status
+
+    user = getattr(g, "current_user", None) or get_current_user() or {}
+    if user:
+        g.current_user = user
+    editor = bool(user) and is_dpr_editor(user)
+
     tok = str(token or "").strip()
     qr_row = fetch_dpr_machine_by_qr_token(tok)
     if not qr_row:
@@ -710,7 +780,8 @@ def dpr_machine_produced(token: str) -> Any:
 
     existing = fetch_one(
         """
-        SELECT id, review_date, machine_id, part_no, shift_code, planned_qty, produced_qty, remarks, op_id, tool_no
+        SELECT id, review_date, machine_id, part_no, shift_code, planned_qty, produced_qty,
+               remarks, op_id, tool_no, machine_status, ot_flag, ot_from, ot_to
         FROM dpr_daily_review
         WHERE id = %s
         """,
@@ -722,6 +793,74 @@ def dpr_machine_produced(token: str) -> Any:
         return jsonify({"error": "Row does not belong to this machine"}), 403
     if _dpr_review_date_str(existing.get("review_date")) != review_date:
         return jsonify({"error": "Row date does not match reviewDate"}), 400
+
+    if not editor:
+        # Floor-only fields: keep qty / part / shift / remarks / OT from the row.
+        if "operatorId" in payload and payload.get("operatorId") not in (None, ""):
+            try:
+                op_id = int(payload.get("operatorId"))
+            except (TypeError, ValueError):
+                return jsonify({"error": "Invalid operatorId"}), 400
+            valid_ops = {o["id"] for o in get_dpr_operator_options()}
+            if op_id not in valid_ops:
+                return jsonify({"error": "Invalid operator"}), 400
+        elif "operatorId" in payload:
+            op_id = None
+        else:
+            raw_op = existing.get("op_id")
+            op_id = None if raw_op is None else int(raw_op)
+
+        tool_no = (
+            str(payload.get("toolNo") or "").strip() or None
+            if "toolNo" in payload or payload.get("updateToolNo")
+            else (str(existing.get("tool_no") or "").strip() or None)
+        )
+        if "machineStatus" in payload:
+            try:
+                machine_status = normalize_dpr_machine_status(payload.get("machineStatus"))
+            except ValueError as e:
+                return jsonify({"error": str(e)}), 400
+        else:
+            machine_status = existing.get("machine_status")
+
+        try:
+            planned_qty = float(existing.get("planned_qty") or 0)
+        except (TypeError, ValueError):
+            planned_qty = 0.0
+        produced_raw = existing.get("produced_qty")
+        produced_qty = None if produced_raw is None else float(produced_raw)
+        part_no = str(existing.get("part_no") or "").strip()
+        remarks = str(existing.get("remarks") or "")
+        shift_code = normalize_shift_code(existing.get("shift_code"))
+        updated_by = str(user.get("login") or "") or "floor"
+        try:
+            upsert_dpr_row(
+                review_date=review_date,
+                machine_id=mid,
+                part_no=part_no,
+                planned_qty=planned_qty,
+                produced_qty=produced_qty,
+                remarks=remarks,
+                updated_by=updated_by,
+                row_id=row_id,
+                op_id=op_id,
+                tool_no=tool_no,
+                update_tool_no=True,
+                shift_code=shift_code,
+                machine_status=machine_status,
+                ot_flag=existing.get("ot_flag"),
+                ot_from=existing.get("ot_from"),
+                ot_to=existing.get("ot_to"),
+                update_status_ot=True,
+            )
+        except ValueError as e:
+            return jsonify({"error": str(e)}), 400
+        except RuntimeError as e:
+            return jsonify({"error": str(e)}), 500
+
+        rows = list_dpr_rows(review_date)
+        saved = next((r for r in rows if r["id"] == row_id), None)
+        return jsonify({"row": saved, "ok": True})
 
     if "plannedQty" in payload and payload.get("plannedQty") not in (None, ""):
         try:
@@ -768,7 +907,7 @@ def dpr_machine_produced(token: str) -> Any:
 
     update_tool = bool(payload.get("updateToolNo"))
     tool_no = str(payload.get("toolNo") or "").strip() or None
-    updated_by = str(g.current_user.get("login") or "")
+    updated_by = str(user.get("login") or "")
     if "shiftCode" in payload and payload.get("shiftCode") not in (None, ""):
         try:
             shift_code = normalize_shift_code(payload.get("shiftCode"), required=True)
@@ -776,6 +915,14 @@ def dpr_machine_produced(token: str) -> Any:
             return jsonify({"error": str(e)}), 400
     else:
         shift_code = normalize_shift_code(existing.get("shift_code"))
+
+    if "machineStatus" in payload:
+        try:
+            machine_status = normalize_dpr_machine_status(payload.get("machineStatus"))
+        except ValueError as e:
+            return jsonify({"error": str(e)}), 400
+    else:
+        machine_status = existing.get("machine_status")
 
     try:
         upsert_dpr_row(
@@ -791,6 +938,11 @@ def dpr_machine_produced(token: str) -> Any:
             tool_no=tool_no,
             update_tool_no=update_tool,
             shift_code=shift_code,
+            machine_status=machine_status,
+            ot_flag=existing.get("ot_flag"),
+            ot_from=existing.get("ot_from"),
+            ot_to=existing.get("ot_to"),
+            update_status_ot=True,
         )
     except ValueError as e:
         return jsonify({"error": str(e)}), 400
@@ -811,8 +963,6 @@ def _dpr_editor_or_403():
 @api_bp.get("/dpr/machine/<path:token>/bin-cards")
 def dpr_machine_bin_cards(token: str) -> Any:
     """Pending and posted bin cards for the scanned machine. Public read, like today's DPR."""
-    from .bin_cards import get_rejection_types, list_machine_bin_cards
-
     tok = str(token or "").strip()
     qr_row = fetch_dpr_machine_by_qr_token(tok)
     if not qr_row:
@@ -843,16 +993,33 @@ def dpr_machine_bin_cards(token: str) -> Any:
     )
 
 
+@api_bp.get("/dpr/machine/<path:token>/rm-batches")
+def dpr_machine_rm_batches(token: str) -> Any:
+    """RM batches issued for a part on this machine's released schedule."""
+    tok = str(token or "").strip()
+    qr_row = fetch_dpr_machine_by_qr_token(tok)
+    if not qr_row:
+        return jsonify({"error": "Unknown machine token"}), 404
+    part_no = str(request.args.get("partNo") or "").strip()
+    production_date = str(request.args.get("date") or "").strip()
+    if not part_no or not production_date:
+        return jsonify({"error": "partNo and date are required"}), 400
+    try:
+        payload = list_rm_batches_for_bin(
+            str(qr_row.get("machine_id") or ""), part_no, production_date
+        )
+    except ValueError as exc:
+        return jsonify({"error": str(exc), "heats": []}), 400
+    except Exception:
+        current_app.logger.exception("rm batches lookup failed")
+        return jsonify({"error": "Could not load RM batches"}), 500
+    return jsonify(payload)
+
+
 @api_bp.post("/dpr/machine/<path:token>/bin-cards")
 def dpr_machine_bin_card_create(token: str) -> Any:
     from .auth import get_current_user
-    from .bin_cards import create_bin_card
-
-    # HTTPS PWA floor scan: valid machine QR token is enough (no login / edit_dpr).
-    if not request.is_secure:
-        denied = _dpr_editor_or_403()
-        if denied:
-            return denied
+    # Floor scan: valid machine QR token is enough (no login / edit_dpr).
     tok = str(token or "").strip()
     qr_row = fetch_dpr_machine_by_qr_token(tok)
     if not qr_row:
@@ -863,8 +1030,6 @@ def dpr_machine_bin_card_create(token: str) -> Any:
         user_id = int(user.get("userId") or 0)
     except (TypeError, ValueError):
         user_id = 0
-    if not request.is_secure and user_id <= 0:
-        return jsonify({"error": "Sign in again before starting a bin card"}), 401
     ot_row_ids = payload.get("otRowIds")
     if ot_row_ids or payload.get("otFrom") or payload.get("otTo"):
         try:
@@ -882,6 +1047,10 @@ def dpr_machine_bin_card_create(token: str) -> Any:
     except (TypeError, ValueError):
         return jsonify({"error": "Select an operator"}), 400
     try:
+        ot_from = payload.get("otFrom")
+        ot_to = payload.get("otTo")
+        # OT window on Add to bin ⇒ mark the card overtime for production_details.
+        ot_flag = "Y" if (ot_from or ot_to or ot_row_ids) else payload.get("otFlag")
         card = create_bin_card(
             machine_id=str(qr_row.get("machine_id") or ""),
             production_date=str(payload.get("productionDate") or "").strip(),
@@ -890,6 +1059,16 @@ def dpr_machine_bin_card_create(token: str) -> Any:
             machine_qty=payload.get("machineQty"),
             created_by=user_id if user_id > 0 else 0,
             shift_code=payload.get("shiftCode"),
+            heat_no=payload.get("heatNo"),
+            rd_id=payload.get("rdId"),
+            ot_flag=ot_flag,
+            ot_from=ot_from,
+            ot_to=ot_to,
+            ecs_id=payload.get("ecsId")
+            if payload.get("ecsId") not in (None, "")
+            else payload.get("category"),
+            review_id=payload.get("reviewId"),
+            qr_token=payload.get("qrToken"),
             losses={
                 "sfRejectKg": payload.get("sfRejectKg"),
                 "wastageNos": payload.get("wastageNos"),
@@ -908,8 +1087,6 @@ def dpr_machine_bin_card_create(token: str) -> Any:
 
 @api_bp.get("/dpr/bin-cards")
 def dpr_bin_cards_pending() -> Any:
-    from .bin_cards import list_pending_bin_cards, list_posted_bin_cards
-
     denied = _dpr_editor_or_403()
     if denied:
         return denied
@@ -920,11 +1097,12 @@ def dpr_bin_cards_pending() -> Any:
         except ValueError:
             return jsonify({"error": "Invalid date (use YYYY-MM-DD)"}), 400
     posted = (request.args.get("scope") or "").strip().lower() == "posted"
+    month_scope = (request.args.get("range") or "").strip().lower() == "month"
     try:
         cards = (
-            list_posted_bin_cards(raw_date or None)
+            list_posted_bin_cards(raw_date or None, month_scope=month_scope)
             if posted
-            else list_pending_bin_cards(raw_date or None)
+            else list_pending_bin_cards(raw_date or None, month_scope=month_scope)
         )
     except Exception:
         current_app.logger.exception("pending bin card list failed")
@@ -934,8 +1112,6 @@ def dpr_bin_cards_pending() -> Any:
 
 @api_bp.get("/dpr/bin-cards/<int:card_id>")
 def dpr_bin_card_form(card_id: int) -> Any:
-    from .bin_cards import get_bin_card_form
-
     denied = _dpr_editor_or_403()
     if denied:
         return denied
@@ -951,8 +1127,6 @@ def dpr_bin_card_form(card_id: int) -> Any:
 
 @api_bp.post("/dpr/bin-cards/<int:card_id>/post")
 def dpr_bin_card_post(card_id: int) -> Any:
-    from .bin_cards import post_bin_card
-
     denied = _dpr_editor_or_403()
     if denied:
         return denied
@@ -1008,8 +1182,6 @@ def dpr_bin_scan() -> Any:
 @api_bp.get("/dpr/bin/<token>")
 def dpr_bin_by_token(token: str) -> Any:
     """Open a scanned tag: the weighing form while pending, the posted card after."""
-    from .bin_cards import get_bin_card_by_token, get_bin_card_form
-
     denied = _dpr_editor_or_403()
     if denied:
         return denied
@@ -1052,7 +1224,6 @@ def dpr_bin_by_token(token: str) -> Any:
 
 @api_bp.get("/dpr/bin/<token>/qr.png")
 def dpr_bin_qr_png(token: str) -> Any:
-    from .bin_cards import get_bin_card_by_token
     from .dpr_qr_util import build_bin_scan_url
 
     card = get_bin_card_by_token(token)

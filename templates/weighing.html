@@ -1,61 +1,104 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="weighing-html">
   <head>
     <meta charset="utf-8" />
     <title>Weighing</title>
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     {% include '_pwa_head.html' %}
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=PT+Sans:ital,wght@0,400;0,700;1,400&family=Spline+Sans+Mono:wght@500;600;700&family=Titillium+Web:wght@400;600;700&display=swap" rel="stylesheet" />
+    <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0&display=block" rel="stylesheet" />
     <link rel="stylesheet" href="{{ url_for('static', filename='css/m-toolbar.css', v='1') }}" />
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/weighing.css', v='21') }}" />
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/shop-floor-tabs.css', v='5') }}" />
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/weighing.css', v='39') }}" />
     {% include '_phone_skin.html' %}
   </head>
-  <body>
+  <body class="weighing-body">
     {% include '_phone_icons.html' %}
-    <header class="weigh-top m-toolbar-stack">
-      <div class="m-toolbar-head weigh-top-bar">
-        <div class="weigh-brand">
-          <span class="weigh-kicker">Scale</span>
-          <strong>Weighing</strong>
-        </div>
-        <a class="weigh-logout" href="/logout">Log out</a>
+    <header class="weigh-top m-toolbar-stack sf-shop-top">
+      <div class="m-toolbar-head weigh-top-bar sf-topbar">
+        {% set active = 'weighing' %}
+        {% include '_shop_floor_tabs.html' %}
+        <span class="sf-top-actions">
+          <a class="weigh-logout sf-shop-logout" href="/app" title="Dashboard">
+            <span class="material-symbols-outlined" aria-hidden="true">home</span>
+            <span>Home</span>
+          </a>
+          <a class="weigh-logout sf-shop-logout" href="/logout">
+            <span class="material-symbols-outlined" aria-hidden="true">logout</span>
+            <span>Log out</span>
+          </a>
+        </span>
       </div>
-      <form id="weigh-scan" class="weigh-scan m-search-row">
+      <form id="weigh-scan" class="weigh-scan sf-shop-scan m-search-row">
         <label class="m-cap-field" for="weigh-query">
-          <span class="m-cap-field__label">Find a bin</span>
+          <span class="m-cap-field__label">
+            <span class="material-symbols-outlined" aria-hidden="true">inventory_2</span>
+            <span>Find a bin</span>
+          </span>
           <span class="m-search-input-wrap">
+            <span class="material-symbols-outlined weigh-search-ico" aria-hidden="true">search</span>
             <svg class="m-ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-search"></use></svg>
-            <input id="weigh-query" name="query" type="search" enterkeyhint="search" autocomplete="off" placeholder="Part, machine, or tag code" />
+            <input id="weigh-query" name="query" type="search" enterkeyhint="search" autocomplete="off" placeholder="Machine or bin QR / code" />
           </span>
         </label>
-        <button type="button" id="weigh-cam" class="m-icon-btn m-icon-btn--accent" aria-label="Scan tag"><svg class="m-ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-scan"></use></svg></button>
+        <button type="button" id="weigh-cam" class="m-icon-btn m-icon-btn--accent" aria-label="Scan machine or bin QR">
+          <span class="material-symbols-outlined" aria-hidden="true">qr_code_scanner</span>
+          <svg class="m-ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-scan"></use></svg>
+        </button>
         <input id="weigh-photo" type="file" accept="image/*" capture="environment" hidden />
       </form>
     </header>
     <div id="weigh-cam-panel" class="weigh-cam" hidden>
-      <div class="weigh-cam-card" role="dialog" aria-modal="true" aria-label="Scan tag">
+      <div class="weigh-cam-card" role="dialog" aria-modal="true" aria-label="Scan machine or bin QR">
         <div id="weigh-reader"></div>
-        <p>Hold the tag QR in the frame</p>
+        <p>Hold a machine or bin QR in the frame</p>
         <button type="button" id="weigh-cam-close">Close camera</button>
       </div>
     </div>
     <p id="weigh-status" class="weigh-status" aria-live="polite"></p>
     <div class="weigh-layout">
       <aside class="weigh-rail">
-        <div class="weigh-rail-head">
-          <label class="m-cap-field weigh-date-field" for="weigh-date">
-            <span class="m-cap-field__label">Waiting</span>
-            <input id="weigh-date" class="m-cap-field__control" type="date" aria-label="Production date" />
-          </label>
+        <div class="weigh-rail-chrome">
+          <div class="weigh-list-tabs" role="tablist" aria-label="Bin lists">
+            <button type="button" class="weigh-list-tab is-on" id="weigh-tab-waiting" role="tab" data-list="waiting" aria-selected="true" aria-controls="weigh-pending">
+              <span class="material-symbols-outlined weigh-section-ico weigh-section-ico--wait" aria-hidden="true">hourglass_top</span>
+              <span>Waiting</span>
+              <span id="weigh-waiting-count" class="weigh-count weigh-count--wait">0</span>
+            </button>
+            <button type="button" class="weigh-list-tab" id="weigh-tab-posted" role="tab" data-list="posted" aria-selected="false" aria-controls="weigh-posted">
+              <span class="material-symbols-outlined weigh-section-ico weigh-section-ico--posted" aria-hidden="true">task_alt</span>
+              <span>Posted</span>
+              <span id="weigh-posted-count" class="weigh-count weigh-count--posted">0</span>
+            </button>
+          </div>
+          <div class="weigh-rail-head">
+            <div class="weigh-range-toggle" role="group" aria-label="Date range">
+              <button type="button" id="weigh-range-day" class="weigh-range-btn" data-range="day" aria-pressed="false">Day</button>
+              <button type="button" id="weigh-range-month" class="weigh-range-btn is-on" data-range="month" aria-pressed="true">Month</button>
+            </div>
+            <label class="m-cap-field weigh-date-field" for="weigh-date">
+              <span class="m-cap-field__label weigh-date-cap">Month of</span>
+              <span class="weigh-date-wrap">
+                <span class="material-symbols-outlined weigh-date-ico" aria-hidden="true">event</span>
+                <input id="weigh-date" type="date" aria-label="Production date" />
+              </span>
+            </label>
+          </div>
         </div>
-        <div id="weigh-pending"></div>
-        <h2 class="weigh-posted-title">Posted</h2>
-        <div id="weigh-posted"></div>
+        <div id="weigh-pending" class="weigh-list-panel" role="tabpanel" aria-labelledby="weigh-tab-waiting"></div>
+        <div id="weigh-posted" class="weigh-list-panel" role="tabpanel" aria-labelledby="weigh-tab-posted" hidden></div>
       </aside>
       <main id="weigh-detail" class="weigh-detail"></main>
     </div>
+    <script>
+      window.SF_MACHINE_DPR_PATH = {{ (machine_dpr_path or '')|tojson }};
+    </script>
     <script src="{{ url_for('static', filename='js/html5-qrcode.min.js', v='1') }}"></script>
-    <script src="{{ url_for('static', filename='js/api.js', v='4') }}"></script>
+    <script src="{{ url_for('static', filename='js/shop-floor-scan.js', v='1') }}"></script>
+    <script src="{{ url_for('static', filename='js/api.js', v='10') }}"></script>
     <script src="{{ url_for('static', filename='js/phone-ui.js', v='phone-ui-11') }}"></script>
-    <script src="{{ url_for('static', filename='js/weighing.js', v='31') }}"></script>
+    <script src="{{ url_for('static', filename='js/weighing.js', v='55') }}"></script>
   </body>
 </html>

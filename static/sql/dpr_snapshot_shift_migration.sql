@@ -1,5 +1,4 @@
--- DPR floor/bottleneck snapshot per shift.
--- Applied at startup by ensure_dpr_snapshot_shift().
+-- DPR floor/bottleneck snapshot per shift. Run once. Skip statements that already applied.
 -- Legacy day-level rows are assigned to Gen (G).
 
 ALTER TABLE dpr_daily_snapshot

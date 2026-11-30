@@ -9,28 +9,66 @@
       href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=PT+Sans:ital,wght@0,400;0,700;1,400&family=Spline+Sans+Mono:wght@500;600;700&family=Titillium+Web:wght@400;600;700&display=swap"
       rel="stylesheet"
     />
+    <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0&display=block" rel="stylesheet" />
     <link
       rel="stylesheet"
-      href="{{ url_for('static', filename='css/styles.css', v='corp-v27') }}"
+      href="{{ url_for('static', filename='css/styles.css', v='corp-v30') }}"
     />
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/mobile-shell.css', v='plan-phone-79') }}" />
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/mobile-shell.css', v='dpr-theme-89') }}" />
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/m-toolbar.css', v='1') }}" />
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/shop-floor-tabs.css', v='5') }}" />
     {% include '_phone_skin.html' %}
   </head>
   <body class="machine-dpr-body">
     {% include '_phone_icons.html' %}
-    <header class="mdpr-topbar">
-      <span class="mdpr-brand">Machine DPR</span>
-      <span class="mdpr-top-actions">
-        {% if dpr_edit_allowed %}
-        <a class="mdpr-logout" href="/weighing">Weighing</a>
-        <a class="mdpr-logout" href="/logout">Log out</a>
-        {% elif user and user.get('userId') %}
-        <a class="mdpr-logout" href="/logout">Log out</a>
-        {% else %}
-        <a class="mdpr-logout" href="{{ url_for('login', next=request.path) }}">Log in</a>
-        {% endif %}
-      </span>
+    <header class="sf-shop-top m-toolbar-stack mdpr-topbar">
+      <div class="m-toolbar-head sf-topbar">
+        {% set active = 'dpr' %}
+        {% include '_shop_floor_tabs.html' %}
+        <span class="sf-top-actions">
+          <a class="sf-shop-logout mdpr-home" href="/app" title="Dashboard">
+            <span class="material-symbols-outlined" aria-hidden="true">home</span>
+            <span>Home</span>
+          </a>
+          {% if user and user.get('userId') %}
+          <a class="sf-shop-logout mdpr-logout" href="/logout">
+            <span class="material-symbols-outlined" aria-hidden="true">logout</span>
+            <span>Log out</span>
+          </a>
+          {% else %}
+          <a class="sf-shop-logout mdpr-logout" href="{{ url_for('login', next=request.path) }}">
+            <span class="material-symbols-outlined" aria-hidden="true">login</span>
+            <span>Log in</span>
+          </a>
+          {% endif %}
+        </span>
+      </div>
+      <form id="mdpr-scan" class="sf-shop-scan m-search-row" action="/weighing" method="get">
+        <label class="m-cap-field" for="mdpr-query">
+          <span class="m-cap-field__label">
+            <span class="material-symbols-outlined" aria-hidden="true">inventory_2</span>
+            <span>Find a bin</span>
+          </span>
+          <span class="m-search-input-wrap">
+            <span class="material-symbols-outlined weigh-search-ico" aria-hidden="true">search</span>
+            <svg class="m-ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-search"></use></svg>
+            <input id="mdpr-query" name="card" type="search" enterkeyhint="search" autocomplete="off" placeholder="Machine or bin QR / code" />
+          </span>
+        </label>
+        <button type="button" id="mdpr-cam" class="m-icon-btn m-icon-btn--accent" aria-label="Scan machine or bin QR">
+          <span class="material-symbols-outlined" aria-hidden="true">qr_code_scanner</span>
+          <svg class="m-ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-scan"></use></svg>
+        </button>
+        <input id="mdpr-photo" type="file" accept="image/*" capture="environment" hidden />
+      </form>
     </header>
+    <div id="mdpr-cam-panel" class="sf-shop-cam" hidden>
+      <div class="sf-shop-cam-card" role="dialog" aria-modal="true" aria-label="Scan machine or bin QR">
+        <div id="mdpr-reader"></div>
+        <p>Hold a machine or bin QR in the frame</p>
+        <button type="button" id="mdpr-cam-close">Close camera</button>
+      </div>
+    </div>
 
     <main class="mdpr-scroll">
       <div class="mdpr-toolbar">
@@ -73,7 +111,7 @@
         </div>
         <div class="mdpr-sheet-scroll">
           <div class="mdpr-sheet-body">
-            <label class="mdpr-field mdpr-field--part" for="mdpr-sheet-part">
+            <label class="mdpr-field mdpr-field--part mdpr-sheet-full-only" for="mdpr-sheet-part">
               <span class="mdpr-field-head">
                 <span>Part no</span>
                 <span id="mdpr-sheet-name" class="mdpr-sheet-name" hidden></span>
@@ -81,14 +119,14 @@
               <input id="mdpr-sheet-part" list="mdpr-parts" autocomplete="off" placeholder="Part number" />
             </label>
             <div class="mdpr-sheet-meta">
-              <label class="mdpr-field" for="mdpr-sheet-shift">Shift
+              <label class="mdpr-field mdpr-sheet-full-only" for="mdpr-sheet-shift">Shift
                 <select id="mdpr-sheet-shift"></select>
               </label>
               <label class="mdpr-field" for="mdpr-sheet-op">Operator
                 <select id="mdpr-sheet-op"></select>
               </label>
             </div>
-            <div id="mdpr-sheet-qty-pair" class="mdpr-sheet-pair">
+            <div id="mdpr-sheet-qty-pair" class="mdpr-sheet-pair mdpr-sheet-full-only">
               <label class="mdpr-field" for="mdpr-sheet-planned">Planned
                 <input id="mdpr-sheet-planned" type="number" min="0" step="any" inputmode="decimal" />
               </label>
@@ -96,11 +134,14 @@
                 <input id="mdpr-sheet-produced" type="number" min="0" step="any" inputmode="decimal" />
               </label>
             </div>
-            <div id="mdpr-sheet-shift-qty" class="ti-dpr-shift-qty-sheet mdpr-shift-qty-sheet" hidden></div>
+            <div id="mdpr-sheet-shift-qty" class="ti-dpr-shift-qty-sheet mdpr-shift-qty-sheet mdpr-sheet-full-only" hidden></div>
             <label class="mdpr-field" for="mdpr-sheet-tool">Tool
               <select id="mdpr-sheet-tool"></select>
             </label>
-            <label class="mdpr-field" for="mdpr-sheet-remarks">Remarks
+            <label class="mdpr-field" for="mdpr-sheet-status">Machine status
+              <select id="mdpr-sheet-status"></select>
+            </label>
+            <label class="mdpr-field mdpr-sheet-full-only" for="mdpr-sheet-remarks">Remarks
               <input id="mdpr-sheet-remarks" maxlength="200" placeholder="Optional notes" />
             </label>
           </div>
@@ -142,9 +183,20 @@
               </label>
             </div>
           </div>
-          <div id="mdpr-bin-op-wrap" class="mdpr-bin-op-wrap" hidden>
+          <div id="mdpr-bin-op-wrap" class="mdpr-bin-op-wrap">
             <label class="mdpr-field" for="mdpr-bin-op">Operator
               <select id="mdpr-bin-op" required></select>
+            </label>
+          </div>
+          <div class="mdpr-bin-heat-wrap">
+            <label class="mdpr-field" for="mdpr-bin-category">Category
+              <select id="mdpr-bin-category" required>
+                <option value="8">Regular</option>
+                <option value="6">NPD</option>
+              </select>
+            </label>
+            <label class="mdpr-field" for="mdpr-bin-heat">RM batch
+              <select id="mdpr-bin-heat" required></select>
             </label>
           </div>
           <div class="mdpr-bin-losses-head">
@@ -154,14 +206,8 @@
           </div>
           <div id="mdpr-bin-reasons"></div>
           <div class="mdpr-sheet-pair mdpr-bin-losses-grid">
-            <label class="mdpr-field" for="mdpr-bin-sf-kg">SF rejection (kg)
-              <input id="mdpr-bin-sf-kg" name="sfRejectKg" type="number" min="0" step="0.001" value="0" inputmode="decimal" />
-            </label>
             <label class="mdpr-field" for="mdpr-bin-waste-nos">Setup wastage (nos)
               <input id="mdpr-bin-waste-nos" name="wastageNos" type="number" min="0" step="1" value="0" inputmode="numeric" />
-            </label>
-            <label class="mdpr-field" for="mdpr-bin-waste-kg">Setup wastage (kg)
-              <input id="mdpr-bin-waste-kg" name="wastageKg" type="number" min="0" step="0.001" value="0" inputmode="decimal" />
             </label>
             <label class="mdpr-field mdpr-field--scrap" for="mdpr-bin-scrap">Scrap (kg)
               <input id="mdpr-bin-scrap" name="scrapQty" type="number" min="0" step="0.001" value="0" inputmode="decimal" />
@@ -184,9 +230,11 @@
       window.MACHINE_BIN_ALLOWED = {{ machine_bin_allowed|tojson }};
       window.DPR_POLL_INTERVAL_MS = {{ dpr_poll_interval_ms|tojson }};
     </script>
-    <script src="{{ url_for('static', filename='js/api.js', v='6') }}"></script>
+    <script src="{{ url_for('static', filename='js/html5-qrcode.min.js', v='1') }}"></script>
+    <script src="{{ url_for('static', filename='js/shop-floor-scan.js', v='1') }}"></script>
+    <script src="{{ url_for('static', filename='js/api.js', v='8') }}"></script>
     <script src="{{ url_for('static', filename='js/phone-ui.js', v='phone-ui-22') }}"></script>
     <script src="{{ url_for('static', filename='js/dpr_ot_time.js', v='1') }}"></script>
-    <script src="{{ url_for('static', filename='js/machine_dpr.js', v='30') }}"></script>
+    <script src="{{ url_for('static', filename='js/machine_dpr.js', v='44') }}"></script>
   </body>
 </html>

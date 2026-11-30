@@ -335,8 +335,14 @@ const PhoneUI = (() => {
       setTimeout(() => overlay.remove(), 300);
     }
     overlay._mClose = close;
+    // Ignore the opening gesture's leftover click on the backdrop (common when
+    // callers open from pointerdown). Option picks still work immediately.
+    const openedAt = performance.now();
     overlay.addEventListener('click', (e) => {
-      if (e.target === overlay) return close();
+      if (e.target === overlay) {
+        if (performance.now() - openedAt < 350) return;
+        return close();
+      }
       const opt = e.target.closest('.m-sort-opt');
       if (!opt) return;
       const it = items[Number(opt.dataset.i)];
@@ -927,6 +933,7 @@ const PhoneUI = (() => {
 
   function bindSelectMenu(sel, title) {
     if (!sel || sel.dataset.mAnchored === '1') return;
+    if (sel.closest('#dprLineSheet')) return;
     sel.dataset.mAnchored = '1';
     let lock = false;
     const open = (e) => {
@@ -951,6 +958,12 @@ const PhoneUI = (() => {
     };
     sel.addEventListener('pointerdown', open);
     sel.addEventListener('mousedown', open);
+    sel.addEventListener('click', (e) => {
+      e.preventDefault();
+    });
+    sel.addEventListener('focus', () => {
+      if (isPhone()) sel.blur();
+    });
     sel.addEventListener('keydown', (e) => {
       if (e.key === 'Enter' || e.key === ' ' || e.key === 'ArrowDown') open(e);
     });

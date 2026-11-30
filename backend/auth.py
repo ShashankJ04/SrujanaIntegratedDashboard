@@ -178,6 +178,17 @@ def is_dpr_editor(user: Optional[Dict[str, Any]] = None) -> bool:
     return "edit_dpr" in perms.get("plusAccess", [])
 
 
+def is_machine_qr_manager(user: Optional[Dict[str, Any]] = None) -> bool:
+    """Only the vivaan login may create new machine QR rows."""
+    if user is not None and not isinstance(user, dict):
+        user = get_current_user()
+    if not user:
+        user = get_current_user()
+    if not user:
+        return False
+    return str(user.get("login") or "").strip().lower() == "vivaan"
+
+
 def has_rept_access(user: Optional[Dict[str, Any]] = None) -> bool:
     """True if user may view/run custom reports (REPT)."""
     if user is not None and not isinstance(user, dict):

@@ -47,6 +47,47 @@ def _https_hint_url() -> str:
     return f"https://{host}:{ssl_port}"
 
 
+SF_MACHINE_PATH_COOKIE = "sf_machine_path"
+SF_MACHINE_PATH_MAX_AGE = 30 * 24 * 60 * 60  # 30 days
+
+
+def _normalize_machine_dpr_path(raw: Any) -> str:
+    """Return `/machine/<token>` or empty if the value is not a safe relative path."""
+    path = str(raw or "").strip()
+    if not path.startswith("/machine/"):
+        return ""
+    if "://" in path or path.startswith("//") or "\\" in path or "\n" in path or "\r" in path:
+        return ""
+    rest = path[len("/machine/") :]
+    if not rest or ".." in rest.split("/"):
+        return ""
+    return f"/machine/{rest}"
+
+
+def _read_machine_dpr_path_cookie() -> str:
+    return _normalize_machine_dpr_path(request.cookies.get(SF_MACHINE_PATH_COOKIE))
+
+
+def _set_machine_dpr_path_cookie(response: Any, token: str) -> Any:
+    from urllib.parse import quote
+
+    tok = str(token or "").strip()
+    if not tok:
+        return response
+    path = _normalize_machine_dpr_path(f"/machine/{quote(tok, safe='')}")
+    if not path:
+        return response
+    response.set_cookie(
+        SF_MACHINE_PATH_COOKIE,
+        path,
+        max_age=SF_MACHINE_PATH_MAX_AGE,
+        path="/",
+        samesite="Lax",
+        httponly=False,
+    )
+    return response
+
+
 def create_app() -> Flask:
     app = Flask(
         __name__,
@@ -93,82 +134,6 @@ def create_app() -> Flask:
 
         logging.getLogger(__name__).warning(
             "NR DC Stock report bootstrap failed: %s", exc
-        )
-
-    try:
-        from .laser_welding import ensure_whitelist_lot_plant_unique
-
-        ensure_whitelist_lot_plant_unique()
-    except Exception as exc:
-        import logging
-
-        logging.getLogger(__name__).warning(
-            "LW lot plant unique migration skipped: %s", exc
-        )
-
-    try:
-        from .models import (
-            ensure_dpr_machine_status_lookup,
-            ensure_dpr_machine_status_ot_columns,
-            ensure_dpr_row_unique_key,
-            ensure_dpr_shift_code,
-            ensure_dpr_tool_no_column,
-        )
-
-        ensure_dpr_tool_no_column()
-        ensure_dpr_shift_code()
-        ensure_dpr_machine_status_ot_columns()
-        ensure_dpr_row_unique_key()
-        ensure_dpr_machine_status_lookup()
-    except Exception as exc:
-        import logging
-
-        logging.getLogger(__name__).warning(
-            "DPR tool_no/shift_code/status_ot migration skipped: %s", exc
-        )
-
-    try:
-        from .models import ensure_dpr_snapshot_shift
-
-        ensure_dpr_snapshot_shift()
-    except Exception as exc:
-        import logging
-
-        logging.getLogger(__name__).warning(
-            "DPR snapshot shift migration skipped: %s", exc
-        )
-
-    try:
-        from .bin_cards import ensure_dpr_bin_cards_table
-
-        ensure_dpr_bin_cards_table()
-    except Exception as exc:
-        import logging
-
-        logging.getLogger(__name__).warning(
-            "DPR bin card table migration skipped: %s", exc
-        )
-
-    try:
-        from .bom_sets import ensure_bom_set_tables
-
-        ensure_bom_set_tables()
-    except Exception as exc:
-        import logging
-
-        logging.getLogger(__name__).warning(
-            "BOM set tables migration skipped: %s", exc
-        )
-
-    try:
-        from .tool_breakdowns_api import ensure_tool_breakdowns_open_unique
-
-        ensure_tool_breakdowns_open_unique()
-    except Exception as exc:
-        import logging
-
-        logging.getLogger(__name__).warning(
-            "Tool breakdowns open-unique migration skipped: %s", exc
         )
 
     from .api import api_bp
@@ -235,7 +200,8 @@ def create_app() -> Flask:
 
     @app.route("/login", methods=["GET", "POST"])
     def login():
-        scan_available = bool(request.is_secure)
+        # Same shop-floor scan UI on HTTP and HTTPS (live camera still needs secure context).
+        scan_available = True
         if request.method == "GET":
             user = get_current_user()
             if user:
@@ -424,8 +390,9 @@ def create_app() -> Flask:
     def machine_dpr_landing(token: str) -> Any:
         """Shop-floor landing from printed DPR QR (HTTP payload unchanged).
 
-        HTTP opens stay view-only (no redirect). HTTPS (PWA :5443) unlocks Add to bin
-        without login; DPR row edits still need an editor session.
+        Add to bin is unlocked without login on both HTTP and HTTPS (machine QR
+        token is enough). Full DPR row edits still need an editor session; guests
+        get a limited floor edit (operator / tool / machine status).
         """
         from .auth import get_current_user, is_dpr_editor
         from .models import fetch_dpr_machine_by_qr_token
@@ -437,36 +404,30 @@ def create_app() -> Flask:
         if not row:
             return render_template("machine_dpr_not_found.html"), 404
         user = get_current_user()
-        return render_template(
-            "machine_dpr.html",
-            token=tok,
-            user=user or {},
-            dpr_edit_allowed=is_dpr_editor(user) if user else False,
-            machine_bin_allowed=bool(request.is_secure),
-            dpr_poll_interval_ms=app.config.get(
-                "DPR_POLL_INTERVAL_MS", DPR_POLL_INTERVAL_MS_DEFAULT
-            ),
+        response = make_response(
+            render_template(
+                "machine_dpr.html",
+                token=tok,
+                user=user or {},
+                dpr_edit_allowed=is_dpr_editor(user) if user else False,
+                machine_bin_allowed=True,
+                dpr_poll_interval_ms=app.config.get(
+                    "DPR_POLL_INTERVAL_MS", DPR_POLL_INTERVAL_MS_DEFAULT
+                ),
+            )
         )
+        return _set_machine_dpr_path_cookie(response, tok)
 
     @app.route("/bin/<token>/tag")
     def bin_tag(token: str) -> Any:
         """Printable in-process identification tag for one bin card.
 
-        HTTPS (PWA floor): printable without login, same unlock as Add to bin.
-        HTTP: still requires a DPR editor session.
+        Printable without login on HTTP and HTTPS (same unlock as Add to bin).
         """
         from urllib.parse import quote
 
-        from .auth import get_current_user, is_dpr_editor
         from .bin_cards import bin_tag_copies
 
-        if not request.is_secure:
-            user = get_current_user()
-            nxt = request.full_path if request.query_string else request.path
-            if not user:
-                return redirect(url_for("login", next=nxt))
-            if not is_dpr_editor(user):
-                return "You are not allowed to print bin tags.", 403
         raw_bins = (request.args.get("bins") or "").strip()
         bins = None
         if raw_bins:
@@ -510,7 +471,11 @@ def create_app() -> Flask:
             return redirect(url_for("login", next=nxt))
         if not is_dpr_editor(user):
             return "You are not allowed to post production entries.", 403
-        return render_template("weighing.html", user=user)
+        return render_template(
+            "weighing.html",
+            user=user,
+            machine_dpr_path=_read_machine_dpr_path_cookie(),
+        )
 
     @app.route("/qr-codes/<path:filename>")
     def qr_codes_file(filename: str) -> Any:

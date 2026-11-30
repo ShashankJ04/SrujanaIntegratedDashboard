@@ -1,0 +1,718 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Production Lines</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#1D4ED8',
+        'primary-container': '#EFF6FF',
+        'on-primary': '#FFFFFF',
+        'on-primary-container': '#1E40AF',
+        'accent': '#2563EB',
+        'danger': '#DC2626',
+        'danger-container': '#FEF2F2',
+        'on-danger': '#FFFFFF',
+        'warning': '#D97706',
+        'warning-container': '#FFFBEB',
+        'success': '#16A34A',
+        'success-container': '#F0FDF4',
+        'neutral-bg': '#F8FAFC',
+        'surface': '#FFFFFF',
+        'surface-subtle': '#F1F5F9',
+        'border': '#E2E8F0',
+        'border-focus': '#3B82F6',
+        'text-primary': '#0F172A',
+        'text-secondary': '#475569',
+        'text-muted': '#94A3B8',
+        'light-primary': '#1D4ED8',
+        'light-on-primary': '#FFFFFF',
+        'light-surface': '#FFFFFF',
+        'light-on-surface': '#0F172A',
+        'dark-primary': '#60A5FA',
+        'dark-on-primary': '#0F172A',
+        'dark-surface': '#0F172A',
+        'dark-on-surface': '#F8FAFC',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '12px',
+        'md': '14px',
+        'lg': '18px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '20px',
+        'gutter-xl': '24px',
+        'section': '32px',
+        'page-margin': '16px',
+      },
+      fontFamily: {
+        'display': ['"Titillium Web"', 'sans-serif'],
+        'headline': ['"Titillium Web"', 'sans-serif'],
+        'body': ['"PT Sans"', 'sans-serif'],
+        'label': ['"Titillium Web"', 'sans-serif'],
+        'mono': ['"Spline Sans Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['32px', { lineHeight: '38px', fontWeight: '700' }],
+        'display-lg-mobile': ['24px', { lineHeight: '30px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '30px', fontWeight: '600' }],
+        'headline-lg-mobile': ['20px', { lineHeight: '26px', fontWeight: '600' }],
+        'headline-sm': ['16px', { lineHeight: '22px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '16px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '18px', letterSpacing: '0.5px', fontWeight: '600' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.8px', fontWeight: '700' }],
+        'mono-num': ['20px', { lineHeight: '24px', fontWeight: '600' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'surface-enter': '220ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.16, 1, 0.3, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=PT+Sans:ital,wght@0,400;0,700;1,400&amp;family=Spline+Sans+Mono:wght@500;600;700&amp;family=Titillium+Web:wght@400;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+    input[type=number]::-webkit-inner-spin-button, 
+    input[type=number]::-webkit-outer-spin-button { 
+      -webkit-appearance: none; 
+      margin: 0; 
+    }
+    input[type=number] {
+      -moz-appearance: textfield;
+    }
+    .tap-active:active {
+      transform: scale(0.96);
+    }
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+  </style>
+</head>
+<body class="bg-neutral-bg text-text-primary antialiased font-body selection:bg-primary/20">
+
+  <!-- Mobile Viewport Container -->
+  <div class="min-h-[884px] flex flex-col justify-between max-w-md mx-auto bg-surface-subtle shadow-2xl relative pb-24" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- Native App Top Navigation Bar -->
+    <header class="sticky top-0 z-30 bg-surface/95 backdrop-blur-md border-b border-border px-4 py-2.5 space-y-2.5">
+      
+      <!-- Top Row: Date Pill with Sheet Trigger & Active Shift Segmented Chips -->
+      <div class="flex items-center justify-between gap-2">
+        
+        <!-- Date Selector (Native Pill) -->
+        <button type="button" class="flex items-center gap-1.5 bg-surface-subtle border border-border rounded-full px-3 py-1.5 tap-active hover:bg-border/40 transition-colors shadow-2xs">
+          <span class="material-symbols-outlined text-primary text-sm">calendar_today</span>
+          <span class="font-mono text-xs font-bold text-text-primary">18-11-2026</span>
+          <span class="material-symbols-outlined text-text-muted text-xs">expand_more</span>
+        </button>
+
+        <!-- Right Side: + Add line button & 3 lines counter & Sort -->
+        <div class="flex items-center gap-2">
+          <!-- + Add line Button (Primary compact header CTA) -->
+          <a href="../line-entry/NewLineMobile.html" class="inline-flex items-center gap-1 bg-primary hover:bg-primary/90 text-on-primary font-headline font-bold text-xs px-2.5 py-1.5 rounded-full shadow-xs tap-active transition-colors">
+            <span class="material-symbols-outlined text-sm font-bold">add</span>
+            <span>Add line</span>
+          </a>
+
+          <!-- Line count pill (3 lines) -->
+          <span class="text-[11px] font-bold text-text-secondary bg-surface-subtle px-2.5 py-1 rounded-full border border-border">
+            3 lines
+          </span>
+
+          <!-- Sort Button -->
+          <button type="button" aria-label="Sort" class="w-8 h-8 rounded-full bg-surface border border-border flex items-center justify-center text-text-secondary hover:text-text-primary tap-active shadow-2xs">
+            <span class="material-symbols-outlined text-base">swap_vert</span>
+          </button>
+        </div>
+
+      </div>
+
+      <!-- Shift Switcher Pills (Horizontal Native Segmented Control) -->
+      <div class="flex items-center gap-1.5 bg-surface-subtle p-1 rounded-lg border border-border">
+        <button type="button" class="flex-1 py-1.5 text-xs font-semibold rounded text-text-secondary hover:text-text-primary tap-active text-center">
+          1st
+        </button>
+        <button type="button" class="flex-1 py-1.5 text-xs font-semibold rounded text-text-secondary hover:text-text-primary tap-active text-center">
+          2nd
+        </button>
+        <!-- Active 3rd Shift -->
+        <button type="button" class="flex-1 py-1.5 text-xs font-bold rounded-md bg-surface text-primary border border-border shadow-xs text-center flex items-center justify-center gap-1">
+          <span class="w-1.5 h-1.5 rounded-full bg-primary"></span>
+          <span>3rd</span>
+        </button>
+        <button type="button" class="flex-1 py-1.5 text-xs font-semibold rounded text-text-secondary hover:text-text-primary tap-active text-center">
+          Gen
+        </button>
+      </div>
+
+    </header>
+
+    <!-- Main Scrollable Dashboard Content -->
+    <main class="flex-1 px-3.5 py-3 space-y-3 pb-24">
+
+      <!-- HERO STATS CARD: Shift Progress & Today Overview (Reimagined Native Ring / Progress Bar) -->
+      <section class="bg-surface rounded-xl p-3.5 border border-border shadow-xs space-y-3">
+        
+        <!-- Header with Today & 0% Progress Indicator -->
+        <div class="flex items-center justify-between">
+          <div class="flex items-center gap-2">
+            <span class="w-2.5 h-2.5 rounded-full bg-danger animate-pulse"></span>
+            <span data-design-text-token="label-sm" class="font-label text-xs uppercase tracking-wider font-bold text-text-primary">TODAY SUMMARY</span>
+            <span class="text-[10px] font-bold text-danger bg-danger-container border border-danger/20 px-2 py-0.5 rounded-full">0% Completion</span>
+          </div>
+
+          <!-- Expand / Collapse Analytics Trigger -->
+          <button type="button" id="toggleMetricsBtn" onclick="toggleExtendedMetrics()" class="flex items-center gap-1 text-[11px] font-bold text-primary hover:underline tap-active">
+            <span id="toggleMetricsLabel">View Analytics</span>
+            <span id="toggleMetricsIcon" class="material-symbols-outlined text-base">expand_more</span>
+          </button>
+        </div>
+
+        <!-- Glanceable Metric Cards (Planned vs Produced with Progress Gauge) -->
+        <div class="grid grid-cols-2 gap-2.5">
+          <!-- Planned -->
+          <div class="bg-primary-container/70 border border-primary/20 rounded-lg p-2.5">
+            <div class="text-[10px] font-label font-bold text-on-primary-container tracking-wider uppercase mb-0.5">PLANNED</div>
+            <div data-design-text-token="mono-num" class="font-mono text-xl font-bold text-on-primary-container tabular-nums">2,33,235</div>
+            <div class="text-[10px] text-primary/80 font-medium mt-0.5">Target production</div>
+          </div>
+
+          <!-- Produced -->
+          <div class="bg-surface-subtle border border-border rounded-lg p-2.5 flex flex-col justify-between">
+            <div>
+              <div class="text-[10px] font-label font-bold text-text-secondary tracking-wider uppercase mb-0.5">PRODUCED</div>
+              <div data-design-text-token="mono-num" class="font-mono text-xl font-bold text-text-primary tabular-nums">0</div>
+            </div>
+            <div class="text-[10px] text-text-muted font-medium mt-0.5">Actual completed</div>
+          </div>
+        </div>
+
+        <!-- Progress Bar Indicator -->
+        <div class="w-full bg-surface-subtle rounded-full h-1.5 overflow-hidden border border-border/80">
+          <div class="bg-primary h-full rounded-full transition-all" style="width: 0%;"></div>
+        </div>
+
+        <!-- EXTENDED ANALYTICS (This Month, Yesterday, Floor & Bottlenecks) -->
+        <div id="extendedAnalyticsSection" class="hidden space-y-3 pt-2.5 border-t border-border/80 transition-all">
+          
+          <!-- Shift Progress Carousel / Mini Badges -->
+          <div>
+            <div class="text-[10px] font-label font-bold uppercase tracking-wider text-text-secondary mb-1.5">SHIFT BREAKDOWN</div>
+            <div class="grid grid-cols-4 gap-1.5 text-center">
+              
+              <!-- 1ST -->
+              <div class="bg-surface-subtle/80 p-1.5 rounded-md border border-border">
+                <div class="text-[9px] font-bold text-text-muted">1ST · —</div>
+                <div class="font-mono text-xs font-semibold text-text-muted mt-0.5">0/0</div>
+              </div>
+
+              <!-- 2ND -->
+              <div class="bg-surface-subtle/80 p-1.5 rounded-md border border-border">
+                <div class="text-[9px] font-bold text-text-secondary">2ND · <span class="text-danger">0%</span></div>
+                <div class="font-mono text-xs font-semibold text-text-secondary mt-0.5">0/23k</div>
+              </div>
+
+              <!-- 3RD (Active) -->
+              <div class="bg-primary-container p-1.5 rounded-md border border-primary/40 shadow-2xs">
+                <div class="text-[9px] font-bold text-primary">3RD · <span class="text-danger">0%</span></div>
+                <div class="font-mono text-xs font-bold text-text-primary mt-0.5">0/2.3L</div>
+              </div>
+
+              <!-- GEN -->
+              <div class="bg-surface-subtle/80 p-1.5 rounded-md border border-border">
+                <div class="text-[9px] font-bold text-text-muted">GEN · —</div>
+                <div class="font-mono text-xs font-semibold text-text-muted mt-0.5">0/0</div>
+              </div>
+
+            </div>
+          </div>
+
+          <!-- THIS MONTH & YESTERDAY Segmented Card -->
+          <div class="bg-surface-subtle/70 rounded-lg p-3 border border-border space-y-2.5">
+            
+            <!-- This Month Header & Metrics -->
+            <div>
+              <div class="text-[10px] font-label font-bold uppercase tracking-wider text-text-secondary mb-1.5">THIS MONTH PERFORMANCE</div>
+              
+              <div class="grid grid-cols-2 gap-2">
+                <div class="bg-surface rounded-md p-2 border border-border shadow-2xs">
+                  <div class="text-[9px] font-label font-bold text-text-muted uppercase">PLANNED</div>
+                  <div class="font-mono text-sm font-bold text-text-primary">3.56 Cr</div>
+                </div>
+                <div class="bg-surface rounded-md p-2 border border-border shadow-2xs">
+                  <div class="text-[9px] font-label font-bold text-text-muted uppercase">PRODUCED</div>
+                  <div class="font-mono text-sm font-bold text-text-primary">1.71 Cr</div>
+                </div>
+              </div>
+
+              <div class="grid grid-cols-2 gap-2 mt-1.5">
+                <div class="bg-surface rounded-md p-2 border border-border shadow-2xs flex items-center justify-between">
+                  <div>
+                    <div class="text-[9px] font-label font-bold text-text-muted uppercase">ACTUAL</div>
+                    <div class="font-mono text-sm font-bold text-text-primary">1.43 Cr</div>
+                  </div>
+                  <span class="text-[10px] font-bold text-primary bg-primary-container px-1.5 py-0.5 rounded">40%</span>
+                </div>
+                <div class="bg-surface rounded-md p-2 border border-border shadow-2xs flex items-center justify-between">
+                  <div>
+                    <div class="text-[9px] font-label font-bold text-text-muted uppercase">EXCESS</div>
+                    <div class="font-mono text-sm font-bold text-text-primary">28.11 L</div>
+                  </div>
+                  <span class="text-[10px] font-bold text-success bg-success-container px-1.5 py-0.5 rounded">8%</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="h-px bg-border/70"></div>
+
+            <!-- Yesterday Row -->
+            <div>
+              <div class="flex items-center justify-between mb-1.5">
+                <span class="text-[10px] font-label font-bold uppercase tracking-wider text-text-secondary">YESTERDAY</span>
+                <span class="text-[10px] font-bold text-danger bg-danger-container border border-danger/20 px-1.5 py-0.5 rounded">0%</span>
+              </div>
+              <div class="grid grid-cols-2 gap-2">
+                <div class="bg-surface rounded-md p-2 border border-border shadow-2xs">
+                  <div class="text-[9px] font-label font-bold text-text-muted uppercase">PLANNED</div>
+                  <div class="font-mono text-sm font-bold text-text-primary">1,49,303</div>
+                </div>
+                <div class="bg-surface rounded-md p-2 border border-border shadow-2xs">
+                  <div class="text-[9px] font-label font-bold text-text-muted uppercase">PRODUCED</div>
+                  <div class="font-mono text-sm font-bold text-text-primary">0</div>
+                </div>
+              </div>
+            </div>
+
+          </div>
+
+          <!-- FLOOR Equipment Status -->
+          <div class="bg-surface-subtle/70 rounded-lg p-3 border border-border space-y-2">
+            <div class="text-[10px] font-label font-bold uppercase tracking-wider text-text-secondary">FLOOR STATUS</div>
+            
+            <div class="grid grid-cols-12 gap-1.5">
+              
+              <!-- OPERATORS (Plan vs Actual inputs) -->
+              <div class="col-span-5 bg-surface rounded-md p-2 border border-border shadow-2xs">
+                <div class="text-[9px] font-label font-bold text-text-muted uppercase mb-1">OPERATORS</div>
+                <div class="grid grid-cols-2 gap-1">
+                  <div>
+                    <span class="text-[8px] font-bold text-text-muted uppercase block text-center">PLAN</span>
+                    <input type="text" placeholder="0" class="w-full h-6 text-center text-xs font-mono font-bold bg-surface-subtle border border-border rounded p-0 focus:outline-none focus:border-primary">
+                  </div>
+                  <div>
+                    <span class="text-[8px] font-bold text-text-muted uppercase block text-center">ACTUAL</span>
+                    <input type="text" placeholder="0" class="w-full h-6 text-center text-xs font-mono font-bold bg-surface-subtle border border-border rounded p-0 focus:outline-none focus:border-primary">
+                  </div>
+                </div>
+              </div>
+
+              <!-- MACHINES -->
+              <div class="col-span-3 bg-surface rounded-md p-2 border border-border shadow-2xs flex flex-col justify-between">
+                <div class="text-[9px] font-label font-bold text-text-muted uppercase">MACHINES</div>
+                <div class="font-mono text-xs font-bold text-text-primary">1 / 24</div>
+              </div>
+
+              <!-- PARTS -->
+              <div class="col-span-2 bg-surface rounded-md p-2 border border-border shadow-2xs flex flex-col justify-between">
+                <div class="text-[9px] font-label font-bold text-text-muted uppercase">PARTS</div>
+                <div class="font-mono text-xs font-bold text-text-primary">1</div>
+              </div>
+
+              <!-- TOOL DOWNS -->
+              <div class="col-span-2 bg-surface rounded-md p-2 border border-border shadow-2xs flex flex-col justify-between">
+                <div class="text-[8px] font-label font-bold text-text-muted uppercase">TOOL DOWNS</div>
+                <div class="font-mono text-xs font-bold text-text-primary">0</div>
+              </div>
+
+            </div>
+          </div>
+
+          <!-- BOTTLENECKS Memo -->
+          <div class="bg-surface-subtle/70 rounded-lg p-3 border border-border space-y-1">
+            <div class="flex items-center gap-1 text-primary text-[10px] font-label font-bold uppercase tracking-wider">
+              <span class="material-symbols-outlined text-xs text-warning">warning</span>
+              <span>BOTTLENECKS</span>
+            </div>
+            <textarea rows="2" placeholder="One issue per line" class="w-full bg-surface border border-border rounded-md px-2.5 py-1.5 text-xs text-text-primary placeholder:text-text-muted focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none resize-none"></textarea>
+          </div>
+
+        </div>
+
+      </section>
+
+
+
+      <!-- CARD 1: "New line" (In-progress setup state) -->
+      <article class="bg-surface rounded-xl p-3.5 border border-border shadow-xs space-y-3 relative">
+        
+        <!-- Top Status Indicator & Line Title -->
+        <div class="flex items-start justify-between">
+          <div class="flex items-center gap-2">
+            <div class="w-2.5 h-2.5 rounded-full bg-warning"></div>
+            <div>
+              <h4 data-design-text-token="headline-sm" class="font-headline text-base font-bold text-text-primary tracking-tight">New line</h4>
+              <p class="text-[11px] text-text-muted">Line setup in progress</p>
+            </div>
+          </div>
+
+          <div class="flex items-center gap-1 text-text-muted">
+            <button type="button" aria-label="Line Info" class="w-7 h-7 rounded-full flex items-center justify-center hover:bg-surface-subtle hover:text-text-primary tap-active">
+              <span class="material-symbols-outlined text-base">info</span>
+            </button>
+            <button type="button" aria-label="Minimize" class="w-7 h-7 rounded-full flex items-center justify-center hover:bg-surface-subtle hover:text-text-primary tap-active">
+              <span class="material-symbols-outlined text-base">remove</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Metric Stepper Units (Planned & Produced) -->
+        <div class="grid grid-cols-2 gap-2 bg-surface-subtle/80 p-2.5 rounded-lg border border-border">
+          
+          <!-- PLANNED -->
+          <div>
+            <div class="text-[10px] font-label font-bold uppercase tracking-wider text-text-secondary mb-1">PLANNED</div>
+            <div class="flex items-center justify-between bg-surface border border-border rounded-md overflow-hidden">
+              <button type="button" onclick="adjustCount(&#39;nl-planned&#39;, -1)" class="w-9 h-8 flex items-center justify-center text-text-secondary hover:bg-surface-subtle tap-active select-none text-xl font-bold">
+                −
+              </button>
+              <input type="number" id="input-nl-planned" value="0" min="0" class="w-10 text-center font-mono font-bold text-sm text-text-primary bg-transparent border-0 p-0 focus:outline-none">
+              <button type="button" onclick="adjustCount(&#39;nl-planned&#39;, 1)" class="w-9 h-8 flex items-center justify-center text-text-secondary hover:bg-surface-subtle tap-active select-none text-xl font-bold">
+                +
+              </button>
+            </div>
+          </div>
+
+          <!-- PRODUCED -->
+          <div>
+            <div class="text-[10px] font-label font-bold uppercase tracking-wider text-text-secondary mb-1">PRODUCED</div>
+            <div class="flex items-center justify-between bg-surface border border-border rounded-md overflow-hidden">
+              <button type="button" onclick="adjustCount(&#39;nl-produced&#39;, -1)" class="w-9 h-8 flex items-center justify-center text-text-secondary hover:bg-surface-subtle tap-active select-none text-xl font-bold">
+                −
+              </button>
+              <input type="number" id="input-nl-produced" value="0" min="0" class="w-10 text-center font-mono font-bold text-sm text-text-primary bg-transparent border-0 p-0 focus:outline-none">
+              <button type="button" onclick="adjustCount(&#39;nl-produced&#39;, 1)" class="w-9 h-8 flex items-center justify-center text-text-secondary hover:bg-surface-subtle tap-active select-none text-xl font-bold">
+                +
+              </button>
+            </div>
+          </div>
+
+        </div>
+
+        <!-- Footer Actions Bar (Thumb-friendly native icon + label buttons) -->
+        <div class="flex items-center justify-between pt-1 border-t border-border/70">
+          <button type="button" class="inline-flex items-center gap-1 text-xs font-semibold text-text-secondary hover:text-text-primary py-1 px-2 rounded-md hover:bg-surface-subtle tap-active">
+            <span>Details</span>
+            <span class="material-symbols-outlined text-base">expand_more</span>
+          </button>
+
+          <div class="flex items-center gap-1.5">
+            <button type="button" class="inline-flex items-center gap-1 text-xs font-bold text-primary bg-primary-container/80 hover:bg-primary-container px-2.5 py-1.5 rounded-md tap-active transition-colors">
+              <span class="material-symbols-outlined text-sm">edit</span>
+              <span>Edit</span>
+            </button>
+            <button type="button" class="inline-flex items-center gap-1 text-xs font-semibold text-text-muted hover:text-warning bg-surface-subtle px-2 py-1.5 rounded-md tap-active transition-colors">
+              <span class="material-symbols-outlined text-sm">build</span>
+              <span>Tool down</span>
+            </button>
+          </div>
+        </div>
+
+      </article>
+
+      <!-- CARD 2: "SE-PPS-01-B25T" (Production Station 1) -->
+      <article class="bg-surface rounded-xl p-3.5 border border-border shadow-xs space-y-3 relative">
+        
+        <!-- Header -->
+        <div class="flex items-start justify-between">
+          <div>
+            <div class="flex items-center gap-1.5">
+              <div class="w-2.5 h-2.5 rounded-full bg-success"></div>
+              <h4 data-design-text-token="headline-sm" class="font-headline text-base font-bold text-text-primary tracking-tight">SE-PPS-01-B25T</h4>
+            </div>
+            
+            <div class="text-xs text-text-secondary font-medium mt-1">
+              0001-X1530 B · TERMINAL
+            </div>
+
+            <!-- Tool Badge Tag -->
+            <div class="inline-flex items-center gap-1 mt-1 px-2 py-0.5 rounded-md bg-surface-subtle border border-border text-[11px] font-mono font-bold text-text-primary">
+              <span class="material-symbols-outlined text-xs text-text-muted">handyman</span>
+              <span>Tool 0001-X1530 PT/01/01</span>
+            </div>
+          </div>
+
+          <div class="flex items-center gap-1 text-text-muted">
+            <button type="button" aria-label="Machine Info" class="w-7 h-7 rounded-full flex items-center justify-center hover:bg-surface-subtle hover:text-text-primary tap-active">
+              <span class="material-symbols-outlined text-base">info</span>
+            </button>
+            <button type="button" aria-label="Minimize" class="w-7 h-7 rounded-full flex items-center justify-center hover:bg-surface-subtle hover:text-text-primary tap-active">
+              <span class="material-symbols-outlined text-base">remove</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Metric Stepper Units (Planned & Produced) -->
+        <div class="grid grid-cols-2 gap-2 bg-surface-subtle/80 p-2.5 rounded-lg border border-border">
+          
+          <!-- PLANNED -->
+          <div>
+            <div class="text-[10px] font-label font-bold uppercase tracking-wider text-text-secondary mb-1">PLANNED</div>
+            <div class="flex items-center justify-between bg-surface border border-border rounded-md overflow-hidden">
+              <button type="button" onclick="adjustCount(&#39;l2-planned&#39;, -1)" class="w-9 h-8 flex items-center justify-center text-text-secondary hover:bg-surface-subtle tap-active select-none text-xl font-bold">
+                −
+              </button>
+              <input type="number" id="input-l2-planned" value="0" min="0" class="w-10 text-center font-mono font-bold text-sm text-text-primary bg-transparent border-0 p-0 focus:outline-none">
+              <button type="button" onclick="adjustCount(&#39;l2-planned&#39;, 1)" class="w-9 h-8 flex items-center justify-center text-text-secondary hover:bg-surface-subtle tap-active select-none text-xl font-bold">
+                +
+              </button>
+            </div>
+          </div>
+
+          <!-- PRODUCED -->
+          <div>
+            <div class="text-[10px] font-label font-bold uppercase tracking-wider text-text-secondary mb-1">PRODUCED</div>
+            <div class="flex items-center justify-between bg-surface border border-border rounded-md overflow-hidden">
+              <button type="button" onclick="adjustCount(&#39;l2-produced&#39;, -1)" class="w-9 h-8 flex items-center justify-center text-text-secondary hover:bg-surface-subtle tap-active select-none text-xl font-bold">
+                −
+              </button>
+              <input type="number" id="input-l2-produced" value="0" min="0" class="w-10 text-center font-mono font-bold text-sm text-text-primary bg-transparent border-0 p-0 focus:outline-none">
+              <button type="button" onclick="adjustCount(&#39;l2-produced&#39;, 1)" class="w-9 h-8 flex items-center justify-center text-text-secondary hover:bg-surface-subtle tap-active select-none text-xl font-bold">
+                +
+              </button>
+            </div>
+          </div>
+
+        </div>
+
+        <!-- Footer Actions Bar with QR Scanner option -->
+        <div class="flex items-center justify-between pt-1 border-t border-border/70">
+          <button type="button" class="inline-flex items-center gap-1 text-xs font-semibold text-text-secondary hover:text-text-primary py-1 px-2 rounded-md hover:bg-surface-subtle tap-active">
+            <span>Details</span>
+            <span class="material-symbols-outlined text-base">expand_more</span>
+          </button>
+
+          <div class="flex items-center gap-1.5">
+            <button type="button" class="inline-flex items-center gap-1 text-xs font-bold text-primary bg-primary-container/80 hover:bg-primary-container px-2.5 py-1.5 rounded-md tap-active transition-colors">
+              <span class="material-symbols-outlined text-sm">edit</span>
+              <span>Edit</span>
+            </button>
+            <button type="button" class="inline-flex items-center gap-1 text-xs font-semibold text-text-secondary bg-surface border border-border px-2 py-1.5 rounded-md tap-active transition-colors">
+              <span class="material-symbols-outlined text-sm">qr_code_2</span>
+              <span>QR</span>
+            </button>
+            <button type="button" class="inline-flex items-center gap-1 text-xs font-semibold text-text-muted hover:text-warning bg-surface-subtle px-2 py-1.5 rounded-md tap-active transition-colors">
+              <span class="material-symbols-outlined text-sm">build</span>
+              <span>Tool down</span>
+            </button>
+          </div>
+        </div>
+
+      </article>
+
+      <!-- CARD 3: "SE-PPS-01-B25T" (Production Station 2 with Operator Anitha & Active Target) -->
+      <article class="bg-surface rounded-xl p-3.5 border-2 border-primary/40 shadow-sm space-y-3 relative">
+        
+        <!-- Header with Operator Pill -->
+        <div class="flex items-start justify-between">
+          <div>
+            <div class="flex items-center gap-2">
+              <div class="w-2.5 h-2.5 rounded-full bg-success"></div>
+              <h4 data-design-text-token="headline-sm" class="font-headline text-base font-bold text-text-primary tracking-tight">SE-PPS-01-B25T</h4>
+            </div>
+            
+            <div class="flex items-center gap-1.5 text-xs text-text-secondary font-medium mt-1">
+              <span>0001-X1530 B · TERMINAL</span>
+              <span class="text-border">|</span>
+              <span class="inline-flex items-center gap-1 font-bold text-text-primary bg-primary-container/70 px-1.5 py-0.2 rounded text-[11px]">
+                <span class="material-symbols-outlined text-xs text-primary">person</span>
+                <span>Anitha</span>
+              </span>
+            </div>
+
+            <!-- Tool Badge Tag -->
+            <div class="inline-flex items-center gap-1 mt-1 px-2 py-0.5 rounded-md bg-surface-subtle border border-border text-[11px] font-mono font-bold text-text-primary">
+              <span class="material-symbols-outlined text-xs text-text-muted">handyman</span>
+              <span>Tool 0001-X1530 PT/01/01</span>
+            </div>
+          </div>
+
+          <div class="flex items-center gap-1 text-text-muted">
+            <button type="button" aria-label="Machine Info" class="w-7 h-7 rounded-full flex items-center justify-center hover:bg-surface-subtle hover:text-text-primary tap-active">
+              <span class="material-symbols-outlined text-base">info</span>
+            </button>
+            <button type="button" aria-label="Minimize" class="w-7 h-7 rounded-full flex items-center justify-center hover:bg-surface-subtle hover:text-text-primary tap-active">
+              <span class="material-symbols-outlined text-base">remove</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Metric Stepper Units (Planned with 233235 target vs Produced) -->
+        <div class="grid grid-cols-2 gap-2 bg-surface-subtle/80 p-2.5 rounded-lg border border-border">
+          
+          <!-- PLANNED (Active target) -->
+          <div class="bg-primary/5 p-1.5 rounded-md border border-primary/30">
+            <div class="text-[10px] font-label font-bold uppercase tracking-wider text-primary mb-1">PLANNED TARGET</div>
+            <div class="flex items-center justify-between bg-surface border border-primary/40 rounded-md overflow-hidden shadow-2xs">
+              <button type="button" onclick="adjustCount(&#39;l3-planned&#39;, -1000)" class="w-8 h-8 flex items-center justify-center text-primary hover:bg-primary-container/60 tap-active select-none text-xl font-bold">
+                −
+              </button>
+              <input type="number" id="input-l3-planned" value="233235" min="0" class="w-16 text-center font-mono font-bold text-xs text-primary bg-transparent border-0 p-0 focus:outline-none">
+              <button type="button" onclick="adjustCount(&#39;l3-planned&#39;, 1000)" class="w-8 h-8 flex items-center justify-center text-primary hover:bg-primary-container/60 tap-active select-none text-xl font-bold">
+                +
+              </button>
+            </div>
+          </div>
+
+          <!-- PRODUCED -->
+          <div class="p-1.5">
+            <div class="text-[10px] font-label font-bold uppercase tracking-wider text-text-secondary mb-1">PRODUCED</div>
+            <div class="flex items-center justify-between bg-surface border border-border rounded-md overflow-hidden">
+              <button type="button" onclick="adjustCount(&#39;l3-produced&#39;, -1)" class="w-8 h-8 flex items-center justify-center text-text-secondary hover:bg-surface-subtle tap-active select-none text-xl font-bold">
+                −
+              </button>
+              <input type="number" id="input-l3-produced" value="0" min="0" class="w-10 text-center font-mono font-bold text-sm text-text-primary bg-transparent border-0 p-0 focus:outline-none">
+              <button type="button" onclick="adjustCount(&#39;l3-produced&#39;, 1)" class="w-8 h-8 flex items-center justify-center text-text-secondary hover:bg-surface-subtle tap-active select-none text-xl font-bold">
+                +
+              </button>
+            </div>
+          </div>
+
+        </div>
+
+        <!-- Footer Actions Bar with QR Scanner option -->
+        <div class="flex items-center justify-between pt-1 border-t border-border/70">
+          <button type="button" class="inline-flex items-center gap-1 text-xs font-semibold text-text-secondary hover:text-text-primary py-1 px-2 rounded-md hover:bg-surface-subtle tap-active">
+            <span>Details</span>
+            <span class="material-symbols-outlined text-base">expand_more</span>
+          </button>
+
+          <div class="flex items-center gap-1.5">
+            <button type="button" class="inline-flex items-center gap-1 text-xs font-bold text-primary bg-primary-container/80 hover:bg-primary-container px-2.5 py-1.5 rounded-md tap-active transition-colors">
+              <span class="material-symbols-outlined text-sm">edit</span>
+              <span>Edit</span>
+            </button>
+            <button type="button" class="inline-flex items-center gap-1 text-xs font-semibold text-text-secondary bg-surface border border-border px-2 py-1.5 rounded-md tap-active transition-colors">
+              <span class="material-symbols-outlined text-sm">qr_code_2</span>
+              <span>QR</span>
+            </button>
+            <button type="button" class="inline-flex items-center gap-1 text-xs font-semibold text-text-muted hover:text-warning bg-surface-subtle px-2 py-1.5 rounded-md tap-active transition-colors">
+              <span class="material-symbols-outlined text-sm">build</span>
+              <span>Tool down</span>
+            </button>
+          </div>
+        </div>
+
+      </article>
+
+    </main>
+
+
+
+    <!-- Native Bottom App Navigation Bar (Overview, Production, Inventory, Tools, More) -->
+    <nav class="fixed bottom-0 left-0 right-0 max-w-md mx-auto z-40 bg-surface/95 backdrop-blur-md border-t border-border px-2 py-1.5 flex items-center justify-around shadow-lg">
+      
+      <!-- Overview -->
+      <button type="button" class="flex flex-col items-center gap-0.5 text-text-muted hover:text-text-primary py-1 px-2 tap-active">
+        <span class="material-symbols-outlined text-xl">grid_view</span>
+        <span class="text-[10px] font-semibold">Overview</span>
+      </button>
+
+      <!-- Production (Active) -->
+      <button type="button" class="flex flex-col items-center gap-0.5 text-primary py-1 px-2 tap-active font-bold">
+        <span class="material-symbols-outlined text-xl" style="font-variation-settings: &#39;FILL&#39; 1;">insights</span>
+        <span class="text-[10px]">Production</span>
+      </button>
+
+      <!-- Inventory -->
+      <button type="button" class="flex flex-col items-center gap-0.5 text-text-muted hover:text-text-primary py-1 px-2 tap-active">
+        <span class="material-symbols-outlined text-xl">deployed_code</span>
+        <span class="text-[10px] font-semibold">Inventory</span>
+      </button>
+
+      <!-- Tools -->
+      <button type="button" class="flex flex-col items-center gap-0.5 text-text-muted hover:text-text-primary py-1 px-2 tap-active">
+        <span class="material-symbols-outlined text-xl">build</span>
+        <span class="text-[10px] font-semibold">Tools</span>
+      </button>
+
+      <!-- More -->
+      <button type="button" class="flex flex-col items-center gap-0.5 text-text-muted hover:text-text-primary py-1 px-2 tap-active">
+        <span class="material-symbols-outlined text-xl">menu</span>
+        <span class="text-[10px] font-semibold">More</span>
+      </button>
+
+    </nav>
+
+  </div>
+
+  <script>
+    function adjustCount(id, delta) {
+      const input = document.getElementById('input-' + id);
+      if (!input) return;
+      let val = parseInt(input.value, 10);
+      if (isNaN(val)) val = 0;
+      val = Math.max(0, val + delta);
+      input.value = val;
+    }
+
+    function toggleExtendedMetrics() {
+      const section = document.getElementById('extendedAnalyticsSection');
+      const label = document.getElementById('toggleMetricsLabel');
+      const icon = document.getElementById('toggleMetricsIcon');
+      if (!section || !label || !icon) return;
+
+      if (section.classList.contains('hidden')) {
+        section.classList.remove('hidden');
+        label.textContent = 'Hide Analytics';
+        icon.textContent = 'expand_less';
+      } else {
+        section.classList.add('hidden');
+        label.textContent = 'View Analytics';
+        icon.textContent = 'expand_more';
+      }
+    }
+  </script>
+
+
+</body></html>

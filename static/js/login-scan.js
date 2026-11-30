@@ -5,13 +5,7 @@
   const photoInput = document.getElementById("login-scan-photo");
   const scanBtn = document.getElementById("login-scan-btn");
   const closeBtn = document.getElementById("login-cam-close");
-  // Scan is HTTPS / PWA only — never offer camera or photo fallback on HTTP.
-  if (!window.isSecureContext) {
-    if (scanBtn) scanBtn.hidden = true;
-    if (camPanel) camPanel.hidden = true;
-    if (statusEl) statusEl.textContent = "";
-    return;
-  }
+  // Live camera needs a secure context; on HTTP the Scan button uses photo fallback.
   if (!camPanel || !readerEl || !scanBtn || !photoInput) return;
 
   let scanner = null;

@@ -2,6 +2,23 @@ window.MachineDprPage = (() => {
   const token = window.MACHINE_QR_TOKEN || "";
   const OtTime = window.DprOtTime;
 
+  function rememberMachinePath(tok) {
+    const cleanTok = String(tok || "").trim();
+    if (!cleanTok) return;
+    const path = `/machine/${encodeURIComponent(cleanTok)}`;
+    try {
+      sessionStorage.setItem("sfMachineDprPath", path);
+    } catch (_) {
+      /* private mode */
+    }
+    try {
+      document.cookie =
+        `sf_machine_path=${encodeURIComponent(path)}; path=/; max-age=${30 * 24 * 60 * 60}; SameSite=Lax`;
+    } catch (_) {
+      /* ignore */
+    }
+  }
+
   function todayIso() {
     const t = new Date();
     const y = t.getFullYear();
@@ -122,11 +139,20 @@ window.MachineDprPage = (() => {
       }
       sel.appendChild(opt);
     });
+    // Open page is not an active press. Leave it out of the list.
+    if (token && ![...sel.options].some((o) => o.value === token)) {
+      const opt = document.createElement("option");
+      opt.value = "";
+      opt.textContent = "Select machine";
+      opt.selected = true;
+      sel.insertBefore(opt, sel.firstChild);
+    }
     if (!sel.dataset.bound) {
       sel.dataset.bound = "1";
       sel.addEventListener("change", () => {
         const next = sel.value;
         if (!next || next === token) return;
+        rememberMachinePath(next);
         window.location.assign(`/machine/${encodeURIComponent(next)}`);
       });
       bindMdprSelectSheet(sel, "Machine");
@@ -143,8 +169,12 @@ window.MachineDprPage = (() => {
   let rejectionTypes = [];
   let binSheetRow = null;
   let binSheetRes = null;
+  let binAddInFlight = false;
+  /** Reused on Add-to-bin retries until success (maps to dpr_bin_cards.qr_token). */
+  let binAddQrToken = "";
   let operatorOptions = null;
   let partOptions = null;
+  let machineStatusOptions = null;
   /** Filter shift: "" = All shifts. */
   let activeShift = "";
   let liveReviewDate = "";
@@ -202,9 +232,7 @@ window.MachineDprPage = (() => {
     }
     if (!sel || sel.dataset.mSheetPick === "1" || !window.PhoneUI?.sheet) return;
     sel.dataset.mSheetPick = "1";
-    const openPicker = (e) => {
-      e.preventDefault();
-      e.stopPropagation();
+    const openPicker = () => {
       const items = [...sel.options].map((o) => ({
         label: (o.textContent || "").trim() || o.value || "(blank)",
         selected: o.selected,
@@ -216,7 +244,12 @@ window.MachineDprPage = (() => {
       if (!items.length) return;
       PhoneUI.sheet(title || "Choose", items);
     };
-    sel.addEventListener("pointerdown", openPicker);
+    sel.addEventListener("pointerdown", (e) => e.preventDefault());
+    sel.addEventListener("click", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      openPicker();
+    });
   }
 
   function wrapMdprStepper(input, step) {
@@ -490,6 +523,7 @@ window.MachineDprPage = (() => {
         base.operatorLabel = row.operatorLabel || "";
       }
       if (!base.toolNo && row.toolNo) base.toolNo = row.toolNo;
+      if (!base.machineStatus && row.machineStatus) base.machineStatus = row.machineStatus;
       if (!base.remarks && row.remarks) base.remarks = row.remarks;
       if (!base.otFrom && row.otFrom) base.otFrom = row.otFrom;
       if (!base.otTo && row.otTo) base.otTo = row.otTo;
@@ -712,8 +746,17 @@ window.MachineDprPage = (() => {
     return live < today ? live : today;
   }
 
+  function canFloorEditDate(res) {
+    return String(res.date || "") >= earliestEditableDate();
+  }
+
   function canEdit(res) {
-    return !!window.DPR_EDIT_ALLOWED && String(res.date || "") >= earliestEditableDate();
+    return !!window.DPR_EDIT_ALLOWED && canFloorEditDate(res);
+  }
+
+  /** Guest / non-editor: limited floor fields via machine QR token. */
+  function canGuestFloorEdit(res) {
+    return !window.DPR_EDIT_ALLOWED && canFloorEditDate(res);
   }
 
   function canBin() {
@@ -726,10 +769,11 @@ window.MachineDprPage = (() => {
   }
 
   async function ensureEditLists() {
-    if (operatorOptions && partOptions) return;
+    if (operatorOptions && partOptions && machineStatusOptions) return;
     const options = await ApiClient.getDprOptions();
     operatorOptions = options.operators || [];
     partOptions = options.parts || [];
+    machineStatusOptions = Array.isArray(options.machineStatuses) ? options.machineStatuses : [];
     let list = document.getElementById("mdpr-parts");
     if (!list) {
       list = document.createElement("datalist");
@@ -746,6 +790,7 @@ window.MachineDprPage = (() => {
   }
 
   function fillOperatorSelect(sel, row) {
+    sel.innerHTML = "";
     const blank = document.createElement("option");
     blank.value = "";
     blank.textContent = "Select operator";
@@ -757,6 +802,53 @@ window.MachineDprPage = (() => {
       sel.appendChild(opt);
     });
     sel.value = row.operatorId == null ? "" : String(row.operatorId);
+  }
+
+  function formatMachineStatus(raw) {
+    const s = String(raw || "").trim();
+    if (!s) return "";
+    const hit = (machineStatusOptions || []).find((o) => {
+      const code = String(o.code || "").trim();
+      const label = String(o.label || "").trim();
+      return (
+        (code && code.toLowerCase() === s.toLowerCase()) ||
+        (label && label.toLowerCase() === s.toLowerCase())
+      );
+    });
+    return hit ? String(hit.label || hit.code) : s;
+  }
+
+  function fillMachineStatusSelect(sel, selected) {
+    if (!sel) return;
+    const cur = String(selected || "").trim();
+    sel.innerHTML = "";
+    const blank = document.createElement("option");
+    blank.value = "";
+    blank.textContent = "—";
+    sel.appendChild(blank);
+    (machineStatusOptions || []).forEach((opt) => {
+      const code = String(opt.code || "").trim();
+      if (!code) return;
+      const o = document.createElement("option");
+      o.value = code;
+      o.textContent = String(opt.label || code);
+      sel.appendChild(o);
+    });
+    if (cur && !(machineStatusOptions || []).some((o) => String(o.code).toLowerCase() === cur.toLowerCase())) {
+      const extra = document.createElement("option");
+      extra.value = cur;
+      extra.textContent = cur;
+      sel.appendChild(extra);
+    }
+    sel.value = cur;
+  }
+
+  function setSheetFloorMode(floorOnly) {
+    const sheet = document.getElementById("mdpr-sheet");
+    if (!sheet) return;
+    sheet.classList.toggle("mdpr-sheet--floor", !!floorOnly);
+    const title = document.getElementById("mdpr-sheet-title");
+    if (title && floorOnly) title.textContent = "Edit floor fields";
   }
 
   const printPath = "M7 3h10v4h2a2 2 0 0 1 2 2v6h-4v6H7v-6H3V9a2 2 0 0 1 2-2h2V3zm2 2v2h6V5H9zm6 14v-4H9v4h6zM5 11v2h2v-2H5z";
@@ -883,11 +975,46 @@ window.MachineDprPage = (() => {
     parent.appendChild(box);
   }
 
-  function appendPartBins(card, row, res) {
-    const mine = binCards.filter(
-      (c) => String(c.partNo) === String(row.partNo || "") && c.status !== "void"
+  function binMatchesRow(c, row) {
+    if (c.status === "void") return false;
+    const ids = new Set();
+    if (row.id != null) ids.add(Number(row.id));
+    if (row.reviewId != null) ids.add(Number(row.reviewId));
+    Object.values(row.idByShift || {}).forEach((id) => {
+      if (id != null && id !== "") ids.add(Number(id));
+    });
+    if (c.reviewId != null && ids.size) {
+      return ids.has(Number(c.reviewId));
+    }
+    return (
+      String(c.partNo) === String(row.partNo || "") &&
+      String(c.shiftCode || "") === String(row.shiftCode || "") &&
+      String(c.otFlag || "N") === String(row.otFlag || "N")
     );
-    const canAdd = canBin() && canStartBin(res) && mine.length === 0;
+  }
+
+  function appendPartBins(card, row, res) {
+    const mine = binCards.filter((c) => binMatchesRow(c, row));
+    const reviewId = row.id != null ? Number(row.id) : null;
+    const forGate =
+      reviewId != null ? mine.filter((c) => Number(c.reviewId) === reviewId) : mine;
+    const shiftPlanned =
+      activeShift && rowShiftCodes(row).includes(activeShift)
+        ? getShiftQty(row, activeShift).plannedQty
+        : row.plannedQty;
+    const planned = Number(shiftPlanned) || 0;
+    const postedSum = forGate
+      .filter((c) => c.status === "posted")
+      .reduce(
+        (sum, c) =>
+          sum +
+          (Number(c.producedQty) || 0) +
+          (Number(c.sfRejectNos) || 0) +
+          (Number(c.wastageNos) || 0),
+        0
+      );
+    const underPlan = postedSum < planned;
+    const canAdd = canBin() && canStartBin(res) && underPlan;
     const wrap = document.createElement("div");
     wrap.className = "mdpr-add-bin";
     if (canAdd) {
@@ -1017,10 +1144,23 @@ window.MachineDprPage = (() => {
     }
   }
 
-  function openPartModal(row, res) {
+  async function openPartModal(row, res, opts = {}) {
+    const floorOnly = !!opts.floorOnly || (!window.DPR_EDIT_ALLOWED && !!row);
+    if (floorOnly && !row) return;
     sheetRow = row;
     sheetRes = res;
-    document.getElementById("mdpr-sheet-title").textContent = row ? "Edit part" : "New part";
+    try {
+      await ensureEditLists();
+    } catch (err) {
+      setStatus(err.message || "Could not load edit lists", true);
+      return;
+    }
+    setSheetFloorMode(floorOnly);
+    document.getElementById("mdpr-sheet-title").textContent = floorOnly
+      ? "Edit floor fields"
+      : row
+        ? "Edit part"
+        : "New part";
     document.getElementById("mdpr-sheet-part").value = row ? row.partNo || "" : "";
     setSheetPartName(row ? row.partName || "" : "");
     closeSheetShiftMenu();
@@ -1051,28 +1191,76 @@ window.MachineDprPage = (() => {
     paintSheetShifts();
     paintSheetShiftQty();
     const op = document.getElementById("mdpr-sheet-op");
-    op.innerHTML = "";
     fillOperatorSelect(op, row || {});
     document.getElementById("mdpr-sheet-remarks").value = row ? row.remarks || "" : "";
-    paintSheetTools(row && row.tools, row && row.toolNo);
-    setSheetHint(row && row.partNo ? "" : "Choose a part to load tools.");
+    const floorTools = Array.isArray(row && row.tools) ? row.tools.slice() : [];
+    if (row && row.toolNo && !floorTools.some((t) => String(t) === String(row.toolNo))) {
+      floorTools.unshift(row.toolNo);
+    }
+    paintSheetTools(floorOnly ? floorTools : row && row.tools, row && row.toolNo);
+    fillMachineStatusSelect(document.getElementById("mdpr-sheet-status"), row && row.machineStatus);
+    setSheetHint(
+      floorOnly
+        ? "Update operator, tool, or machine status."
+        : row && row.partNo
+          ? ""
+          : "Choose a part to load tools."
+    );
     bindMdprSelectSheet(document.getElementById("mdpr-sheet-op"), "Operator");
     bindMdprSelectSheet(document.getElementById("mdpr-sheet-tool"), "Tool");
-    wrapMdprStepper(document.getElementById("mdpr-sheet-planned"), 1000);
-    wrapMdprStepper(document.getElementById("mdpr-sheet-produced"), 1);
+    bindMdprSelectSheet(document.getElementById("mdpr-sheet-status"), "Machine status");
+    if (!floorOnly) {
+      wrapMdprStepper(document.getElementById("mdpr-sheet-planned"), 1000);
+      wrapMdprStepper(document.getElementById("mdpr-sheet-produced"), 1);
+    }
     openMdprSheet(document.getElementById("mdpr-sheet"));
-    if (row && row.partNo) loadSheetTools();
+    // Floor edit uses tools already on the row. /dpr/derived requires a login and would redirect.
+    if (!floorOnly && row && row.partNo) loadSheetTools();
   }
 
   function closePartModal() {
     closeSheetShiftMenu();
     closeMdprSheet(document.getElementById("mdpr-sheet"));
+    setSheetFloorMode(false);
     sheetRow = null;
     sheetRes = null;
   }
 
   async function saveSheet() {
     if (!sheetRes) return;
+    const floorOnly = document.getElementById("mdpr-sheet")?.classList.contains("mdpr-sheet--floor");
+    const opRaw = document.getElementById("mdpr-sheet-op").value;
+    const toolNo = document.getElementById("mdpr-sheet-tool").value || null;
+    const machineStatus = document.getElementById("mdpr-sheet-status")?.value || null;
+
+    if (floorOnly) {
+      const openedId = sheetRow
+        ? sheetRow.idByShift?.[sheetOpenedShift] || sheetRow.id || null
+        : null;
+      if (!openedId) {
+        setSheetHint("This line cannot be edited.", true);
+        return;
+      }
+      setSheetHint("Saving…");
+      try {
+        await ApiClient.putMachineProduced(token, {
+          reviewDate: sheetRes.date,
+          rowId: Number(openedId),
+          operatorId: opRaw ? Number(opRaw) : null,
+          toolNo,
+          updateToolNo: true,
+          machineStatus,
+        });
+        closePartModal();
+        await load();
+        setStatus("Saved.");
+        phoneToast("Saved");
+      } catch (err) {
+        setSheetHint(err.message || "Could not save", true);
+      }
+      return;
+    }
+
     const partNo = document.getElementById("mdpr-sheet-part").value.trim();
     if (!partNo) {
       setSheetHint("Enter a part number.", true);
@@ -1085,13 +1273,13 @@ window.MachineDprPage = (() => {
       phoneShake(document.getElementById("mdpr-sheet-shift"));
       return;
     }
-    const opRaw = document.getElementById("mdpr-sheet-op").value;
     syncSheetQtyDraftFromDom();
     const baseFields = {
       partNo,
       operatorId: opRaw ? Number(opRaw) : null,
       remarks: document.getElementById("mdpr-sheet-remarks").value,
-      toolNo: document.getElementById("mdpr-sheet-tool").value || null,
+      toolNo,
+      machineStatus,
     };
     setSheetHint("Saving…");
     try {
@@ -1198,29 +1386,77 @@ window.MachineDprPage = (() => {
       if (rejectionTypeId > 0 && quantity > 0) reasons.push({ rejectionTypeId, quantity });
     });
     return {
-      sfRejectKg: Number(document.getElementById("mdpr-bin-sf-kg")?.value || 0),
+      // ERP production entry locks SF/wastage kg at 0.
+      sfRejectKg: 0,
       wastageNos: Number(document.getElementById("mdpr-bin-waste-nos")?.value || 0),
-      wastageKg: Number(document.getElementById("mdpr-bin-waste-kg")?.value || 0),
+      wastageKg: 0,
       scrapQty: Number(document.getElementById("mdpr-bin-scrap")?.value || 0),
       reasons,
     };
   }
 
+  function defaultBinCategoryEcsId(partNo) {
+    const part = String(partNo || "").trim().toUpperCase();
+    return part.startsWith("NPD-") ? "6" : "8";
+  }
+
+  async function fillBinHeatSelect(partNo, productionDate) {
+    const heatSel = document.getElementById("mdpr-bin-heat");
+    if (!heatSel) return;
+    heatSel.innerHTML = "";
+    const blank = document.createElement("option");
+    blank.value = "";
+    blank.textContent = "Select RM batch";
+    heatSel.appendChild(blank);
+    try {
+      const payload = await ApiClient.getMachineRmBatches(token, partNo, productionDate);
+      const heats = payload.heats || [];
+      heats.forEach((heat) => {
+        const opt = document.createElement("option");
+        // ERP Production Entry: heat----nos----kg ; value carries rdId for PD_RDID.
+        opt.value = String(heat.rdId || heat.heatNo || "");
+        opt.dataset.heatNo = heat.heatNo || "";
+        const nos =
+          heat.pieces != null && heat.pieces !== ""
+            ? String(Math.round(Number(heat.pieces)))
+            : "";
+        const kg =
+          heat.kg != null && heat.kg !== ""
+            ? String(Number(heat.kg))
+            : "";
+        opt.textContent = [heat.heatNo, nos, kg].filter(Boolean).join("----");
+        heatSel.appendChild(opt);
+      });
+      if (heats.length === 1) {
+        heatSel.value = String(heats[0].rdId || heats[0].heatNo || "");
+        heatSel.dispatchEvent(new Event("change", { bubbles: true }));
+      }
+      if (!heats.length) {
+        setBinSheetHint("No RM batch is issued for this part on the schedule.", true);
+      }
+    } catch (err) {
+      setBinSheetHint(err.message || "Could not load RM batches", true);
+    }
+    bindMdprSelectSheet(heatSel, "RM batch");
+  }
+
   async function openBinSheet(row, res) {
     binSheetRow = row;
     binSheetRes = res;
+    binAddQrToken = "";
+    binAddInFlight = false;
+    const saveBtnOpen = document.getElementById("mdpr-bin-sheet-save");
+    if (saveBtnOpen) saveBtnOpen.disabled = false;
     const meta = document.getElementById("mdpr-bin-sheet-meta");
     if (meta) {
       meta.textContent = `${row.partNo || ""}${row.partName ? ` · ${row.partName}` : ""}`;
     }
     const form = document.getElementById("mdpr-bin-sheet-form");
     if (form) form.reset();
-    ["mdpr-bin-sf-kg", "mdpr-bin-waste-nos", "mdpr-bin-waste-kg", "mdpr-bin-scrap"].forEach(
-      (id) => {
-        const el = document.getElementById(id);
-        if (el) el.value = "0";
-      }
-    );
+    ["mdpr-bin-waste-nos", "mdpr-bin-scrap"].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) el.value = "0";
+    });
     const reasonsEl = document.getElementById("mdpr-bin-reasons");
     if (reasonsEl) reasonsEl.innerHTML = "";
     syncBinSf();
@@ -1235,8 +1471,9 @@ window.MachineDprPage = (() => {
       otWrap.setAttribute("aria-hidden", lineIsOt ? "false" : "true");
     }
     if (lineIsOt && OtTime) {
-      OtTime.mountOtTimeHost(otFromHost, row.otFrom, "OT from");
-      OtTime.mountOtTimeHost(otToHost, row.otTo, "OT to");
+      // Always blank — re-enter OT From/To on every Add to bin (do not reuse DPR times).
+      OtTime.mountOtTimeHost(otFromHost, "", "OT from");
+      OtTime.mountOtTimeHost(otToHost, "", "OT to");
     } else {
       if (otFromHost) otFromHost.innerHTML = "";
       if (otToHost) otToHost.innerHTML = "";
@@ -1246,41 +1483,40 @@ window.MachineDprPage = (() => {
     const opSel = document.getElementById("mdpr-bin-op");
     const needsOperator = !(row.operatorId && Number(row.operatorId) > 0);
     if (opWrap && opSel) {
-      if (needsOperator) {
-        try {
-          await ensureEditLists();
-        } catch (err) {
-          setBinSheetHint(err.message || "Could not load operators", true);
-        }
-        opSel.innerHTML = "";
-        fillOperatorSelect(opSel, {});
-        opSel.required = true;
-        opWrap.hidden = false;
-        setBinSheetHint(
-          lineIsOt
-            ? "This line is overtime. Set the OT window, then an operator."
-            : "Select an operator, then enter losses (optional)."
-        );
-      } else {
-        opSel.innerHTML = "";
-        opSel.required = false;
-        opWrap.hidden = true;
-        setBinSheetHint(
-          lineIsOt
-            ? "This line is overtime. Set From and To — they replace the DPR times."
-            : "Losses are optional."
-        );
+      try {
+        await ensureEditLists();
+      } catch (err) {
+        setBinSheetHint(err.message || "Could not load operators", true);
       }
+      fillOperatorSelect(opSel, row || {});
+      opSel.required = true;
+      opWrap.hidden = false;
+      setBinSheetHint(
+        lineIsOt
+          ? needsOperator
+            ? "This line is overtime. Set the OT window, then an operator and RM batch."
+            : "This line is overtime. Set From and To, confirm operator, then pick the RM batch."
+          : needsOperator
+            ? "Select an operator and RM batch, then enter losses (optional)."
+            : "Confirm operator, select the RM batch. Losses are optional."
+      );
     } else {
       setBinSheetHint(
         lineIsOt
-          ? "This line is overtime. Set From and To — they replace the DPR times."
-          : "Losses are optional."
+          ? "This line is overtime. Set From and To, then pick the RM batch."
+          : "Select the RM batch. Losses are optional."
       );
     }
     bindMdprSelectSheet(opSel, "Operator");
+    const catSel = document.getElementById("mdpr-bin-category");
+    if (catSel) {
+      catSel.value = defaultBinCategoryEcsId(row.partNo);
+      bindMdprSelectSheet(catSel, "Category");
+    }
+    await fillBinHeatSelect(row.partNo, res.date);
     openMdprSheet(document.getElementById("mdpr-bin-sheet"));
     if (needsOperator && opSel) opSel.focus();
+    else document.getElementById("mdpr-bin-heat")?.focus();
   }
 
   function closeBinSheet() {
@@ -1288,23 +1524,48 @@ window.MachineDprPage = (() => {
     closeMdprSheet(document.getElementById("mdpr-bin-sheet"));
     binSheetRow = null;
     binSheetRes = null;
+    binAddQrToken = "";
+    binAddInFlight = false;
+    const saveBtn = document.getElementById("mdpr-bin-sheet-save");
+    if (saveBtn) saveBtn.disabled = false;
+  }
+
+  function newBinQrToken() {
+    if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+      return crypto.randomUUID();
+    }
+    return `b${Date.now().toString(36)}${Math.random().toString(36).slice(2, 12)}`;
   }
 
   async function confirmAddToBin() {
-    if (!binSheetRow || !binSheetRes) return;
+    if (!binSheetRow || !binSheetRes || binAddInFlight) return;
     const row = binSheetRow;
     const res = binSheetRes;
     const opWrap = document.getElementById("mdpr-bin-op-wrap");
     const opSel = document.getElementById("mdpr-bin-op");
-    let operatorId = row.operatorId ? Number(row.operatorId) : 0;
-    if (opWrap && !opWrap.hidden && opSel) {
+    const saveBtn = document.getElementById("mdpr-bin-sheet-save");
+    let operatorId = 0;
+    if (opSel && opWrap && !opWrap.hidden) {
       operatorId = Number(opSel.value) || 0;
+    } else if (row.operatorId) {
+      operatorId = Number(row.operatorId) || 0;
     }
     if (!operatorId) {
       setBinSheetHint("Select an operator.", true);
       if (opSel) {
         phoneShake(opSel);
         opSel.focus();
+      }
+      return;
+    }
+    const heatSel = document.getElementById("mdpr-bin-heat");
+    const rdId = Number(heatSel?.value || 0) || 0;
+    const heatNo = String(heatSel?.selectedOptions?.[0]?.dataset?.heatNo || heatSel?.value || "").trim();
+    if (!rdId && !heatNo) {
+      setBinSheetHint("Select an RM batch.", true);
+      if (heatSel) {
+        phoneShake(heatSel);
+        heatSel.focus();
       }
       return;
     }
@@ -1330,12 +1591,21 @@ window.MachineDprPage = (() => {
       otPayload = { otFrom: from, otTo: to, otRowIds: ids };
     }
     const losses = collectBinLosses();
+    const ecsId = Number(document.getElementById("mdpr-bin-category")?.value || 0) || undefined;
+    if (!binAddQrToken) binAddQrToken = newBinQrToken();
+    binAddInFlight = true;
+    if (saveBtn) saveBtn.disabled = true;
     setBinSheetHint("Adding to bin…");
     try {
       await ApiClient.postMachineBinCard(token, {
         productionDate: res.date,
         operatorId,
         partNo: row.partNo,
+        heatNo,
+        rdId: rdId || undefined,
+        ecsId,
+        reviewId: Number(row.id) || undefined,
+        qrToken: binAddQrToken,
         shiftCode: normalizeShiftCode(
           (activeShift && rowShiftCodes(row).includes(activeShift) && activeShift) ||
             row.shiftCode ||
@@ -1346,12 +1616,16 @@ window.MachineDprPage = (() => {
         ...losses,
         ...(otPayload || {}),
       });
+      binAddQrToken = "";
       closeBinSheet();
       await load();
       setStatus("Added to bin. Print the tag and drop it in.");
       phoneToast("Added to bin");
     } catch (e) {
       setBinSheetHint(e.message || "Could not add to the bin", true);
+      if (saveBtn) saveBtn.disabled = false;
+    } finally {
+      binAddInFlight = false;
     }
   }
 
@@ -1385,7 +1659,9 @@ window.MachineDprPage = (() => {
       add.setAttribute("aria-label", "Add new");
       add.title = "Add new";
       add.innerHTML = '<svg class="m-ico" aria-hidden="true"><use href="#i-plus"></use></svg>';
-      add.addEventListener("click", () => openPartModal(null, res));
+      add.addEventListener("click", () => {
+        openPartModal(null, res).catch((err) => setStatus(err.message || "Could not open edit", true));
+      });
       actions.appendChild(add);
       (main || board || cards).appendChild(actions);
     }
@@ -1427,6 +1703,7 @@ window.MachineDprPage = (() => {
     }
 
     const editing = canEdit(res);
+    const guestEdit = canGuestFloorEdit(res);
     const cardRows = mergeShiftSiblingRows(rows);
     cardRows.forEach((row) => {
       normalizeRowShifts(row);
@@ -1479,13 +1756,17 @@ window.MachineDprPage = (() => {
 
       top.appendChild(titleBlock);
       top.appendChild(badgeRow);
-      if (editing) {
+      if (editing || guestEdit) {
         const edit = document.createElement("button");
         edit.type = "button";
         edit.className = "mdpr-edit";
         edit.innerHTML =
           '<svg class="m-ico mdpr-save-ico" aria-hidden="true"><use href="#i-pencil"></use></svg><span>Edit</span>';
-        edit.addEventListener("click", () => openPartModal(row, res));
+        edit.addEventListener("click", () => {
+          openPartModal(row, res, { floorOnly: guestEdit && !editing }).catch((err) =>
+            setStatus(err.message || "Could not open edit", true)
+          );
+        });
         if (isPhone()) badgeRow.appendChild(edit);
         else top.appendChild(edit);
       }
@@ -1555,6 +1836,7 @@ window.MachineDprPage = (() => {
 
       const auxMetrics = document.createElement("div");
       auxMetrics.className = "mdpr-detail-grid";
+      const statusLabel = formatMachineStatus(row.machineStatus) || formatAny(row.machineStatus);
       auxMetrics.innerHTML = `
         <div class="mdpr-detail-card">
           <span class="mdpr-detail-label">RM Code</span>
@@ -1567,6 +1849,10 @@ window.MachineDprPage = (() => {
         <div class="mdpr-detail-card" data-tool-slot="1">
           <span class="mdpr-detail-label">Tool No</span>
           <span class="mdpr-detail-value mdpr-detail-value--text">${escapeHtml(formatAny(row.toolNo))}</span>
+        </div>
+        <div class="mdpr-detail-card">
+          <span class="mdpr-detail-label">Machine status</span>
+          <span class="mdpr-detail-value mdpr-detail-value--text">${escapeHtml(statusLabel)}</span>
         </div>
       `;
       auxMetrics.querySelectorAll(".mdpr-detail-card").forEach((tile) => {
@@ -1664,7 +1950,10 @@ window.MachineDprPage = (() => {
         }
       }
       if (res.currentReviewDate) liveReviewDate = String(res.currentReviewDate);
-      if (canBin() && (window.DPR_EDIT_ALLOWED ? String(dateVal) >= earliestEditableDate() : canStartBin(res))) {
+      if (
+        (canBin() && (window.DPR_EDIT_ALLOWED ? String(dateVal) >= earliestEditableDate() : canStartBin(res))) ||
+        canGuestFloorEdit(res)
+      ) {
         try {
           await ensureEditLists();
         } catch (listErr) {
@@ -1724,8 +2013,300 @@ window.MachineDprPage = (() => {
     pollTimer = window.setInterval(loop, POLL_MS);
   }
 
+  function openScannedQr(raw) {
+    const parsed = window.ShopFloorScan?.parse(raw);
+    if (!parsed) {
+      setStatus("That QR is not a machine or bin card. Try again.", true);
+      return;
+    }
+    if (parsed.kind === "machine") {
+      if (String(parsed.token) === String(token)) {
+        setStatus("Already on this machine.");
+        return;
+      }
+      window.location.assign(`/machine/${encodeURIComponent(parsed.token)}`);
+      return;
+    }
+    window.location.assign(`/weighing?card=${encodeURIComponent(parsed.token)}`);
+  }
+
+  function wireMdprScan() {
+    const form = document.getElementById("mdpr-scan");
+    const queryEl = document.getElementById("mdpr-query");
+    const camBtn = document.getElementById("mdpr-cam");
+    const camClose = document.getElementById("mdpr-cam-close");
+    const photoEl = document.getElementById("mdpr-photo");
+    const camPanel = document.getElementById("mdpr-cam-panel");
+    const readerEl = document.getElementById("mdpr-reader");
+    if (!form || !queryEl || !camPanel || !readerEl) return;
+
+    let scanner = null;
+    let scanSession = 0;
+    let liveStream = null;
+    let barcodeReader = null;
+
+    function qrScanner() {
+      if (!scanner) {
+        scanner = new window.Html5Qrcode("mdpr-reader", {
+          formatsToSupport: [window.Html5QrcodeSupportedFormats.QR_CODE],
+          useBarCodeDetectorIfSupported: true,
+          verbose: false,
+        });
+      }
+      return scanner;
+    }
+
+    function stopLiveStream() {
+      if (!liveStream) return;
+      liveStream.getTracks().forEach((track) => track.stop());
+      liveStream = null;
+      const video = readerEl.querySelector("video");
+      if (video) {
+        video.srcObject = null;
+        video.remove();
+      }
+    }
+
+    async function stopScan() {
+      scanSession += 1;
+      camPanel.hidden = true;
+      stopLiveStream();
+      if (!scanner) return;
+      try {
+        if (scanner.isScanning) await scanner.stop();
+      } catch (err) {
+        console.warn(err);
+      }
+      try {
+        scanner.clear();
+      } catch (err) {
+        console.warn(err);
+      }
+    }
+
+    function cameraDenied(err) {
+      const text = String((err && (err.name || err.message)) || err || "");
+      return /NotAllowed|Permission/i.test(text);
+    }
+
+    function liveCameraAllowed() {
+      return !!(window.isSecureContext && navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
+    }
+
+    function nativeReader() {
+      if (!("BarcodeDetector" in window)) return null;
+      if (barcodeReader) return barcodeReader;
+      try {
+        barcodeReader = new window.BarcodeDetector({ formats: ["qr_code"] });
+      } catch (_) {
+        return null;
+      }
+      return barcodeReader;
+    }
+
+    async function openCamera(attempts) {
+      let lastError = null;
+      for (const video of attempts) {
+        try {
+          return await navigator.mediaDevices.getUserMedia({ video, audio: false });
+        } catch (err) {
+          lastError = err;
+        }
+      }
+      throw lastError || new Error("No camera");
+    }
+
+    async function startNativeScan(session) {
+      const reader = nativeReader();
+      if (!reader) return false;
+      const video = document.createElement("video");
+      video.muted = true;
+      video.playsInline = true;
+      video.setAttribute("playsinline", "");
+      readerEl.replaceChildren(video);
+      const stream = await openCamera([
+        { facingMode: { ideal: "environment" }, width: { ideal: 1280, max: 1280 }, height: { ideal: 720, max: 720 } },
+        { facingMode: "environment" },
+        { facingMode: "user" },
+      ]);
+      if (session !== scanSession) {
+        stream.getTracks().forEach((track) => track.stop());
+        return true;
+      }
+      liveStream = stream;
+      video.srcObject = stream;
+      await video.play();
+      setStatus("");
+      const loop = async () => {
+        if (session !== scanSession) return;
+        try {
+          if (video.readyState >= 2 && video.videoWidth) {
+            const codes = await reader.detect(video);
+            const raw = codes[0] && codes[0].rawValue;
+            if (raw && session === scanSession) {
+              void stopScan();
+              openScannedQr(raw);
+              return;
+            }
+          }
+        } catch (err) {
+          if (session !== scanSession) return;
+          console.warn(err);
+          stopLiveStream();
+          startLibraryScan(session);
+          return;
+        }
+        if (session === scanSession) setTimeout(loop, 100);
+      };
+      loop();
+      return true;
+    }
+
+    async function startLibraryScan(session) {
+      if (session !== scanSession) return;
+      if (!window.Html5Qrcode) {
+        camPanel.hidden = true;
+        setStatus("The QR reader did not load. Refresh the page and try Scan again.", true);
+        return;
+      }
+      const scanConfig = (facingMode, capSize) => ({
+        fps: 12,
+        disableFlip: true,
+        qrbox: (width, height) => {
+          const edge = Math.max(160, Math.floor(Math.min(width, height) * 0.7));
+          return { width: edge, height: edge };
+        },
+        videoConstraints: capSize
+          ? { facingMode, width: { ideal: 1280, max: 1280 }, height: { ideal: 720, max: 720 } }
+          : { facingMode },
+      });
+      const onHit = (text) => {
+        if (!text || session !== scanSession) return;
+        void stopScan();
+        openScannedQr(text);
+      };
+      const cameras = [scanConfig("environment", true), scanConfig("environment", false), scanConfig("user", false)];
+      let lastError = null;
+      for (const config of cameras) {
+        if (session !== scanSession) return;
+        try {
+          await qrScanner().start(config.videoConstraints, config, onHit, () => {});
+          if (session !== scanSession) {
+            await stopScan();
+            return;
+          }
+          setStatus("");
+          return;
+        } catch (err) {
+          lastError = err;
+          try {
+            if (scanner && scanner.isScanning) await scanner.stop();
+          } catch (stopErr) {
+            console.warn(stopErr);
+          }
+        }
+      }
+      if (session !== scanSession) return;
+      camPanel.hidden = true;
+      setStatus(
+        cameraDenied(lastError)
+          ? "Camera access was blocked. Allow it in the browser prompt, or paste the tag code."
+          : "No camera was found. Paste the tag code.",
+        true
+      );
+    }
+
+    async function startScan() {
+      if (!liveCameraAllowed()) {
+        photoEl?.click();
+        return;
+      }
+      await stopScan();
+      const session = scanSession;
+      setStatus("Allow camera access to scan the tag.");
+      camPanel.hidden = false;
+      if (nativeReader()) {
+        try {
+          if (await startNativeScan(session)) return;
+        } catch (err) {
+          if (session !== scanSession) return;
+          stopLiveStream();
+          if (cameraDenied(err)) {
+            camPanel.hidden = true;
+            setStatus("Camera access was blocked. Allow it in the browser prompt, or paste the tag code.", true);
+            return;
+          }
+        }
+      }
+      await startLibraryScan(session);
+    }
+
+    async function scanPhoto(file) {
+      if (!file) return;
+      setStatus("Reading the photo…");
+      await stopScan();
+      if (!window.Html5Qrcode) {
+        setStatus("The QR reader did not load. Refresh the page and try again.", true);
+        return;
+      }
+      const fileScanner = new window.Html5Qrcode("mdpr-reader", {
+        formatsToSupport: [window.Html5QrcodeSupportedFormats.QR_CODE],
+        verbose: false,
+      });
+      try {
+        const text = await fileScanner.scanFile(file, true);
+        try {
+          fileScanner.clear();
+        } catch (err) {
+          console.warn(err);
+        }
+        if (!text) {
+          setStatus("No QR in that photo. Move closer so the code is in the picture, then try again.", true);
+          return;
+        }
+        setStatus("");
+        openScannedQr(text);
+      } catch (err) {
+        try {
+          fileScanner.clear();
+        } catch (clearErr) {
+          console.warn(clearErr);
+        }
+        setStatus(err.message || "Could not read that photo.", true);
+      }
+    }
+
+    form.addEventListener("submit", (ev) => {
+      ev.preventDefault();
+      const raw = queryEl.value.trim();
+      if (!raw) {
+        phoneShake(queryEl);
+        setStatus("Scan or paste a tag code", true);
+        return;
+      }
+      if (!window.ShopFloorScan?.looksLike(raw)) {
+        phoneShake(queryEl);
+        setStatus("Scan or paste a machine or bin QR", true);
+        return;
+      }
+      openScannedQr(raw);
+    });
+    camBtn?.addEventListener("click", startScan);
+    camClose?.addEventListener("click", stopScan);
+    photoEl?.addEventListener("change", async (ev) => {
+      const file = ev.target.files && ev.target.files[0];
+      try {
+        await scanPhoto(file);
+      } finally {
+        ev.target.value = "";
+      }
+    });
+  }
+
   document.addEventListener("DOMContentLoaded", () => {
     if (!token) return;
+    rememberMachinePath(token);
+    wireMdprScan();
     const dateInp = document.getElementById("mdpr-date");
     if (dateInp) {
       dateInp.removeAttribute("max");

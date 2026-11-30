@@ -37,6 +37,8 @@
     </div>
   </div>
 
+  <!-- Phone: one scroll column for summary + lines (matches native DPR mock). -->
+  <div id="dprPhoneScroll" class="m-dpr-phone-scroll">
   <!-- ── Compact summary: KPIs + resources/bottlenecks (table-first density) ── -->
   <div class="ti-dpr-summary">
     <div class="ti-dpr-kpi-grid">
@@ -65,6 +67,7 @@
           <div id="dpr-kpi-daily-bar" class="m-dpr-today-bar__fill"></div>
         </div>
       </article>
+      <!-- Sibling of Today (not nested) so desktop display:contents fills the 3-col KPI strip. -->
       <div id="dprMoreMetrics" class="ti-dpr-more-metrics">
         <div class="m-dpr-more-panel">
           <div id="dpr-shift-breakdown-phone" class="ti-dpr-shift-breakdown m-phone-only" aria-label="Production by shift"></div>
@@ -101,50 +104,50 @@
               <div class="ti-dpr-kpi-stat"><span class="ti-dpr-kpi-label">Produced</span><span class="ti-dpr-kpi-value" id="dpr-board-last-produced">—</span></div>
             </div>
           </article>
+          <div class="ti-dpr-board-row">
+            <article class="ti-card ti-dpr-board-card ti-dpr-board-card--compact">
+              <h3 class="ti-dpr-kpi-title" title="Production Resources">Floor</h3>
+              <div class="m-dpr-res-grid">
+                <div class="m-dpr-res" title="Operators (Planned / Actual)">
+                  <span class="m-dpr-res__label">Operators</span>
+                  <span id="dpr-operators-read" class="m-dpr-res__value">—</span>
+                  <div id="dpr-operators-edit" class="m-dpr-res__edit" style="display:none">
+                    <label class="m-dpr-res__field">
+                      <span>Plan</span>
+                      <input id="dpr-op-planned-input" class="ti-input ti-dpr-mini-input" type="number" inputmode="numeric" step="1" min="0" aria-label="Operators planned" />
+                    </label>
+                    <label class="m-dpr-res__field">
+                      <span>Actual</span>
+                      <input id="dpr-op-actual-input" class="ti-input ti-dpr-mini-input" type="number" inputmode="numeric" step="1" min="0" aria-label="Operators actual" />
+                    </label>
+                  </div>
+                </div>
+                <div class="m-dpr-res" title="Machines (Planned / Total)">
+                  <span class="m-dpr-res__label">Machines</span>
+                  <span id="dpr-machines-read" class="m-dpr-res__value">—</span>
+                </div>
+                <div class="m-dpr-res" title="Parts (distinct with plan)">
+                  <span class="m-dpr-res__label">Parts</span>
+                  <span id="dpr-parts-read" class="m-dpr-res__value">—</span>
+                </div>
+                <div class="m-dpr-res" title="Tools Breakdown">
+                  <span class="m-dpr-res__label">Tool downs</span>
+                  <span id="dpr-tools-breakdown-read" class="m-dpr-res__value">—</span>
+                </div>
+              </div>
+            </article>
+            <article class="ti-card ti-dpr-board-card ti-dpr-board-card--wide">
+              <h3 class="ti-dpr-kpi-title" title="Key Bottlenecks & Pending Issues">Bottlenecks</h3>
+              <div id="dpr-board-bottleneck-read-wrap" class="ti-dpr-bottleneck-read-wrap">
+                <div id="dpr-bottleneck-grid" class="ti-dpr-bottleneck-grid" aria-label="Bottleneck list"></div>
+              </div>
+              <textarea id="dpr-board-bottleneck-input" class="ti-input ti-dpr-bottleneck-input" style="display:none" rows="2" placeholder="One issue per line"></textarea>
+            </article>
+          </div>
         </div>
       </div>
     </div>
 
-    <div class="ti-dpr-board-row">
-      <article class="ti-card ti-dpr-board-card ti-dpr-board-card--compact">
-        <h3 class="ti-dpr-kpi-title" title="Production Resources">Floor</h3>
-        <div class="m-dpr-res-grid">
-          <div class="m-dpr-res" title="Operators (Planned / Actual)">
-            <span class="m-dpr-res__label">Operators</span>
-            <span id="dpr-operators-read" class="m-dpr-res__value">—</span>
-            <div id="dpr-operators-edit" class="m-dpr-res__edit" style="display:none">
-              <label class="m-dpr-res__field">
-                <span>Plan</span>
-                <input id="dpr-op-planned-input" class="ti-input ti-dpr-mini-input" type="number" inputmode="numeric" step="1" min="0" aria-label="Operators planned" />
-              </label>
-              <label class="m-dpr-res__field">
-                <span>Actual</span>
-                <input id="dpr-op-actual-input" class="ti-input ti-dpr-mini-input" type="number" inputmode="numeric" step="1" min="0" aria-label="Operators actual" />
-              </label>
-            </div>
-          </div>
-          <div class="m-dpr-res" title="Machines (Planned / Total)">
-            <span class="m-dpr-res__label">Machines</span>
-            <span id="dpr-machines-read" class="m-dpr-res__value">—</span>
-          </div>
-          <div class="m-dpr-res" title="Parts (distinct with plan)">
-            <span class="m-dpr-res__label">Parts</span>
-            <span id="dpr-parts-read" class="m-dpr-res__value">—</span>
-          </div>
-          <div class="m-dpr-res" title="Tools Breakdown">
-            <span class="m-dpr-res__label">Tool downs</span>
-            <span id="dpr-tools-breakdown-read" class="m-dpr-res__value">—</span>
-          </div>
-        </div>
-      </article>
-      <article class="ti-card ti-dpr-board-card ti-dpr-board-card--wide">
-        <h3 class="ti-dpr-kpi-title" title="Key Bottlenecks & Pending Issues">Bottlenecks</h3>
-        <div id="dpr-board-bottleneck-read-wrap" class="ti-dpr-bottleneck-read-wrap">
-          <div id="dpr-bottleneck-grid" class="ti-dpr-bottleneck-grid" aria-label="Bottleneck list"></div>
-        </div>
-        <textarea id="dpr-board-bottleneck-input" class="ti-input ti-dpr-bottleneck-input" style="display:none" rows="2" placeholder="One issue per line"></textarea>
-      </article>
-    </div>
   </div>
 
   <!-- ── DPR Table — primary focus; fills remaining viewport ── -->
@@ -183,6 +186,7 @@
     </div>
   </div>
   <div id="dprPhoneList" class="m-tool-list" hidden></div>
+  </div>
 </section>
 
 <!-- Phone line editor. Layout matches the native new-line reference; shift and remarks stay because saves use them. -->
@@ -320,6 +324,41 @@
     </div>
     <img id="dpr-qr-modal-img" class="dpr-qr-modal-img" alt="" width="240" height="240" />
     <a id="dpr-qr-modal-link" class="m-sheet-cta" href="#" target="_blank" rel="noopener">Open receiver</a>
+  </div>
+</div>
+
+<!-- Generate machine QR (vivaan only) -->
+<div
+  id="dpr-qr-generate-modal"
+  class="dpr-qr-modal dpr-hidden"
+  role="dialog"
+  aria-modal="true"
+  aria-labelledby="dpr-qr-generate-title"
+>
+  <div class="dpr-qr-modal-backdrop" id="dpr-qr-generate-backdrop"></div>
+  <div class="dpr-qr-modal-card dpr-qr-modal-card--generate">
+    <div class="dpr-qr-modal-head">
+      <h3 id="dpr-qr-generate-title" class="dpr-qr-modal-title">Generate machine QR</h3>
+      <button type="button" id="dpr-qr-generate-close" class="m-sheet-x" aria-label="Close">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+    </div>
+    <p id="dpr-qr-generate-hint" class="dpr-qr-modal-hint dpr-qr-generate-hint">
+      Encoded URL for this machine. Keep <code>/machine/&lt;token&gt;</code> so shop-floor scans open the right page.
+    </p>
+    <label class="dpr-qr-generate-label" for="dpr-qr-generate-url">Scan URL</label>
+    <textarea
+      id="dpr-qr-generate-url"
+      class="dpr-qr-generate-url"
+      rows="3"
+      autocomplete="off"
+      spellcheck="false"
+      wrap="soft"
+    ></textarea>
+    <div class="dpr-qr-generate-actions">
+      <button type="button" class="ti-btn ti-btn-outline" id="dpr-qr-generate-cancel">Cancel</button>
+      <button type="button" class="ti-btn ti-btn-primary" id="dpr-qr-generate-confirm">Generate</button>
+    </div>
   </div>
 </div>
 

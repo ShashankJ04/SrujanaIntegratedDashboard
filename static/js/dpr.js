@@ -56,6 +56,9 @@ window.DprPage = (() => {
   let dprDragCol = null;
   /** machineId -> { machineId, machineLabel, pngUrl, scanUrl } */
   let qrByMachine = new Map();
+  let canGenerateMachineQr =
+    String(window.CURRENT_USER?.login || "").trim().toLowerCase() === "vivaan";
+  let qrGenerateMachineId = "";
   /** Optional client-side sort (like generic report tables). */
   let dprSortBy = null;
   let dprSortDir = "asc";
@@ -1123,8 +1126,9 @@ window.DprPage = (() => {
     pinnedLeft: [],
     widths: {},
     shiftBesideOperatorV3: true,
+    overtimeInlineV2: true,
   };
-  const DPR_MIN_COL_WIDTHS = { shift: 72, overtime: 210 };
+  const DPR_MIN_COL_WIDTHS = { shift: 72, overtime: 196 };
 
   /** @type {{ col: string, startX: number, origW: number } | null} */
   let dprResizeDrag = null;
@@ -1182,6 +1186,14 @@ window.DprPage = (() => {
       }),
     version: (date) => apiFetch(`${BASE}/dpr/version?${qs({ date })}`),
     qrList: () => apiFetch(`${BASE}/dpr/qr-list`),
+    qrPreview: (machineId) =>
+      apiFetch(`${BASE}/dpr/qr-preview?${qs({ machineId })}`),
+    qrCreate: (payload) =>
+      apiFetch(`${BASE}/dpr/qr-create`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload || {}),
+      }),
     breakdownOperators: () => apiFetch(`${BASE}/tool-breakdowns/operators/dpr?otid=1`),
     breakdownList: (params) => apiFetch(`${BASE}/tool-breakdowns?${qs(params || {})}`),
     breakdownCreate: (payload) =>
@@ -1246,10 +1258,116 @@ window.DprPage = (() => {
       (res.items || []).forEach((it) => {
         qrByMachine.set(String(it.machineId), it);
       });
+      if (typeof res.canGenerate === "boolean") {
+        canGenerateMachineQr = res.canGenerate;
+      } else {
+        canGenerateMachineQr =
+          String(window.CURRENT_USER?.login || "").trim().toLowerCase() === "vivaan";
+      }
     } catch (e) {
       console.warn(e);
       qrByMachine = new Map();
     }
+  }
+
+  function closeQrGenerateModal() {
+    const modal = document.getElementById("dpr-qr-generate-modal");
+    if (modal) modal.classList.add("dpr-hidden");
+    qrGenerateMachineId = "";
+  }
+
+  async function openQrGenerateModal(machineId) {
+    const mid = String(machineId || "").trim();
+    if (!mid || !canGenerateMachineQr) return;
+    const modal = document.getElementById("dpr-qr-generate-modal");
+    const title = document.getElementById("dpr-qr-generate-title");
+    const input = document.getElementById("dpr-qr-generate-url");
+    if (!modal || !input) return;
+    try {
+      setStatus("Loading QR preview…");
+      const preview = await Api.qrPreview(mid);
+      qrGenerateMachineId = mid;
+      if (title) {
+        title.textContent = `Generate QR — ${preview.machineLabel || mid}`;
+      }
+      input.value = preview.scanUrl || "";
+      modal.classList.remove("dpr-hidden");
+      input.focus();
+      input.select();
+      setStatus("");
+    } catch (e) {
+      console.error(e);
+      setStatus(e.message || "Could not preview machine QR", true);
+    }
+  }
+
+  async function confirmQrGenerate() {
+    const mid = String(qrGenerateMachineId || "").trim();
+    const input = document.getElementById("dpr-qr-generate-url");
+    const confirmBtn = document.getElementById("dpr-qr-generate-confirm");
+    if (!mid || !input) return;
+    const scanUrl = String(input.value || "").trim();
+    if (!scanUrl) {
+      setStatus("Scan URL is required", true);
+      return;
+    }
+    if (confirmBtn) confirmBtn.disabled = true;
+    try {
+      setStatus("Generating machine QR…");
+      const created = await Api.qrCreate({ machineId: mid, scanUrl });
+      qrByMachine.set(String(created.machineId), {
+        machineId: created.machineId,
+        machineLabel: created.machineLabel,
+        pngUrl: created.pngUrl,
+        scanUrl: created.scanUrl,
+        qrToken: created.qrToken,
+      });
+      closeQrGenerateModal();
+      render();
+      openQrModal(qrByMachine.get(String(created.machineId)));
+      setStatus(`QR created for ${created.machineLabel || created.machineId}.`);
+    } catch (e) {
+      console.error(e);
+      setStatus(e.message || "Could not generate machine QR", true);
+    } finally {
+      if (confirmBtn) confirmBtn.disabled = false;
+    }
+  }
+
+  function fillQrCell(qrCell, machineId) {
+    const mid = String(machineId || "").trim();
+    qrCell.replaceChildren();
+    if (!mid) {
+      qrCell.textContent = "—";
+      return;
+    }
+    const qinfo = qrByMachine.get(mid);
+    if (qinfo) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "ti-btn ti-btn-outline ti-btn-xs dpr-qr-cell-btn";
+      btn.textContent = "Show";
+      btn.title = "Show machine QR code";
+      btn.addEventListener("click", () => openQrModal(qinfo));
+      qrCell.appendChild(btn);
+      return;
+    }
+    if (canGenerateMachineQr) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "ti-btn ti-btn-outline ti-btn-xs dpr-qr-cell-btn";
+      btn.textContent = "Generate";
+      btn.title = "Generate machine QR code";
+      btn.addEventListener("click", () => {
+        openQrGenerateModal(mid).catch((e) => {
+          console.error(e);
+          setStatus(e.message || "Could not open QR generator", true);
+        });
+      });
+      qrCell.appendChild(btn);
+      return;
+    }
+    qrCell.textContent = "—";
   }
 
   function isBackdated(dateValue) {
@@ -2161,14 +2279,29 @@ window.DprPage = (() => {
           dprLayout.widths.shift = DPR_MIN_COL_WIDTHS.shift;
         }
       }
+      let layoutDirty = false;
       // One-shot repairs: Shift drifted to the end after edit→fullscreen layout saves.
       if (!parsed.shiftBesideOperatorV3) {
         dprLayout.order = placeShiftBesideOperator(dprLayout.order);
         dprLayout.shiftBesideOperatorV3 = true;
-        saveDprLayout();
+        layoutDirty = true;
       } else {
         dprLayout.shiftBesideOperatorV3 = true;
       }
+      // Ensure OT column is wide enough for checkbox + times on one row.
+      if (!parsed.overtimeInlineV2) {
+        if (
+          dprLayout.widths.overtime == null ||
+          Number(dprLayout.widths.overtime) < DPR_MIN_COL_WIDTHS.overtime
+        ) {
+          dprLayout.widths.overtime = DPR_MIN_COL_WIDTHS.overtime;
+        }
+        dprLayout.overtimeInlineV2 = true;
+        layoutDirty = true;
+      } else {
+        dprLayout.overtimeInlineV2 = true;
+      }
+      if (layoutDirty) saveDprLayout();
     } catch (_) {
       /* ignore */
     }
@@ -2182,6 +2315,7 @@ window.DprPage = (() => {
       pinnedLeft: [],
       widths: {},
       shiftBesideOperatorV3: true,
+      overtimeInlineV2: true,
     };
     saveDprLayout();
     applyDprColumnLayout(editable);
@@ -2198,6 +2332,7 @@ window.DprPage = (() => {
           pinnedLeft: dprLayout.pinnedLeft,
           widths: dprLayout.widths,
           shiftBesideOperatorV3: !!dprLayout.shiftBesideOperatorV3,
+          overtimeInlineV2: !!dprLayout.overtimeInlineV2,
         })
       );
     } catch (_) {
@@ -3108,10 +3243,12 @@ window.DprPage = (() => {
     el.hidden = false;
     el.classList.remove("dpr-hidden");
     document.body.classList.add("m-sheet-open");
+    window.PhoneUI?.setSheetOpen?.(true);
   }
 
   function closeSheet(el) {
     if (!el) return;
+    window.PhoneUI?.closeAnchoredMenu?.();
     if (window.PhoneUI?.closeSheetEl) {
       PhoneUI.closeSheetEl(el);
       if (dprPollReloadQueued) {
@@ -3123,21 +3260,70 @@ window.DprPage = (() => {
     }
     el.hidden = true;
     el.classList.add("dpr-hidden");
-    if (!document.querySelector(".m-sheet:not([hidden]):not(.dpr-hidden)")) {
+    const anyOpen = !!document.querySelector(
+      ".m-sheet:not([hidden]):not(.dpr-hidden), .ti-modal-overlay.open"
+    );
+    if (!anyOpen) {
       document.body.classList.remove("m-sheet-open");
+      window.PhoneUI?.setSheetOpen?.(false);
     }
   }
 
+  function bindDprLineSelectSheet(sel, title) {
+    if (!sel || sel.dataset.mSheetPick === "1" || !window.PhoneUI?.sheet) return;
+    sel.dataset.mSheetPick = "1";
+    const openPicker = () => {
+      if (sel.disabled) return;
+      const items = [...sel.options].map((o) => ({
+        label: (o.textContent || "").trim() || o.value || "—",
+        selected: o.value === sel.value,
+        onPick: () => {
+          sel.value = o.value;
+          sel.dispatchEvent(new Event("change", { bubbles: true }));
+          sel.dispatchEvent(new Event("input", { bubbles: true }));
+        },
+      }));
+      if (!items.length) return;
+      PhoneUI.sheet(title || "Choose", items);
+    };
+    // Block the native select on press, but open the custom sheet on click.
+    // Opening on pointerdown lets the same tap's click hit the new backdrop and
+    // immediately dismiss the picker (feels like "must click and hold").
+    const blockNative = (e) => {
+      if (e.type === "mousedown" && e.button !== 0) return;
+      e.preventDefault();
+    };
+    sel.addEventListener("pointerdown", blockNative);
+    sel.addEventListener("mousedown", blockNative);
+    sel.addEventListener("click", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      openPicker();
+    });
+    sel.addEventListener("focus", () => {
+      sel.blur();
+    });
+    sel.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " " || e.key === "ArrowDown") {
+        e.preventDefault();
+        openPicker();
+      }
+    });
+  }
+
   function bindSelectSheetPicker(sel, title) {
+    if (!sel) return;
+    if (sel.closest("#dprLineSheet")) {
+      bindDprLineSelectSheet(sel, title);
+      return;
+    }
     if (window.PhoneUI?.bindSelectMenu) {
       PhoneUI.bindSelectMenu(sel, title);
       return;
     }
-    if (!sel || sel.dataset.mSheetPick === "1" || !window.PhoneUI?.sheet) return;
+    if (sel.dataset.mSheetPick === "1" || !window.PhoneUI?.sheet) return;
     sel.dataset.mSheetPick = "1";
-    const openPicker = (e) => {
-      e.preventDefault();
-      e.stopPropagation();
+    const openPicker = () => {
       const items = [...sel.options].map((o) => ({
         label: (o.textContent || "").trim() || o.value || "(blank)",
         selected: o.selected,
@@ -3150,7 +3336,12 @@ window.DprPage = (() => {
       if (!items.length) return;
       PhoneUI.sheet(title || "Choose", items);
     };
-    sel.addEventListener("pointerdown", openPicker);
+    sel.addEventListener("pointerdown", (e) => e.preventDefault());
+    sel.addEventListener("click", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      openPicker();
+    });
   }
 
   function paintDprLineShift(row) {
@@ -3682,6 +3873,10 @@ window.DprPage = (() => {
   function buildDprPhoneCard(row, idx, editable, dateVal) {
     const article = document.createElement("article");
     article.className = "m-tool-row m-dpr-card";
+    const cardFocus = Number(row.plannedQty) > 0;
+    if (cardFocus) article.classList.add("m-dpr-card--focus");
+    const otOn = rowHasOt(row);
+    if (otOn) article.classList.add("m-dpr-card--ot");
     const pct = producedPctNumber(row.plannedQty, row.producedQty);
     const tone = dprPctTone(pct);
     const machineText = row.machineLabel || row.machineId || "New line";
@@ -3715,20 +3910,39 @@ window.DprPage = (() => {
     const sub = document.createElement("div");
     sub.className = "m-tool-row__sub";
     const partLine = partBits.join(" · ");
-    if (partLine) sub.textContent = partLine;
-    else sub.hidden = true;
-    titles.appendChild(sub);
-    const meta = document.createElement("div");
-    meta.className = "m-dpr-meta";
+    if (partLine) {
+      const partSpan = document.createElement("span");
+      partSpan.className = "m-dpr-sub-part";
+      partSpan.textContent = partLine;
+      sub.appendChild(partSpan);
+    }
     if (operatorText) {
+      if (partLine) {
+        const sep = document.createElement("span");
+        sep.className = "m-dpr-sub-sep";
+        sep.setAttribute("aria-hidden", "true");
+        sep.textContent = "|";
+        sub.appendChild(sep);
+      }
       const op = document.createElement("span");
       op.className = "m-dpr-op";
       op.textContent = operatorText;
-      meta.appendChild(op);
+      sub.appendChild(op);
     }
+    if (!sub.childNodes.length) sub.hidden = true;
+    titles.appendChild(sub);
+    const isSetup = !String(row.machineId || "").trim();
+    if (isSetup) {
+      const setupHint = document.createElement("p");
+      setupHint.className = "m-dpr-setup-hint";
+      setupHint.textContent = "Line setup in progress";
+      titles.appendChild(setupHint);
+    }
+    const meta = document.createElement("div");
+    meta.className = "m-dpr-meta";
     if (toolText) {
       const toolChip = document.createElement("span");
-      toolChip.className = "m-dpr-meta__chip";
+      toolChip.className = "m-dpr-meta__chip m-dpr-tool-chip";
       toolChip.textContent = toolText;
       meta.appendChild(toolChip);
     }
@@ -3771,7 +3985,12 @@ window.DprPage = (() => {
       setShiftQtyField(pendingRows[idx], code, field, next);
       if (field === "plannedQty" && plannedInput) plannedInput.value = String(next);
       if (field === "producedQty" && producedInput) producedInput.value = String(next);
-      if (field === "plannedQty" && plannedWrap) plannedWrap.classList.toggle("is-target", next > 0);
+      if (field === "plannedQty" && plannedWrap) {
+        plannedWrap.classList.toggle("is-target", next > 0);
+        const lab = plannedWrap.querySelector(".m-dpr-qty-label");
+        if (lab) lab.textContent = next > 0 ? "Planned target" : "Planned";
+        article.classList.toggle("m-dpr-card--focus", next > 0);
+      }
       refreshMeter();
       updateKpiStrip();
       if (field === "plannedQty") scheduleRefreshDerived(idx);
@@ -3850,14 +4069,20 @@ window.DprPage = (() => {
       });
       metrics.appendChild(stack);
     } else {
+      const code = phoneCodes[0] || "1";
+      const q = getShiftQty(row, code);
       plannedWrap = document.createElement("div");
       plannedWrap.className = "m-dpr-qtycell";
       const producedWrap = document.createElement("div");
       producedWrap.className = "m-dpr-qtycell";
-      plannedWrap.innerHTML = "<span>Planned</span>";
-      producedWrap.innerHTML = "<span>Produced</span>";
-      const code = phoneCodes[0] || "1";
-      const q = getShiftQty(row, code);
+      const plannedLab = document.createElement("span");
+      plannedLab.className = "m-dpr-qty-label";
+      plannedLab.textContent = Number(q.plannedQty) > 0 ? "Planned target" : "Planned";
+      plannedWrap.appendChild(plannedLab);
+      const producedLab = document.createElement("span");
+      producedLab.className = "m-dpr-qty-label";
+      producedLab.textContent = "Produced";
+      producedWrap.appendChild(producedLab);
       if (editable) {
         plannedInput = document.createElement("input");
         plannedInput.type = "number";
@@ -3901,6 +4126,15 @@ window.DprPage = (() => {
     }
     if (qinfo) {
       actions.appendChild(makePhoneAct("m-dpr-act m-dpr-act--qr", "qr", "QR", () => openQrModal(qinfo)));
+    } else if (canGenerateMachineQr && String(row.machineId || "").trim()) {
+      actions.appendChild(
+        makePhoneAct("m-dpr-act m-dpr-act--qr", "qr", "Gen QR", () => {
+          openQrGenerateModal(row.machineId).catch((e) => {
+            console.error(e);
+            setStatus(e.message || "Could not open QR generator", true);
+          });
+        })
+      );
     }
     if (editable && breakdownAccess) {
       actions.appendChild(
@@ -3972,7 +4206,13 @@ window.DprPage = (() => {
       const code = phoneCodes[0] || "1";
       plannedInput.addEventListener("input", () => {
         setShiftQtyField(pendingRows[idx], code, "plannedQty", readNumInput(plannedInput));
-        if (plannedWrap) plannedWrap.classList.toggle("is-target", Number(plannedInput.value) > 0);
+        const pv = Number(plannedInput.value);
+        if (plannedWrap) {
+          plannedWrap.classList.toggle("is-target", pv > 0);
+          const lab = plannedWrap.querySelector(".m-dpr-qty-label");
+          if (lab) lab.textContent = pv > 0 ? "Planned target" : "Planned";
+        }
+        article.classList.toggle("m-dpr-card--focus", pv > 0);
         refreshMeter();
         updateKpiStrip();
         scheduleRefreshDerived(idx);
@@ -4007,6 +4247,18 @@ window.DprPage = (() => {
     article.appendChild(foot);
     article.appendChild(moreWrap);
     if (editable && breakdownAccess) syncBreakdownButton(article, row);
+    if (otOn) {
+      const otMark = document.createElement("span");
+      otMark.className = "m-dpr-ot-corner ti-dpr-ot-badge";
+      otMark.textContent = "OT";
+      const from = formatOtTime12(row.otFrom);
+      const to = formatOtTime12(row.otTo);
+      const tip =
+        from || to ? `Overtime · ${from || "—"} – ${to || "—"}` : "Overtime";
+      otMark.title = tip;
+      otMark.setAttribute("aria-label", tip);
+      article.appendChild(otMark);
+    }
     return article;
   }
 
@@ -4171,19 +4423,7 @@ window.DprPage = (() => {
 
       const qrCell = document.createElement("td");
       qrCell.dataset.colName = "qr";
-      const mid = String(row.machineId || "");
-      const qinfo = qrByMachine.get(mid);
-      if (qinfo) {
-        const btn = document.createElement("button");
-        btn.type = "button";
-        btn.className = "ti-btn ti-btn-outline ti-btn-xs dpr-qr-cell-btn";
-        btn.textContent = "Show";
-        btn.title = "Show machine QR code";
-        btn.addEventListener("click", () => openQrModal(qinfo));
-        qrCell.appendChild(btn);
-      } else {
-        qrCell.textContent = "—";
-      }
+      fillQrCell(qrCell, row.machineId);
 
       const partNoCell = document.createElement("td");
       partNoCell.dataset.colName = "part_no";
@@ -4681,6 +4921,15 @@ window.DprPage = (() => {
 
     document.getElementById("dpr-qr-modal-close")?.addEventListener("click", closeQrModal);
     document.getElementById("dpr-qr-modal-backdrop")?.addEventListener("click", closeQrModal);
+    document.getElementById("dpr-qr-generate-close")?.addEventListener("click", closeQrGenerateModal);
+    document.getElementById("dpr-qr-generate-backdrop")?.addEventListener("click", closeQrGenerateModal);
+    document.getElementById("dpr-qr-generate-cancel")?.addEventListener("click", closeQrGenerateModal);
+    document.getElementById("dpr-qr-generate-confirm")?.addEventListener("click", () => {
+      confirmQrGenerate().catch((e) => {
+        console.error(e);
+        setStatus(e.message || "Could not generate machine QR", true);
+      });
+    });
     document.getElementById("dpr-warning-modal-close")?.addEventListener("click", closeDprWarningModal);
     document.getElementById("dpr-warning-modal-backdrop")?.addEventListener("click", closeDprWarningModal);
     document.getElementById("dpr-warning-modal-ok")?.addEventListener("click", closeDprWarningModal);
@@ -4895,7 +5144,12 @@ window.DprPage = (() => {
           return;
         }
         const qrModal = document.getElementById("dpr-qr-modal");
+        const genModal = document.getElementById("dpr-qr-generate-modal");
         const warnModal = document.getElementById("dpr-warning-modal");
+        if (genModal && !genModal.classList.contains("dpr-hidden")) {
+          closeQrGenerateModal();
+          return;
+        }
         if (qrModal && !qrModal.classList.contains("dpr-hidden")) {
           closeQrModal();
           return;

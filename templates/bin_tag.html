@@ -148,7 +148,7 @@
             <div class="tag-doc">STR-F-03<br />Rev.00 DT 01/01/2022</div>
             <div class="tag-title">SRUJANA ENTERPRISES, Bengaluru<br /><u>IN PROCESS IDENTIFICATION TAG</u></div>
           </td>
-          <td class="qr-cell" rowspan="5">
+          <td class="qr-cell" rowspan="6">
             <img class="qr" src="{{ qr_src }}" alt="QR for this bin" />
           </td>
         </tr>
@@ -173,10 +173,14 @@
           <td class="v">{% if posted and card.weightKg is not none %}{{ '%g'|format(card.weightKg|float) }}{% endif %}</td>
         </tr>
         <tr>
-          <td class="k">Operation<br />Completed</td>
-          <td class="v" colspan="3">
-            <div class="aside">Machine No :<br />{{ card.machineLabel }}</div>
-          </td>
+          <td class="k">Unit</td>
+          <td class="c">:</td>
+          <td class="v">{{ card.unitLabel or "" }}</td>
+        </tr>
+        <tr>
+          <td class="k">Machine No</td>
+          <td class="c">:</td>
+          <td class="v" colspan="2">{{ card.machineLabel }}</td>
         </tr>
         <tr>
           <td class="k">R/M Batch No</td>
@@ -194,12 +198,15 @@
           <td class="v" colspan="2">{{ card.productionDate[8:10] }}-{{ card.productionDate[5:7] }}-{{ card.productionDate[2:4] }}</td>
         </tr>
         <tr>
-          <td class="k">Next Process</td>
-          <td class="v" colspan="3">
+          <td class="k">Operator</td>
+          <td class="c">:</td>
+          <td class="v" colspan="2">{{ card.operatorLabel }}</td>
+        </tr>
+        <tr>
+          <td class="v" colspan="4">
             <div class="aside">
-              {{ card.operatorLabel }}<br />
-              Sign/Operator Name<br />
-              {% if posted %}<span style="font-size: 8px;">Bin {{ copy.index }} / {{ copy.total }}</span>{% endif %}
+              {% if posted %}{{ copy.index }} / {{ copy.total }}{% endif %}<br />
+              Bin
             </div>
           </td>
         </tr>
@@ -209,13 +216,39 @@
     <script>
       (function () {
         var back = document.getElementById("tag-back");
+        function cookiePath(name) {
+          var parts = ("; " + document.cookie).split("; " + name + "=");
+          if (parts.length < 2) return "";
+          return decodeURIComponent(parts.pop().split(";").shift() || "");
+        }
+        function shopFloorFallback() {
+          try {
+            var stored = sessionStorage.getItem("sfMachineDprPath") || "";
+            if (stored && stored.indexOf("/machine/") === 0) return stored;
+          } catch (err) { /* ignore */ }
+          var cookie = cookiePath("sf_machine_path");
+          if (cookie && cookie.indexOf("/machine/") === 0) return cookie;
+          return "/weighing";
+        }
+        function sameOriginShopReferrer() {
+          try {
+            if (!document.referrer) return false;
+            var ref = new URL(document.referrer);
+            if (ref.origin !== window.location.origin) return false;
+            var path = ref.pathname || "";
+            if (path === "/app" || path.indexOf("/app/") === 0) return false;
+            return path.indexOf("/machine/") === 0 || path.indexOf("/weighing") === 0 || path.indexOf("/login") === 0;
+          } catch (err) {
+            return false;
+          }
+        }
         if (back) {
           back.addEventListener("click", function () {
-            if (window.history.length > 1) {
+            if (sameOriginShopReferrer() && window.history.length > 1) {
               window.history.back();
               return;
             }
-            window.location.assign("/app");
+            window.location.assign(shopFloorFallback());
           });
         }
         var mq = window.matchMedia("screen and (max-width: 768px)");

@@ -19,49 +19,6 @@ logger = logging.getLogger(__name__)
 _SCHEDULER_STARTED = False
 
 
-def ensure_inventory_snapshot_tables() -> None:
-    execute(
-        """
-        CREATE TABLE IF NOT EXISTS inventory_monthly_snapshots (
-            snapshot_year INT NOT NULL,
-            snapshot_month INT NOT NULL,
-            captured_at DATETIME NOT NULL,
-            row_count INT NOT NULL DEFAULT 0,
-            PRIMARY KEY (snapshot_year, snapshot_month)
-        )
-        """
-    )
-    execute(
-        """
-        CREATE TABLE IF NOT EXISTS inventory_monthly_snapshot_rows (
-            snapshot_year INT NOT NULL,
-            snapshot_month INT NOT NULL,
-            part_no VARCHAR(128) NOT NULL,
-            row_json JSON NOT NULL,
-            PRIMARY KEY (snapshot_year, snapshot_month, part_no),
-            INDEX idx_inv_snap_period (snapshot_year, snapshot_month)
-        )
-        """
-    )
-    execute(
-        """
-        CREATE TABLE IF NOT EXISTS inventory_report_rows (
-            report_year INT NOT NULL,
-            report_month INT NOT NULL,
-            part_id INT NOT NULL,
-            total_requirement DOUBLE NOT NULL DEFAULT 0,
-            buffer_qty DOUBLE NOT NULL DEFAULT 0,
-            total_stock DOUBLE NOT NULL DEFAULT 0,
-            production_pending DOUBLE NOT NULL DEFAULT 0,
-            produced_qty DOUBLE NOT NULL DEFAULT 0,
-            balance_production_qty DOUBLE NOT NULL DEFAULT 0,
-            PRIMARY KEY (report_year, report_month, part_id),
-            INDEX idx_irr_period (report_year, report_month)
-        )
-        """
-    )
-
-
 def _resolve_part_id_from_row(row: Dict[str, Any]) -> Optional[int]:
     raw = row.get("part_id")
     if raw is not None:
@@ -157,7 +114,6 @@ def capture_current_month_report_rows() -> Dict[str, Any]:
     """Replace inventory_report_rows for the open calendar month with live inventory data."""
     from .models import build_enriched_inventory_rows_for_period
 
-    ensure_inventory_snapshot_tables()
     today = date.today()
     year, month = today.year, today.month
     enriched = build_enriched_inventory_rows_for_period(month, year)
@@ -195,7 +151,6 @@ def snapshot_exists(year: int, month: int) -> bool:
 
 
 def list_snapshot_periods() -> List[Dict[str, Any]]:
-    ensure_inventory_snapshot_tables()
     rows = fetch_all(
         """
         SELECT snapshot_year, snapshot_month, captured_at, row_count
@@ -230,7 +185,6 @@ def _decode_row_json(raw: Any) -> Dict[str, Any]:
 
 
 def load_snapshot_rows(year: int, month: int) -> Optional[List[Dict[str, Any]]]:
-    ensure_inventory_snapshot_tables()
     if not snapshot_exists(year, month):
         return None
     rows = fetch_all(
@@ -249,7 +203,6 @@ def capture_monthly_snapshot(year: int, month: int) -> Dict[str, Any]:
     """Persist the current enriched inventory grid for a calendar month."""
     from .models import build_enriched_inventory_rows_for_period
 
-    ensure_inventory_snapshot_tables()
     enriched = build_enriched_inventory_rows_for_period(month, year)
     captured_at = datetime.now()
 
@@ -421,7 +374,6 @@ def start_inventory_snapshot_scheduler(app: Flask) -> None:
     # Avoid duplicate threads under Flask debug reloader.
     if app.debug and app.config.get("WERKZEUG_RUN_MAIN") != "true":
         return
-    ensure_inventory_snapshot_tables()
     thread = threading.Thread(
         target=_scheduler_loop,
         args=(app,),

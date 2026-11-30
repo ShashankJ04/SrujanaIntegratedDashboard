@@ -1,5 +1,4 @@
--- DPR production shifts.
--- Applied at startup by ensure_dpr_shift_code() / ensure_dpr_bin_cards_table().
+-- DPR production shifts. Run once. Skip statements that already applied.
 -- Legacy rows are 1st shift. Night shift (22:00–06:00) is stored on the shift start date.
 
 ALTER TABLE dpr_daily_review

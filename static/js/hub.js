@@ -260,6 +260,7 @@ const Hub = (() => {
     if (section === 'admin') return Number(window.CURRENT_USER?.userId || 0) === 43;
     if (section === 'production') return ACCESS.has('production');
     if (section === 'dpr') return ACCESS.has('rept');
+    if (section === 'weighing') return !!window.DPR_EDIT_ALLOWED;
     if (section === 'dispatch-calendar') return ACCESS.has('rept');
     if (section === 'production-calendar') return ACCESS.has('rept');
     if (section === 'machine-planning') return ACCESS.has('rept');
@@ -289,6 +290,7 @@ const Hub = (() => {
       if (!section || !navItem) return;
       const allowed = canAccessSection(section);
       navItem.style.display = allowed ? '' : 'none';
+      navItem.hidden = !allowed;
       link.setAttribute('aria-hidden', allowed ? 'false' : 'true');
       if (!allowed) link.classList.remove('active');
     });
@@ -299,6 +301,12 @@ const Hub = (() => {
       link.setAttribute('aria-hidden', allowed ? 'false' : 'true');
       if (!allowed) link.classList.remove('active');
     });
+    const hubScan = document.getElementById('m-hub-scan');
+    if (hubScan) {
+      const showScan = !!window.DPR_EDIT_ALLOWED;
+      hubScan.hidden = !showScan;
+      hubScan.setAttribute('aria-hidden', showScan ? 'false' : 'true');
+    }
   }
 
   window.__hubApplyNav = function () {
@@ -1110,8 +1118,15 @@ const Hub = (() => {
     // Nav click handlers
     utils.$$('.ti-nav-link[data-section]').forEach(link => {
       link.addEventListener('click', e => {
+        const section = link.dataset.section;
+        // Shop-floor routes leave the hub SPA.
+        if (section === 'weighing') {
+          e.preventDefault();
+          window.location.assign(link.getAttribute('href') || '/weighing');
+          return;
+        }
         e.preventDefault();
-        navigate(link.dataset.section);
+        navigate(section);
       });
     });
 

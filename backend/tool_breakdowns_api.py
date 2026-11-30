@@ -16,7 +16,7 @@ from pymysql.err import IntegrityError
 
 from .auth import api_login_required
 from . import rbac
-from .db import execute, fetch_all, fetch_one, get_cursor
+from .db import execute, fetch_all, fetch_one
 from .pm_api import _norm_tool_no
 from . import pm_store
 from .models import _dpr_active_tools_for_part
@@ -25,77 +25,6 @@ tool_breakdowns_bp = Blueprint("tool_breakdowns_bp", __name__, url_prefix="/api/
 
 _BREAKDOWN_EXPORT_DT_FMT = "%d-%m-%Y, %H:%M:%S"
 _BREAKDOWN_MONTH_ABBR = ("", "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
-_OPEN_TOOL_UNIQUE_READY = False
-
-
-def ensure_tool_breakdowns_open_unique() -> None:
-    """Enforce at most one open breakdown per tool_no.
-
-    Adds generated column open_tool_key (= tool_no while completed_at IS NULL)
-    plus UNIQUE(open_tool_key). Safe to call repeatedly.
-    """
-    global _OPEN_TOOL_UNIQUE_READY
-    if _OPEN_TOOL_UNIQUE_READY:
-        return
-    with get_cursor() as cursor:
-        cursor.execute(
-            """
-            SELECT COLUMN_NAME
-            FROM information_schema.COLUMNS
-            WHERE TABLE_SCHEMA = DATABASE()
-              AND TABLE_NAME = 'tool_breakdowns'
-              AND COLUMN_NAME = 'open_tool_key'
-            """
-        )
-        has_col = bool(cursor.fetchone())
-        cursor.execute(
-            """
-            SELECT INDEX_NAME
-            FROM information_schema.STATISTICS
-            WHERE TABLE_SCHEMA = DATABASE()
-              AND TABLE_NAME = 'tool_breakdowns'
-              AND INDEX_NAME = 'uq_tool_breakdowns_open_tool'
-            """
-        )
-        has_idx = bool(cursor.fetchone())
-        if has_col and has_idx:
-            _OPEN_TOOL_UNIQUE_READY = True
-            return
-
-        # Keep lowest id for each open tool; drop the rest so UNIQUE can apply.
-        cursor.execute(
-            """
-            DELETE t1
-            FROM tool_breakdowns t1
-            INNER JOIN tool_breakdowns t2
-              ON t1.tool_no = t2.tool_no
-             AND t1.completed_at IS NULL
-             AND t2.completed_at IS NULL
-             AND t1.id > t2.id
-            """
-        )
-
-        if not has_col:
-            cursor.execute(
-                """
-                ALTER TABLE tool_breakdowns
-                ADD COLUMN open_tool_key VARCHAR(128)
-                  GENERATED ALWAYS AS (
-                    CASE WHEN completed_at IS NULL THEN tool_no ELSE NULL END
-                  ) STORED
-                """
-            )
-        if not has_idx:
-            cursor.execute(
-                """
-                ALTER TABLE tool_breakdowns
-                ADD UNIQUE KEY uq_tool_breakdowns_open_tool (open_tool_key)
-                """
-            )
-    _OPEN_TOOL_UNIQUE_READY = True
-
-
-
 @tool_breakdowns_bp.before_request
 def _auth():
     result = api_login_required()

@@ -972,47 +972,6 @@ def _lot_plant_id_value(row: Optional[Dict[str, Any]]) -> Optional[int]:
     return int(row["plant_id"])
 
 
-_LOT_PLANT_UNIQUE_READY = False
-
-
-def ensure_whitelist_lot_plant_unique() -> None:
-    """Allow the same ERP lot number on Unit 1 and Unit 2 as separate LW lots.
-
-    Replaces UNIQUE(new_lot_no) with UNIQUE(new_lot_no, plant_id).
-    Safe to call repeatedly.
-    """
-    global _LOT_PLANT_UNIQUE_READY
-    if _LOT_PLANT_UNIQUE_READY:
-        return
-    try:
-        with get_cursor() as cursor:
-            cursor.execute(
-                """
-                SELECT INDEX_NAME
-                FROM information_schema.STATISTICS
-                WHERE TABLE_SCHEMA = DATABASE()
-                  AND TABLE_NAME = 'laser_welding_lot'
-                  AND INDEX_NAME IN ('uq_new_lot', 'uq_new_lot_plant')
-                """
-            )
-            names = {str(r.get("INDEX_NAME") or "") for r in (cursor.fetchall() or [])}
-            if "uq_new_lot_plant" in names:
-                _LOT_PLANT_UNIQUE_READY = True
-                return
-            if "uq_new_lot" in names:
-                cursor.execute("ALTER TABLE laser_welding_lot DROP INDEX uq_new_lot")
-            cursor.execute(
-                """
-                ALTER TABLE laser_welding_lot
-                ADD UNIQUE KEY uq_new_lot_plant (new_lot_no, plant_id)
-                """
-            )
-        _LOT_PLANT_UNIQUE_READY = True
-    except Exception as exc:
-        # Don't block the app if DDL is not permitted; insert will surface a clear error.
-        print(f"[lw] whitelist lot unique migration skipped: {exc}")
-
-
 def _get_or_add_part_inspection_lot(
     cursor: Any,
     *,
@@ -1101,9 +1060,8 @@ def _get_or_add_part_inspection_lot(
                 units = ", ".join(f"Unit {p}" for p in sorted(set(owners)))
                 raise ValueError(
                     f"Lot {source_lot_no} is already inspected under {units}. "
-                    "Database still uses a global lot unique key — ask an admin to run: "
-                    "ALTER TABLE laser_welding_lot DROP INDEX uq_new_lot; "
-                    "ALTER TABLE laser_welding_lot ADD UNIQUE KEY uq_new_lot_plant (new_lot_no, plant_id);"
+                    "Database still uses a global lot unique key. "
+                    "Run static/sql/lw_lot_plant_unique_migration.sql once, then retry."
                 ) from exc
             raise ValueError(
                 f"Lot {source_lot_no} already exists in Laser Welding"
@@ -2588,9 +2546,6 @@ def inspect_production(
     if time_taken_minutes <= 0:
         raise ValueError("Time taken is required and must be greater than 0")
     session_ot = _normalize_ot_flag(ot_flag)
-
-    # Allow same ERP lot number on Unit 1 and Unit 2 as separate LW lots.
-    ensure_whitelist_lot_plant_unique()
 
     with get_cursor() as cursor:
         cursor.execute(

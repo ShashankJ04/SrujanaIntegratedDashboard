@@ -3586,12 +3586,18 @@ a.ti-monitor-metric-stack-link:focus-visible {
   min-width: 0;
 }
 
-/* KPI strip */
+/* KPI strip — Today | This month | Yesterday; Floor/Bottlenecks span full width */
 .ti-dpr-kpi-grid {
   display: grid;
   grid-template-columns: 1fr 1.55fr 1fr;
   gap: 6px;
   margin-bottom: 0;
+  align-items: stretch;
+}
+
+.ti-dpr-kpi-grid > .ti-dpr-board-row,
+.ti-dpr-kpi-grid .ti-dpr-board-row {
+  grid-column: 1 / -1;
 }
 
 .ti-dpr-kpi-card {
@@ -4257,12 +4263,26 @@ a.ti-monitor-metric-stack-link:focus-visible {
 .ti-dpr-ot-cell {
   position: relative;
   display: inline-flex;
+  flex-direction: row;
   flex-wrap: nowrap;
   align-items: center;
+  justify-content: flex-start;
   gap: 4px;
   min-width: 0;
   white-space: nowrap;
   line-height: 1;
+}
+
+.ti-dpr-table th[data-col-name="overtime"],
+.ti-dpr-table-wrap .data-table th[data-col-name="overtime"],
+.ti-dpr-table td[data-col-name="overtime"],
+.ti-dpr-table-wrap .data-table td[data-col-name="overtime"] {
+  width: 210px;
+  min-width: 196px;
+  max-width: 240px;
+  white-space: nowrap;
+  vertical-align: middle;
+  overflow: visible;
 }
 
 /* Inline chip — keeps table row height stable */
@@ -4404,13 +4424,6 @@ html[data-theme="dark"] .ti-dpr-ot-required-hint {
   overflow: visible;
 }
 
-.ti-dpr-table td[data-col-name="overtime"],
-.ti-dpr-table-wrap .data-table td[data-col-name="overtime"] {
-  white-space: nowrap;
-  vertical-align: middle;
-  overflow: visible;
-}
-
 .ti-dpr-ot-flag {
   display: inline-flex;
   align-items: center;
@@ -4441,6 +4454,12 @@ html[data-theme="dark"] .ti-dpr-ot-required-hint {
   flex-wrap: nowrap;
   flex: 0 0 auto;
   white-space: nowrap;
+}
+
+.ti-dpr-ot-timing .ti-dpr-ot-time-trigger {
+  height: 26px;
+  padding: 0 6px;
+  font-size: 11px;
 }
 
 .ti-dpr-ot-timing-sheet {
@@ -4924,6 +4943,74 @@ body.dpr-col-resizing {
   color: #7f1d1d;
   background: #fef2f2;
   border-color: #fecaca;
+}
+
+/* Generate QR: wider card + readable full-width URL field */
+.dpr-qr-modal-card--generate {
+  width: min(640px, 100%);
+  text-align: left;
+  padding: 18px 20px 20px;
+}
+
+.dpr-qr-generate-hint {
+  margin: 0 0 14px;
+  text-align: left;
+  color: var(--ti-text-muted, #64748b);
+}
+
+.dpr-qr-generate-hint code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.84em;
+  padding: 0.1em 0.35em;
+  border-radius: 4px;
+  background: var(--ti-bg, rgba(148, 163, 184, 0.16));
+}
+
+.dpr-qr-generate-label {
+  display: block;
+  margin: 0 0 6px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ti-text-muted, #64748b);
+}
+
+.dpr-qr-generate-url {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 4.75rem;
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--ti-glass-border, rgba(148, 163, 184, 0.35));
+  border-radius: 8px;
+  background: var(--ti-bg, #0f172a);
+  color: var(--ti-text, #e2e8f0);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.92rem;
+  line-height: 1.45;
+  resize: vertical;
+  word-break: break-all;
+}
+
+.dpr-qr-generate-url:focus {
+  outline: 2px solid var(--ti-accent, #3b82f6);
+  outline-offset: 1px;
+}
+
+[data-theme="light"] .dpr-qr-generate-url {
+  background: #f8fafc;
+  border-color: #cbd5e1;
+  color: #0f172a;
+}
+
+.dpr-qr-generate-actions {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 10px;
+  margin-top: 16px;
 }
 
 .dpr-col-qr {

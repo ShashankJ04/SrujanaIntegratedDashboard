@@ -196,9 +196,9 @@ def _fetch_eligible_lot_buckets(
             ct.CT_LOT_DC AS lot_no,
             CASE
                 WHEN ct.CT_MOVEMENT = 'I' THEN
-                    COALESCE(NULLIF(om.CM_SUPPLIERID, 0), COALESCE(ct.CT_SUPPID, 0), 0)
+                    COALESCE(NULLIF(om.CM_SUPPLIERID, 0), COALESCE(ct.ct_lot_supplier_id, 0), 0)
                 ELSE
-                    COALESCE(ct.CT_SUPPID, 0)
+                    COALESCE(ct.ct_lot_supplier_id, 0)
             END AS supplier_id,
             COALESCE(SUM(
                 CASE
@@ -223,7 +223,7 @@ def _fetch_eligible_lot_buckets(
               AND o.CT_PLANTID = %s
               AND o.CT_NEXTSTAGE IN ({stage_placeholders})
               AND o.CT_MOVEMENT = 'O'
-              AND COALESCE(o.CT_SUPPID, 0) = 0
+              AND COALESCE(o.ct_lot_supplier_id, 0) = 0
               AND o.CT_LOT_DC IS NOT NULL
               AND TRIM(o.CT_LOT_DC) <> ''
           )
@@ -278,9 +278,9 @@ def _fetch_eligible_lot_buckets_plants(
             ct.CT_PLANTID AS plant_id,
             CASE
                 WHEN ct.CT_MOVEMENT = 'I' THEN
-                    COALESCE(NULLIF(om.CM_SUPPLIERID, 0), COALESCE(ct.CT_SUPPID, 0), 0)
+                    COALESCE(NULLIF(om.CM_SUPPLIERID, 0), COALESCE(ct.ct_lot_supplier_id, 0), 0)
                 ELSE
-                    COALESCE(ct.CT_SUPPID, 0)
+                    COALESCE(ct.ct_lot_supplier_id, 0)
             END AS supplier_id,
             COALESCE(SUM(
                 CASE
@@ -306,7 +306,7 @@ def _fetch_eligible_lot_buckets_plants(
               AND o.CT_LOT_DC = ct.CT_LOT_DC
               AND o.CT_NEXTSTAGE IN ({stage_placeholders})
               AND o.CT_MOVEMENT = 'O'
-              AND COALESCE(o.CT_SUPPID, 0) = 0
+              AND COALESCE(o.ct_lot_supplier_id, 0) = 0
           )
         GROUP BY ct.CT_LOT_DC, ct.CT_PLANTID, supplier_id
         HAVING qty > 0
@@ -345,7 +345,7 @@ def fetch_lot_inventory_for_supplier(
 ) -> List[Dict[str, Any]]:
     """Bifurcated available qty for one supplier (0 = in-house).
 
-    Eligible lots: no untagged O (CT_SUPPID=0). Supplier >0 → that bucket only.
+    Eligible lots: no untagged O (ct_lot_supplier_id=0). Supplier >0 → that bucket only.
     In-house (0): bucket 0 on eligible lots, plus full unsplit qty on ineligible lots.
     """
     sid = _norm_supplier_id(supplier_id)
@@ -627,7 +627,7 @@ def _insert_outward_transaction(
     op_stage: Optional[int] = None,
     next_stage: Optional[int] = None,
     ct_source: Optional[int] = None,
-    ct_suppid: int = 0,
+    ct_lot_supplier_id: int = 0,
 ) -> None:
     """Insert outward comp_transaction row (CT_SOURCE 18 stock transfer or 9 FG segregation)."""
     if qty <= 0:
@@ -637,15 +637,15 @@ def _insert_outward_transaction(
     fg_flag = "Y" if op in LW_FG_STAGE_IDS else "N"
     source = int(ct_source if ct_source is not None else CT_SOURCE_STOCK_TRANSFER)
     uid = _user_id(user_id)
-    supp = _norm_supplier_id(ct_suppid)
+    lot_supp = _norm_supplier_id(ct_lot_supplier_id)
     cursor.execute(
         """
         INSERT INTO comp_transaction (
             CT_PLANTID, CT_COMPID, CT_MOVEMENT, CT_QTY,
             CT_OPSTAGE, CT_NEXTSTAGE, CT_FG, CT_SOURCE,
-            CT_LOT_DC, CT_CDID, CT_PDID, CT_QAID, CT_SUPPID,
+            CT_LOT_DC, CT_CDID, CT_PDID, CT_QAID, CT_SUPPID, ct_lot_supplier_id,
             CT_DATE, CT_LASTUPDATEDBY, CT_LASTUPDATED
-        ) VALUES (%s, %s, 'O', %s, %s, %s, %s, %s, %s, 0, 0, 0, %s, %s, %s, %s)
+        ) VALUES (%s, %s, 'O', %s, %s, %s, %s, %s, %s, 0, 0, 0, 0, %s, %s, %s, %s)
         """,
         (
             plant_id,
@@ -656,7 +656,7 @@ def _insert_outward_transaction(
             fg_flag,
             source,
             lot_no,
-            supp,
+            lot_supp,
             txn_time,
             uid,
             txn_time,
@@ -674,7 +674,7 @@ def _insert_fg_segregation_outward(
     qty: int,
     user_id: Optional[int],
     txn_time: datetime,
-    ct_suppid: int = 0,
+    ct_lot_supplier_id: int = 0,
 ) -> None:
     """FG segregation outward — CT_SOURCE=9, stage → stage, QA qty only."""
     _insert_outward_transaction(
@@ -689,7 +689,7 @@ def _insert_fg_segregation_outward(
         op_stage=stage_id,
         next_stage=stage_id,
         ct_source=CR_SRC_FG_SEGREGATION,
-        ct_suppid=ct_suppid,
+        ct_lot_supplier_id=ct_lot_supplier_id,
     )
 
 
@@ -766,7 +766,7 @@ def reduce_stock(
                 qty=txn_qty,
                 user_id=user_id,
                 txn_time=txn_time,
-                ct_suppid=_norm_supplier_id(
+                ct_lot_supplier_id=_norm_supplier_id(
                     line.get("supplierId")
                     if line.get("supplierId") is not None
                     else line.get("supplier_id")
@@ -809,7 +809,7 @@ def whitelist_reduce_stock(
             op_stage=LW_WHITELIST_REDUCE_OP_STAGE,
             next_stage=stock_stage,
             ct_source=CT_SOURCE_WHITELIST_REDUCE,
-            ct_suppid=_norm_supplier_id(
+            ct_lot_supplier_id=_norm_supplier_id(
                 line.get("supplierId")
                 if line.get("supplierId") is not None
                 else line.get("supplier_id")
@@ -986,7 +986,7 @@ def fg_segregate(
     (source 1, includes QA), so insert a CT-only packing-style inward (I, op 19→6,
     source 18, QA qty) before the QA outward. No comp_stock change on that inward.
 
-    supplier_id stamps CT_SUPPID on the QA outward so supplier bifurcation stays
+    supplier_id stamps ct_lot_supplier_id on the QA outward so supplier bifurcation stays
     eligible (untagged O would force the lot onto the in-house-only path).
     """
     lot_no = str(lot_no or "").strip()
@@ -1022,7 +1022,7 @@ def fg_segregate(
         qty=qty,
         user_id=user_id,
         txn_time=txn_time,
-        ct_suppid=sid,
+        ct_lot_supplier_id=sid,
     )
 
     cursor.execute(

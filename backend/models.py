@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import secrets
 import sys
 import threading
 import time
@@ -2392,6 +2393,146 @@ def write_dpr_machine_qr_png(path: Union[str, Path], scan_url: str, machine_labe
     canvas.save(str(out))
 
 
+def _machine_label_for_id(machine_id: str) -> str:
+    mid = str(machine_id or "").strip()
+    for m in get_dpr_machine_options():
+        if str(m.get("id") or "").strip() == mid:
+            return str(m.get("label") or mid).strip() or mid
+    return mid
+
+
+def repair_dpr_machine_qr_png(
+    machine_id: str,
+    *,
+    row: Optional[Dict[str, Any]] = None,
+    scan_url: Optional[str] = None,
+) -> Optional[Dict[str, str]]:
+    """If token exists but PNG is missing, rewrite PNG (never rotates token)."""
+    from .dpr_qr_util import build_dpr_machine_scan_url
+
+    mid = str(machine_id or "").strip()
+    if not mid:
+        return None
+    row = row if row is not None else fetch_dpr_machine_qr_row(mid)
+    if not row or not row.get("qr_token"):
+        return None
+    token = str(row["qr_token"]).strip()
+    if not token:
+        return None
+    label = _machine_label_for_id(mid)
+    png_fn = os.path.basename(str(row.get("png_filename") or "").strip()) or f"{token}.png"
+    qr_dir = get_dpr_qr_storage_dir()
+    qr_dir.mkdir(parents=True, exist_ok=True)
+    fp = qr_dir / png_fn
+    if fp.is_file():
+        return None
+    url = str(scan_url or "").strip() or build_dpr_machine_scan_url(current_app.config, token)
+    write_dpr_machine_qr_png(fp, url, label)
+    if png_fn != str(row.get("png_filename") or "").strip():
+        execute(
+            "UPDATE dpr_machine_qr SET png_filename = %s WHERE machine_id = %s",
+            (png_fn, mid),
+        )
+    return {
+        "machineId": mid,
+        "machineLabel": label,
+        "qrToken": token,
+        "pngFilename": png_fn,
+        "scanUrl": url,
+    }
+
+
+def preview_dpr_machine_qr(machine_id: str) -> Dict[str, str]:
+    """Suggested scan URL for a machine that does not yet have a QR row."""
+    from .dpr_qr_util import build_dpr_machine_scan_url
+
+    mid = str(machine_id or "").strip()
+    if not mid:
+        raise ValueError("machineId is required")
+    if not any(str(m.get("id") or "").strip() == mid for m in get_dpr_machine_options()):
+        raise ValueError("Unknown machine")
+    existing = fetch_dpr_machine_qr_row(mid)
+    if existing and existing.get("qr_token"):
+        raise ValueError("This machine already has a QR code")
+    token = secrets.token_urlsafe(16)
+    label = _machine_label_for_id(mid)
+    scan_url = build_dpr_machine_scan_url(current_app.config, token)
+    return {
+        "machineId": mid,
+        "machineLabel": label,
+        "qrToken": token,
+        "scanUrl": scan_url,
+    }
+
+
+def _token_from_machine_scan_url(scan_url: str) -> str:
+    from urllib.parse import urlparse, unquote
+
+    raw = str(scan_url or "").strip()
+    if not raw:
+        raise ValueError("scanUrl is required")
+    parsed = urlparse(raw)
+    if parsed.scheme not in ("http", "https") or not parsed.netloc:
+        raise ValueError("scanUrl must be an http(s) URL")
+    parts = [unquote(p) for p in parsed.path.split("/") if p]
+    try:
+        idx = parts.index("machine")
+    except ValueError as exc:
+        raise ValueError("scanUrl must include /machine/<token>") from exc
+    if idx + 1 >= len(parts):
+        raise ValueError("scanUrl must include /machine/<token>")
+    token = str(parts[idx + 1] or "").strip()
+    if not token or len(token) > 64:
+        raise ValueError("Invalid machine token in scanUrl")
+    return token
+
+
+def create_dpr_machine_qr(machine_id: str, scan_url: str) -> Dict[str, str]:
+    """Create one machine QR row + PNG. Fails if a row already exists."""
+    mid = str(machine_id or "").strip()
+    if not mid:
+        raise ValueError("machineId is required")
+    if not any(str(m.get("id") or "").strip() == mid for m in get_dpr_machine_options()):
+        raise ValueError("Unknown machine")
+    existing = fetch_dpr_machine_qr_row(mid)
+    if existing and existing.get("qr_token"):
+        raise ValueError("This machine already has a QR code")
+
+    url = str(scan_url or "").strip()
+    token = _token_from_machine_scan_url(url)
+    if fetch_dpr_machine_by_qr_token(token):
+        raise ValueError("That machine token is already in use")
+
+    label = _machine_label_for_id(mid)
+    png_fn = f"{token}.png"
+    qr_dir = get_dpr_qr_storage_dir()
+    qr_dir.mkdir(parents=True, exist_ok=True)
+    fp = qr_dir / png_fn
+    write_dpr_machine_qr_png(fp, url, label)
+    try:
+        execute(
+            """
+            INSERT INTO dpr_machine_qr (machine_id, qr_token, png_filename)
+            VALUES (%s, %s, %s)
+            """,
+            (mid, token, png_fn),
+        )
+    except Exception:
+        if fp.is_file():
+            try:
+                fp.unlink()
+            except OSError:
+                pass
+        raise
+    return {
+        "machineId": mid,
+        "machineLabel": label,
+        "qrToken": token,
+        "pngFilename": png_fn,
+        "scanUrl": url,
+    }
+
+
 def fetch_dpr_machine_qr_row(machine_id: str) -> Optional[Dict[str, Any]]:
     """Lookup `dpr_machine_qr` (machine_id, qr_token, png_filename). Returns None if missing or table absent."""
     mid = str(machine_id or "").strip()
@@ -2412,7 +2553,11 @@ def fetch_dpr_machine_qr_row(machine_id: str) -> Optional[Dict[str, Any]]:
 
 
 def list_dpr_machine_pages() -> List[Dict[str, Any]]:
-    """Machines that have a shop-floor page, for the machine switcher."""
+    """Active presses that have a shop-floor page, for the machine switcher.
+
+    Inactive or unknown ids are omitted. The switcher used to fall back to the
+    raw id, which put machines such as 95 at the top of the list.
+    """
     try:
         rows = fetch_all(
             """
@@ -2428,12 +2573,12 @@ def list_dpr_machine_pages() -> List[Dict[str, Any]]:
     for row in rows or []:
         mid = str(row.get("machine_id") or "").strip()
         tok = str(row.get("qr_token") or "").strip()
-        if not mid or not tok:
+        if not mid or not tok or mid not in labels:
             continue
         pages.append(
             {
                 "machineId": mid,
-                "machineLabel": labels.get(mid, mid),
+                "machineLabel": labels[mid],
                 "qrToken": tok,
             }
         )
@@ -2952,209 +3097,8 @@ def current_shift_context(now: Optional[datetime] = None) -> Dict[str, str]:
     return {"reviewDate": owned.isoformat(), "shiftCode": code}
 
 
-def ensure_dpr_shift_code() -> None:
-    """Add shift_code and unique (date, machine, part, shift). Legacy rows → 1st."""
-    row = fetch_one(
-        """
-        SELECT COUNT(*) AS c
-        FROM information_schema.COLUMNS
-        WHERE TABLE_SCHEMA = DATABASE()
-          AND TABLE_NAME = 'dpr_daily_review'
-          AND COLUMN_NAME = 'shift_code'
-        """
-    )
-    if not row or int(row.get("c") or 0) == 0:
-        execute(
-            "ALTER TABLE dpr_daily_review ADD COLUMN shift_code CHAR(1) NULL AFTER part_no"
-        )
-    execute(
-        "UPDATE dpr_daily_review SET shift_code = '1' WHERE shift_code IS NULL OR shift_code = ''"
-    )
-    execute(
-        "ALTER TABLE dpr_daily_review MODIFY shift_code CHAR(1) NOT NULL DEFAULT '1'"
-    )
-
-    stats = fetch_all(
-        """
-        SELECT INDEX_NAME, NON_UNIQUE, SEQ_IN_INDEX, COLUMN_NAME
-        FROM information_schema.STATISTICS
-        WHERE TABLE_SCHEMA = DATABASE()
-          AND TABLE_NAME = 'dpr_daily_review'
-        """
-    )
-    grouped: Dict[str, Dict[str, Any]] = {}
-    for stat in stats:
-        name = str(stat.get("INDEX_NAME") or "")
-        bucket = grouped.setdefault(
-            name, {"unique": int(stat.get("NON_UNIQUE") or 0) == 0, "cols": []}
-        )
-        bucket["cols"].append((int(stat.get("SEQ_IN_INDEX") or 0), str(stat.get("COLUMN_NAME") or "")))
-
-    target = ["review_date", "machine_id", "part_no", "shift_code"]
-    has_target = False
-    for name, info in grouped.items():
-        cols = [col for _, col in sorted(info["cols"], key=lambda pair: pair[0])]
-        if info["unique"] and cols == target:
-            has_target = True
-        if name == "PRIMARY" or not info["unique"] or "shift_code" in cols:
-            continue
-        if {"review_date", "machine_id", "part_no"}.issubset(set(cols)):
-            execute(f"ALTER TABLE dpr_daily_review DROP INDEX `{name}`")
-    if not has_target:
-        execute(
-            "ALTER TABLE dpr_daily_review "
-            "ADD UNIQUE KEY uq_dpr_date_machine_part_shift "
-            "(review_date, machine_id, part_no, shift_code)"
-        )
-
-
-def ensure_dpr_row_unique_key() -> None:
-    """Unique (date, machine, part, shift, ot_flag) — regular and OT lines may coexist."""
-    execute(
-        "UPDATE dpr_daily_review SET ot_flag = 'N' "
-        "WHERE ot_flag IS NULL OR ot_flag = ''"
-    )
-    stats = fetch_all(
-        """
-        SELECT INDEX_NAME, NON_UNIQUE, SEQ_IN_INDEX, COLUMN_NAME
-        FROM information_schema.STATISTICS
-        WHERE TABLE_SCHEMA = DATABASE()
-          AND TABLE_NAME = 'dpr_daily_review'
-        """
-    )
-    grouped: Dict[str, Dict[str, Any]] = {}
-    for stat in stats:
-        name = str(stat.get("INDEX_NAME") or "")
-        bucket = grouped.setdefault(
-            name, {"unique": int(stat.get("NON_UNIQUE") or 0) == 0, "cols": []}
-        )
-        bucket["cols"].append((int(stat.get("SEQ_IN_INDEX") or 0), str(stat.get("COLUMN_NAME") or "")))
-
-    target = ["review_date", "machine_id", "part_no", "shift_code", "ot_flag"]
-    has_target = False
-    for name, info in grouped.items():
-        cols = [col for _, col in sorted(info["cols"], key=lambda pair: pair[0])]
-        if info["unique"] and cols == target:
-            has_target = True
-        if name == "PRIMARY" or not info["unique"]:
-            continue
-        if cols == ["review_date", "machine_id", "part_no", "shift_code"]:
-            execute(f"ALTER TABLE dpr_daily_review DROP INDEX `{name}`")
-        elif cols == target and name != "uq_dpr_date_machine_part_shift_ot":
-            execute(f"ALTER TABLE dpr_daily_review DROP INDEX `{name}`")
-    if not has_target:
-        execute(
-            "ALTER TABLE dpr_daily_review "
-            "ADD UNIQUE KEY uq_dpr_date_machine_part_shift_ot "
-            "(review_date, machine_id, part_no, shift_code, ot_flag)"
-        )
-
-
-def ensure_dpr_snapshot_shift() -> None:
-    """Add shift_code to dpr_daily_snapshot. Legacy day rows → Gen (G)."""
-    row = fetch_one(
-        """
-        SELECT COUNT(*) AS c
-        FROM information_schema.COLUMNS
-        WHERE TABLE_SCHEMA = DATABASE()
-          AND TABLE_NAME = 'dpr_daily_snapshot'
-          AND COLUMN_NAME = 'shift_code'
-        """
-    )
-    if not row or int(row.get("c") or 0) == 0:
-        execute(
-            "ALTER TABLE dpr_daily_snapshot "
-            "ADD COLUMN shift_code CHAR(1) NULL AFTER review_date"
-        )
-    execute(
-        "UPDATE dpr_daily_snapshot "
-        "SET shift_code = 'G' WHERE shift_code IS NULL OR shift_code = ''"
-    )
-    execute(
-        "ALTER TABLE dpr_daily_snapshot "
-        "MODIFY shift_code CHAR(1) NOT NULL DEFAULT 'G'"
-    )
-
-    stats = fetch_all(
-        """
-        SELECT INDEX_NAME, NON_UNIQUE, SEQ_IN_INDEX, COLUMN_NAME
-        FROM information_schema.STATISTICS
-        WHERE TABLE_SCHEMA = DATABASE()
-          AND TABLE_NAME = 'dpr_daily_snapshot'
-        """
-    )
-    grouped: Dict[str, Dict[str, Any]] = {}
-    for stat in stats:
-        name = str(stat.get("INDEX_NAME") or "")
-        bucket = grouped.setdefault(
-            name, {"unique": int(stat.get("NON_UNIQUE") or 0) == 0, "cols": []}
-        )
-        bucket["cols"].append(
-            (int(stat.get("SEQ_IN_INDEX") or 0), str(stat.get("COLUMN_NAME") or ""))
-        )
-
-    target = ["review_date", "shift_code"]
-    has_target = False
-    for name, info in grouped.items():
-        cols = [col for _, col in sorted(info["cols"], key=lambda pair: pair[0])]
-        if info["unique"] and cols == target:
-            has_target = True
-        if name == "PRIMARY":
-            # Primary on review_date alone must become composite or be replaced.
-            if cols == ["review_date"]:
-                execute(
-                    "ALTER TABLE dpr_daily_snapshot "
-                    "DROP PRIMARY KEY, "
-                    "ADD PRIMARY KEY (review_date, shift_code)"
-                )
-                has_target = True
-            continue
-        if not info["unique"]:
-            continue
-        if cols == ["review_date"]:
-            execute(f"ALTER TABLE dpr_daily_snapshot DROP INDEX `{name}`")
-    if not has_target:
-        execute(
-            "ALTER TABLE dpr_daily_snapshot "
-            "ADD UNIQUE KEY uq_dpr_snapshot_date_shift (review_date, shift_code)"
-        )
-
-
-def ensure_dpr_tool_no_column() -> None:
-    """Add tool_no to dpr_daily_review so selected tool survives reload/save."""
-    row = fetch_one(
-        """
-        SELECT COUNT(*) AS c
-        FROM information_schema.COLUMNS
-        WHERE TABLE_SCHEMA = DATABASE()
-          AND TABLE_NAME = 'dpr_daily_review'
-          AND COLUMN_NAME = 'tool_no'
-        """
-    )
-    if row and int(row.get("c") or 0) > 0:
-        return
-    execute(
-        "ALTER TABLE dpr_daily_review ADD COLUMN tool_no VARCHAR(64) NULL AFTER part_no"
-    )
-
-
-def ensure_dpr_machine_status_lookup() -> None:
-    """Ensure dpr_machine_status exists; rows are managed in DB / SQL, not seeded here."""
-    execute(
-        """
-        CREATE TABLE IF NOT EXISTS dpr_machine_status (
-          status_code INT NOT NULL,
-          status_label VARCHAR(32) NOT NULL,
-          is_active CHAR(1) NOT NULL DEFAULT 'Y',
-          PRIMARY KEY (status_code)
-        )
-        """
-    )
-
-
 def get_dpr_machine_status_options(*, active_only: bool = True) -> List[Dict[str, Any]]:
     """Active (or all) machine status codes from DB for DPR picklists."""
-    ensure_dpr_machine_status_lookup()
     sql = """
         SELECT status_code AS code, status_label AS label, is_active
         FROM dpr_machine_status
@@ -3267,30 +3211,6 @@ def _dpr_format_ot_time(raw: Any) -> Optional[str]:
         except (TypeError, ValueError):
             return s[:5] if len(s) >= 5 else s
     return s
-
-
-def ensure_dpr_machine_status_ot_columns() -> None:
-    """Add machine_status / ot_flag / ot_from / ot_to to dpr_daily_review."""
-    row = fetch_one(
-        """
-        SELECT COUNT(*) AS c
-        FROM information_schema.COLUMNS
-        WHERE TABLE_SCHEMA = DATABASE()
-          AND TABLE_NAME = 'dpr_daily_review'
-          AND COLUMN_NAME = 'machine_status'
-        """
-    )
-    if row and int(row.get("c") or 0) > 0:
-        return
-    execute(
-        """
-        ALTER TABLE dpr_daily_review
-          ADD COLUMN machine_status VARCHAR(32) NULL AFTER remarks,
-          ADD COLUMN ot_flag CHAR(1) NOT NULL DEFAULT 'N' AFTER machine_status,
-          ADD COLUMN ot_from TIME NULL AFTER ot_flag,
-          ADD COLUMN ot_to TIME NULL AFTER ot_from
-        """
-    )
 
 
 def _dpr_resolve_stored_tool_no(part_no: str, stored_tool_no: Optional[str]) -> Optional[str]:
