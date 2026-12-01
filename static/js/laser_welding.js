@@ -199,6 +199,23 @@ window.LaserWeldingPage = (() => {
       throw new Error(msg);
     }
     const blob = await res.blob();
+    if (window.OpsHubAndroid && typeof window.OpsHubAndroid.startSave === "function") {
+      const dataUrl = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || ""));
+        reader.onerror = () => reject(reader.error || new Error("Could not read the file"));
+        reader.readAsDataURL(blob);
+      });
+      const base64 = dataUrl.includes(",") ? dataUrl.split(",")[1] : dataUrl;
+      const name = fileName || "download.xlsx";
+      const size = 48000;
+      window.OpsHubAndroid.startSave(name);
+      for (let i = 0; i < base64.length; i += size) {
+        window.OpsHubAndroid.appendSave(base64.slice(i, i + size));
+      }
+      window.OpsHubAndroid.finishSave();
+      return;
+    }
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;

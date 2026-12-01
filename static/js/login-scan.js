@@ -228,6 +228,15 @@
   }
 
   async function startScan() {
+    if (window.ShopFloorScan && window.ShopFloorScan.hasNativeScanner()) {
+      try {
+        const text = await window.ShopFloorScan.scanNative();
+        if (text) openDestination(text);
+      } catch (err) {
+        setStatus(err.message || "Could not scan.", true);
+      }
+      return;
+    }
     if (!liveCameraAllowed()) {
       photoInput.click();
       return;

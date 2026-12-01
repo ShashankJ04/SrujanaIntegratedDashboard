@@ -122,6 +122,11 @@
         {% else %}
         <a class="btn is-disabled" href="#" aria-disabled="true">CA not generated yet</a>
         {% endif %}
+        {% if apk_available %}
+        <a class="btn" href="{{ url_for('download_apk') }}">Download Operations Hub app</a>
+        {% else %}
+        <a class="btn is-disabled" href="#" aria-disabled="true">App package not on this server</a>
+        {% endif %}
         <a class="link" href="{{ url_for('login') }}">Back to login</a>
       </div>
 
@@ -131,6 +136,17 @@
         <code>python tools/gen_local_ca.py --host &lt;LAN-IP&gt;</code>, then reload this page.
       </p>
       {% endif %}
+
+      <section class="card">
+        <h2>Shop-floor app</h2>
+        <ol>
+          <li>On the phone, open this page over <strong>HTTP</strong> and tap <strong>Download Operations Hub app</strong>.</li>
+          <li>Open the file and allow install from the browser when Android asks.</li>
+          <li>The first screen asks for this server, for example <code>http://{{ request.host }}</code>.</li>
+          <li>To change that address, reopen the app and press and hold the small mark at the top-right. It stays on screen for a few seconds, then hides.</li>
+          <li>Scan stays inside the app, in portrait, on top of the page.</li>
+        </ol>
+      </section>
 
       <section class="card">
         <h2>Android (Chrome)</h2>

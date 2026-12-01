@@ -56,9 +56,34 @@
     return (payload && payload.text) || "";
   }
 
+  function hasNativeScanner() {
+    return !!(global.OpsHubAndroid && typeof global.OpsHubAndroid.scan === "function");
+  }
+
+  function scanNative() {
+    return new Promise((resolve, reject) => {
+      if (!hasNativeScanner()) {
+        reject(new Error("No app camera"));
+        return;
+      }
+      global.__opsHubScanResult = (text) => {
+        global.__opsHubScanResult = null;
+        resolve(text || "");
+      };
+      try {
+        global.OpsHubAndroid.scan();
+      } catch (err) {
+        global.__opsHubScanResult = null;
+        reject(err);
+      }
+    });
+  }
+
   global.ShopFloorScan = {
     parse: parseShopFloorScan,
     looksLike: looksLikeShopFloorScan,
     readPhoto: readPhoto,
+    hasNativeScanner: hasNativeScanner,
+    scanNative: scanNative,
   };
 })(window);

@@ -882,6 +882,10 @@ window.MachineDprPage = (() => {
   }
 
   function printBinTag(bin) {
+    if (window.OpsHubAndroid && typeof window.OpsHubAndroid.printUrl === "function") {
+      window.OpsHubAndroid.printUrl(new URL(binTagUrl(bin), window.location.href).href);
+      return;
+    }
     let frame = document.getElementById("mdpr-print-frame");
     if (!frame) {
       frame = document.createElement("iframe");
@@ -2217,6 +2221,15 @@ window.MachineDprPage = (() => {
     }
 
     async function startScan() {
+      if (window.ShopFloorScan?.hasNativeScanner?.()) {
+        try {
+          const text = await window.ShopFloorScan.scanNative();
+          if (text) openScannedQr(text);
+        } catch (err) {
+          setStatus(err.message || "Could not scan.", true);
+        }
+        return;
+      }
       if (!liveCameraAllowed()) {
         photoEl?.click();
         return;

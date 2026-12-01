@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Operations</string>
+    <string name="server_hint">http://192.168.1.10:8587</string>
+    <string name="server_help">The dashboard address. Use the HTTP port that already opens on this Wi-Fi.</string>
+    <string name="open">Open</string>
+    <string name="save">Save</string>
+    <string name="server">Server</string>
+    <string name="unreachable_title">Cannot reach the server</string>
+    <string name="unreachable_body">This phone cannot open that address. Check that it is on the right Wi-Fi and that the server is running.</string>
+    <string name="try_again">Try again</string>
+    <string name="change_server">Change server</string>
+    <string name="change_server_button">Change server</string>
+    <string name="bad_url">Enter a full address, such as http://192.168.1.10:8587</string>
+    <string name="scan_prompt">Point at a machine or bin QR</string>
+    <string name="scan_status">Scanner active</string>
+    <string name="close_scanner">Close scanner</string>
+    <string name="camera_denied">Camera permission is needed to scan.</string>
+    <string name="update_title">Update Operations</string>
+    <string name="update_message">A newer app is on the server (%1$s). Download it and install?</string>
+    <string name="later">Later</string>
+    <string name="update">Update</string>
+    <string name="downloading">Downloading the update…</string>
+    <string name="update_failed">Could not download the update.</string>
+    <string name="saved_download">Saved %1$s to Downloads</string>
+    <string name="download_failed">Could not save that file.</string>
+    <string name="allow_installs">Allow this app to install updates. After that, come back and the installer will open.</string>
+</resources>

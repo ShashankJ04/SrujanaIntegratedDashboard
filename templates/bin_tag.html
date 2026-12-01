@@ -271,5 +271,10 @@
       window.addEventListener("load", function () { window.print(); });
     </script>
     {% endif %}
+    <script>
+      if (window.OpsHubAndroid && typeof window.OpsHubAndroid.printUrl === "function") {
+        window.print = function () { window.OpsHubAndroid.printUrl(String(location.href)); };
+      }
+    </script>
   </body>
 </html>

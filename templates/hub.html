@@ -322,17 +322,17 @@
     window.CURRENT_PERMISSIONS = {{ effective_permissions|tojson }};
     window.HUB_LAZY_SRC = {
       "production-scheduler": "{{ url_for('static', filename='js/production_scheduler.js', v='plan-phone-14') }}",
-      "laser-welding": "{{ url_for('static', filename='js/laser_welding.js', v='plan-phone-22') }}"
+      "laser-welding": "{{ url_for('static', filename='js/laser_welding.js', v='plan-phone-23') }}"
     };
   </script>
   <script src="{{ url_for('static', filename='js/html5-qrcode.min.js', v='1') }}"></script>
-  <script src="{{ url_for('static', filename='js/shop-floor-scan.js', v='2') }}"></script>
-  <script src="{{ url_for('static', filename='js/hub-scan.js', v='3') }}"></script>
+  <script src="{{ url_for('static', filename='js/shop-floor-scan.js', v='3') }}"></script>
+  <script src="{{ url_for('static', filename='js/hub-scan.js', v='4') }}"></script>
   <script src="{{ url_for('static', filename='js/supergrid.js') }}"></script>
   <script src="{{ url_for('static', filename='js/excel_display.js') }}"></script>
   <script src="{{ url_for('static', filename='js/datagrid.js') }}"></script>
   <script src="{{ url_for('static', filename='js/phone-ui.js', v='phone-ui-24') }}"></script>
-  <script src="{{ url_for('static', filename='js/hub.js', v='plan-phone-36') }}"></script>
+  <script src="{{ url_for('static', filename='js/hub.js', v='plan-phone-37') }}"></script>
   <script src="{{ url_for('static', filename='js/hub-sections.js', v='shell-v1') }}"></script>
   <script src="{{ url_for('static', filename='js/sections/overview.js', v='shell-v3') }}"></script>
   <script src="{{ url_for('static', filename='js/hub_charts.js', v='shell-v6') }}"></script>

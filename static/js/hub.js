@@ -11,6 +11,29 @@ const Hub = (() => {
   let navGen = 0;
   let sectionAbort = null;
 
+  function saveBlobInApp(blob, fileName) {
+    if (!window.OpsHubAndroid || typeof window.OpsHubAndroid.startSave !== "function") {
+      return Promise.resolve(false);
+    }
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const dataUrl = String(reader.result || "");
+        const base64 = dataUrl.includes(",") ? dataUrl.split(",")[1] : dataUrl;
+        const name = fileName || "download.xlsx";
+        const size = 48000;
+        window.OpsHubAndroid.startSave(name);
+        for (let i = 0; i < base64.length; i += size) {
+          window.OpsHubAndroid.appendSave(base64.slice(i, i + size));
+        }
+        window.OpsHubAndroid.finishSave();
+        resolve(true);
+      };
+      reader.onerror = () => reject(reader.error || new Error("Could not read the file"));
+      reader.readAsDataURL(blob);
+    });
+  }
+
   // ── API Client ─────────────────────────────────────────────────────────
   const api = {
     async fetch(path, options = {}) {
@@ -104,6 +127,7 @@ const Hub = (() => {
       }
       if (!res.ok) throw new Error(`Download error: ${res.status}`);
       const blob = await res.blob();
+      if (await saveBlobInApp(blob, fileName)) return;
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url; a.download = fileName || 'download.xlsx';

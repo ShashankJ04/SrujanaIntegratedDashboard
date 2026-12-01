@@ -37,6 +37,36 @@ def _ca_cert_path() -> Optional[str]:
     return None
 
 
+def _apk_path() -> Optional[str]:
+    """Locate the sideload APK for /trust, beside the exe or in the project."""
+    names = ("OperationsHub.apk", os.path.join("android", "app", "build", "outputs", "apk", "debug", "app-debug.apk"))
+    roots: list[str] = []
+    if getattr(sys, "frozen", False):
+        roots.append(os.path.dirname(os.path.abspath(sys.executable)))
+    roots.append(_project_root())
+    for root in roots:
+        for name in names:
+            path = os.path.normpath(os.path.join(root, name))
+            if os.path.isfile(path):
+                return path
+    return None
+
+
+def _apk_version(path: str) -> Optional[tuple[int, str]]:
+    """Read versionCode and versionName written into the APK at build time."""
+    import zipfile
+
+    try:
+        with zipfile.ZipFile(path) as bundle:
+            lines = bundle.read("assets/version.txt").decode("utf-8").strip().splitlines()
+    except (KeyError, OSError, zipfile.BadZipFile, UnicodeError):
+        return None
+    if not lines or not lines[0].isdigit():
+        return None
+    name = lines[1].strip() if len(lines) > 1 and lines[1].strip() else lines[0]
+    return int(lines[0]), name
+
+
 def _https_hint_url() -> str:
     """Best-effort HTTPS origin for trust-page instructions."""
     public = (os.environ.get("PUBLIC_BASE_URL") or "").strip().rstrip("/")
@@ -521,13 +551,38 @@ def create_app() -> Flask:
             max_age=0,
         )
 
+    @app.route("/operations-hub.apk")
+    def download_apk() -> Any:
+        """Public APK download so shop-floor phones can install the shell from /trust."""
+        path = _apk_path()
+        if not path:
+            return "Operations Hub app not found. Place OperationsHub.apk next to the server.", 404
+        return send_file(
+            path,
+            mimetype="application/vnd.android.package-archive",
+            as_attachment=True,
+            download_name="OperationsHub.apk",
+            max_age=0,
+        )
+
+    @app.route("/app-version")
+    def app_version() -> Any:
+        """Version of the APK currently served, so the shell can offer an update."""
+        path = _apk_path()
+        parsed = _apk_version(path) if path else None
+        if not parsed:
+            return jsonify(available=False), 404
+        code, name = parsed
+        return jsonify(available=True, versionCode=code, versionName=name)
+
     @app.route("/trust")
     def trust_ca() -> Any:
-        """HTTP-friendly instructions + download for installing the local CA (Android PWA)."""
+        """HTTP-friendly instructions + downloads for the local CA and the shop-floor app."""
         path = _ca_cert_path()
         return render_template(
             "trust.html",
             ca_available=bool(path),
+            apk_available=bool(_apk_path()),
             https_url=_https_hint_url(),
         )
 
