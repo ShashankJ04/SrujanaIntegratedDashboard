@@ -21,6 +21,11 @@
   }
 
   function destinationFromScan(raw) {
+    if (window.ShopFloorScan && window.ShopFloorScan.parse) {
+      const parsed = window.ShopFloorScan.parse(raw);
+      const path = window.ShopFloorScan.destinationFor(parsed);
+      if (path) return `${window.location.origin}${path}`;
+    }
     const text = String(raw || "").trim();
     if (!text) return null;
     try {
@@ -34,12 +39,19 @@
       if (bin && bin[1]) {
         return `${window.location.origin}/bin/${decodeURIComponent(bin[1])}`;
       }
+      const dc = path.match(/^\/dc\/(.+?)\/?$/i);
+      if (dc && dc[1]) {
+        return `${window.location.origin}/dc/${decodeURIComponent(dc[1])}`;
+      }
     } catch (err) {
       /* not a URL — try path-only below */
     }
     const pathOnly = text.match(/^\/?(machine|bin)\/([^/?#]+)\/?$/i);
     if (pathOnly) {
       return `${window.location.origin}/${pathOnly[1].toLowerCase()}/${decodeURIComponent(pathOnly[2])}`;
+    }
+    if (/^DC\/\d+\/\d{2}-\d{2}\/\d+$/i.test(text)) {
+      return `${window.location.origin}/dc/${text}`;
     }
     return null;
   }
@@ -48,7 +60,7 @@
     if (navigating) return;
     const dest = destinationFromScan(raw);
     if (!dest) {
-      setStatus("That QR is not a machine or bin card. Try again.", true);
+      setStatus("That QR is not a machine, bin, or DC. Try again.", true);
       return;
     }
     navigating = true;

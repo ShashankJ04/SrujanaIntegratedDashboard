@@ -80,6 +80,7 @@ def _require_auth():
         or (path.startswith("/api/dpr/machine/") and path.endswith("/bin-cards"))
         or (path.startswith("/api/dpr/machine/") and path.endswith("/rm-batches"))
         or (path.startswith("/api/dpr/bin/") and path.endswith("/qr.png"))
+        or (path.startswith("/api/outward/dc/") and path.endswith("/qr.png"))
         or path.startswith("/api/dpr/version")
         or path == "/api/dpr/options"
     ):
@@ -1375,6 +1376,277 @@ def api_component_stock() -> Any:
     except ValueError as e:
         return jsonify({"message": str(e)}), 400
     return jsonify(payload)
+
+
+# ── Outward DC (shop-floor) ─────────────────────────────────────────
+
+@api_bp.get("/outward/options")
+def api_outward_options() -> Any:
+    from .outward_dc import list_outward_options
+
+    try:
+        return jsonify(list_outward_options())
+    except Exception:
+        current_app.logger.exception("outward options failed")
+        return jsonify({"error": "Could not load outward options"}), 500
+
+
+@api_bp.post("/outward/resolve-lot")
+def api_outward_resolve_lot() -> Any:
+    from .outward_dc import resolve_lot
+
+    payload = request.get_json(silent=True) or {}
+    scan = str(payload.get("scan") or payload.get("lotNo") or "").strip()
+    stage_id = payload.get("stageId")
+    plant_id = payload.get("plantId")
+    try:
+        return jsonify(resolve_lot(scan, stage_id=stage_id, plant_id=plant_id))
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
+    except Exception:
+        current_app.logger.exception("outward resolve-lot failed")
+        return jsonify({"error": "Could not resolve that lot"}), 500
+
+
+@api_bp.get("/outward/stock/stages")
+def api_outward_stock_stages() -> Any:
+    from .outward_dc import list_stock_stages
+
+    plant_id = request.args.get("plantId")
+    try:
+        return jsonify({"stages": list_stock_stages(plant_id)})
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
+    except Exception:
+        current_app.logger.exception("outward stock stages failed")
+        return jsonify({"error": "Could not load stages with stock"}), 500
+
+
+@api_bp.get("/outward/stock/parts")
+def api_outward_stock_parts() -> Any:
+    from .outward_dc import list_stock_parts
+
+    try:
+        return jsonify(
+            {
+                "parts": list_stock_parts(
+                    request.args.get("plantId"),
+                    request.args.get("stageId"),
+                    q=str(request.args.get("q") or ""),
+                )
+            }
+        )
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
+    except Exception:
+        current_app.logger.exception("outward stock parts failed")
+        return jsonify({"error": "Could not load parts with stock"}), 500
+
+
+@api_bp.get("/outward/stock/lots")
+def api_outward_stock_lots() -> Any:
+    from .outward_dc import list_stock_lots
+
+    try:
+        return jsonify(
+            {
+                "lots": list_stock_lots(
+                    request.args.get("plantId"),
+                    request.args.get("stageId"),
+                    request.args.get("compId"),
+                )
+            }
+        )
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
+    except Exception:
+        current_app.logger.exception("outward stock lots failed")
+        return jsonify({"error": "Could not load lots with stock"}), 500
+
+
+@api_bp.post("/outward/dc")
+def api_outward_create_dc() -> Any:
+    from .auth import get_current_user
+    from .outward_dc import create_outward_dc
+
+    payload = request.get_json(silent=True) or {}
+    user = getattr(g, "current_user", None) or get_current_user() or {}
+    try:
+        user_id = int(user.get("userId") or 0)
+    except (TypeError, ValueError):
+        user_id = 0
+    try:
+        result = create_outward_dc(
+            plant_id=payload.get("plantId"),
+            supplier_id=payload.get("supplierId"),
+            deliver_plant_id=payload.get("deliverPlantId"),
+            lines=payload.get("lines") or [],
+            user_id=user_id,
+            cm_date=payload.get("date"),
+        )
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
+    except Exception:
+        current_app.logger.exception("outward create DC failed")
+        return jsonify({"error": "Could not create the DC"}), 500
+    return jsonify(result), 201
+
+
+def _outward_user_id() -> int:
+    from .auth import get_current_user
+
+    user = getattr(g, "current_user", None) or get_current_user() or {}
+    try:
+        return int(user.get("userId") or 0)
+    except (TypeError, ValueError):
+        return 0
+
+
+@api_bp.get("/outward/drafts")
+def api_outward_list_drafts() -> Any:
+    from .outward_dc import list_outward_drafts
+
+    date_s = str(request.args.get("date") or "").strip() or None
+    month_scope = str(request.args.get("range") or "").strip().lower() == "month"
+    try:
+        return jsonify(list_outward_drafts(date_s, month_scope=month_scope))
+    except Exception:
+        current_app.logger.exception("outward list drafts failed")
+        return jsonify({"error": "Could not load drafts"}), 500
+
+
+@api_bp.post("/outward/drafts")
+def api_outward_create_draft() -> Any:
+    from .outward_dc import create_outward_draft
+
+    payload = request.get_json(silent=True) or {}
+    try:
+        draft = create_outward_draft(
+            plant_id=payload.get("plantId"),
+            supplier_id=payload.get("supplierId"),
+            deliver_plant_id=payload.get("deliverPlantId"),
+            user_id=_outward_user_id(),
+            dc_date=payload.get("date"),
+            lines=payload.get("lines") or [],
+        )
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
+    except Exception:
+        current_app.logger.exception("outward create draft failed")
+        return jsonify({"error": "Could not create draft"}), 500
+    return jsonify(draft), 201
+
+
+@api_bp.get("/outward/drafts/<int:draft_id>")
+def api_outward_get_draft(draft_id: int) -> Any:
+    from .outward_dc import get_outward_draft
+
+    try:
+        return jsonify(get_outward_draft(draft_id))
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 404
+    except Exception:
+        current_app.logger.exception("outward get draft failed")
+        return jsonify({"error": "Could not load draft"}), 500
+
+
+@api_bp.patch("/outward/drafts/<int:draft_id>")
+def api_outward_patch_draft(draft_id: int) -> Any:
+    from .outward_dc import update_outward_draft
+
+    payload = request.get_json(silent=True) or {}
+    try:
+        draft = update_outward_draft(
+            draft_id,
+            plant_id=payload.get("plantId"),
+            supplier_id=payload.get("supplierId"),
+            deliver_plant_id=payload.get("deliverPlantId"),
+            dc_date=payload.get("date"),
+            lines=payload["lines"] if "lines" in payload else None,
+        )
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
+    except Exception:
+        current_app.logger.exception("outward patch draft failed")
+        return jsonify({"error": "Could not update draft"}), 500
+    return jsonify(draft)
+
+
+@api_bp.delete("/outward/drafts/<int:draft_id>")
+def api_outward_delete_draft(draft_id: int) -> Any:
+    from .outward_dc import delete_outward_draft
+
+    try:
+        delete_outward_draft(draft_id)
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 404
+    except Exception:
+        current_app.logger.exception("outward delete draft failed")
+        return jsonify({"error": "Could not delete draft"}), 500
+    return jsonify({"ok": True})
+
+
+@api_bp.post("/outward/drafts/<int:draft_id>/create")
+def api_outward_create_from_draft(draft_id: int) -> Any:
+    from .outward_dc import create_dc_from_draft
+
+    try:
+        result = create_dc_from_draft(draft_id, user_id=_outward_user_id())
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
+    except Exception:
+        current_app.logger.exception("outward create from draft failed")
+        return jsonify({"error": "Could not create the DC"}), 500
+    return jsonify(result), 201
+
+
+@api_bp.get("/outward/posted")
+def api_outward_list_posted() -> Any:
+    from .outward_dc import list_posted_outward_dcs
+
+    date_s = str(request.args.get("date") or "").strip() or None
+    month_scope = str(request.args.get("range") or "").strip().lower() == "month"
+    try:
+        return jsonify(list_posted_outward_dcs(date_s, month_scope=month_scope))
+    except Exception:
+        current_app.logger.exception("outward list posted failed")
+        return jsonify({"error": "Could not load posted DCs"}), 500
+
+
+@api_bp.get("/outward/dc/<path:report_no>/qr.png")
+def api_outward_dc_qr_png(report_no: str) -> Any:
+    from .outward_dc import build_dc_scan_url, get_dc_report, normalize_dc_report_no
+
+    rn = normalize_dc_report_no(report_no)
+    try:
+        get_dc_report(rn)
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 404
+    try:
+        import qrcode
+    except ImportError:
+        return jsonify({"error": "QR library is not installed"}), 500
+    qr = qrcode.QRCode(error_correction=qrcode.constants.ERROR_CORRECT_M, box_size=8, border=2)
+    qr.add_data(build_dc_scan_url(current_app.config, rn))
+    qr.make(fit=True)
+    img = qr.make_image(fill_color="black", back_color="white")
+    buf = BytesIO()
+    img.save(buf, format="PNG")
+    buf.seek(0)
+    return send_file(buf, mimetype="image/png")
+
+
+@api_bp.get("/outward/dc/<path:report_no>")
+def api_outward_get_dc(report_no: str) -> Any:
+    from .outward_dc import get_dc_report, normalize_dc_report_no
+
+    try:
+        return jsonify(get_dc_report(normalize_dc_report_no(report_no)))
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 404
+    except Exception:
+        current_app.logger.exception("outward get DC failed")
+        return jsonify({"error": "Could not load the DC"}), 500
 
 
 # ── NR DC Stock ─────────────────────────────────────────────────────

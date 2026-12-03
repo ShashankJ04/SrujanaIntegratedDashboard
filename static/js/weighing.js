@@ -96,11 +96,15 @@ window.WeighingPage = (() => {
   function openScannedQr(raw) {
     const parsed = window.ShopFloorScan?.parse(raw);
     if (!parsed) {
-      setStatus("That QR is not a machine or bin card. Try again.", true);
+      setStatus("That QR is not a machine, bin, or DC. Try again.", true);
       return;
     }
     if (parsed.kind === "machine") {
       window.location.assign(`/machine/${encodeURIComponent(parsed.token)}`);
+      return;
+    }
+    if (parsed.kind === "dc") {
+      window.location.assign(`/dc/${parsed.reportNo}`);
       return;
     }
     void openCard(parsed.token);
@@ -232,6 +236,45 @@ window.WeighingPage = (() => {
       </span>`;
     btn.addEventListener("click", () => openCard(card.qrToken));
     return btn;
+  }
+
+  const WEIGH_FILTER_KEY = "sfWeighFilters";
+
+  function saveWeighFilters() {
+    try {
+      sessionStorage.setItem(
+        WEIGH_FILTER_KEY,
+        JSON.stringify({
+          dateFilter: dateEl?.value || dateFilter || todayIso(),
+          pendingRange,
+          listTab,
+        })
+      );
+    } catch (_) {
+      /* private mode */
+    }
+  }
+
+  function restoreWeighFilters() {
+    let saved = null;
+    try {
+      saved = JSON.parse(sessionStorage.getItem(WEIGH_FILTER_KEY) || "null");
+    } catch (_) {
+      saved = null;
+    }
+    if (!saved || typeof saved !== "object") return false;
+    const nextDate = String(saved.dateFilter || "").trim();
+    if (nextDate && dateEl) {
+      dateEl.value = nextDate;
+      dateFilter = nextDate;
+    }
+    if (saved.pendingRange === "day" || saved.pendingRange === "month") {
+      setPendingRange(saved.pendingRange);
+    }
+    if (saved.listTab === "waiting" || saved.listTab === "posted") {
+      setListTab(saved.listTab);
+    }
+    return true;
   }
 
   function tagUrl(card, print) {
@@ -485,6 +528,7 @@ window.WeighingPage = (() => {
       "eye"
     );
     viewTag.addEventListener("click", () => {
+      saveWeighFilters();
       window.location.assign(tagUrl(card));
     });
     const print = iconButton(
@@ -1214,6 +1258,8 @@ window.WeighingPage = (() => {
   dateEl.value = todayIso();
   dateFilter = todayIso();
   setPendingRange("month");
+  restoreWeighFilters();
+  dateFilter = dateEl.value || todayIso();
   dateEl.addEventListener("click", () => {
     if (typeof dateEl.showPicker !== "function") return;
     try {
@@ -1224,6 +1270,7 @@ window.WeighingPage = (() => {
   });
   dateEl.addEventListener("change", async () => {
     dateFilter = dateEl.value;
+    saveWeighFilters();
     try {
       await refreshLists();
     } catch (e) {
@@ -1236,6 +1283,7 @@ window.WeighingPage = (() => {
       const next = btn.getAttribute("data-range") || "month";
       if (next === pendingRange) return;
       setPendingRange(next);
+      saveWeighFilters();
       try {
         await refreshLists();
       } catch (e) {
@@ -1249,99 +1297,17 @@ window.WeighingPage = (() => {
       const next = btn.getAttribute("data-list") || "waiting";
       if (next === listTab) return;
       setListTab(next);
+      saveWeighFilters();
     });
   });
 
-  function readMachinePathCookie() {
-    try {
-      const match = document.cookie.match(/(?:^|;\s*)sf_machine_path=([^;]*)/);
-      return match ? decodeURIComponent(match[1]) : "";
-    } catch (_) {
-      return "";
-    }
-  }
-
-  function normalizeMachinePath(raw) {
-    const path = String(raw || "").trim();
-    if (!path.startsWith("/machine/")) return "";
-    if (path.includes("://") || path.startsWith("//") || path.includes("\\")) return "";
-    const rest = path.slice("/machine/".length);
-    if (!rest || rest.split("/").includes("..")) return "";
-    return path;
-  }
-
-  function rememberMachinePath(path) {
-    const clean = normalizeMachinePath(path);
-    if (!clean) return "";
-    try {
-      sessionStorage.setItem("sfMachineDprPath", clean);
-    } catch (_) {
-      /* private mode */
-    }
-    try {
-      document.cookie =
-        `sf_machine_path=${encodeURIComponent(clean)}; path=/; max-age=${30 * 24 * 60 * 60}; SameSite=Lax`;
-    } catch (_) {
-      /* ignore */
-    }
-    return clean;
-  }
-
-  function resolveMachineDprPath() {
-    const fromServer = normalizeMachinePath(window.SF_MACHINE_DPR_PATH || "");
-    if (fromServer) return rememberMachinePath(fromServer);
-    let fromStorage = "";
-    try {
-      fromStorage = normalizeMachinePath(sessionStorage.getItem("sfMachineDprPath") || "");
-    } catch (_) {
-      fromStorage = "";
-    }
-    if (fromStorage) return rememberMachinePath(fromStorage);
-    return rememberMachinePath(readMachinePathCookie());
-  }
-
-  function wireMachineDprTab() {
-    const tab = document.getElementById("sf-tab-dpr");
-    if (!tab) return Promise.resolve();
-    const applyPath = (path) => {
-      tab.href = path;
-      tab.hidden = false;
-      tab.classList.remove("sf-tab--disabled");
-      tab.removeAttribute("aria-disabled");
-      tab.removeAttribute("title");
-    };
-    const path = resolveMachineDprPath();
-    if (path) {
-      applyPath(path);
-      return Promise.resolve();
-    }
-    return fetch("/api/dpr/machine-pages")
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        const first = data && Array.isArray(data.pages) ? data.pages[0] : null;
-        const tok = first && first.qrToken ? String(first.qrToken) : "";
-        if (!tok) {
-          tab.href = "#";
-          tab.classList.add("sf-tab--disabled");
-          tab.setAttribute("aria-disabled", "true");
-          tab.title = "No machine QR yet";
-          tab.addEventListener("click", (ev) => {
-            if (tab.getAttribute("aria-disabled") === "true") ev.preventDefault();
-          });
-          return;
-        }
-        applyPath(rememberMachinePath(`/machine/${encodeURIComponent(tok)}`));
-      })
-      .catch(() => {
-        tab.href = "#";
-        tab.classList.add("sf-tab--disabled");
-        tab.setAttribute("aria-disabled", "true");
-      });
-  }
-
   async function boot() {
-    wireMachineDprTab();
-    setListTab("waiting");
+    if (window.ShopFloorScan && typeof window.ShopFloorScan.wireMachineDprTab === "function") {
+      void window.ShopFloorScan.wireMachineDprTab();
+    }
+    restoreWeighFilters();
+    dateFilter = dateEl?.value || dateFilter || todayIso();
+    if (!listTab) setListTab("waiting");
     emptyDetail();
     queryEl.focus();
     const params = new URLSearchParams(location.search);
@@ -1349,6 +1315,7 @@ window.WeighingPage = (() => {
     const wantScan = params.get("scan") === "1";
     if (initial) void openCard(initial);
     try {
+      dateFilter = dateEl?.value || dateFilter;
       await refreshLists();
     } catch (e) {
       setStatus(e.message || "Could not load bins", true);
@@ -1362,6 +1329,15 @@ window.WeighingPage = (() => {
       startScan();
     }
   }
+
+  window.addEventListener("pageshow", (ev) => {
+    restoreWeighFilters();
+    dateFilter = dateEl?.value || dateFilter || todayIso();
+    if (ev.persisted) {
+      void refreshLists().catch((e) => setStatus(e.message || "Could not load bins", true));
+    }
+  });
+
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
   else boot();
 

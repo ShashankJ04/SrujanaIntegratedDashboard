@@ -30,15 +30,14 @@ The generated green and pink palette was rejected. It reads as a wellness landin
 | Bad | `#b42318` |
 | Dock | `#1c1914` with `#f6f3ec` icons |
 
-## Three looks to compare
+## Two looks
 
-Tap the pill next to the title on a phone. It cycles and remembers the last choice.
+Tap Day / Floorboard next to the title on a phone. Remembers the last choice.
 
 | Look | Idea | Where it comes from |
 |------|------|---------------------|
-| Floorboard | Warm stone boards, copper, black dock | Shop-floor instrument, current default |
-| Glass | Frosted white boards, system blue, translucent dock | iOS 26 liquid-glass tab bar |
-| Night | Ink canvas, amber figures, black dock | Control-room / night shift |
+| Floorboard | Warm stone boards, copper, black dock | Shop-floor instrument, default |
+| Day | Graphite paper, system blue, white dock | Day shift clipboard |
 
 ```
 canvas

@@ -78,6 +78,9 @@ def decode_qr_text(data: bytes) -> str:
     texts = [str(result.text or "").strip() for result in results]
     texts = [text for text in texts if text]
     for text in texts:
+        if "/dc/" in text or text.upper().startswith("DC/"):
+            return text
+    for text in texts:
         if "/bin/" in text:
             return text
     return texts[0] if texts else ""

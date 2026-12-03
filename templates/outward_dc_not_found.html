@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>DC not found</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <style>
+      body { font-family: system-ui, sans-serif; margin: 2rem; color: #122; }
+      a { color: #0d6ae0; }
+    </style>
+  </head>
+  <body>
+    <h1>DC not found</h1>
+    <p>{{ error or ('No outward DC for ' ~ (report_no or '')) }}</p>
+    <p><a href="/outward">Create outward DC</a> · <a href="/app">Dashboard</a></p>
+  </body>
+</html>

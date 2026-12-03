@@ -1,0 +1,517 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>QR automation — workflow design</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@500;600&family=Fira+Sans:wght@400;500;600&display=swap" rel="stylesheet" />
+<style>
+  :root {
+    --bg: #0c1424;
+    --bg-raise: #141e30;
+    --ink: #e8eef6;
+    --muted: #93a3b8;
+    --line: #2c3d56;
+    --live: #3ddc84;
+    --live-dim: rgba(61, 220, 132, 0.14);
+    --design: #e4b15a;
+    --design-dim: rgba(228, 177, 90, 0.14);
+    --open: #8ea0b8;
+    --open-dim: rgba(142, 160, 184, 0.14);
+    --stop: #f07178;
+    --stop-dim: rgba(240, 113, 120, 0.14);
+    --code: #b7c7dc;
+    --shadow: 0 12px 32px rgba(0, 0, 0, 0.28);
+    --sans: "Fira Sans", "Segoe UI", sans-serif;
+    --mono: "Fira Code", ui-monospace, monospace;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--sans);
+    font-size: 16px;
+    line-height: 1.5;
+  }
+  a { color: inherit; }
+  .wrap {
+    display: grid;
+    grid-template-columns: 220px minmax(0, 1fr);
+    max-width: 1180px;
+    margin: 0 auto;
+  }
+  nav {
+    position: sticky;
+    top: 0;
+    align-self: start;
+    height: 100vh;
+    overflow: auto;
+    padding: 28px 16px 40px 28px;
+    border-right: 1px solid var(--line);
+  }
+  nav p {
+    margin: 0 0 14px;
+    font-family: var(--mono);
+    font-size: 11px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+  nav a {
+    display: block;
+    padding: 6px 0;
+    color: var(--muted);
+    text-decoration: none;
+    font-size: 14px;
+  }
+  nav a:hover { color: var(--ink); }
+  main { padding: 36px 40px 80px; min-width: 0; }
+  header h1 {
+    margin: 0 0 8px;
+    font-size: 34px;
+    line-height: 1.15;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+  }
+  .lede { margin: 0 0 18px; max-width: 68ch; color: var(--muted); font-size: 17px; }
+  .meta { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 28px; }
+  .pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 8px;
+    border-radius: 999px;
+    border: 1px solid var(--line);
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .pill i {
+    width: 7px; height: 7px; border-radius: 50%; background: currentColor;
+  }
+  .live { color: var(--live); background: var(--live-dim); border-color: transparent; }
+  .design { color: var(--design); background: var(--design-dim); border-color: transparent; }
+  .open { color: var(--open); background: var(--open-dim); border-color: transparent; }
+  h2 {
+    margin: 42px 0 10px;
+    font-size: 22px;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+  }
+  h3 { margin: 22px 0 8px; font-size: 16px; font-weight: 600; }
+  p { margin: 0 0 12px; max-width: 74ch; }
+  section { scroll-margin-top: 18px; }
+  .rules {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    margin: 14px 0 8px;
+  }
+  .rule {
+    padding: 12px 14px;
+    background: var(--bg-raise);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+  }
+  .rule strong { display: block; margin-bottom: 4px; font-size: 14px; }
+  .rule span { color: var(--muted); font-size: 14px; }
+  .flow {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    margin: 16px 0 8px;
+  }
+  .step {
+    display: grid;
+    grid-template-columns: 92px minmax(0, 1fr);
+    gap: 12px;
+    align-items: stretch;
+  }
+  .rail {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+  .node {
+    width: 14px; height: 14px; border-radius: 50%;
+    margin-top: 16px;
+    border: 2px solid var(--ink);
+    background: var(--bg);
+    flex: none;
+  }
+  .node.live { background: var(--live); border-color: var(--live); }
+  .node.design { background: var(--design); border-color: var(--design); }
+  .stem { width: 2px; flex: 1; background: var(--line); min-height: 12px; }
+  .card {
+    margin: 8px 0;
+    padding: 12px 14px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--bg-raise);
+  }
+  .card h3 { margin: 0 0 4px; }
+  .card p { margin: 0; color: var(--muted); font-size: 14px; }
+  .split {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    margin: 0 0 8px 104px;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 10px 0 16px;
+    font-size: 14px;
+  }
+  th, td {
+    text-align: left;
+    vertical-align: top;
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--line);
+  }
+  th {
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+  code, .mono {
+    font-family: var(--mono);
+    font-size: 0.86em;
+    color: var(--code);
+  }
+  ul { margin: 6px 0 14px; padding-left: 18px; max-width: 74ch; }
+  li { margin: 4px 0; }
+  .call {
+    margin: 14px 0;
+    padding: 12px 14px;
+    border-left: 3px solid var(--design);
+    background: var(--design-dim);
+    border-radius: 0 10px 10px 0;
+  }
+  .call strong { display: block; margin-bottom: 4px; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .tiny { color: var(--muted); font-size: 13px; }
+  footer { margin-top: 36px; color: var(--muted); font-size: 13px; }
+  @media (max-width: 860px) {
+    .wrap { grid-template-columns: 1fr; }
+    nav {
+      position: sticky; top: 0; height: auto; z-index: 2;
+      padding: 10px 16px;
+      background: rgba(12, 20, 36, 0.94);
+      border-right: 0;
+      border-bottom: 1px solid var(--line);
+      display: flex; gap: 14px; overflow: auto;
+    }
+    nav p { display: none; }
+    nav a { white-space: nowrap; padding: 8px 0; }
+    main { padding: 22px 16px 56px; }
+    .rules, .two, .split { grid-template-columns: 1fr; }
+    .split { margin-left: 0; }
+    header h1 { font-size: 28px; }
+  }
+  @media print {
+    nav { display: none; }
+    .wrap { display: block; max-width: none; }
+    body { background: #fff; color: #111; }
+    .card, .rule { background: #fff; border-color: #ccc; }
+    .lede, .card p, .rule span, th { color: #333; }
+    a { text-decoration: none; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <nav>
+    <p>Contents</p>
+    <a href="#rules">Rules</a>
+    <a href="#journey">Journey</a>
+    <a href="#identity">QR identities</a>
+    <a href="#machine">Machine</a>
+    <a href="#weigh">Weighing and post</a>
+    <a href="#supplier">Supplier</a>
+    <a href="#qa">QA and dispatch</a>
+    <a href="#rework">Rework</a>
+    <a href="#build">Build order</a>
+    <a href="#trace">Lot status and trace</a>
+    <a href="#open">Still open</a>
+    <a href="#later">Later: laser welding</a>
+  </nav>
+  <main>
+    <header>
+      <h1>QR automation of the existing ERP</h1>
+      <p class="lede">This pass follows a child part from the machine to dispatch: weigh and post, send portions to suppliers, book each return, then QA. At QA the entire return either goes to the next stage or to QA disposition. At disposition the entire section either goes to the next stage, back to a supplier as re-work, or to scrap. Laser welding is a separate process and can take only a lot that has reached the next stage or finished goods.</p>
+      <div class="meta">
+        <span class="pill">1 Dec 2026</span>
+        <span class="pill live"><i></i>Live today</span>
+        <span class="pill design"><i></i>Designed, not built</span>
+        <span class="pill open"><i></i>Still open</span>
+      </div>
+    </header>
+
+    <section id="rules">
+      <h2>Rules</h2>
+      <div class="rules">
+        <div class="rule"><strong>The lot is the QR</strong><span>Any lot QR from Add to bin onward opens that lot’s current statuses. Downstream of that lot is trackable, and every link works both ways: lot ↔ DC ↔ return ↔ QA ↔ next stage.</span></div>
+        <div class="rule"><strong>The screen stays</strong><span>Machine DPR and weighing keep their fields and the production entry they already write. The new scans are the supplier challan, QA, and dispatch.</span></div>
+        <div class="rule"><strong>One DC, many lines</strong><span>One outward delivery challan can carry many lots of the same part and different parts. A DC report is printed with that DC number. Inward uses the same report and can receive lots and parts partially.</span></div>
+        <div class="rule"><strong>QA, then disposition</strong><span>At QA the entire return either goes to the next stage or to disposition. At disposition the entire section either goes to the next stage, back to a supplier as re-work, or to scrap. No split at either screen.</span></div>
+      </div>
+    </section>
+
+    <section id="journey">
+      <h2>Journey</h2>
+      <p>This is the child-part journey. Lots leave on a delivery challan that can hold many lots and parts. Inward books against that same DC report, partially if needed. Each received section gets a return QR and goes to QA as a whole. Accept sends that entire section to the next stage. Reject sends it to QA disposition, where the entire section is accepted, sent back as re-work, or scrapped. Laser welding stays off this line and can take only a lot that reached the next stage or finished goods.</p>
+      <div class="flow">
+        <div class="step">
+          <div class="rail"><span class="node live"></span><span class="stem"></span></div>
+          <div class="card"><h3>Machine <span class="pill live">Live</span></h3><p>Scan the QR already on the machine. Add to bin with setup wastage, shop-floor rejection, and scrap. Print the bin tag.</p></div>
+        </div>
+        <div class="step">
+          <div class="rail"><span class="node live"></span><span class="stem"></span></div>
+          <div class="card"><h3>Weighing and post <span class="pill live">Live</span></h3><p>Scan the bin tag. Weigh, confirm the tool and the losses, enter the bin count, post. The ERP lot is <span class="mono">LN / plant / year / number</span>.</p></div>
+        </div>
+        <div class="step">
+          <div class="rail"><span class="node design"></span><span class="stem"></span></div>
+          <div class="card"><h3>Supplier <span class="pill live">Outward live</span></h3><p>Shop-floor outward: scan lots onto one DC (ERP form fields, per-line operation), write <span class="mono">comp_inward*</span>, print the DC report with a scannable QR. Inward against that report is still designed.</p></div>
+        </div>
+        <div class="step">
+          <div class="rail"><span class="node design"></span><span class="stem"></span></div>
+          <div class="card"><h3>QA <span class="pill design">Designed</span></h3><p>The return QR is scanned here first. Accept goes to the next stage. Reject is sent to QA disposition.</p></div>
+        </div>
+        <div class="step">
+          <div class="rail"><span class="node design"></span><span class="stem"></span></div>
+          <div class="card"><h3>QA disposition <span class="pill design">Designed</span></h3><p>Three outcomes. Accept goes to the next stage. Re-work goes back to the supplier. Reject goes to scrap.</p></div>
+        </div>
+        <div class="step">
+          <div class="rail"><span class="node design"></span><span class="stem"></span></div>
+          <div class="card"><h3>Next stage, then finished goods <span class="pill design">Designed</span></h3><p>An accepted lot is scanned into the next stage and on to finished goods, PDIR, and dispatch.</p></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="identity">
+      <h2>QR identities</h2>
+      <p>A new code is printed only when the thing in the bin is no longer the thing the old code named.</p>
+      <table>
+        <thead><tr><th>Code</th><th>Born when</th><th>Stays until</th></tr></thead>
+        <tbody>
+          <tr><td>Machine QR</td><td>Already fixed on machines 1 to 5</td><td>It identifies the machine, not a lot</td></tr>
+          <tr><td>Bin tag</td><td>Add to bin</td><td>Weighing posts it. Then the ERP lot carries the quantity</td></tr>
+          <tr><td><span class="mono">LN / plant / year / n</span></td><td>Post production entry</td><td>The supplier return, which issues a new QR</td></tr>
+          <tr><td>Return QR</td><td>Inward booking of the delivery challan</td><td>QA, finished goods, PDIR, and dispatch</td></tr>
+        </tbody>
+      </table>
+      <p class="tiny">The board writes “(CON)” beside the lot number. That word is not a step in this design. The lot created today is the <span class="mono">LN</span> number above.</p>
+    </section>
+
+    <section id="machine">
+      <h2>Machine <span class="pill live">Live</span></h2>
+      <p>The operator scans the machine. Machine DPR opens for that machine and the current shift. They open the part line that is already on the DPR and choose Add to bin. The scan does not create the part line.</p>
+      <h3>Add to bin</h3>
+      <table>
+        <thead><tr><th>Field</th><th>Rule</th></tr></thead>
+        <tbody>
+          <tr><td>Operator</td><td>Required. An active operator. Preselected from the DPR line when that line already has one.</td></tr>
+          <tr><td>Category</td><td>Regular, or NPD when the part number starts with NPD-.</td></tr>
+          <tr><td>RM batch</td><td>Required. Must be a batch issued for this part. A batch with no material is rejected.</td></tr>
+          <tr><td>SW — setup wastage</td><td>Pieces. Optional at the machine. Carried to weighing.</td></tr>
+          <tr><td>SF — shop-floor rejection</td><td>Pieces, with a rejection reason. The count is the sum of the reasons.</td></tr>
+          <tr><td>Scrap</td><td>Kilograms.</td></tr>
+          <tr><td>Overtime</td><td>Only on an overtime DPR line. From and To are required, and From is earlier than To. The window is entered again on every Add to bin.</td></tr>
+          <tr><td>Produced quantity</td><td>Taken from the DPR line as an estimate. It is not the quantity that gets posted.</td></tr>
+        </tbody>
+      </table>
+      <ul>
+        <li>The card can be started only for the current shift date.</li>
+        <li>Add to bin stops once the posted quantity has already reached the planned quantity on that DPR line.</li>
+        <li>Saving creates a pending bin card and a QR token. The operator prints the tag and drops it in the bin.</li>
+      </ul>
+    </section>
+
+    <section id="weigh">
+      <h2>Weighing and post <span class="pill live">Live</span></h2>
+      <p>Weighing scans the bin tag. The part, machine, operator, shift, and the DPR estimate come from the card. The scale entry is new.</p>
+      <table>
+        <thead><tr><th>Field</th><th>Rule</th></tr></thead>
+        <tbody>
+          <tr><td>Weight of 100 nos</td><td>Sample, in kilograms. Used to suggest the piece count.</td></tr>
+          <tr><td>Weight</td><td>Kilograms of the bin. Required. This is the weight written to the ERP.</td></tr>
+          <tr><td>Weighed qty</td><td>Pieces of good output. Suggested as round(weight × 100 / sample). The operator can type over it. Must be a whole number greater than zero.</td></tr>
+          <tr><td>Tool</td><td>Required. An active tool for the part, and the tool’s raw material must match the batch.</td></tr>
+          <tr><td>RM batch</td><td>Prefilled from Add to bin. Must still be issued, and the ERP quantity must cover good pieces plus SF pieces plus setup-wastage pieces.</td></tr>
+          <tr><td>Losses</td><td>SF reasons, setup wastage in pieces, scrap in kilograms. Kilograms for SF and setup wastage are computed. Values can be changed from what the machine entered.</td></tr>
+          <tr><td>Bins</td><td>Required. At least 1. The field starts empty.</td></tr>
+        </tbody>
+      </table>
+      <h3>What Post writes</h3>
+      <ul>
+        <li>One production entry. Produced quantity is good pieces plus SF pieces plus setup-wastage pieces. Net good pieces stay separate. Weight is the bin weight. Shift, operator, tool, heat, category, and overtime travel with the card.</li>
+        <li>Lot number <span class="mono">LN / plant / fiscal year / next number</span>. The fiscal year is April to March.</li>
+        <li>A QA record offered for the good pieces only, status pending.</li>
+        <li>A rejection record when SF pieces are greater than zero. A scrap record when setup-wastage pieces are greater than zero.</li>
+        <li>The bin card is marked posted. Posting the same card again returns the lot already saved.</li>
+      </ul>
+    </section>
+
+    <section id="supplier">
+      <h2>Supplier <span class="pill live">Outward live</span></h2>
+      <p>On the board this stage is electroplating. The same two scans should later cover every stage the ERP already tracks as “with supplier”: tapping, etching, deburring, and the rest. Electroplating is the first one.</p>
+      <div class="two">
+        <div class="card"><h3>Outward <span class="pill live">Live</span></h3><p>Flask <span class="mono">/outward</span>: scan lots onto one delivery challan (date, supplier, receiving plant; operation per line like ERP). Confirming allocates <span class="mono">DC/plant/FY/n</span>, writes the same tables as ERP, and prints the DC report with a QR that opens <span class="mono">/dc/…</span> from any shop-floor scanner.</p></div>
+        <div class="card"><h3>Inward</h3><p>The same DC report comes back with the material. Open that DC by its number or by scanning the report. Receive line by line: a lot or part can come back in full or only in part. Unreceived quantity stays open on that DC. Each received section gets a new QR, still tied to its source lot. That QR is what QA scans.</p></div>
+      </div>
+      <p>Partial inward is expected. One DC can close over several returns. A receipt above the open quantity on a line is refused.</p>
+    </section>
+
+    <section id="qa">
+      <h2>QA, then QA disposition <span class="pill design">Designed</span></h2>
+      <p>The QR printed at inward is scanned at QA before anything else.</p>
+      <table>
+        <thead><tr><th>Where</th><th>Result</th><th>Where the lot goes</th></tr></thead>
+        <tbody>
+          <tr><td>QA</td><td>Accept</td><td>The entire scanned return goes to the next stage.</td></tr>
+          <tr><td>QA</td><td>Reject</td><td>The entire scanned return goes to QA disposition. Nothing is split here.</td></tr>
+          <tr><td>QA disposition</td><td>Accept</td><td>The entire section goes to the next stage, on the same path as a QA accept.</td></tr>
+          <tr><td>QA disposition</td><td>Re-work</td><td>The entire section goes back to a supplier, chosen again, on a new outward challan.</td></tr>
+          <tr><td>QA disposition</td><td>Reject</td><td>The entire section is scrap.</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section id="rework">
+      <h2>Rework</h2>
+      <p>QA and QA disposition move the entire scanned section. They do not split it. Splits belong earlier: one DC can carry many lots and parts, and inward can receive those lines partially. Each received section then moves as a whole through QA.</p>
+    </section>
+
+    <section id="build">
+      <h2>Build order</h2>
+      <p>The machine and the weighing post are already live. This pass adds the three scans that happen after the lot exists.</p>
+      <table>
+        <thead><tr><th></th><th>Slice</th><th>Done when</th></tr></thead>
+        <tbody>
+          <tr><td>1</td><td>Build an outward DC from scanned lots, generate the DC number, print the DC report</td><td><span class="pill live">Done</span> — <span class="mono">/outward</span>, report QR → <span class="mono">/dc/…</span></td></tr>
+          <tr><td>2</td><td>Open that DC at inward and receive lines partially, printing a return QR per received section</td><td>Unreceived lines stay open on the DC, and QA can scan what came back</td></tr>
+          <tr><td>3</td><td>QA, then QA disposition</td><td>QA accept reaches the next stage. QA reject opens disposition. Disposition accept reaches the next stage, re-work opens a new outward challan, and reject is scrap</td></tr>
+          <tr><td>4</td><td>PDIR, then dispatch, both by scanning the same QR</td><td>A dispatched quantity is the lots that were scanned, matched to the schedule</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section id="trace">
+      <h2>Lot status and two-way trace <span class="pill design">Designed</span></h2>
+      <p>Scanning any lot QR that began at Add to bin opens that lot’s live trail. The screen is not only “do the next step.” It shows where this lot stands and every linked record under it.</p>
+      <table>
+        <thead><tr><th>Direction</th><th>What you can follow</th></tr></thead>
+        <tbody>
+          <tr><td>Forward from the lot</td><td>Pending bin → posted LN → which outward DCs it is on → open and received quantities → return QRs → QA / disposition result → next stage / FG / scrap</td></tr>
+          <tr><td>Back from a later QR</td><td>A return QR, a DC line, or a QA record opens the parent lot, the machine and bin it came from, and the DC report it rode on</td></tr>
+          <tr><td>Across a mixed DC</td><td>From the lot you open every DC that carries it. From a DC report you open every lot and part line on that shipment, with received vs still open</td></tr>
+        </tbody>
+      </table>
+      <p>Statuses are current, not a static stamp. A lot that left only in part shows remaining on hand, quantity in transit per DC, quantity received, quantity at next stage, and any scrap. When the same parent lot rode several DCs or returned in several receipts, each branch stays visible and linked.</p>
+    </section>
+
+    <section id="open">
+      <h2>Still open</h2>
+      <p>These are written on the board and not yet decided. They sit on the supplier and dispatch slices.</p>
+      <ul>
+        <li>The word “olu” beside electroplating.</li>
+        <li>What “(CON)” means next to the lot number, if it is more than the <span class="mono">LN</span> lot created at Post.</li>
+        <li>What the three crosses on the line into electroplating stand for.</li>
+        <li>Whether “1 hr” on the return arrow is a process time we must record, or only a note on the board.</li>
+        <li>Whether every lot goes to a supplier, or only when the part’s route says so.</li>
+        <li>Who the supplier is on the DC: fixed for the stage, or chosen when the DC is opened.</li>
+        <li>At outward: is the quantity always the full open balance of the scanned lot, or can a lot be put on the DC only in part?</li>
+        <li>At inward: either — the DC report QR and typed <span class="mono">CM_ReportNo</span> both open <span class="mono">/dc/…</span> (locked for outward; inward receive still to build).</li>
+        <li>Whether PDIR is a checklist filled against the lot, or a document the scan should generate.</li>
+      </ul>
+    </section>
+
+    <section id="later">
+      <h2>Later: laser welding</h2>
+      <p>A separate process, held out of this pass. A lot enters it only after QA disposition has accepted it into finished goods or the next stage. Lots still on the machine, at the supplier, or rejected do not. It does not continue the supplier or dispatch line above. The notes below stay so the badge design is not lost.</p>
+    <section id="badge">
+      <h2>Laser welding badge <span class="pill design">Designed</span></h2>
+      <p>The laser welding screens, their quantities, and their stock writes stay as they are. The badge is how an operator opens them. Badge, lot, start, and end are not used on the machine, the supplier, or dispatch.</p>
+      <h3>Start</h3>
+      <ol>
+        <li>Scan the badge. That is the operator.</li>
+        <li>Scan the lot QR.</li>
+        <li>A dropdown lists only the tasks that lot can take right now. The operator picks one.</li>
+        <li>If the task is Sub-Assembly, Laser Welding, SA Re-Work, or LW Re-Work, they choose the machine. The other tasks do not ask.</li>
+        <li>Press Start.</li>
+      </ol>
+      <p>Start writes an open activity and a pending row on the matching tab: operator, lot, task, machine when there is one, and the start time. Quantities stay empty, so the floor can see that the job has begun before it is finished.</p>
+      <h3>Finish</h3>
+      <ol>
+        <li>Scan the badge again, with no lot.</li>
+        <li>The latest open activity for that operator opens, on the screen that task already uses.</li>
+        <li>If other activities are still open, they are listed under it. The operator can open one of those instead.</li>
+        <li>They enter the details that screen already asks for. The scanned lot is already on the form. For Sub-Assembly and Laser Welding it is the first component line, and the rest of the BOM is added here, as it is today.</li>
+        <li>Save stamps the end time. Duration is end minus start and fills the hours and minutes. They can correct that time before the save goes through.</li>
+        <li>Save calls the submit that screen uses today. Stock, lots, and QA move exactly as they do now.</li>
+      </ol>
+      <p>Starting another job is a separate lot scan. It does not close the one already running. Each activity keeps its own start and end, so two overlapping jobs each get their own duration.</p>
+      <h3>What is stored</h3>
+      <p>One activity row: operator, lot, task, machine, start, end, and a link to the draft line the screen already creates. The screen remains the place the quantities live.</p>
+    </section>
+
+    <section id="tasks">
+      <h2>Task dropdown</h2>
+      <p>The list is built from the lot that was just scanned. A lot can offer more than one row. A packed lot, or a lot with nothing pending, offers an empty list and Start stays disabled.</p>
+      <table>
+        <thead><tr><th>Pending on the lot</th><th>Task offered</th><th>Screen</th></tr></thead>
+        <tbody>
+          <tr><td>Child lot not yet inspected</td><td>Inspection</td><td>Inspection</td></tr>
+          <tr><td>Okayed child a sub-assembly BOM can consume</td><td>Sub-Assembly</td><td>Sub-Assembly</td></tr>
+          <tr><td>SA lot, inspection pending</td><td>SA Inspection</td><td>SA Inspection</td></tr>
+          <tr><td>SA lot, rework pending</td><td>SA Re-Work</td><td>SA Re-Work</td></tr>
+          <tr><td>Okayed child or SA lot a weld BOM can consume</td><td>Laser Welding</td><td>Laser Welding</td></tr>
+          <tr><td>LW lot, cleaning pending</td><td>LW Cleaning</td><td>LW Cleaning</td></tr>
+          <tr><td>LW lot, inspection pending</td><td>LW Inspection</td><td>LW Inspection</td></tr>
+          <tr><td>LW lot, rework pending</td><td>LW Re-Work</td><td>LW Re-Work</td></tr>
+          <tr><td>Okayed quantity packing can take</td><td>Packing</td><td>Packing</td></tr>
+          <tr><td>QA quantity, and the lot is not a PCK lot</td><td>QA Disposition</td><td>QA</td></tr>
+        </tbody>
+      </table>
+      <p>Trays/Carton and Reports stay desk screens. They are not badge tasks.</p>
+      <h3>Order inside laser welding</h3>
+      <p>This is the order the screens already enforce. The three words on the right of the board — cleaning, laser welding, QA — name this area. They are not a shorter sequence that replaces it.</p>
+      <ul>
+        <li>Inspection of the incoming child lot.</li>
+        <li>Sub-Assembly consumes those lots and creates an <span class="mono">SA</span> lot. SA Inspection splits it. Rework returns to that same SA lot. Okayed quantity can be welded. QA quantity waits on QA Disposition.</li>
+        <li>Laser Welding consumes child lots and okayed SA lots and creates an <span class="mono">LW</span> lot.</li>
+        <li>LW Cleaning, then LW Inspection. Rework from that inspection goes to LW Re-Work and comes back through cleaning.</li>
+        <li>Okayed quantity is packed into a <span class="mono">PCK</span> lot, using the tray and carton. QA quantity goes to QA Disposition.</li>
+      </ul>
+    </section>
+
+    <section id="screens">
+      <h2>Finish screens</h2>
+      <p>The badge fills the operator, the lot, and the duration. Everything else is what the operator types at the end, on the screen that already exists.</p>
+      <table>
+        <thead><tr><th>Screen</th><th>Entered at the end</th></tr></thead>
+        <tbody>
+          <tr><td>Inspection</td><td>Inspected pieces, QA pieces, scrap pieces, remarks when QA or scrap is greater than zero, overtime if it applies. A bought-out part uses the available quantity of that lot. A supplier-fed part uses the supplier’s lots.</td></tr>
+          <tr><td>Sub-Assembly and SA Re-Work</td><td>The remaining child lots, consumed pieces against the BOM, assembly quantity, parent QA and scrap with remarks, overtime. Re-work also names the target SA lot. The machine was chosen at Start.</td></tr>
+          <tr><td>Laser Welding and LW Re-Work</td><td>The remaining child and SA lots, weld quantity, parent QA and scrap with remarks, overtime. Re-work names the target LW lot and sends the quantity back to cleaning. The machine was chosen at Start.</td></tr>
+          <tr><td>SA Inspection, LW Cleaning, LW Inspection</td><td>The quantity cleaned or inspected, the split into good, QA, scrap, and rework, and the remarks those quantities require.</td></tr>
+          <tr><td>Packing</td><td>How much of the okayed quantity is packed, the tray, and the carton. Packing material stock is reduced. A <span class="mono">PCK</span> lot is created.</td></tr>
+          <tr><td>QA Disposition</td><td>The quantity taken from lots that are waiting for QA, and the disposition the screen already records. Packed lots are not offered here.</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    </section>
+
+    <footer>Source: the production whiteboard of 30 Nov 2026, corrected in review, and the live Machine DPR, weighing, and laser welding screens.</footer>
+  </main>
+</div>
+</body>
+</html>

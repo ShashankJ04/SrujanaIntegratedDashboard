@@ -1,8 +1,31 @@
-/** Shared QR parse for login / Machine DPR / Weighing — bin and machine URLs. */
+/** Shared QR parse for login / Machine DPR / Weighing / Outward — bin, machine, and DC. */
 (function (global) {
+  const DC_BARE = /^DC\/\d+\/\d{2}-\d{2}\/\d+$/i;
+
+  function normalizeDcReportNo(raw) {
+    let text = String(raw || "").trim();
+    if (!text) return "";
+    try {
+      text = decodeURIComponent(text);
+    } catch (err) {
+      /* keep raw */
+    }
+    text = text.replace(/^\/+|\/+$/g, "");
+    if (DC_BARE.test(text)) {
+      const parts = text.split("/");
+      return `DC/${parts[1]}/${parts[2]}/${parts[3]}`;
+    }
+    return text;
+  }
+
   function parseShopFloorScan(raw) {
     const text = String(raw || "").trim();
     if (!text) return null;
+
+    if (DC_BARE.test(text)) {
+      return { kind: "dc", reportNo: normalizeDcReportNo(text) };
+    }
+
     try {
       const url = new URL(text, global.location.href);
       const path = url.pathname || "";
@@ -14,9 +37,15 @@
       if (bin && bin[1]) {
         return { kind: "bin", token: decodeURIComponent(bin[1]) };
       }
+      const dc = path.match(/^\/dc\/(.+?)\/?$/i);
+      if (dc && dc[1]) {
+        const reportNo = normalizeDcReportNo(dc[1]);
+        if (reportNo) return { kind: "dc", reportNo };
+      }
     } catch (err) {
       /* not a URL — try path-only below */
     }
+
     const pathOnly = text.match(/^\/?(machine|bin)\/([^/?#]+)\/?$/i);
     if (pathOnly) {
       return {
@@ -24,8 +53,14 @@
         token: decodeURIComponent(pathOnly[2]),
       };
     }
+    const dcPath = text.match(/^\/?dc\/(.+?)\/?$/i);
+    if (dcPath && dcPath[1]) {
+      const reportNo = normalizeDcReportNo(dcPath[1]);
+      if (reportNo) return { kind: "dc", reportNo };
+    }
+
     // Bare token (printed as UUID-ish): treat as bin card.
-    if (!/\s/.test(text) && text.length >= 16) {
+    if (!/\s/.test(text) && text.length >= 16 && !text.includes("/")) {
       return { kind: "bin", token: text };
     }
     return null;
@@ -33,6 +68,20 @@
 
   function looksLikeShopFloorScan(raw) {
     return !!parseShopFloorScan(raw);
+  }
+
+  function destinationFor(parsed) {
+    if (!parsed) return null;
+    if (parsed.kind === "machine") {
+      return `/machine/${encodeURIComponent(parsed.token)}`;
+    }
+    if (parsed.kind === "bin") {
+      return `/weighing?card=${encodeURIComponent(parsed.token)}`;
+    }
+    if (parsed.kind === "dc") {
+      return `/dc/${parsed.reportNo}`;
+    }
+    return null;
   }
 
   async function readPhoto(file) {
@@ -79,11 +128,104 @@
     });
   }
 
+  function readMachinePathCookie() {
+    try {
+      const match = document.cookie.match(/(?:^|;\s*)sf_machine_path=([^;]*)/);
+      return match ? decodeURIComponent(match[1]) : "";
+    } catch (_) {
+      return "";
+    }
+  }
+
+  function normalizeMachinePath(raw) {
+    const path = String(raw || "").trim();
+    if (!path.startsWith("/machine/")) return "";
+    if (path.includes("://") || path.startsWith("//") || path.includes("\\")) return "";
+    const rest = path.slice("/machine/".length);
+    if (!rest || rest.split("/").includes("..")) return "";
+    return path;
+  }
+
+  function rememberMachinePath(path) {
+    const clean = normalizeMachinePath(path);
+    if (!clean) return "";
+    try {
+      sessionStorage.setItem("sfMachineDprPath", clean);
+    } catch (_) {
+      /* private mode */
+    }
+    try {
+      document.cookie =
+        `sf_machine_path=${encodeURIComponent(clean)}; path=/; max-age=${30 * 24 * 60 * 60}; SameSite=Lax`;
+    } catch (_) {
+      /* ignore */
+    }
+    return clean;
+  }
+
+  function resolveMachineDprPath() {
+    const fromServer = normalizeMachinePath(global.SF_MACHINE_DPR_PATH || "");
+    if (fromServer) return rememberMachinePath(fromServer);
+    let fromStorage = "";
+    try {
+      fromStorage = normalizeMachinePath(sessionStorage.getItem("sfMachineDprPath") || "");
+    } catch (_) {
+      fromStorage = "";
+    }
+    if (fromStorage) return rememberMachinePath(fromStorage);
+    return rememberMachinePath(readMachinePathCookie());
+  }
+
+  /** Enable #sf-tab-dpr from cookie / session / first machine QR (Weighing + Outward). */
+  function wireMachineDprTab() {
+    const tab = document.getElementById("sf-tab-dpr");
+    if (!tab) return Promise.resolve();
+    const applyPath = (path) => {
+      tab.href = path;
+      tab.hidden = false;
+      tab.classList.remove("sf-tab--disabled");
+      tab.removeAttribute("aria-disabled");
+      tab.removeAttribute("title");
+    };
+    const path = resolveMachineDprPath();
+    if (path) {
+      applyPath(path);
+      return Promise.resolve();
+    }
+    return fetch("/api/dpr/machine-pages", { credentials: "same-origin" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        const first = data && Array.isArray(data.pages) ? data.pages[0] : null;
+        const tok = first && first.qrToken ? String(first.qrToken) : "";
+        if (!tok) {
+          tab.href = "#";
+          tab.classList.add("sf-tab--disabled");
+          tab.setAttribute("aria-disabled", "true");
+          tab.title = "No machine QR yet";
+          tab.addEventListener("click", (ev) => {
+            if (tab.getAttribute("aria-disabled") === "true") ev.preventDefault();
+          });
+          return;
+        }
+        applyPath(rememberMachinePath(`/machine/${encodeURIComponent(tok)}`));
+      })
+      .catch(() => {
+        tab.href = "#";
+        tab.classList.add("sf-tab--disabled");
+        tab.setAttribute("aria-disabled", "true");
+      });
+  }
+
   global.ShopFloorScan = {
     parse: parseShopFloorScan,
     looksLike: looksLikeShopFloorScan,
+    destinationFor: destinationFor,
+    normalizeDcReportNo: normalizeDcReportNo,
     readPhoto: readPhoto,
     hasNativeScanner: hasNativeScanner,
     scanNative: scanNative,
+    rememberMachinePath: rememberMachinePath,
+    resolveMachineDprPath: resolveMachineDprPath,
+    wireMachineDprTab: wireMachineDprTab,
   };
 })(window);

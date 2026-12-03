@@ -1,0 +1,147 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Outward DC - Queue &amp; Search (Stitch ref)</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script>
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#1D4ED8',
+        'primary-container': '#EFF6FF',
+        'on-primary': '#FFFFFF',
+        'on-primary-container': '#1E40AF',
+        'accent': '#2563EB',
+        'warning': '#D97706',
+        'warning-container': '#FFFBEB',
+        'success': '#16A34A',
+        'success-container': '#F0FDF4',
+        'neutral-bg': '#F8FAFC',
+        'surface': '#FFFFFF',
+        'surface-subtle': '#F1F5F9',
+        'border': '#E2E8F0',
+        'border-focus': '#3B82F6',
+        'text-primary': '#0F172A',
+        'text-secondary': '#475569',
+        'text-muted': '#94A3B8',
+      },
+      borderRadius: { 'sm': '6px', 'DEFAULT': '12px', 'md': '14px', 'lg': '18px', 'xl': '24px', 'full': '9999px' },
+      fontFamily: {
+        'headline': ['"Titillium Web"', 'sans-serif'],
+        'body': ['"PT Sans"', 'sans-serif'],
+        'label': ['"Titillium Web"', 'sans-serif'],
+        'mono': ['"Spline Sans Mono"', 'monospace'],
+      },
+      fontSize: {
+        'headline-sm': ['16px', { lineHeight: '22px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '20px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '16px', fontWeight: '400' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.8px', fontWeight: '700' }],
+      },
+    },
+  },
+};
+  </script>
+  <link href="https://fonts.googleapis.com/css2?family=PT+Sans:ital,wght@0,400;0,700;1,400&family=Spline+Sans+Mono:wght@500;600;700&family=Titillium+Web:wght@400;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    .tap-active:active { transform: scale(0.98); }
+  </style>
+</head>
+<body class="bg-neutral-bg text-text-primary antialiased font-body">
+  <div class="min-h-screen flex flex-col max-w-md mx-auto bg-neutral-bg">
+    <header class="sticky top-0 z-30 bg-surface border-b border-border px-3.5 py-2 space-y-2">
+      <div class="flex items-center justify-between gap-2">
+        <nav aria-label="Shop-floor modules" class="flex-1 grid grid-cols-3 gap-1 bg-surface-subtle p-0.5 rounded border border-border">
+          <a href="#" class="py-1 px-1.5 rounded-sm text-center font-label text-body-sm font-semibold text-text-secondary whitespace-nowrap">Machine DPR</a>
+          <a href="#" class="py-1 px-1.5 rounded-sm text-center font-label text-body-sm font-semibold text-text-secondary whitespace-nowrap">Weighing</a>
+          <span class="py-1 px-1.5 rounded-sm text-center font-label text-body-sm font-bold bg-surface text-primary border border-border shadow-sm whitespace-nowrap">Outward</span>
+        </nav>
+        <div class="flex items-center gap-1 shrink-0">
+          <a href="#" aria-label="Home" class="w-8 h-8 rounded bg-surface-subtle border border-border text-text-secondary flex items-center justify-center"><span class="material-symbols-outlined text-lg">home</span></a>
+          <button type="button" aria-label="Log out" class="w-8 h-8 rounded bg-surface-subtle border border-border text-text-secondary flex items-center justify-center"><span class="material-symbols-outlined text-lg">logout</span></button>
+        </div>
+      </div>
+      <div class="flex items-center gap-2">
+        <div class="relative flex-1">
+          <span class="material-symbols-outlined text-text-secondary text-lg absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none">search</span>
+          <input type="search" placeholder="Find a lot (QR / code)" class="w-full h-9 pl-9 pr-3 bg-surface border border-border rounded text-body-md font-body text-text-primary outline-none">
+        </div>
+        <a href="#" aria-label="Scan" class="w-9 h-9 shrink-0 rounded bg-primary text-on-primary flex items-center justify-center shadow-sm"><span class="material-symbols-outlined text-lg">qr_code_scanner</span></a>
+      </div>
+    </header>
+    <main class="flex-1 px-3.5 py-2.5 space-y-2.5">
+      <div class="grid grid-cols-2 gap-1 bg-surface-subtle p-1 rounded-md border border-border">
+        <button type="button" class="h-9 rounded flex items-center justify-center gap-1.5 bg-surface text-text-primary border border-border shadow-sm font-headline text-body-md font-bold">
+          <span class="material-symbols-outlined text-base text-warning">edit_note</span>
+          <span>Drafts</span>
+          <span class="inline-flex items-center justify-center px-1.5 py-0.5 rounded-full bg-warning-container border border-warning/30 font-mono text-label-sm text-text-primary tabular-nums">1</span>
+        </button>
+        <button type="button" class="h-9 rounded flex items-center justify-center gap-1.5 text-text-secondary font-headline text-body-md font-semibold">
+          <span class="material-symbols-outlined text-base text-success">check_circle</span>
+          <span>Posted</span>
+          <span class="inline-flex items-center justify-center px-1.5 py-0.5 rounded-full bg-success-container border border-success/30 font-mono text-label-sm text-text-primary tabular-nums">3</span>
+        </button>
+      </div>
+      <div class="flex items-center gap-2">
+        <div class="grid grid-cols-2 bg-surface-subtle p-0.5 rounded border border-border shrink-0">
+          <button type="button" class="inline-flex items-center gap-1 px-2 py-1 rounded-sm font-body text-body-sm font-semibold text-text-secondary"><span class="material-symbols-outlined text-sm">today</span><span>Day</span></button>
+          <button type="button" class="inline-flex items-center gap-1 px-2 py-1 rounded-sm font-body text-body-sm font-bold bg-surface text-text-primary border border-border shadow-sm"><span class="material-symbols-outlined text-sm text-primary">date_range</span><span>Month</span></button>
+        </div>
+        <div class="flex-1 bg-surface border border-border rounded px-2.5 h-9 flex items-center justify-between gap-2">
+          <div class="flex items-center gap-1.5">
+            <span class="material-symbols-outlined text-primary text-base">calendar_month</span>
+            <span class="font-mono text-body-md font-semibold text-text-primary tabular-nums">03-12-2026</span>
+          </div>
+          <span class="material-symbols-outlined text-text-secondary text-base">expand_more</span>
+        </div>
+      </div>
+      <section class="space-y-2.5">
+        <a href="#" class="dc-card block bg-surface border border-border rounded-md p-3 shadow-sm">
+          <div class="flex items-center justify-between gap-3">
+            <div class="min-w-0 flex-1 space-y-1.5">
+              <div class="flex items-center justify-between gap-2">
+                <div class="flex items-center gap-1.5 min-w-0">
+                  <span class="material-symbols-outlined text-lg text-primary shrink-0">edit_note</span>
+                  <h2 class="font-headline text-headline-sm text-text-primary tracking-tight truncate">A R SYSTEMS</h2>
+                </div>
+                <span class="font-mono text-body-sm font-semibold text-text-secondary tabular-nums shrink-0">03-12-2026</span>
+              </div>
+              <div class="flex items-center gap-1.5 text-text-secondary">
+                <span class="material-symbols-outlined text-sm text-text-secondary">factory</span>
+                <span class="font-body text-body-sm text-text-secondary">Unit 2</span>
+                <span class="material-symbols-outlined text-sm text-primary">arrow_forward</span>
+                <span class="font-body text-body-sm text-text-secondary">Unit 1</span>
+              </div>
+              <div class="flex items-center gap-2 pt-0.5">
+                <span class="inline-flex items-center gap-1 bg-surface-subtle border border-border px-2 py-0.5 rounded-sm font-mono text-body-sm font-semibold text-text-primary tabular-nums">
+                  <span class="material-symbols-outlined text-xs text-text-secondary">inventory_2</span>
+                  0 lines
+                </span>
+                <span class="inline-flex items-center gap-1 bg-primary-container px-2 py-0.5 rounded-sm font-mono text-body-sm font-semibold text-on-primary-container tabular-nums">
+                  <span class="material-symbols-outlined text-xs">scale</span>
+                  0 kg · 0
+                </span>
+              </div>
+            </div>
+            <div class="w-8 h-8 rounded-full bg-primary-container text-on-primary-container flex items-center justify-center shrink-0">
+              <span class="material-symbols-outlined text-xl">chevron_right</span>
+            </div>
+          </div>
+        </a>
+      </section>
+    </main>
+    <footer class="mt-auto bg-surface border-t border-border px-3.5 py-3">
+      <a href="#" class="w-full h-11 rounded bg-primary text-on-primary font-headline text-headline-sm font-bold flex items-center justify-center gap-2 shadow-sm">
+        <span class="material-symbols-outlined text-xl">add_circle</span>
+        <span>New DC</span>
+      </a>
+    </footer>
+  </div>
+</body>
+</html>

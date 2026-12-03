@@ -11,7 +11,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=PT+Sans:ital,wght@0,400;0,700;1,400&family=Spline+Sans+Mono:wght@500;600;700&family=Titillium+Web:wght@400;600;700&display=swap" rel="stylesheet"/>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/titanium.css', v='dpr-layout-3') }}"/>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/m-toolbar.css', v='11') }}"/>
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/mobile-shell.css', v='dpr-theme-90') }}"/>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/mobile-shell.css', v='unslop-2') }}"/>
   <script>
     (function () {
       var mq = window.matchMedia('(max-width: 768px)');
@@ -19,7 +19,10 @@
       if (mq.addEventListener) mq.addEventListener('change', apply);
       apply();
       try {
-        document.documentElement.dataset.mSkin = localStorage.getItem('hub_phone_skin') || 'floorboard';
+        var skin = localStorage.getItem('hub_phone_skin') || 'floorboard';
+        if (skin === 'night' || skin === 'kyoto') skin = 'floorboard';
+        document.documentElement.dataset.mSkin = skin;
+        if (skin !== localStorage.getItem('hub_phone_skin')) localStorage.setItem('hub_phone_skin', skin);
       } catch (e) {}
     })();
   </script>
@@ -35,17 +38,14 @@
         <img class="ti-sidebar-logo" src="{{ url_for('static', filename='images/side-logo.png') }}" alt="Logo" onerror="this.style.display='none'"/>
         <div class="ti-sidebar-brand">
           <h2>Operations</h2>
-          <small>Command Center</small>
+          <small>Plant floor</small>
         </div>
         <div class="m-skin-head m-phone-only" id="m-skin-head" role="group" aria-label="Look">
           <button type="button" class="m-skin-ico" data-skin="light" aria-label="Day" title="Day">
             <svg class="m-ico m-ico--20" aria-hidden="true"><use href="#i-sun"/></svg>
           </button>
-          <button type="button" class="m-skin-ico" data-skin="floorboard" aria-label="Dusk" title="Dusk">
+          <button type="button" class="m-skin-ico" data-skin="floorboard" aria-label="Floorboard" title="Floorboard">
             <svg class="m-ico m-ico--20" aria-hidden="true"><use href="#i-sunset"/></svg>
-          </button>
-          <button type="button" class="m-skin-ico" data-skin="night" aria-label="Night" title="Night">
-            <svg class="m-ico m-ico--20" aria-hidden="true"><use href="#i-moon"/></svg>
           </button>
           <button type="button" id="m-hub-scan" class="m-skin-ico m-hub-scan" aria-label="Scan QR" title="Scan" hidden>
             <svg class="m-ico m-ico--20" aria-hidden="true"><use href="#i-scan"/></svg>
@@ -111,6 +111,13 @@
               <svg class="m-ico m-phone-only m-nav-ico" aria-hidden="true"><use href="#i-scale"/></svg>
               <span class="ti-nav-icon">⚖️</span>
               <span class="ti-nav-label">Weighing</span>
+            </a>
+          </li>
+          <li class="ti-nav-item" id="ti-nav-outward">
+            <a class="ti-nav-link" data-section="outward" href="/outward">
+              <svg class="m-ico m-phone-only m-nav-ico" aria-hidden="true"><use href="#i-truck"/></svg>
+              <span class="ti-nav-icon">📤</span>
+              <span class="ti-nav-label">Outward DC</span>
             </a>
           </li>
           {% if has_rept %}
@@ -298,7 +305,7 @@
   <div id="hub-cam-panel" class="hub-cam" hidden>
     <div class="hub-cam-card" role="dialog" aria-modal="true" aria-label="Scan machine or bin QR">
       <div id="hub-reader"></div>
-      <p id="hub-scan-status">Hold a machine or bin QR in the frame</p>
+      <p id="hub-scan-status">Hold a machine, bin, or DC QR in the frame</p>
       <button type="button" id="hub-cam-close">Close camera</button>
       <input id="hub-scan-photo" type="file" accept="image/*" capture="environment" hidden />
     </div>
@@ -326,13 +333,13 @@
     };
   </script>
   <script src="{{ url_for('static', filename='js/html5-qrcode.min.js', v='1') }}"></script>
-  <script src="{{ url_for('static', filename='js/shop-floor-scan.js', v='3') }}"></script>
-  <script src="{{ url_for('static', filename='js/hub-scan.js', v='4') }}"></script>
+  <script src="{{ url_for('static', filename='js/shop-floor-scan.js', v='4') }}"></script>
+  <script src="{{ url_for('static', filename='js/hub-scan.js', v='5') }}"></script>
   <script src="{{ url_for('static', filename='js/supergrid.js') }}"></script>
   <script src="{{ url_for('static', filename='js/excel_display.js') }}"></script>
   <script src="{{ url_for('static', filename='js/datagrid.js') }}"></script>
   <script src="{{ url_for('static', filename='js/phone-ui.js', v='phone-ui-24') }}"></script>
-  <script src="{{ url_for('static', filename='js/hub.js', v='plan-phone-37') }}"></script>
+  <script src="{{ url_for('static', filename='js/hub.js', v='plan-phone-38') }}"></script>
   <script src="{{ url_for('static', filename='js/hub-sections.js', v='shell-v1') }}"></script>
   <script src="{{ url_for('static', filename='js/sections/overview.js', v='shell-v3') }}"></script>
   <script src="{{ url_for('static', filename='js/hub_charts.js', v='shell-v6') }}"></script>

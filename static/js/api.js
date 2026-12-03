@@ -220,6 +220,118 @@ const ApiClient = (() => {
     return handleResponse(res);
   }
 
+  async function getOutwardOptions() {
+    const res = await fetch(`${BASE}/outward/options`);
+    return handleResponse(res);
+  }
+
+  async function resolveOutwardLot(scan, stageId, plantId) {
+    const body = { scan };
+    if (stageId != null && stageId !== "") body.stageId = stageId;
+    if (plantId != null && plantId !== "") body.plantId = plantId;
+    const res = await fetch(`${BASE}/outward/resolve-lot`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    return handleResponse(res);
+  }
+
+  async function getOutwardStockStages(plantId) {
+    const qs = buildQuery({ plantId });
+    const res = await fetch(`${BASE}/outward/stock/stages?${qs}`);
+    return handleResponse(res);
+  }
+
+  async function getOutwardStockParts(plantId, stageId, q) {
+    const qs = buildQuery({ plantId, stageId, q: q || undefined });
+    const res = await fetch(`${BASE}/outward/stock/parts?${qs}`);
+    return handleResponse(res);
+  }
+
+  async function getOutwardStockLots(plantId, stageId, compId) {
+    const qs = buildQuery({ plantId, stageId, compId });
+    const res = await fetch(`${BASE}/outward/stock/lots?${qs}`);
+    return handleResponse(res);
+  }
+
+  async function createOutwardDc(payload) {
+    const res = await fetch(`${BASE}/outward/dc`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    return handleResponse(res);
+  }
+
+  async function getOutwardDc(reportNo) {
+    const res = await fetch(`${BASE}/outward/dc/${String(reportNo || "").replace(/^\/+/, "")}`);
+    return handleResponse(res);
+  }
+
+  async function getOutwardDrafts(date, range) {
+    const params = {};
+    if (date) {
+      params.date = date;
+      if (range === "month") params.range = "month";
+    }
+    const qs = buildQuery(params);
+    const suffix = qs ? `?${qs}` : "";
+    const res = await fetch(`${BASE}/outward/drafts${suffix}`);
+    return handleResponse(res);
+  }
+
+  async function getOutwardPosted(date, range) {
+    const params = {};
+    if (date) {
+      params.date = date;
+      if (range === "month") params.range = "month";
+    }
+    const qs = buildQuery(params);
+    const suffix = qs ? `?${qs}` : "";
+    const res = await fetch(`${BASE}/outward/posted${suffix}`);
+    return handleResponse(res);
+  }
+
+  async function createOutwardDraft(payload) {
+    const res = await fetch(`${BASE}/outward/drafts`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload || {}),
+    });
+    return handleResponse(res);
+  }
+
+  async function getOutwardDraft(draftId) {
+    const res = await fetch(`${BASE}/outward/drafts/${encodeURIComponent(draftId)}`);
+    return handleResponse(res);
+  }
+
+  async function patchOutwardDraft(draftId, payload) {
+    const res = await fetch(`${BASE}/outward/drafts/${encodeURIComponent(draftId)}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload || {}),
+    });
+    return handleResponse(res);
+  }
+
+  async function deleteOutwardDraft(draftId) {
+    const res = await fetch(`${BASE}/outward/drafts/${encodeURIComponent(draftId)}`, {
+      method: "DELETE",
+    });
+    return handleResponse(res);
+  }
+
+  async function createOutwardDcFromDraft(draftId) {
+    const res = await fetch(`${BASE}/outward/drafts/${encodeURIComponent(draftId)}/create`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: "{}",
+    });
+    return handleResponse(res);
+  }
+
   return {
     getDashboardRows,
     updateBufferConfig,
@@ -247,5 +359,19 @@ const ApiClient = (() => {
     readBinQr,
     getBinCardForm,
     postBinCard,
+    getOutwardOptions,
+    resolveOutwardLot,
+    getOutwardStockStages,
+    getOutwardStockParts,
+    getOutwardStockLots,
+    createOutwardDc,
+    getOutwardDc,
+    getOutwardDrafts,
+    getOutwardPosted,
+    createOutwardDraft,
+    getOutwardDraft,
+    patchOutwardDraft,
+    deleteOutwardDraft,
+    createOutwardDcFromDraft,
   };
 })();

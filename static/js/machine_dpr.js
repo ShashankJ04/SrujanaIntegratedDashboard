@@ -2020,7 +2020,7 @@ window.MachineDprPage = (() => {
   function openScannedQr(raw) {
     const parsed = window.ShopFloorScan?.parse(raw);
     if (!parsed) {
-      setStatus("That QR is not a machine or bin card. Try again.", true);
+      setStatus("That QR is not a machine, bin, or DC. Try again.", true);
       return;
     }
     if (parsed.kind === "machine") {
@@ -2029,6 +2029,10 @@ window.MachineDprPage = (() => {
         return;
       }
       window.location.assign(`/machine/${encodeURIComponent(parsed.token)}`);
+      return;
+    }
+    if (parsed.kind === "dc") {
+      window.location.assign(`/dc/${parsed.reportNo}`);
       return;
     }
     window.location.assign(`/weighing?card=${encodeURIComponent(parsed.token)}`);

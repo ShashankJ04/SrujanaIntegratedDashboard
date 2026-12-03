@@ -1,5 +1,8 @@
 <script>
   try {
-    document.documentElement.dataset.mSkin = localStorage.getItem('hub_phone_skin') || 'floorboard';
+    var skin = localStorage.getItem('hub_phone_skin') || 'floorboard';
+    if (skin === 'night' || skin === 'kyoto') skin = 'floorboard';
+    document.documentElement.dataset.mSkin = skin;
+    if (skin !== localStorage.getItem('hub_phone_skin')) localStorage.setItem('hub_phone_skin', skin);
   } catch (e) {}
 </script>

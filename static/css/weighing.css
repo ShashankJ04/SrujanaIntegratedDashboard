@@ -29,13 +29,9 @@ body {
 }
 
 .weigh-top {
+  /* Chrome comes from shop-floor-tabs.css (.sf-shop-top) */
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  padding: 16px 16px 12px;
-  background: #ffffff;
-  border-bottom: 1px solid var(--line);
-  box-shadow: 0 8px 24px rgba(15, 32, 61, 0.04);
 }
 
 .weigh-top-bar {
@@ -58,39 +54,11 @@ body {
 }
 
 .weigh-scan .m-cap-field__label {
-  display: block;
-  margin-bottom: 4px;
-  font-size: 0.78rem;
-  font-weight: 600;
-  letter-spacing: normal;
-  text-transform: none;
-  color: var(--muted);
+  display: none;
 }
-
-.weigh-scan .m-search-input-wrap input,
-.weigh-scan input#weigh-query {
-  flex: 1;
-  min-width: 0;
-  width: 100%;
-  min-height: 48px;
-  padding: 8px 16px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: #fff;
-  color: var(--ink);
-  font: inherit;
-  font-size: 16px;
-}
-
 
 .weigh-date-field .weigh-date-wrap {
   width: 100%;
-}
-
-#weigh-cam {
-  flex: 0 0 auto;
-  min-height: 48px;
-  min-width: 48px;
 }
 
 .weigh-cam[hidden] { display: none; }
@@ -253,10 +221,18 @@ body {
 
 .weigh-status {
   margin: 0;
-  min-height: 1.4em;
-  padding: 8px 18px 0;
+  min-height: 0;
+  padding: 0;
   color: var(--accent-strong);
   font-weight: 650;
+}
+
+.weigh-status:empty {
+  display: none;
+}
+
+.weigh-status:not(:empty) {
+  padding: 8px 14px;
 }
 
 .weigh-status.is-error { color: var(--danger); }
@@ -788,7 +764,7 @@ label.weigh-field { display: flex; flex-direction: column; gap: 4px; font-size: 
   }
   .weigh-layout {
     grid-template-columns: 1fr;
-    padding: 8px 16px max(24px, env(safe-area-inset-bottom));
+    padding: 10px 14px max(24px, env(safe-area-inset-bottom)) 14px;
     overflow: visible;
     flex: none;
     min-height: 0;
@@ -800,7 +776,12 @@ label.weigh-field { display: flex; flex-direction: column; gap: 4px; font-size: 
     flex: none;
     overflow: visible;
   }
-  .weigh-status { padding-left: 16px; padding-right: 16px; }
+  .weigh-status:empty {
+    display: none;
+  }
+  .weigh-status:not(:empty) {
+    padding: 8px 14px;
+  }
   .weigh-grid,
   .weigh-grid-3,
   .weigh-grid-4,
@@ -973,7 +954,7 @@ label.weigh-field { display: flex; flex-direction: column; gap: 4px; font-size: 
   }
 }
 
-/* Phone skin: same tokens as the hub (Floorboard default; Light / Night via data-m-skin) */
+/* Phone skin: Floorboard default; Day via data-m-skin=light */
 @media (max-width: 768px) {
   :root {
     --ink: #1c1914;
@@ -991,36 +972,21 @@ label.weigh-field { display: flex; flex-direction: column; gap: 4px; font-size: 
     font-family: "IBM Plex Sans", "Segoe UI", sans-serif;
   }
 
-  html[data-m-skin="night"] {
-    --ink: #f4f1ea;
-    --muted: #b7b1a6;
-    --line: #2e3340;
-    --paper: #101218;
-    --card: #1a1d27;
-    --field: #222634;
-    --soft: #222634;
-    --accent: #e4a853;
-    --accent-strong: #e4a853;
-    --on-accent: #1a1206;
-    --ok: #3dd68c;
-    --danger: #ff6b6b;
-    color-scheme: dark;
-  }
 
   html[data-m-skin="light"] {
-    --ink: #334155;
-    --muted: #64748b;
-    --line: rgba(0, 0, 0, 0.08);
-    --paper: #f1f5f9;
+    --ink: #171717;
+    --muted: #525252;
+    --line: rgba(23, 23, 23, 0.08);
+    --paper: #f4f4f5;
     --card: #ffffff;
     --field: #ffffff;
-    --soft: #f8fafc;
+    --soft: #f4f4f5;
     --accent: #2563eb;
     --accent-strong: #2563eb;
     --on-accent: #ffffff;
-    --ok: #10b981;
-    --danger: #ef4444;
-    font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+    --ok: #16a34a;
+    --danger: #dc2626;
+    font-family: "IBM Plex Sans", "Segoe UI", sans-serif;
     color-scheme: light;
   }
 
@@ -1035,7 +1001,10 @@ label.weigh-field { display: flex; flex-direction: column; gap: 4px; font-size: 
 
   .weigh-brand strong,
   .weigh-head h2 {
-    font-family: "Outfit", "Segoe UI", sans-serif;
+    font-family: "IBM Plex Sans", "Segoe UI", sans-serif;
+    font-weight: 600;
+    letter-spacing: 0;
+    text-transform: none;
   }
 
   .weigh-scan input,
@@ -1162,67 +1131,20 @@ label.weigh-field { display: flex; flex-direction: column; gap: 4px; font-size: 
     font-variant-numeric: tabular-nums;
   }
 
-  /* One toolbar row: tabs | search+scan | logout */
+  /* Desktop: same stacked chrome as Outward (shop-floor-tabs.css) */
   .weigh-top {
-    display: grid;
-    grid-template-columns: auto minmax(240px, 1fr) auto;
-    grid-template-areas: "tabs search actions";
-    align-items: center;
-    column-gap: 20px;
-    row-gap: 0;
-    padding: 12px 24px;
-    background: rgba(255, 255, 255, 0.9);
-    border-bottom: 1px solid #dbe3ee;
-    box-shadow: 0 6px 20px rgba(15, 23, 42, 0.06);
-    backdrop-filter: blur(6px);
+    display: flex;
+    flex-direction: column;
   }
 
   .weigh-top-bar.sf-topbar {
-    display: contents;
-  }
-
-  .weigh-top .sf-tabs {
-    grid-area: tabs;
-    align-self: center;
-    gap: 18px;
-  }
-
-  .weigh-top .sf-tab {
-    font-size: 1rem;
-    color: #64748b;
-  }
-
-  .weigh-top .sf-tab.is-active {
-    color: #0f172a;
-    border-bottom-color: #2563eb;
-  }
-
-  .weigh-top .sf-top-actions {
-    grid-area: actions;
-    align-self: center;
-  }
-
-  .weigh-logout {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    color: #2563eb;
-    font-family: Inter, system-ui, -apple-system, sans-serif;
-    font-size: 0.92rem;
-    font-weight: 600;
-    text-decoration: none;
-  }
-
-  .weigh-logout .material-symbols-outlined {
-    display: inline-flex;
-    font-size: 18px;
+    display: flex;
   }
 
   .weigh-scan.m-search-row {
-    grid-area: search;
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 8px;
     width: 100%;
     max-width: none;
     min-width: 0;
@@ -1235,15 +1157,7 @@ label.weigh-field { display: flex; flex-direction: column; gap: 4px; font-size: 
   }
 
   .weigh-scan .m-cap-field__label {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    padding: 0;
-    margin: -1px;
-    overflow: hidden;
-    clip: rect(0, 0, 0, 0);
-    white-space: nowrap;
-    border: 0;
+    display: none !important;
   }
 
   .weigh-scan .m-search-input-wrap {
@@ -1259,49 +1173,50 @@ label.weigh-field { display: flex; flex-direction: column; gap: 4px; font-size: 
 
   .weigh-scan .m-search-input-wrap input,
   .weigh-scan input#weigh-query {
-    min-height: 42px;
-    padding: 8px 14px;
-    border: 1px solid #dbe3ee;
+    min-height: 36px;
+    height: 36px;
+    padding: 0 12px 0 36px;
+    border: 1px solid #e2e8f0;
     border-radius: 12px;
     background: #fff;
-    font-family: Inter, system-ui, -apple-system, sans-serif;
-    font-size: 0.95rem;
+    font-family: "PT Sans", system-ui, sans-serif;
+    font-size: 14px;
   }
 
   .weigh-scan #weigh-cam {
-    flex: 0 0 42px;
-    width: 42px;
-    min-width: 42px;
-    height: 42px;
+    flex: 0 0 36px;
+    width: 36px;
+    min-width: 36px;
+    height: 36px;
+    min-height: 36px;
     padding: 0;
-    border: 1px solid #dbe3ee;
+    border: 0;
     border-radius: 12px;
-    background: rgba(37, 99, 235, 0.12);
-    color: #2563eb;
-    box-shadow: none;
+    background: #1d4ed8;
+    color: #fff;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
   }
 
   .weigh-scan #weigh-cam:hover {
-    background: rgba(37, 99, 235, 0.18);
-  }
-
-  .weigh-scan #weigh-cam .material-symbols-outlined {
-    display: none;
+    background: #1e40af;
   }
 
   .weigh-scan #weigh-cam .m-ico {
-    display: inline-block;
-    width: 22px;
-    height: 22px;
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 1.75;
-    stroke-linecap: round;
-    stroke-linejoin: round;
+    display: none !important;
   }
 
-  .weigh-status {
-    padding: 6px 24px 0;
+  .weigh-scan #weigh-cam .material-symbols-outlined {
+    display: inline-flex !important;
+    font-size: 18px;
+    color: #fff;
+  }
+
+  .weigh-status:empty {
+    display: none;
+  }
+
+  .weigh-status:not(:empty) {
+    padding: 6px 24px;
     font-family: Inter, system-ui, -apple-system, sans-serif;
     font-size: 0.88rem;
   }
@@ -2079,14 +1994,7 @@ label.weigh-field { display: flex; flex-direction: column; gap: 4px; font-size: 
     font-family: "Spline Sans Mono", ui-monospace, monospace;
   }
 
-  /* Header */
-  .weigh-top {
-    background: var(--card);
-    border-bottom: 1px solid var(--line);
-    box-shadow: none;
-    padding: max(12px, env(safe-area-inset-top)) 16px 12px;
-  }
-
+  /* Header — shared segmented chrome from shop-floor-tabs.css */
   body:has(.weigh-layout.is-card) .weigh-top {
     display: none;
   }
@@ -2112,48 +2020,20 @@ label.weigh-field { display: flex; flex-direction: column; gap: 4px; font-size: 
   }
 
   .weigh-logout {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    flex-shrink: 0;
-    white-space: nowrap;
-    font-size: 14px;
-    font-weight: 600;
-    text-decoration: none;
-  }
-
-  .weigh-logout > span:last-child {
-    text-decoration: underline;
-    text-underline-offset: 2px;
+    /* Icon-only chip from .sf-shop-logout */
   }
 
   .weigh-scan .m-cap-field__label {
-    font-size: 12px;
-    font-weight: 400;
-    color: var(--muted);
-    margin-bottom: 6px;
-  }
-
-  .weigh-scan .m-search-input-wrap input,
-  .weigh-scan input#weigh-query {
-    height: 44px;
-    min-height: 44px;
-    border-radius: 12px;
-    border-color: var(--line);
-    font-size: 14px;
-  }
-
-  #weigh-cam.m-icon-btn--accent {
-    width: 44px;
-    height: 44px;
-    min-width: 44px;
-    min-height: 44px;
-    border-radius: 12px;
+    display: none !important;
   }
 
   .weigh-layout {
-    padding: 10px 16px max(24px, env(safe-area-inset-bottom));
-    gap: 14px;
+    padding: 10px 14px max(24px, env(safe-area-inset-bottom));
+    gap: 10px;
+  }
+
+  .weigh-status:empty {
+    display: none;
   }
 
   /* Waiting | Posted tabs + compact date filter */
@@ -2890,8 +2770,7 @@ label.weigh-field { display: flex; flex-direction: column; gap: 4px; font-size: 
   html body.weighing-body,
   html[data-m-skin] body.weighing-body,
   html[data-m-skin="floorboard"] body.weighing-body,
-  html[data-m-skin="light"] body.weighing-body,
-  html[data-m-skin="night"] body.weighing-body {
+  html[data-m-skin="light"] body.weighing-body {
     --sw-primary: #1d4ed8;
     --sw-primary-container: #eff6ff;
     --sw-on-primary: #ffffff;
@@ -2984,15 +2863,7 @@ label.weigh-field { display: flex; flex-direction: column; gap: 4px; font-size: 
 
   body.weighing-body .weigh-top-bar.sf-topbar {
     align-items: center;
-    min-height: 44px;
-  }
-
-  body.weighing-body .sf-tabs {
-    gap: 16px;
-  }
-
-  body.weighing-body .sf-tab {
-    font-size: 1rem;
+    min-height: 0;
   }
 
   body.weighing-body .weigh-brand {
@@ -3042,33 +2913,25 @@ label.weigh-field { display: flex; flex-direction: column; gap: 4px; font-size: 
     line-height: 26px !important;
   }
 
-  body.weighing-body .weigh-logout {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    flex-shrink: 0;
-    white-space: nowrap;
-    color: #1d4ed8 !important;
-    font-family: "Titillium Web", sans-serif;
-    font-size: 14px;
-    font-weight: 600;
-    text-decoration: none;
-    border-radius: 6px;
-    padding: 6px 8px;
+  body.weighing-body .weigh-logout.sf-shop-logout {
+    color: #475569 !important;
+    font-size: 0 !important;
+    padding: 0 !important;
   }
 
-  body.weighing-body .weigh-logout > span:last-child {
-    text-decoration: underline;
-    text-underline-offset: 2px;
+  body.weighing-body .weigh-logout.sf-shop-logout > span:last-child {
+    display: none !important;
+    text-decoration: none !important;
   }
 
-  body.weighing-body .weigh-logout .material-symbols-outlined {
-    font-size: 16px;
+  body.weighing-body .weigh-logout.sf-shop-logout .material-symbols-outlined {
+    display: inline-flex !important;
+    font-size: 18px !important;
   }
 
   body.weighing-body .weigh-scan {
     display: flex;
-    align-items: flex-end;
+    align-items: center;
     gap: 8px;
     width: 100%;
   }
@@ -3079,19 +2942,7 @@ label.weigh-field { display: flex; flex-direction: column; gap: 4px; font-size: 
   }
 
   body.weighing-body .weigh-scan .m-cap-field__label {
-    display: flex !important;
-    align-items: center;
-    gap: 4px;
-    margin-bottom: 6px;
-    color: #475569 !important;
-    font-size: 12px !important;
-    font-weight: 400 !important;
-  }
-
-  body.weighing-body .weigh-scan .m-cap-field__label .material-symbols-outlined {
-    display: inline-flex;
-    font-size: 14px;
-    color: #1d4ed8;
+    display: none !important;
   }
 
   body.weighing-body .m-search-input-wrap {
@@ -3102,17 +2953,17 @@ label.weigh-field { display: flex; flex-direction: column; gap: 4px; font-size: 
 
   body.weighing-body .weigh-search-ico {
     position: absolute;
-    left: 12px;
+    left: 10px;
     z-index: 1;
-    font-size: 20px !important;
+    font-size: 18px !important;
     color: #475569;
     pointer-events: none;
   }
 
   body.weighing-body .weigh-scan input#weigh-query {
-    height: 44px !important;
-    min-height: 44px !important;
-    padding-left: 40px !important;
+    height: 36px !important;
+    min-height: 36px !important;
+    padding: 0 12px 0 36px !important;
     border: 1px solid #e2e8f0 !important;
     border-radius: 12px !important;
     background: #ffffff !important;
@@ -3122,11 +2973,11 @@ label.weigh-field { display: flex; flex-direction: column; gap: 4px; font-size: 
   }
 
   body.weighing-body #weigh-cam {
-    flex: 0 0 44px !important;
-    width: 44px !important;
-    height: 44px !important;
-    min-width: 44px !important;
-    min-height: 44px !important;
+    flex: 0 0 36px !important;
+    width: 36px !important;
+    height: 36px !important;
+    min-width: 36px !important;
+    min-height: 36px !important;
     border: 0 !important;
     border-radius: 12px !important;
     background: #1d4ed8 !important;
@@ -3136,7 +2987,7 @@ label.weigh-field { display: flex; flex-direction: column; gap: 4px; font-size: 
 
   body.weighing-body #weigh-cam .material-symbols-outlined {
     display: inline-flex !important;
-    font-size: 24px;
+    font-size: 18px;
     color: #ffffff;
   }
 
@@ -3626,14 +3477,18 @@ label.weigh-field { display: flex; flex-direction: column; gap: 4px; font-size: 
     padding: max(8px, env(safe-area-inset-top)) 12px 8px !important;
   }
 
+  body.weighing-body .weigh-status:empty {
+    display: none !important;
+  }
+
   body.weighing-body .weigh-layout {
-    padding: 6px 12px max(16px, env(safe-area-inset-bottom)) !important;
+    padding: 10px 14px max(16px, env(safe-area-inset-bottom)) !important;
     gap: 10px;
   }
 
   body.weighing-body .weigh-rail-chrome {
-    gap: 6px;
-    margin-bottom: 6px;
+    gap: 8px;
+    margin-bottom: 0;
   }
 
   body.weighing-body .weigh-rail-head {
@@ -3707,15 +3562,15 @@ label.weigh-field { display: flex; flex-direction: column; gap: 4px; font-size: 
   }
 
   body.weighing-body .weigh-scan input#weigh-query {
-    height: 40px !important;
-    min-height: 40px !important;
+    height: 36px !important;
+    min-height: 36px !important;
   }
 
   body.weighing-body #weigh-cam {
-    width: 40px !important;
-    height: 40px !important;
-    min-width: 40px !important;
-    min-height: 40px !important;
+    width: 36px !important;
+    height: 36px !important;
+    min-width: 36px !important;
+    min-height: 36px !important;
   }
 
   body.weighing-body .weigh-post {
@@ -3729,7 +3584,7 @@ label.weigh-field { display: flex; flex-direction: column; gap: 4px; font-size: 
   }
 }
 
-/* Floorboard and Night follow the phone skin. Light keeps the stitch lock above. */
+/* Floorboard follows the phone skin. Light keeps the stitch lock above. */
 @media (max-width: 768px) {
   html:not([data-m-skin="light"]) body.weighing-body {
     --ink: #1c1914 !important;
@@ -3746,21 +3601,6 @@ label.weigh-field { display: flex; flex-direction: column; gap: 4px; font-size: 
     color: var(--ink) !important;
   }
 
-  html[data-m-skin="night"] body.weighing-body {
-    --ink: #f4f1ea !important;
-    --muted: #b7b1a6 !important;
-    --line: #2e3340 !important;
-    --paper: #101218 !important;
-    --card: #1a1d27 !important;
-    --field: #222634 !important;
-    --soft: #222634 !important;
-    --accent: #e4a853 !important;
-    --accent-strong: #e4a853 !important;
-    --on-accent: #1a1206 !important;
-    background: var(--paper) !important;
-    color: var(--ink) !important;
-    color-scheme: dark;
-  }
 
   html:not([data-m-skin="light"]) body.weighing-body .weigh-top,
   html:not([data-m-skin="light"]) body.weighing-body .weigh-layout,
@@ -3778,17 +3618,29 @@ label.weigh-field { display: flex; flex-direction: column; gap: 4px; font-size: 
     border-bottom: 1px solid var(--line) !important;
   }
 
+  html:not([data-m-skin="light"]) body.weighing-body .sf-tabs {
+    background: var(--soft) !important;
+    border-color: var(--line) !important;
+  }
+
   html:not([data-m-skin="light"]) body.weighing-body .sf-tab {
     color: var(--muted) !important;
   }
 
   html:not([data-m-skin="light"]) body.weighing-body .sf-tab.is-active {
-    color: var(--ink) !important;
-    border-bottom-color: var(--accent) !important;
+    color: var(--accent) !important;
+    background: var(--card) !important;
+    border-color: var(--line) !important;
+    border-bottom-color: var(--line) !important;
   }
 
   html:not([data-m-skin="light"]) body.weighing-body .sf-shop-logout,
-  html:not([data-m-skin="light"]) body.weighing-body .weigh-logout,
+  html:not([data-m-skin="light"]) body.weighing-body .weigh-logout {
+    color: var(--muted) !important;
+    background: var(--soft) !important;
+    border-color: var(--line) !important;
+  }
+
   html:not([data-m-skin="light"]) body.weighing-body .weigh-group-name,
   html:not([data-m-skin="light"]) body.weighing-body .weigh-pick-title,
   html:not([data-m-skin="light"]) body.weighing-body .weigh-brand strong,
@@ -3800,10 +3652,14 @@ label.weigh-field { display: flex; flex-direction: column; gap: 4px; font-size: 
 
   html:not([data-m-skin="light"]) body.weighing-body .weigh-logout > span:last-child,
   html:not([data-m-skin="light"]) body.weighing-body .sf-shop-logout > span:last-child {
+    display: none !important;
     text-decoration: none !important;
   }
 
-  html:not([data-m-skin="light"]) body.weighing-body .weigh-scan .m-cap-field__label,
+  html:not([data-m-skin="light"]) body.weighing-body .weigh-scan .m-cap-field__label {
+    display: none !important;
+  }
+
   html:not([data-m-skin="light"]) body.weighing-body .weigh-search-ico,
   html:not([data-m-skin="light"]) body.weighing-body .weigh-pick-date,
   html:not([data-m-skin="light"]) body.weighing-body .weigh-group-hint,
@@ -3812,6 +3668,8 @@ label.weigh-field { display: flex; flex-direction: column; gap: 4px; font-size: 
   }
 
   html:not([data-m-skin="light"]) body.weighing-body .weigh-scan input#weigh-query {
+    height: 36px !important;
+    min-height: 36px !important;
     background: var(--field) !important;
     color: var(--ink) !important;
     border-color: var(--line) !important;

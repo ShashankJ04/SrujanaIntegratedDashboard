@@ -757,9 +757,11 @@ const PhoneUI = (() => {
       if (inp.closest('#lw-root') || inp.classList.contains('m-lw-date') || inp.classList.contains('m-plan-month')) return;
       if (
         inp.id === 'weigh-date' || inp.id === 'mdpr-date' || inp.id === 'invPhoneMonth' || inp.id === 'mpPhoneMonth' || inp.id === 'psPhoneMonth' ||
+        inp.id === 'out-date' || inp.id === 'out-line-target' || inp.id === 'out-filter-date' ||
         inp.classList.contains('m-inv-month') || inp.classList.contains('m-plan-month-sr') || inp.classList.contains('m-ps-month-sr') ||
-        inp.classList.contains('mdpr-date-input') ||
+        inp.classList.contains('mdpr-date-input') || inp.classList.contains('out-date-input') ||
         inp.closest('.m-cap-field') || inp.closest('.m-date-wrap') || inp.closest('.mdpr-date-wrap') ||
+        inp.closest('.out-date-wrap') || inp.closest('.out-field') || inp.closest('body.outward-body') ||
         inp.closest('.m-month-chip') || inp.dataset.mDate
       ) return;
       inp.dataset.mDate = '1';

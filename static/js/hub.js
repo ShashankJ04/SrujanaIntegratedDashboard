@@ -285,6 +285,7 @@ const Hub = (() => {
     if (section === 'production') return ACCESS.has('production');
     if (section === 'dpr') return ACCESS.has('rept');
     if (section === 'weighing') return !!window.DPR_EDIT_ALLOWED;
+    if (section === 'outward') return true;
     if (section === 'dispatch-calendar') return ACCESS.has('rept');
     if (section === 'production-calendar') return ACCESS.has('rept');
     if (section === 'machine-planning') return ACCESS.has('rept');
@@ -1096,13 +1097,17 @@ const Hub = (() => {
   }
 
   const PHONE_SKINS = [
-    { id: 'light', label: 'Light' },
+    { id: 'light', label: 'Day' },
     { id: 'floorboard', label: 'Floorboard' },
-    { id: 'night', label: 'Night' },
   ];
 
+  function normalizePhoneSkin(id) {
+    if (id === 'night' || id === 'kyoto') return 'floorboard';
+    return id;
+  }
+
   function applyPhoneSkin(id) {
-    const skin = PHONE_SKINS.find((item) => item.id === id) || PHONE_SKINS[1];
+    const skin = PHONE_SKINS.find((item) => item.id === normalizePhoneSkin(id)) || PHONE_SKINS[1];
     document.documentElement.dataset.mSkin = skin.id;
     localStorage.setItem('hub_phone_skin', skin.id);
     document.querySelectorAll('#m-skin-head [data-skin]').forEach((btn) => {
@@ -1112,7 +1117,7 @@ const Hub = (() => {
   }
 
   function initPhoneSkins() {
-    const saved = localStorage.getItem('hub_phone_skin');
+    const saved = normalizePhoneSkin(localStorage.getItem('hub_phone_skin'));
     applyPhoneSkin(saved || 'floorboard');
     document.getElementById('m-skin-head')?.addEventListener('click', (event) => {
       const btn = event.target.closest('[data-skin]');
@@ -1147,6 +1152,11 @@ const Hub = (() => {
         if (section === 'weighing') {
           e.preventDefault();
           window.location.assign(link.getAttribute('href') || '/weighing');
+          return;
+        }
+        if (section === 'outward') {
+          e.preventDefault();
+          window.location.assign(link.getAttribute('href') || '/outward');
           return;
         }
         e.preventDefault();

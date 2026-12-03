@@ -22,22 +22,22 @@
 
   function setStatus(msg, isError) {
     if (!statusEl) return;
-    statusEl.textContent = msg || "Hold a machine or bin QR in the frame";
+    statusEl.textContent = msg || "Hold a machine, bin, or DC QR in the frame";
     statusEl.classList.toggle("is-error", !!isError && !!msg);
   }
 
   function openDestination(raw) {
     if (navigating) return;
     const parsed = window.ShopFloorScan && window.ShopFloorScan.parse(raw);
-    if (!parsed) {
-      setStatus("That QR is not a machine or bin card. Try again.", true);
+    const dest =
+      window.ShopFloorScan && window.ShopFloorScan.destinationFor
+        ? window.ShopFloorScan.destinationFor(parsed)
+        : null;
+    if (!dest) {
+      setStatus("That QR is not a machine, bin, or DC. Try again.", true);
       return;
     }
     navigating = true;
-    const dest =
-      parsed.kind === "machine"
-        ? `/machine/${encodeURIComponent(parsed.token)}`
-        : `/weighing?card=${encodeURIComponent(parsed.token)}`;
     window.location.assign(dest);
   }
 

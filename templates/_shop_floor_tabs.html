@@ -1,19 +1,29 @@
-{# Shared Machine DPR | Weighing tab strip.
-   Pass active='dpr'|'weighing'.
+{# Shared Machine DPR | Weighing | Outward tab strip.
+   Pass active='dpr'|'weighing'|'outward'.
    Machine DPR is public via QR; Weighing is editor-only (login + edit_dpr).
-   On Weighing, machine_dpr_path should be `/machine/<token>` from the sf_machine_path cookie. #}
+   On Weighing/Outward, machine_dpr_path should be `/machine/<token>` from the sf_machine_path cookie. #}
 <nav class="sf-tabs" aria-label="Shop floor">
   {% if active == 'dpr' %}
   <a class="sf-tab is-active" href="/machine/{{ token }}" aria-current="page">Machine DPR</a>
   {% if dpr_edit_allowed %}
   <a class="sf-tab" href="/weighing" id="sf-tab-weighing">Weighing</a>
   {% endif %}
-  {% else %}
+  <a class="sf-tab" href="/outward" id="sf-tab-outward">Outward</a>
+  {% elif active == 'weighing' %}
   {% if machine_dpr_path %}
   <a class="sf-tab sf-tab--dpr" href="{{ machine_dpr_path }}" id="sf-tab-dpr">Machine DPR</a>
   {% else %}
   <a class="sf-tab sf-tab--dpr sf-tab--disabled" href="#" id="sf-tab-dpr" aria-disabled="true" title="Open a machine QR first">Machine DPR</a>
   {% endif %}
   <a class="sf-tab is-active" href="/weighing" aria-current="page">Weighing</a>
+  <a class="sf-tab" href="/outward" id="sf-tab-outward">Outward</a>
+  {% else %}
+  {% if machine_dpr_path %}
+  <a class="sf-tab sf-tab--dpr" href="{{ machine_dpr_path }}" id="sf-tab-dpr">Machine DPR</a>
+  {% else %}
+  <a class="sf-tab sf-tab--dpr sf-tab--disabled" href="#" id="sf-tab-dpr" aria-disabled="true" title="Open a machine QR first">Machine DPR</a>
+  {% endif %}
+  <a class="sf-tab" href="/weighing" id="sf-tab-weighing">Weighing</a>
+  <a class="sf-tab is-active" href="/outward" aria-current="page">Outward</a>
   {% endif %}
 </nav>

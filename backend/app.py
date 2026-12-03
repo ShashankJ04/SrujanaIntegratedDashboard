@@ -166,6 +166,17 @@ def create_app() -> Flask:
             "NR DC Stock report bootstrap failed: %s", exc
         )
 
+    try:
+        from .outward_dc import ensure_outward_dc_drafts_table
+
+        ensure_outward_dc_drafts_table()
+    except Exception as exc:
+        import logging
+
+        logging.getLogger(__name__).warning(
+            "Outward drafts table bootstrap failed: %s", exc
+        )
+
     from .api import api_bp
 
     app.register_blueprint(api_bp, url_prefix="/api")
@@ -504,6 +515,65 @@ def create_app() -> Flask:
         return render_template(
             "weighing.html",
             user=user,
+            machine_dpr_path=_read_machine_dpr_path_cookie(),
+        )
+
+    @app.route("/outward")
+    def outward_compose() -> Any:
+        """Shop-floor outward DC: scan lots onto one supplier delivery challan."""
+        from .auth import get_current_user
+
+        user = get_current_user()
+        if not user:
+            return redirect(url_for("login", next="/outward"))
+        return render_template(
+            "outward.html",
+            user=user,
+            machine_dpr_path=_read_machine_dpr_path_cookie(),
+        )
+
+    @app.route("/dc/<path:report_no>/print")
+    def outward_dc_print(report_no: str) -> Any:
+        """Printable JOB ORDER CUM DELIVERY CHALLAN (3 copies) with scan QR."""
+        from .auth import get_current_user
+        from .outward_dc import get_dc_report, normalize_dc_report_no
+
+        user = get_current_user()
+        if not user:
+            dest = f"/dc/{report_no}/print"
+            return redirect(url_for("login", next=dest))
+        rn = normalize_dc_report_no(report_no)
+        try:
+            report = get_dc_report(rn)
+        except ValueError as exc:
+            return str(exc), 404
+        return render_template(
+            "outward_dc_print.html",
+            report=report,
+            qr_src=f"/api/outward/dc/{rn}/qr.png",
+            copies=("ORIGINAL", "DUPLICATE", "EXTRA COPY"),
+            autoprint=(request.args.get("print") or "").strip() == "1",
+        )
+
+    @app.route("/dc/<path:report_no>")
+    def outward_dc_view(report_no: str) -> Any:
+        """Scan landing page for a DC report QR (inward builds here later)."""
+        from .auth import get_current_user
+        from .outward_dc import get_dc_report, normalize_dc_report_no
+
+        user = get_current_user()
+        if not user:
+            dest = f"/dc/{report_no}"
+            return redirect(url_for("login", next=dest))
+        rn = normalize_dc_report_no(report_no)
+        try:
+            report = get_dc_report(rn)
+        except ValueError as exc:
+            return render_template("outward_dc_not_found.html", report_no=rn, error=str(exc)), 404
+        return render_template(
+            "outward_dc.html",
+            user=user,
+            report=report,
             machine_dpr_path=_read_machine_dpr_path_cookie(),
         )
 
