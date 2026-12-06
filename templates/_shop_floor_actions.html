@@ -1,0 +1,25 @@
+{# Top-right shop-floor actions: Track (read-only global scan) · Home · Log out / Log in.
+   Optional sf_action_cls adds a module class to Home / Log out for page-local styling. #}
+<span class="sf-top-actions">
+  {% if sf_perms and sf_perms.track %}
+  <button type="button" class="sf-track-btn" data-sf-track title="Track any bin, lot, DC or return QR (read-only)" aria-label="Track">
+    <span class="material-symbols-outlined" aria-hidden="true">travel_explore</span>
+  </button>
+  {% endif %}
+  <a class="{{ sf_action_cls|default('') }} sf-shop-logout" href="/app" title="Home" aria-label="Home">
+    <span class="material-symbols-outlined" aria-hidden="true">home</span>
+    <span>Home</span>
+  </a>
+  {% if user and user.get('userId') %}
+  <a class="{{ sf_action_cls|default('') }} sf-shop-logout" href="/logout" title="Log out" aria-label="Log out">
+    <span class="material-symbols-outlined" aria-hidden="true">logout</span>
+    <span>Log out</span>
+  </a>
+  {% else %}
+  <a class="{{ sf_action_cls|default('') }} sf-shop-logout" href="{{ url_for('login', next=request.path) }}" title="Log in" aria-label="Log in">
+    <span class="material-symbols-outlined" aria-hidden="true">login</span>
+    <span>Log in</span>
+  </a>
+  {% endif %}
+</span>
+<script>window.SF_PERMS = {{ (sf_perms or {})|tojson }};</script>

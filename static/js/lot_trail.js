@@ -69,6 +69,7 @@ window.LotTrailPage = (() => {
             </div>
             ${meta ? `<p class="out-dc-line__name">${meta}</p>` : ""}
             ${receipts || `<p class="in-line-qr__empty">Not inwarded yet</p>`}
+            ${href ? window.SFUI.crossLinks([{ href, label: "Open DC", icon: "hub" }], `DC ${ev.reportNo || ""}`) : ""}
           </li>`;
         }
         body += `</ul>`;
@@ -93,9 +94,6 @@ window.LotTrailPage = (() => {
         <header class="out-dc-head">
           <div class="out-dc-head-main">
             <div class="out-dc-head-top">
-              <a class="out-dc-back" href="/weighing" title="Back" aria-label="Back">
-                <span class="material-symbols-outlined" aria-hidden="true">chevron_left</span>
-              </a>
               <div class="out-dc-head-copy">
                 <span class="out-kicker">
                   <span class="material-symbols-outlined" aria-hidden="true">tag</span>
@@ -118,6 +116,7 @@ window.LotTrailPage = (() => {
   }
 
   async function boot() {
+    window.SFUI?.wireBack(document.getElementById("lot-trail-back"), "/app");
     if (!lotNo || !root) {
       setStatus("Lot number missing", true);
       return;

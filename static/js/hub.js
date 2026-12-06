@@ -284,8 +284,9 @@ const Hub = (() => {
     if (section === 'admin') return Number(window.CURRENT_USER?.userId || 0) === 43;
     if (section === 'production') return ACCESS.has('production');
     if (section === 'dpr') return ACCESS.has('rept');
-    if (section === 'weighing') return !!window.DPR_EDIT_ALLOWED;
-    if (section === 'outward') return true;
+    if (section === 'weighing') return !!(window.SF_PERMS && window.SF_PERMS.weighing);
+    if (section === 'outward') return !!(window.SF_PERMS && window.SF_PERMS.outward);
+    if (section === 'inward') return !!(window.SF_PERMS && window.SF_PERMS.inward);
     if (section === 'dispatch-calendar') return ACCESS.has('rept');
     if (section === 'production-calendar') return ACCESS.has('rept');
     if (section === 'machine-planning') return ACCESS.has('rept');
@@ -328,7 +329,7 @@ const Hub = (() => {
     });
     const hubScan = document.getElementById('m-hub-scan');
     if (hubScan) {
-      const showScan = !!window.DPR_EDIT_ALLOWED;
+      const showScan = !!window.DPR_EDIT_ALLOWED || !!(window.SF_PERMS && window.SF_PERMS.track);
       hubScan.hidden = !showScan;
       hubScan.setAttribute('aria-hidden', showScan ? 'false' : 'true');
     }
@@ -1154,9 +1155,9 @@ const Hub = (() => {
           window.location.assign(link.getAttribute('href') || '/weighing');
           return;
         }
-        if (section === 'outward') {
+        if (section === 'outward' || section === 'inward') {
           e.preventDefault();
-          window.location.assign(link.getAttribute('href') || '/outward');
+          window.location.assign(link.getAttribute('href') || '/' + section);
           return;
         }
         e.preventDefault();

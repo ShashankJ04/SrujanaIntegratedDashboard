@@ -1,16 +1,5 @@
-/* Shared Machine DPR | Weighing | Outward | Inward top chrome (segmented control). */
-
-:root {
-  --sf-primary: #1d4ed8;
-  --sf-ink: #0f172a;
-  --sf-muted: #475569;
-  --sf-line: #e2e8f0;
-  --sf-surface: #ffffff;
-  --sf-subtle: #f1f5f9;
-  --sf-radius: 12px;
-  --sf-radius-sm: 6px;
-  --sf-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
-}
+/* Shared Machine DPR | Weighing | Outward | Inward top chrome (segmented control).
+   Tokens (--sf-*) live in shop-floor.css; load that first. */
 
 /* —— Stacked header on every shop-floor page —— */
 .sf-shop-top {
@@ -196,11 +185,11 @@
 .sf-shop-top .sf-shop-scan .weigh-search-ico,
 .sf-shop-top .sf-shop-scan .out-search-ico,
 .sf-shop-top .sf-shop-scan .sf-search-ico {
-  display: inline-flex;
+  display: inline-flex !important;
   position: absolute;
   left: 10px;
   z-index: 1;
-  font-size: 18px;
+  font-size: 18px !important;
   color: var(--sf-muted);
   pointer-events: none;
 }

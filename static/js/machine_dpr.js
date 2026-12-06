@@ -851,9 +851,6 @@ window.MachineDprPage = (() => {
     if (title && floorOnly) title.textContent = "Edit floor fields";
   }
 
-  const printPath = "M7 3h10v4h2a2 2 0 0 1 2 2v6h-4v6H7v-6H3V9a2 2 0 0 1 2-2h2V3zm2 2v2h6V5H9zm6 14v-4H9v4h6zM5 11v2h2v-2H5z";
-  const qrPath = "M3 3h8v8H3V3zm2 2v4h4V5H5zm8-2h8v8h-8V3zm2 2v4h4V5h-4zM3 13h8v8H3v-8zm2 2v4h4v-4H5zm13-2h3v3h-3v-3zm-5 0h3v3h-3v-3zm2 2h3v3h-3v-3zm3 3h3v3h-3v-3zm-5 0h3v3h-3v-3z";
-
   function binTagUrl(bin) {
     const params = new URLSearchParams();
     if (bin.status === "posted" && bin.binsCount) params.set("bins", String(bin.binsCount));
@@ -863,22 +860,6 @@ window.MachineDprPage = (() => {
 
   function isPhone() {
     return window.matchMedia("(max-width: 768px)").matches;
-  }
-
-  function tagIcon(label, path, onClick, glyph) {
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "mdpr-tag-icon" + (isPhone() ? " m-act" : "");
-    btn.setAttribute("aria-label", label);
-    if (isPhone() && glyph) {
-      const word = label.replace(/\s+tag$/i, "");
-      btn.innerHTML =
-        `<svg class="m-ico" aria-hidden="true"><use href="#i-${glyph}"></use></svg><span>${word}</span>`;
-    } else {
-      btn.innerHTML = `<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="${path}"/></svg>`;
-    }
-    btn.addEventListener("click", onClick);
-    return btn;
   }
 
   function printBinTag(bin) {
@@ -1045,16 +1026,6 @@ window.MachineDprPage = (() => {
       copy.appendChild(label);
       appendBinLosses(copy, bin);
       line.appendChild(copy);
-      if (bin.qrToken) {
-        const actions = document.createElement("div");
-        actions.className = "mdpr-tag-actions";
-        // Same-window navigation keeps PWA history (no splash / no quit-on-back).
-        actions.append(tagIcon("Bin tag", qrPath, () => {
-          window.location.assign(binTagUrl(bin));
-        }, "qr"));
-        actions.append(tagIcon("Print tag", printPath, () => printBinTag(bin), "printer"));
-        line.appendChild(actions);
-      }
       wrap.appendChild(line);
     });
     if (canAdd || mine.length) card.appendChild(wrap);
@@ -1623,7 +1594,7 @@ window.MachineDprPage = (() => {
       binAddQrToken = "";
       closeBinSheet();
       await load();
-      setStatus("Added to bin. Print the tag and drop it in.");
+      setStatus("Added to bin. Print the tag from ⋮ and drop it in.");
       phoneToast("Added to bin");
     } catch (e) {
       setBinSheetHint(e.message || "Could not add to the bin", true);
@@ -1760,19 +1731,38 @@ window.MachineDprPage = (() => {
 
       top.appendChild(titleBlock);
       top.appendChild(badgeRow);
-      if (editing || guestEdit) {
-        const edit = document.createElement("button");
-        edit.type = "button";
-        edit.className = "mdpr-edit";
-        edit.innerHTML =
-          '<svg class="m-ico mdpr-save-ico" aria-hidden="true"><use href="#i-pencil"></use></svg><span>Edit</span>';
-        edit.addEventListener("click", () => {
-          openPartModal(row, res, { floorOnly: guestEdit && !editing }).catch((err) =>
-            setStatus(err.message || "Could not open edit", true)
-          );
+      const taggedBins = binCards.filter((c) => c.qrToken && binMatchesRow(c, row));
+      if (editing || guestEdit || taggedBins.length) {
+        const kebab = document.createElement("button");
+        kebab.type = "button";
+        kebab.className = "sf-kebab mdpr-kebab";
+        kebab.setAttribute("aria-label", `More actions for ${titleText}`);
+        kebab.innerHTML = '<span class="material-symbols-outlined" aria-hidden="true">more_vert</span>';
+        kebab.addEventListener("click", () => {
+          const binLabel = (bin) =>
+            bin.status === "posted" ? bin.lotNo || "Posted bin" : "Waiting at the scale";
+          const items = [];
+          if (editing || guestEdit) {
+            items.push({
+              label: guestEdit && !editing ? "Edit floor fields" : "Edit part",
+              icon: "edit",
+              onClick: () =>
+                openPartModal(row, res, { floorOnly: guestEdit && !editing }).catch((err) =>
+                  setStatus(err.message || "Could not open edit", true)
+                ),
+            });
+          }
+          binCards
+            .filter((c) => c.qrToken && binMatchesRow(c, row))
+            .forEach((bin) => {
+              // Same-window navigation keeps PWA history (no splash / no quit-on-back).
+              items.push({ label: "Bin tag", sub: binLabel(bin), icon: "qr_code_2", href: binTagUrl(bin) });
+              items.push({ label: "Print tag", sub: binLabel(bin), icon: "print", onClick: () => printBinTag(bin) });
+            });
+          window.SFUI?.actions(titleText, items, { sub: partNoText });
         });
-        if (isPhone()) badgeRow.appendChild(edit);
-        else top.appendChild(edit);
+        if (isPhone()) badgeRow.appendChild(kebab);
+        else top.appendChild(kebab);
       }
 
       function syncBadge() {
@@ -2020,10 +2010,11 @@ window.MachineDprPage = (() => {
   function openScannedQr(raw) {
     const parsed = window.ShopFloorScan?.parse(raw);
     if (!parsed) {
-      setStatus("That QR is not a machine, bin, or DC. Try again.", true);
+      setStatus("That QR is not a machine QR. Try again.", true);
       return;
     }
     if (parsed.kind === "machine") {
+      window.SFUI?.hideHandoff();
       if (String(parsed.token) === String(token)) {
         setStatus("Already on this machine.");
         return;
@@ -2031,11 +2022,8 @@ window.MachineDprPage = (() => {
       window.location.assign(`/machine/${encodeURIComponent(parsed.token)}`);
       return;
     }
-    if (parsed.kind === "dc") {
-      window.location.assign(`/dc/${parsed.reportNo}`);
-      return;
-    }
-    window.location.assign(`/weighing?card=${encodeURIComponent(parsed.token)}`);
+    if (window.SFUI) window.SFUI.handoff(parsed, { where: "Machine DPR" });
+    else setStatus("That QR is not a machine QR.", true);
   }
 
   function wireMdprScan() {
@@ -2289,7 +2277,7 @@ window.MachineDprPage = (() => {
       }
       if (!window.ShopFloorScan?.looksLike(raw)) {
         phoneShake(queryEl);
-        setStatus("Scan or paste a machine or bin QR", true);
+        setStatus("Scan or paste a machine QR", true);
         return;
       }
       openScannedQr(raw);

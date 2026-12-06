@@ -25,6 +25,7 @@ window.InwardPage = (() => {
   let busy = false;
   let showSelectedOnly = false;
   let postedStatusFilter = "all";
+  let postedNeedsQaOnly = false;
   let activePartCard = null;
   let activeSheetQa = "";
   let activeQaReceipt = null;
@@ -424,14 +425,6 @@ window.InwardPage = (() => {
     setStatus("");
   }
 
-  /** Outward dispatch + final inward node (posted view). */
-  const POSTED_STAGES = [
-    { key: "eway", label: "Pending E-WayBill", short: "E-Way", icon: "receipt_long" },
-    { key: "security", label: "Security Dispatch", short: "Gate", icon: "shield_person" },
-    { key: "dispatched", label: "Dispatched", short: "Out", icon: "local_shipping" },
-    { key: "received", label: "Inwarded", short: "In", icon: "move_to_inbox" },
-  ];
-
   function inwardPostedStage(report) {
     const hasOpen = (report?.lines || []).some((ln) => Number(ln.openQty) > 0);
     if (hasOpen) {
@@ -616,16 +609,9 @@ window.InwardPage = (() => {
 
   function pendingCardHtml(dc) {
     const on = dc.reportNo === openReportNo ? " is-on" : "";
-    const parts = dc.openLines === 1 ? "1 open part" : `${dc.openLines} open parts`;
-    const partialChip = pendingHasReceipts(dc.reportNo)
-      ? `<span class="in-pick__chip in-pick__chip--status in-pick__chip--partial">
-          <span class="material-symbols-outlined" aria-hidden="true">timelapse</span>
-          Partial
-        </span>`
-      : "";
-    const topEnd = partialChip
-      ? `<span class="in-pick__top-end">${partialChip}<span class="in-pick__date">${esc(dc.date)}</span></span>`
-      : `<span class="in-pick__date">${esc(dc.date)}</span>`;
+    const openParts = dc.openLines === 1 ? "1 open part" : `${dc.openLines} open parts`;
+    const parts = pendingHasReceipts(dc.reportNo) ? `${openParts} · rest received` : openParts;
+    const topEnd = `<span class="in-pick__date">${esc(dc.date)}</span>`;
     return `<button type="button" class="in-pick${on}" data-dc="${esc(dc.reportNo)}">
       <span class="in-pick__body">
         <span class="in-pick__top">
@@ -734,6 +720,7 @@ window.InwardPage = (() => {
       return;
     }
     pendingEl.innerHTML = dcs.map(pendingCardHtml).join("");
+    if (window.SFUI?.waveEnter) SFUI.waveEnter(pendingEl, ".in-pick");
   }
 
   function postedDcStatus(dc) {
@@ -754,6 +741,7 @@ window.InwardPage = (() => {
     if (postedStatusFilter === "partial" || postedStatusFilter === "full") {
       dcs = dcs.filter((dc) => postedDcStatus(dc) === postedStatusFilter);
     }
+    if (postedNeedsQaOnly) dcs = dcs.filter((dc) => dc.needsQa);
     return dcs;
   }
 
@@ -780,7 +768,8 @@ window.InwardPage = (() => {
   function updateStatusFilterUi() {
     const show = listTab === "posted";
     if (statusFilterEl) statusFilterEl.hidden = !show;
-    const counts = postedStatusCounts(groupPostedByDc(lastPosted));
+    const grouped = groupPostedByDc(lastPosted);
+    const counts = postedStatusCounts(grouped);
     const setN = (id, n) => {
       const el = document.getElementById(id);
       if (el) el.textContent = String(n);
@@ -788,6 +777,12 @@ window.InwardPage = (() => {
     setN("in-sf-all", counts.all);
     setN("in-sf-partial", counts.partial);
     setN("in-sf-full", counts.full);
+    setN("in-sf-needsqa", grouped.filter((dc) => dc.needsQa).length);
+    const qaBtn = document.getElementById("in-qa-filter");
+    if (qaBtn) {
+      qaBtn.setAttribute("aria-pressed", postedNeedsQaOnly ? "true" : "false");
+      qaBtn.classList.toggle("is-on", postedNeedsQaOnly);
+    }
     document.querySelectorAll(".in-status-filter__btn").forEach((btn) => {
       const on = btn.getAttribute("data-status-filter") === postedStatusFilter;
       btn.classList.toggle("is-on", on);
@@ -815,14 +810,16 @@ window.InwardPage = (() => {
     if (!dcs.length) {
       const label =
         postedStatusFilter === "partial"
-          ? "partially inwarded"
+          ? "partially inwarded "
           : postedStatusFilter === "full"
-            ? "fully inwarded"
+            ? "fully inwarded "
             : "";
-      postedEl.innerHTML = `<p class="in-empty">No ${label || ""} DCs in this range.</p>`;
+      const qa = postedNeedsQaOnly ? " waiting for QA" : "";
+      postedEl.innerHTML = `<p class="in-empty">No ${label}DCs${qa} in this range.</p>`;
       return;
     }
     postedEl.innerHTML = dcs.map(postedCardHtml).join("");
+    if (window.SFUI?.waveEnter) SFUI.waveEnter(postedEl, ".in-pick");
   }
 
   function setListTab(whichtab) {
@@ -835,6 +832,9 @@ window.InwardPage = (() => {
     pendingEl.hidden = !pendingOn;
     postedEl.hidden = pendingOn;
     updateStatusFilterUi();
+    if (window.SFUI?.waveEnter) {
+      SFUI.waveEnter(pendingOn ? pendingEl : postedEl, ".in-pick");
+    }
     if (listTab === "posted") {
       requestAnimationFrame(() => syncStatusFilterPill(false));
     }
@@ -1453,6 +1453,26 @@ window.InwardPage = (() => {
       <span class="in-dc-status__label">${esc(statusLabel)}</span>
       ${openHint}
     </span>`;
+    const qaTally = { qaPending: 0, qaAccepted: 0, qaDisposed: 0 };
+    for (const r of receiptRows) {
+      const st = normalizeQaStatus(r.qaStatus);
+      if (st === "A") qaTally.qaAccepted += 1;
+      else if (st === "R") qaTally.qaDisposed += 1;
+      else qaTally.qaPending += 1;
+    }
+    const itemsSummary = receiptRows.length
+      ? postedQaTallyHtml(qaTally)
+      : `<span class="in-dual-summary__none">No receipts yet</span>`;
+    const dualSummary = `<div class="in-dual-summary" role="group" aria-label="DC and item status">
+        <div class="in-dual-summary__cell">
+          <span class="in-dual-summary__k">DC</span>
+          ${statusChip}
+        </div>
+        <div class="in-dual-summary__cell">
+          <span class="in-dual-summary__k">Items QA</span>
+          ${itemsSummary}
+        </div>
+      </div>`;
     const receiveMore = hasOpen
       ? `<button type="button" class="out-icon-act out-icon-act--primary" id="in-receive-more" data-dc="${esc(report.reportNo)}">
           <span class="material-symbols-outlined" aria-hidden="true">move_to_inbox</span>
@@ -1474,14 +1494,14 @@ window.InwardPage = (() => {
                     : ""
                 }
               </div>
-              ${statusChip}
             </div>
+            ${dualSummary}
             <div class="in-dc-primary-acts" role="group" aria-label="DC actions">
-              <a class="out-icon-act" href="${esc(dcHubPath)}" title="Open full DC status">
-                <span class="material-symbols-outlined" aria-hidden="true">visibility</span>
-                <span>View DC</span>
-              </a>
               ${receiveMore}
+              <a class="out-icon-act" href="${esc(dcHubPath)}" title="Logistics, inward and return QRs">
+                <span class="material-symbols-outlined" aria-hidden="true">hub</span>
+                <span>Open DC status</span>
+              </a>
             </div>
           </div>
         </header>
@@ -1726,14 +1746,11 @@ window.InwardPage = (() => {
       window.location.assign(`/return/${parsed.qdId}`);
       return;
     }
-    if (parsed?.kind === "machine") {
-      window.location.assign(`/machine/${encodeURIComponent(parsed.token)}`);
+    if (parsed?.kind === "machine" || parsed?.kind === "bin" || parsed?.kind === "lot") {
+      window.SFUI?.handoff(parsed, { where: "Inward" });
       return;
     }
-    if (parsed?.kind === "bin") {
-      window.location.assign(`/weighing?card=${encodeURIComponent(parsed.token)}`);
-      return;
-    }
+    window.SFUI?.hideHandoff();
     const rn = normalizeDc(raw);
     if (rn) void openDc(rn);
     else setStatus("Scan a DC QR or type DC/plant/FY/n", true);
@@ -1796,6 +1813,11 @@ window.InwardPage = (() => {
     listTabPending.addEventListener("click", () => setListTab("pending"));
     listTabPosted.addEventListener("click", () => setListTab("posted"));
     statusFilterEl?.addEventListener("click", (ev) => {
+      if (ev.target.closest("#in-qa-filter")) {
+        postedNeedsQaOnly = !postedNeedsQaOnly;
+        renderPosted();
+        return;
+      }
       const btn = ev.target.closest("[data-status-filter]");
       if (!btn) return;
       setPostedStatusFilter(btn.getAttribute("data-status-filter"));

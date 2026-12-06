@@ -113,11 +113,18 @@
               <span class="ti-nav-label">Weighing</span>
             </a>
           </li>
-          <li class="ti-nav-item" id="ti-nav-outward">
+          <li class="ti-nav-item" id="ti-nav-outward" hidden>
             <a class="ti-nav-link" data-section="outward" href="/outward">
               <svg class="m-ico m-phone-only m-nav-ico" aria-hidden="true"><use href="#i-truck"/></svg>
               <span class="ti-nav-icon">📤</span>
               <span class="ti-nav-label">Outward DC</span>
+            </a>
+          </li>
+          <li class="ti-nav-item" id="ti-nav-inward" hidden>
+            <a class="ti-nav-link" data-section="inward" href="/inward">
+              <svg class="m-ico m-phone-only m-nav-ico" aria-hidden="true"><use href="#i-truck"/></svg>
+              <span class="ti-nav-icon">📥</span>
+              <span class="ti-nav-label">Inward</span>
             </a>
           </li>
           {% if has_rept %}
@@ -323,6 +330,7 @@
   <script>
     window.BUFFER_EDIT_ALLOWED = {{ buffer_edit_allowed|default(false)|tojson }};
     window.DPR_EDIT_ALLOWED = {{ dpr_edit_allowed|default(false)|tojson }};
+    window.SF_PERMS = {{ sf_perms|tojson }};
     window.LW_EDIT_ALLOWED = {{ lw_edit_allowed|default(false)|tojson }};
     window.DPR_POLL_INTERVAL_MS = {{ dpr_poll_interval_ms|tojson }};
     window.CURRENT_USER = {{ user|tojson }};

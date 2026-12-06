@@ -20,11 +20,15 @@
       <th class="text-center">REPT</th>
       <th class="text-center">SCDL</th>
       <th class="text-center">LW</th>
+      <th class="text-center" title="Shop floor: read-only Track (DC hub, lot trail, return QR)">Track</th>
       <th class="text-center">PM+</th><th class="text-center">DPR+</th>
       <th class="text-center">Buf+</th>
       <th class="text-center">REPT+</th>
       <th class="text-center">RM+</th>
       <th class="text-center">LW+</th>
+      <th class="text-center" title="Shop floor: weigh and post bin cards">Weigh+</th>
+      <th class="text-center" title="Shop floor: drafts and create outward DC">Out+</th>
+      <th class="text-center" title="Shop floor: receive inward and complete QA">In+</th>
       <th>Actions</th>
     </tr></thead>
     <tbody id="rbacTbody"></tbody>
@@ -53,10 +57,10 @@
 
 <script>
 (function() {
-  const DASH_KEYS = ['tools','preventive_maintenance','life_report','production','rm_variance','rept','scdl','lw'];
-  const PLUS_KEYS = ['preventive_maintenance','edit_dpr','edit_buffer','rept_plus','rm_correction_plus','lw_plus'];
-  const DASH_LABELS = { tools: 'Tools', preventive_maintenance: 'Preventive maintenance', life_report: 'Life report', production: 'Production', rm_variance: 'RM variance', rept: 'Reports', scdl: 'Scheduler', lw: 'Laser Welding' };
-  const PLUS_LABELS = { preventive_maintenance: 'Edit preventive maintenance', edit_dpr: 'Edit DPR', edit_buffer: 'Edit buffer', rept_plus: 'Manage reports', rm_correction_plus: 'Edit RM correction', lw_plus: 'Edit Laser Welding' };
+  const DASH_KEYS = ['tools','preventive_maintenance','life_report','production','rm_variance','rept','scdl','lw','sf_track'];
+  const PLUS_KEYS = ['preventive_maintenance','edit_dpr','edit_buffer','rept_plus','rm_correction_plus','lw_plus','weighing_plus','outward_plus','inward_plus'];
+  const DASH_LABELS = { tools: 'Tools', preventive_maintenance: 'Preventive maintenance', life_report: 'Life report', production: 'Production', rm_variance: 'RM variance', rept: 'Reports', scdl: 'Scheduler', lw: 'Laser Welding', sf_track: 'Shop floor: Track (read-only)' };
+  const PLUS_LABELS = { preventive_maintenance: 'Edit preventive maintenance', edit_dpr: 'Edit DPR', edit_buffer: 'Edit buffer', rept_plus: 'Manage reports', rm_correction_plus: 'Edit RM correction', lw_plus: 'Edit Laser Welding', weighing_plus: 'Shop floor: Weighing (post)', outward_plus: 'Shop floor: Outward DC', inward_plus: 'Shop floor: Inward + QA' };
   let phoneMode = 'users';
   let phoneUsers = [];
 

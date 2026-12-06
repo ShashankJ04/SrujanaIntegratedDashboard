@@ -1,16 +1,17 @@
-@import url("https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=Outfit:wght@500;600;700&display=swap");
-
 :root {
-  --ink: #0e2039;
-  --muted: #445d78;
-  --line: #dce4ee;
-  --paper: #f0f4f8;
-  --card: #ffffff;
-  --accent: #2a8eff;
-  --accent-strong: #0d6ae0;
-  --ok: #0ca960;
-  --danger: #dc2626;
-  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  --ink: var(--sf-ink);
+  --muted: var(--sf-muted);
+  --line: var(--sf-line);
+  --paper: var(--sf-canvas);
+  --card: var(--sf-surface);
+  --field: #ffffff;
+  --soft: var(--sf-subtle);
+  --accent: var(--sf-primary);
+  --accent-strong: var(--sf-primary-strong);
+  --on-accent: var(--sf-on-primary);
+  --ok: var(--sf-ok);
+  --danger: var(--sf-danger);
+  font-family: var(--sf-font);
   color: var(--ink);
 }
 
@@ -24,7 +25,7 @@ body {
   overflow: hidden;
   display: flex;
   flex-direction: column;
-  background: linear-gradient(170deg, #f4f8fc 0%, #e8eef6 50%, #dfe7f1 100%);
+  background: var(--paper);
   color: var(--ink);
 }
 
@@ -86,7 +87,7 @@ body {
   width: 100%;
   overflow: hidden;
   border-radius: 10px;
-  background: #0e2039;
+  background: var(--sf-ink);
 }
 
 #weigh-reader video {
@@ -229,11 +230,11 @@ body {
 
 .weigh-trail-item-head .material-symbols-outlined {
   font-size: 1.1rem;
-  color: #0d6ae0;
+  color: var(--sf-primary-strong);
 }
 
 .weigh-trail-dc {
-  color: #0d6ae0;
+  color: var(--sf-primary-strong);
   text-decoration: none;
   font-variant-numeric: tabular-nums;
 }
@@ -298,7 +299,7 @@ a.weigh-trail-dc:hover {
   border-radius: 6px;
   background: #fff;
   border: 1px solid #bfdbfe;
-  color: #1d4ed8;
+  color: var(--sf-primary);
   text-decoration: none;
 }
 .weigh-trail-receipt-acts .in-line-qr__btn .material-symbols-outlined {
@@ -361,7 +362,7 @@ a.weigh-trail-dc:hover {
   padding: 0 16px;
   border: 0;
   border-radius: 12px;
-  background: linear-gradient(180deg, #4aa2ff 0%, #0d6ae0 100%);
+  background: linear-gradient(180deg, #4aa2ff 0%, var(--sf-primary-strong) 100%);
   color: #fff;
   font: inherit;
   font-weight: 700;
@@ -483,13 +484,13 @@ a.weigh-trail-dc:hover {
 }
 
 .weigh-list-tab .weigh-count--wait {
-  background: #fffbeb;
+  background: var(--sf-warn-soft);
   border-color: rgba(217, 119, 6, 0.3);
   color: var(--ink);
 }
 
 .weigh-list-tab .weigh-count--posted {
-  background: #f0fdf4;
+  background: var(--sf-ok-soft);
   border-color: rgba(22, 163, 74, 0.3);
   color: var(--ink);
 }
@@ -1019,7 +1020,7 @@ label.weigh-field { display: flex; flex-direction: column; gap: 4px; font-size: 
     padding: 12px 16px max(12px, env(safe-area-inset-bottom, 0px));
     align-items: flex-end;
     background: var(--card, #fff);
-    border-top: 1px solid var(--line, #e2e8f0);
+    border-top: 1px solid var(--line, var(--sf-line));
     box-shadow: 0 -8px 20px rgba(15, 32, 61, 0.08);
   }
   .weigh-post button[type="submit"] { flex: 1 1 auto; }
@@ -1117,42 +1118,8 @@ label.weigh-field { display: flex; flex-direction: column; gap: 4px; font-size: 
   }
 }
 
-/* Phone skin: Floorboard default; Day via data-m-skin=light */
+/* Phone skins come from shop-floor.css (--sf-*); :root aliases above follow them. */
 @media (max-width: 768px) {
-  :root {
-    --ink: #1c1914;
-    --muted: #6b645b;
-    --line: #e4ddd0;
-    --paper: #ebe6dc;
-    --card: #f6f3ec;
-    --field: #ffffff;
-    --soft: #efeae1;
-    --accent: #c4511a;
-    --accent-strong: #c4511a;
-    --on-accent: #ffffff;
-    --ok: #1d6b45;
-    --danger: #b42318;
-    font-family: "IBM Plex Sans", "Segoe UI", sans-serif;
-  }
-
-
-  html[data-m-skin="light"] {
-    --ink: #171717;
-    --muted: #525252;
-    --line: rgba(23, 23, 23, 0.08);
-    --paper: #f4f4f5;
-    --card: #ffffff;
-    --field: #ffffff;
-    --soft: #f4f4f5;
-    --accent: #2563eb;
-    --accent-strong: #2563eb;
-    --on-accent: #ffffff;
-    --ok: #16a34a;
-    --danger: #dc2626;
-    font-family: "IBM Plex Sans", "Segoe UI", sans-serif;
-    color-scheme: light;
-  }
-
   body { background: var(--paper); }
 
   .weigh-top,
@@ -1164,7 +1131,7 @@ label.weigh-field { display: flex; flex-direction: column; gap: 4px; font-size: 
 
   .weigh-brand strong,
   .weigh-head h2 {
-    font-family: "IBM Plex Sans", "Segoe UI", sans-serif;
+    font-family: var(--sf-font);
     font-weight: 600;
     letter-spacing: 0;
     text-transform: none;
@@ -1233,17 +1200,17 @@ label.weigh-field { display: flex; flex-direction: column; gap: 4px; font-size: 
 @media (min-width: 769px) {
   /* Desktop = Machine DPR theme (Inter + slate canvas / accent) */
   body.weighing-body {
-    --ink: #0f172a;
+    --ink: var(--sf-ink);
     --muted: #64748b;
     --line: #dbe3ee;
     --paper: #eef2f7;
     --card: #ffffff;
-    --accent: #2563eb;
-    --accent-strong: #2563eb;
+    --accent: var(--sf-accent);
+    --accent-strong: var(--sf-accent);
     --ok: #10b981;
-    --danger: #dc2626;
+    --danger: var(--sf-danger);
     background: #eef2f7;
-    color: #0f172a;
+    color: var(--sf-ink);
     font-family: Inter, system-ui, -apple-system, sans-serif;
   }
 
@@ -1331,7 +1298,13 @@ label.weigh-field { display: flex; flex-direction: column; gap: 4px; font-size: 
   }
 
   .weigh-search-ico {
-    display: none;
+    display: inline-flex !important;
+    position: absolute;
+    left: 10px;
+    z-index: 1;
+    font-size: 18px !important;
+    color: var(--sf-muted);
+    pointer-events: none;
   }
 
   .weigh-scan .m-search-input-wrap input,
@@ -1339,7 +1312,7 @@ label.weigh-field { display: flex; flex-direction: column; gap: 4px; font-size: 
     min-height: 36px;
     height: 36px;
     padding: 0 12px 0 36px;
-    border: 1px solid #e2e8f0;
+    border: 1px solid var(--sf-line);
     border-radius: 12px;
     background: #fff;
     font-family: "PT Sans", system-ui, sans-serif;
@@ -1355,13 +1328,13 @@ label.weigh-field { display: flex; flex-direction: column; gap: 4px; font-size: 
     padding: 0;
     border: 0;
     border-radius: 12px;
-    background: #1d4ed8;
+    background: var(--sf-primary);
     color: #fff;
     box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
   }
 
   .weigh-scan #weigh-cam:hover {
-    background: #1e40af;
+    background: var(--sf-primary-strong);
   }
 
   .weigh-scan #weigh-cam .m-ico {
@@ -1372,6 +1345,12 @@ label.weigh-field { display: flex; flex-direction: column; gap: 4px; font-size: 
     display: inline-flex !important;
     font-size: 18px;
     color: #fff;
+  }
+
+  .weigh-top .sf-track-btn .material-symbols-outlined {
+    display: inline-flex !important;
+    font-size: 18px !important;
+    color: inherit;
   }
 
   .weigh-status:empty {
@@ -1409,7 +1388,7 @@ label.weigh-field { display: flex; flex-direction: column; gap: 4px; font-size: 
 
   .weigh-list-tab.is-on {
     background: #fff;
-    color: #0f172a;
+    color: var(--sf-ink);
     box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
   }
 
@@ -1418,9 +1397,9 @@ label.weigh-field { display: flex; flex-direction: column; gap: 4px; font-size: 
     font-size: 15px;
   }
 
-  .weigh-list-tab .weigh-section-ico--wait { color: #d97706; }
+  .weigh-list-tab .weigh-section-ico--wait { color: var(--sf-warn); }
   .weigh-list-tab .weigh-section-ico--posted {
-    color: #16a34a;
+    color: var(--sf-ok);
     font-variation-settings: "FILL" 1, "wght" 400, "GRAD" 0, "opsz" 24;
   }
 
@@ -1468,8 +1447,8 @@ label.weigh-field { display: flex; flex-direction: column; gap: 4px; font-size: 
   }
 
   .weigh-range-btn.is-on {
-    background: rgba(37, 99, 235, 0.12);
-    color: #2563eb;
+    background: color-mix(in srgb, var(--sf-accent) 12%, transparent);
+    color: var(--sf-accent);
     box-shadow: none;
   }
 
@@ -1497,7 +1476,7 @@ label.weigh-field { display: flex; flex-direction: column; gap: 4px; font-size: 
 
   .weigh-date-field .weigh-date-ico {
     display: inline-flex;
-    color: #2563eb;
+    color: var(--sf-accent);
     font-size: 16px;
   }
 
@@ -1510,7 +1489,7 @@ label.weigh-field { display: flex; flex-direction: column; gap: 4px; font-size: 
     background: transparent;
     font-size: 0.82rem;
     font-weight: 600;
-    color: #0f172a;
+    color: var(--sf-ink);
   }
 
   .weigh-group {
@@ -1534,7 +1513,7 @@ label.weigh-field { display: flex; flex-direction: column; gap: 4px; font-size: 
 
   .weigh-group-status {
     display: inline-flex;
-    color: #2563eb;
+    color: var(--sf-accent);
     font-size: 16px;
   }
 
@@ -1547,7 +1526,7 @@ label.weigh-field { display: flex; flex-direction: column; gap: 4px; font-size: 
     font-size: 0.86rem;
     font-weight: 600;
     letter-spacing: 0.02em;
-    color: #0f172a;
+    color: var(--sf-ink);
   }
 
   .weigh-group-hint {
@@ -1562,15 +1541,15 @@ label.weigh-field { display: flex; flex-direction: column; gap: 4px; font-size: 
   .weigh-group-hint .material-symbols-outlined {
     display: inline-flex;
     font-size: 14px;
-    color: #2563eb;
+    color: var(--sf-accent);
   }
 
   .weigh-group--posted .weigh-group-hint {
     padding: 2px 8px;
     border: 1px solid rgba(22, 163, 74, 0.3);
     border-radius: 999px;
-    background: #f0fdf4;
-    color: #0f172a;
+    background: var(--sf-ok-soft);
+    color: var(--sf-ink);
     font-family: Inter, system-ui, -apple-system, sans-serif;
     font-size: 0.68rem;
     font-weight: 700;
@@ -1579,7 +1558,7 @@ label.weigh-field { display: flex; flex-direction: column; gap: 4px; font-size: 
   }
 
   .weigh-group--posted .weigh-group-hint .material-symbols-outlined {
-    color: #16a34a;
+    color: var(--sf-ok);
     font-size: 12px;
     font-variation-settings: "FILL" 1, "wght" 400, "GRAD" 0, "opsz" 24;
   }
@@ -1603,8 +1582,8 @@ label.weigh-field { display: flex; flex-direction: column; gap: 4px; font-size: 
   }
 
   .weigh-pick.is-on {
-    border-color: #2563eb;
-    background: rgba(37, 99, 235, 0.12);
+    border-color: var(--sf-accent);
+    background: color-mix(in srgb, var(--sf-accent) 12%, transparent);
   }
 
   .weigh-pick-body {
@@ -1619,7 +1598,7 @@ label.weigh-field { display: flex; flex-direction: column; gap: 4px; font-size: 
     min-width: 0;
     font-size: 1.05rem;
     font-weight: 700;
-    color: #0f172a;
+    color: var(--sf-ink);
   }
 
   .weigh-pick-partno {
@@ -1638,7 +1617,7 @@ label.weigh-field { display: flex; flex-direction: column; gap: 4px; font-size: 
   .weigh-pick-part-ico {
     display: inline-flex;
     font-size: 18px;
-    color: #2563eb;
+    color: var(--sf-accent);
   }
 
   .weigh-group--posted .weigh-pick-part-ico {
@@ -1673,7 +1652,7 @@ label.weigh-field { display: flex; flex-direction: column; gap: 4px; font-size: 
     padding: 2px 7px;
     border-radius: 6px;
     background: #f4f7fb;
-    color: #0f172a;
+    color: var(--sf-ink);
   }
 
   .weigh-pick-op {
@@ -1681,7 +1660,7 @@ label.weigh-field { display: flex; flex-direction: column; gap: 4px; font-size: 
   }
 
   .weigh-pick-qty {
-    color: #2563eb;
+    color: var(--sf-accent);
     font-weight: 600;
   }
 
@@ -1699,8 +1678,8 @@ label.weigh-field { display: flex; flex-direction: column; gap: 4px; font-size: 
     height: 28px;
     flex: 0 0 28px;
     border-radius: 8px;
-    background: rgba(37, 99, 235, 0.12);
-    color: #1d4ed8;
+    background: color-mix(in srgb, var(--sf-accent) 12%, transparent);
+    color: var(--sf-primary);
   }
 
   .weigh-pick-chev .material-symbols-outlined {
@@ -1748,7 +1727,7 @@ label.weigh-field { display: flex; flex-direction: column; gap: 4px; font-size: 
     align-items: center;
     gap: 4px;
     margin-bottom: 6px;
-    color: #2563eb;
+    color: var(--sf-accent);
     font-family: Inter, system-ui, -apple-system, sans-serif;
     font-size: 0.7rem;
     font-weight: 700;
@@ -1765,7 +1744,7 @@ label.weigh-field { display: flex; flex-direction: column; gap: 4px; font-size: 
     font-size: 1.55rem;
     font-weight: 700;
     letter-spacing: -0.03em;
-    color: #0f172a;
+    color: var(--sf-ink);
   }
 
   .weigh-head-partname {
@@ -1805,12 +1784,12 @@ label.weigh-field { display: flex; flex-direction: column; gap: 4px; font-size: 
   }
 
   .weigh-meta-est {
-    background: rgba(37, 99, 235, 0.12);
-    color: #2563eb;
+    background: color-mix(in srgb, var(--sf-accent) 12%, transparent);
+    color: var(--sf-accent);
   }
 
   .weigh-meta-ot {
-    background: #fffbeb;
+    background: var(--sf-warn-soft);
     border: 1px solid rgba(217, 119, 6, 0.28);
     color: #92400e;
   }
@@ -1847,11 +1826,11 @@ label.weigh-field { display: flex; flex-direction: column; gap: 4px; font-size: 
   .weigh-section h3 .material-symbols-outlined {
     display: inline-flex;
     font-size: 16px;
-    color: #2563eb;
+    color: var(--sf-accent);
   }
 
   .weigh-section--losses h3 .material-symbols-outlined {
-    color: #dc2626;
+    color: var(--sf-danger);
   }
 
   .weigh-section-badge {
@@ -1860,8 +1839,8 @@ label.weigh-field { display: flex; flex-direction: column; gap: 4px; font-size: 
     gap: 4px;
     padding: 2px 8px;
     border-radius: 999px;
-    background: rgba(37, 99, 235, 0.12);
-    color: #1d4ed8;
+    background: color-mix(in srgb, var(--sf-accent) 12%, transparent);
+    color: var(--sf-primary);
     font-family: Inter, system-ui, -apple-system, sans-serif;
     font-size: 0.7rem;
     font-weight: 700;
@@ -1883,7 +1862,7 @@ label.weigh-field { display: flex; flex-direction: column; gap: 4px; font-size: 
   .weigh-field-label .material-symbols-outlined {
     display: inline-flex;
     font-size: 14px;
-    color: #2563eb;
+    color: var(--sf-accent);
   }
 
   .weigh-input-unit {
@@ -1927,7 +1906,7 @@ label.weigh-field { display: flex; flex-direction: column; gap: 4px; font-size: 
     padding: 0 18px;
     border: 0;
     border-radius: 12px;
-    background: #2563eb;
+    background: var(--sf-accent);
     color: #fff;
     font-weight: 700;
     cursor: pointer;
@@ -2133,7 +2112,7 @@ label.weigh-field { display: flex; flex-direction: column; gap: 4px; font-size: 
   .weigh-pick-title,
   .weigh-group-name,
   .weigh-post button[type="submit"] {
-    font-family: "Titillium Web", "Outfit", "Segoe UI", sans-serif;
+    font-family: var(--sf-font-title);
   }
 
   .weigh-kicker,
@@ -2143,7 +2122,7 @@ label.weigh-field { display: flex; flex-direction: column; gap: 4px; font-size: 
   .weigh-section-badge,
   .weigh-count,
   .weigh-group-hint {
-    font-family: "Titillium Web", "Outfit", "Segoe UI", sans-serif;
+    font-family: var(--sf-font-title);
   }
 
   .weigh-pick-part,
@@ -2223,7 +2202,7 @@ label.weigh-field { display: flex; flex-direction: column; gap: 4px; font-size: 
 
   .weigh-list-tab {
     min-height: 40px;
-    font-family: "Titillium Web", "Outfit", "Segoe UI", sans-serif;
+    font-family: var(--sf-font-title);
     font-size: 0.9rem;
   }
 
@@ -2237,9 +2216,9 @@ label.weigh-field { display: flex; flex-direction: column; gap: 4px; font-size: 
     font-size: 16px;
   }
 
-  .weigh-list-tab .weigh-section-ico--wait { color: #d97706; }
+  .weigh-list-tab .weigh-section-ico--wait { color: var(--sf-warn); }
   .weigh-list-tab .weigh-section-ico--posted {
-    color: var(--ok, #16a34a);
+    color: var(--ok, var(--sf-ok));
     font-variation-settings: "FILL" 1, "wght" 400, "GRAD" 0, "opsz" 24;
   }
 
@@ -2258,8 +2237,8 @@ label.weigh-field { display: flex; flex-direction: column; gap: 4px; font-size: 
   }
 
   .weigh-list-tab .weigh-count--wait {
-    background: color-mix(in srgb, #d97706 14%, var(--card));
-    border-color: color-mix(in srgb, #d97706 30%, var(--line));
+    background: color-mix(in srgb, var(--sf-warn) 14%, var(--card));
+    border-color: color-mix(in srgb, var(--sf-warn) 30%, var(--line));
   }
 
   .weigh-list-tab .weigh-count--posted {
@@ -2391,7 +2370,7 @@ label.weigh-field { display: flex; flex-direction: column; gap: 4px; font-size: 
     width: 8px;
     height: 8px;
     border-radius: 999px;
-    background: #d97706;
+    background: var(--sf-warn);
   }
 
   .weigh-group--posted .weigh-group-status {
@@ -2589,8 +2568,8 @@ label.weigh-field { display: flex; flex-direction: column; gap: 4px; font-size: 
   }
 
   .weigh-meta-ot {
-    background: color-mix(in srgb, #d97706 14%, var(--card));
-    border: 1px solid color-mix(in srgb, #d97706 30%, var(--line));
+    background: color-mix(in srgb, var(--sf-warn) 14%, var(--card));
+    border: 1px solid color-mix(in srgb, var(--sf-warn) 30%, var(--line));
   }
 
   .weigh-meta-est {
@@ -2751,8 +2730,8 @@ label.weigh-field { display: flex; flex-direction: column; gap: 4px; font-size: 
 
   .weigh-field input.weigh-ot-yes,
   .weigh-field input.weigh-ot-yes[readonly] {
-    background: color-mix(in srgb, #d97706 14%, var(--card));
-    border-color: color-mix(in srgb, #d97706 30%, var(--line));
+    background: color-mix(in srgb, var(--sf-warn) 14%, var(--card));
+    border-color: color-mix(in srgb, var(--sf-warn) 30%, var(--line));
   }
 
   .weigh-ot-note {
@@ -2769,7 +2748,7 @@ label.weigh-field { display: flex; flex-direction: column; gap: 4px; font-size: 
     height: 16px;
     flex: 0 0 16px;
     margin-top: 1px;
-    color: #d97706;
+    color: var(--sf-warn);
   }
 
   .weigh-avail {
@@ -2882,10 +2861,10 @@ label.weigh-field { display: flex; flex-direction: column; gap: 4px; font-size: 
   }
 }
 
-/* Desktop: hide Stitch Material Symbols chrome; keep inputs usable */
+/* Desktop: hide Stitch Material Symbols chrome; keep inputs usable.
+   Top scan/track chrome stays visible (match Outward). */
 .material-symbols-outlined,
 .weigh-brand-ico,
-.weigh-search-ico,
 .weigh-section-ico,
 .weigh-date-ico,
 .weigh-logout .material-symbols-outlined,
@@ -2898,6 +2877,13 @@ label.weigh-field { display: flex; flex-direction: column; gap: 4px; font-size: 
 .weigh-section h3 .material-symbols-outlined,
 .weigh-avail .material-symbols-outlined {
   display: none;
+}
+
+.weigh-top .weigh-search-ico,
+.weigh-top .sf-track-btn .material-symbols-outlined,
+.weigh-top #weigh-cam .material-symbols-outlined,
+.weigh-top .sf-shop-logout .material-symbols-outlined {
+  display: inline-flex !important;
 }
 
 .weigh-date-wrap .weigh-date-ico {
@@ -2928,45 +2914,45 @@ label.weigh-field { display: flex; flex-direction: column; gap: 4px; font-size: 
   display: contents;
 }
 
-/* ── FINAL Stitch token lock (beats phone-skin remaps) ── */
+/* ── Stitch tokens (--sw-*) → shared skin-aware --sf-* ── */
 @media (max-width: 768px) {
   html body.weighing-body,
   html[data-m-skin] body.weighing-body,
   html[data-m-skin="floorboard"] body.weighing-body,
   html[data-m-skin="light"] body.weighing-body {
-    --sw-primary: #1d4ed8;
-    --sw-primary-container: #eff6ff;
+    --sw-primary: var(--sf-primary);
+    --sw-primary-container: var(--sf-primary-soft);
     --sw-on-primary: #ffffff;
-    --sw-on-primary-container: #1e40af;
-    --sw-accent: #2563eb;
-    --sw-warning: #d97706;
-    --sw-warning-container: #fffbeb;
-    --sw-success: #16a34a;
-    --sw-success-container: #f0fdf4;
-    --sw-bg: #f8fafc;
-    --sw-surface: #ffffff;
-    --sw-subtle: #f1f5f9;
-    --sw-border: #e2e8f0;
+    --sw-on-primary-container: var(--sf-primary-strong);
+    --sw-accent: var(--sf-accent);
+    --sw-warning: var(--sf-warn);
+    --sw-warning-container: var(--sf-warn-soft);
+    --sw-success: var(--sf-ok);
+    --sw-success-container: var(--sf-ok-soft);
+    --sw-bg: var(--sf-canvas);
+    --sw-surface: var(--sf-surface);
+    --sw-subtle: var(--sf-subtle);
+    --sw-border: var(--sf-line);
     --sw-focus: #3b82f6;
-    --sw-text: #0f172a;
-    --sw-secondary: #475569;
-    --sw-muted: #94a3b8;
-    --sw-danger: #dc2626;
-    --sw-danger-container: #fef2f2;
-    --ink: #0f172a !important;
-    --muted: #475569 !important;
-    --line: #e2e8f0 !important;
-    --paper: #f8fafc !important;
+    --sw-text: var(--sf-ink);
+    --sw-secondary: var(--sf-muted);
+    --sw-muted: var(--sf-faint);
+    --sw-danger: var(--sf-danger);
+    --sw-danger-container: var(--sf-danger-soft);
+    --ink: var(--sf-ink) !important;
+    --muted: var(--sf-muted) !important;
+    --line: var(--sf-line) !important;
+    --paper: var(--sf-canvas) !important;
     --card: #ffffff !important;
-    --soft: #f1f5f9 !important;
+    --soft: var(--sf-subtle) !important;
     --field: #ffffff !important;
-    --accent: #1d4ed8 !important;
-    --accent-strong: #1d4ed8 !important;
+    --accent: var(--sf-primary) !important;
+    --accent-strong: var(--sf-primary) !important;
     --on-accent: #ffffff !important;
-    --ok: #16a34a !important;
-    --danger: #dc2626 !important;
-    background: #f8fafc !important;
-    color: #0f172a !important;
+    --ok: var(--sf-ok) !important;
+    --danger: var(--sf-danger) !important;
+    background: var(--sf-canvas) !important;
+    color: var(--sf-ink) !important;
     font-family: "PT Sans", sans-serif !important;
   }
 
@@ -3020,7 +3006,7 @@ label.weigh-field { display: flex; flex-direction: column; gap: 4px; font-size: 
 
   body.weighing-body .weigh-top {
     background: #ffffff !important;
-    border-bottom: 1px solid #e2e8f0 !important;
+    border-bottom: 1px solid var(--sf-line) !important;
     box-shadow: none !important;
   }
 
@@ -3039,21 +3025,21 @@ label.weigh-field { display: flex; flex-direction: column; gap: 4px; font-size: 
     width: 40px;
     height: 40px;
     border-radius: 12px;
-    background: #eff6ff;
-    color: #1e40af;
+    background: var(--sf-primary-soft);
+    color: var(--sf-primary-strong);
     flex: 0 0 40px;
   }
 
   body.weighing-body .weigh-brand-ico .material-symbols-outlined {
     font-size: 24px;
-    color: #1e40af;
+    color: var(--sf-primary-strong);
   }
 
   body.weighing-body .weigh-kicker {
     display: flex !important;
     align-items: center;
     gap: 4px;
-    color: #1d4ed8 !important;
+    color: var(--sf-primary) !important;
     font-family: "Titillium Web", sans-serif !important;
     font-size: 11px !important;
     font-weight: 700 !important;
@@ -3067,7 +3053,7 @@ label.weigh-field { display: flex; flex-direction: column; gap: 4px; font-size: 
   body.weighing-body .weigh-group-name,
   body.weighing-body .weigh-post button[type="submit"] {
     font-family: "Titillium Web", sans-serif !important;
-    color: #0f172a !important;
+    color: var(--sf-ink) !important;
   }
 
   body.weighing-body .weigh-brand strong {
@@ -3077,7 +3063,7 @@ label.weigh-field { display: flex; flex-direction: column; gap: 4px; font-size: 
   }
 
   body.weighing-body .weigh-logout.sf-shop-logout {
-    color: #475569 !important;
+    color: var(--sf-muted) !important;
     font-size: 0 !important;
     padding: 0 !important;
   }
@@ -3119,7 +3105,7 @@ label.weigh-field { display: flex; flex-direction: column; gap: 4px; font-size: 
     left: 10px;
     z-index: 1;
     font-size: 18px !important;
-    color: #475569;
+    color: var(--sf-muted);
     pointer-events: none;
   }
 
@@ -3127,10 +3113,10 @@ label.weigh-field { display: flex; flex-direction: column; gap: 4px; font-size: 
     height: 36px !important;
     min-height: 36px !important;
     padding: 0 12px 0 36px !important;
-    border: 1px solid #e2e8f0 !important;
+    border: 1px solid var(--sf-line) !important;
     border-radius: 12px !important;
     background: #ffffff !important;
-    color: #0f172a !important;
+    color: var(--sf-ink) !important;
     font-family: "PT Sans", sans-serif !important;
     font-size: 14px !important;
   }
@@ -3143,7 +3129,7 @@ label.weigh-field { display: flex; flex-direction: column; gap: 4px; font-size: 
     min-height: 36px !important;
     border: 0 !important;
     border-radius: 12px !important;
-    background: #1d4ed8 !important;
+    background: var(--sf-primary) !important;
     color: #ffffff !important;
     box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08) !important;
   }
@@ -3155,7 +3141,7 @@ label.weigh-field { display: flex; flex-direction: column; gap: 4px; font-size: 
   }
 
   body.weighing-body .weigh-layout {
-    background: #f8fafc;
+    background: var(--sf-canvas);
   }
 
   body.weighing-body .weigh-section-head--waiting,
@@ -3167,8 +3153,8 @@ label.weigh-field { display: flex; flex-direction: column; gap: 4px; font-size: 
   }
 
   body.weighing-body .weigh-list-tabs {
-    border-color: #e2e8f0 !important;
-    background: #f1f5f9 !important;
+    border-color: var(--sf-line) !important;
+    background: var(--sf-subtle) !important;
   }
 
   body.weighing-body .weigh-list-tab {
@@ -3178,7 +3164,7 @@ label.weigh-field { display: flex; flex-direction: column; gap: 4px; font-size: 
 
   body.weighing-body .weigh-list-tab.is-on {
     background: #ffffff !important;
-    color: #0f172a !important;
+    color: var(--sf-ink) !important;
   }
 
   body.weighing-body .weigh-list-tab .weigh-section-ico {
@@ -3186,12 +3172,12 @@ label.weigh-field { display: flex; flex-direction: column; gap: 4px; font-size: 
   }
 
   body.weighing-body .weigh-list-tab .weigh-section-ico--wait {
-    color: #d97706 !important;
+    color: var(--sf-warn) !important;
     font-size: 16px !important;
   }
 
   body.weighing-body .weigh-list-tab .weigh-section-ico--posted {
-    color: #16a34a !important;
+    color: var(--sf-ok) !important;
     font-size: 16px !important;
     font-variation-settings: "FILL" 1, "wght" 400, "GRAD" 0, "opsz" 24;
   }
@@ -3202,20 +3188,20 @@ label.weigh-field { display: flex; flex-direction: column; gap: 4px; font-size: 
   }
 
   body.weighing-body .weigh-count--wait {
-    background: #fffbeb !important;
+    background: var(--sf-warn-soft) !important;
     border-color: rgba(217, 119, 6, 0.3) !important;
-    color: #0f172a !important;
+    color: var(--sf-ink) !important;
   }
 
   body.weighing-body .weigh-count--posted {
-    background: #f0fdf4 !important;
+    background: var(--sf-ok-soft) !important;
     border-color: rgba(22, 163, 74, 0.3) !important;
-    color: #0f172a !important;
+    color: var(--sf-ink) !important;
   }
 
   body.weighing-body .weigh-date-wrap .weigh-date-ico {
     display: inline-flex !important;
-    color: #1d4ed8;
+    color: var(--sf-primary);
   }
 
   body.weighing-body .weigh-date-field #weigh-date {
@@ -3227,17 +3213,17 @@ label.weigh-field { display: flex; flex-direction: column; gap: 4px; font-size: 
   }
 
   body.weighing-body .weigh-date-field .weigh-date-wrap {
-    border-color: #e2e8f0 !important;
+    border-color: var(--sf-line) !important;
     background: #ffffff !important;
   }
 
   body.weighing-body .weigh-group-status {
-    color: #1d4ed8;
+    color: var(--sf-primary);
     font-size: 16px !important;
   }
 
   body.weighing-body .weigh-group--posted .weigh-group-status {
-    color: #475569;
+    color: var(--sf-muted);
   }
 
   body.weighing-body .weigh-group-name {
@@ -3245,26 +3231,26 @@ label.weigh-field { display: flex; flex-direction: column; gap: 4px; font-size: 
     font-size: 14px !important;
     font-weight: 600 !important;
     letter-spacing: 0.5px !important;
-    color: #0f172a !important;
+    color: var(--sf-ink) !important;
   }
 
   body.weighing-body .weigh-group-hint {
     display: inline-flex !important;
     align-items: center;
     gap: 4px;
-    color: #475569 !important;
+    color: var(--sf-muted) !important;
     font-size: 12px !important;
   }
 
   body.weighing-body .weigh-group-hint .material-symbols-outlined {
     font-size: 14px;
-    color: #1d4ed8;
+    color: var(--sf-primary);
   }
 
   body.weighing-body .weigh-group--posted .weigh-group-hint {
-    background: #f0fdf4 !important;
+    background: var(--sf-ok-soft) !important;
     border: 1px solid rgba(22, 163, 74, 0.3) !important;
-    color: #0f172a !important;
+    color: var(--sf-ink) !important;
     font-family: "Titillium Web", sans-serif !important;
     font-size: 11px !important;
     font-weight: 700 !important;
@@ -3276,13 +3262,13 @@ label.weigh-field { display: flex; flex-direction: column; gap: 4px; font-size: 
 
   body.weighing-body .weigh-group--posted .weigh-group-hint .material-symbols-outlined {
     font-size: 12px;
-    color: #16a34a;
+    color: var(--sf-ok);
     font-variation-settings: "FILL" 1, "wght" 400, "GRAD" 0, "opsz" 24;
   }
 
   body.weighing-body .weigh-pick {
     background: #ffffff !important;
-    border: 1px solid #e2e8f0 !important;
+    border: 1px solid var(--sf-line) !important;
     border-radius: 14px !important;
     box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04) !important;
   }
@@ -3322,7 +3308,7 @@ label.weigh-field { display: flex; flex-direction: column; gap: 4px; font-size: 
   }
 
   body.weighing-body .weigh-pick-name {
-    color: #475569 !important;
+    color: var(--sf-muted) !important;
     font-size: 13px !important;
     font-weight: 400 !important;
   }
@@ -3332,12 +3318,12 @@ label.weigh-field { display: flex; flex-direction: column; gap: 4px; font-size: 
     font-size: 22px !important;
     font-weight: 700 !important;
     letter-spacing: -0.02em;
-    color: #0f172a !important;
+    color: var(--sf-ink) !important;
   }
 
   body.weighing-body .weigh-head-partname {
     margin: 2px 0 0 !important;
-    color: #475569 !important;
+    color: var(--sf-muted) !important;
     font-family: "PT Sans", sans-serif !important;
     font-size: 14px !important;
     font-weight: 400 !important;
@@ -3350,11 +3336,11 @@ label.weigh-field { display: flex; flex-direction: column; gap: 4px; font-size: 
 
   body.weighing-body .weigh-pick-part-ico {
     font-size: 18px !important;
-    color: #1d4ed8;
+    color: var(--sf-primary);
   }
 
   body.weighing-body .weigh-group--posted .weigh-pick-part-ico {
-    color: #475569;
+    color: var(--sf-muted);
   }
 
   body.weighing-body .weigh-pick-meta {
@@ -3370,46 +3356,46 @@ label.weigh-field { display: flex; flex-direction: column; gap: 4px; font-size: 
   }
 
   body.weighing-body .weigh-pick-part {
-    background: #f1f5f9 !important;
-    color: #0f172a !important;
+    background: var(--sf-subtle) !important;
+    color: var(--sf-ink) !important;
     font-family: "Spline Sans Mono", ui-monospace, monospace !important;
   }
 
   body.weighing-body .weigh-pick-part .material-symbols-outlined,
   body.weighing-body .weigh-pick-op .material-symbols-outlined {
     font-size: 12px;
-    color: #475569;
+    color: var(--sf-muted);
   }
 
   body.weighing-body .weigh-pick-qty {
-    color: #1d4ed8 !important;
+    color: var(--sf-primary) !important;
     font-family: "Spline Sans Mono", ui-monospace, monospace !important;
     font-weight: 600 !important;
   }
 
   body.weighing-body .weigh-pick-qty .material-symbols-outlined {
     font-size: 14px;
-    color: #1d4ed8;
+    color: var(--sf-primary);
   }
 
   body.weighing-body .weigh-group--posted .weigh-pick-qty,
   body.weighing-body .weigh-group--posted .weigh-pick-qty .material-symbols-outlined {
-    color: #0f172a !important;
+    color: var(--sf-ink) !important;
   }
 
   body.weighing-body .weigh-pick-chev {
-    background: #eff6ff !important;
-    color: #1e40af !important;
+    background: var(--sf-primary-soft) !important;
+    color: var(--sf-primary-strong) !important;
   }
 
   body.weighing-body .weigh-group--posted .weigh-pick-chev {
     background: transparent !important;
-    color: #475569 !important;
+    color: var(--sf-muted) !important;
   }
 
   body.weighing-body .weigh-head {
     background: #ffffff !important;
-    border-bottom: 1px solid #e2e8f0 !important;
+    border-bottom: 1px solid var(--sf-line) !important;
   }
 
   body.weighing-body .weigh-logout--detail {
@@ -3422,7 +3408,7 @@ label.weigh-field { display: flex; flex-direction: column; gap: 4px; font-size: 
 
   body.weighing-body .weigh-section {
     background: #ffffff !important;
-    border: 1px solid #e2e8f0 !important;
+    border: 1px solid var(--sf-line) !important;
     border-radius: 14px !important;
   }
 
@@ -3434,23 +3420,23 @@ label.weigh-field { display: flex; flex-direction: column; gap: 4px; font-size: 
   }
 
   body.weighing-body .weigh-section--output h3 {
-    color: #1d4ed8 !important;
+    color: var(--sf-primary) !important;
   }
 
   body.weighing-body .weigh-section--output h3 .material-symbols-outlined {
-    color: #1d4ed8;
+    color: var(--sf-primary);
     font-size: 16px;
   }
 
   body.weighing-body .weigh-section--losses h3 .material-symbols-outlined {
-    color: #dc2626;
+    color: var(--sf-danger);
     font-size: 16px;
   }
 
   body.weighing-body .weigh-section-badge {
     display: inline-flex !important;
-    background: #eff6ff !important;
-    color: #1e40af !important;
+    background: var(--sf-primary-soft) !important;
+    color: var(--sf-primary-strong) !important;
   }
 
   body.weighing-body .weigh-field-label {
@@ -3461,24 +3447,24 @@ label.weigh-field { display: flex; flex-direction: column; gap: 4px; font-size: 
 
   body.weighing-body .weigh-field-label .material-symbols-outlined {
     font-size: 14px;
-    color: #1d4ed8;
+    color: var(--sf-primary);
   }
 
   body.weighing-body .weigh-grid-losses .weigh-field-label .material-symbols-outlined {
-    color: #dc2626;
+    color: var(--sf-danger);
   }
 
   body.weighing-body .weigh-grid-losses .weigh-field:nth-child(2) .weigh-field-label .material-symbols-outlined,
   body.weighing-body .weigh-grid-losses .weigh-field:nth-child(3) .weigh-field-label .material-symbols-outlined {
-    color: #d97706;
+    color: var(--sf-warn);
   }
 
   body.weighing-body .weigh-grid-losses .weigh-field:nth-child(4) .weigh-field-label .material-symbols-outlined {
-    color: #475569;
+    color: var(--sf-muted);
   }
 
   body.weighing-body .weigh-input-unit {
-    border-color: #e2e8f0 !important;
+    border-color: var(--sf-line) !important;
     background: #ffffff !important;
   }
 
@@ -3488,40 +3474,40 @@ label.weigh-field { display: flex; flex-direction: column; gap: 4px; font-size: 
   }
 
   body.weighing-body .weigh-field--qty .weigh-input-unit input {
-    color: #1d4ed8 !important;
+    color: var(--sf-primary) !important;
   }
 
   body.weighing-body .weigh-unit {
     display: inline-flex !important;
-    background: #f1f5f9 !important;
-    color: #475569 !important;
+    background: var(--sf-subtle) !important;
+    color: var(--sf-muted) !important;
   }
 
   body.weighing-body .weigh-field input.weigh-ot-yes {
-    background: #fffbeb !important;
+    background: var(--sf-warn-soft) !important;
     border-color: rgba(217, 119, 6, 0.3) !important;
   }
 
   body.weighing-body .weigh-ot-ico {
-    color: #d97706 !important;
+    color: var(--sf-warn) !important;
   }
 
   body.weighing-body .weigh-avail {
     display: flex;
     align-items: flex-start;
     gap: 6px;
-    background: #f1f5f9 !important;
-    color: #475569 !important;
+    background: var(--sf-subtle) !important;
+    color: var(--sf-muted) !important;
   }
 
   body.weighing-body .weigh-avail .material-symbols-outlined {
     font-size: 14px;
-    color: #1d4ed8;
+    color: var(--sf-primary);
     margin-top: 1px;
   }
 
   body.weighing-body .weigh-add-reason {
-    color: #1d4ed8 !important;
+    color: var(--sf-primary) !important;
   }
 
   body.weighing-body .weigh-post {
@@ -3529,7 +3515,7 @@ label.weigh-field { display: flex; flex-direction: column; gap: 4px; font-size: 
     bottom: 0;
     z-index: 30;
     background: #ffffff !important;
-    border-top: 1px solid #e2e8f0 !important;
+    border-top: 1px solid var(--sf-line) !important;
     box-shadow: 0 -4px 16px rgba(15, 23, 42, 0.06);
   }
 
@@ -3551,7 +3537,7 @@ label.weigh-field { display: flex; flex-direction: column; gap: 4px; font-size: 
   body.weighing-body .weigh-back .material-symbols-outlined {
     display: inline-flex !important;
     font-size: 28px;
-    color: #1d4ed8;
+    color: var(--sf-primary);
   }
 
   body.weighing-body .weigh-back .m-ico {
@@ -3559,8 +3545,8 @@ label.weigh-field { display: flex; flex-direction: column; gap: 4px; font-size: 
   }
 
   body.weighing-body .weigh-bins-stepper {
-    background: #f1f5f9 !important;
-    border-color: #e2e8f0 !important;
+    background: var(--sf-subtle) !important;
+    border-color: var(--sf-line) !important;
   }
 
   body.weighing-body .weigh-post .weigh-bins-step {
@@ -3577,13 +3563,13 @@ label.weigh-field { display: flex; flex-direction: column; gap: 4px; font-size: 
     border: 0 !important;
     border-radius: 0 !important;
     background: transparent !important;
-    color: #475569 !important;
+    color: var(--sf-muted) !important;
     box-shadow: none !important;
   }
 
   body.weighing-body .weigh-post .weigh-bins-step .material-symbols-outlined {
     font-size: 18px;
-    color: #475569;
+    color: var(--sf-muted);
   }
 
   body.weighing-body .m-cap-field.weigh-date-field input[type="date"]::-webkit-calendar-picker-indicator {
@@ -3599,7 +3585,7 @@ label.weigh-field { display: flex; flex-direction: column; gap: 4px; font-size: 
   }
 
   body.weighing-body .weigh-post button[type="submit"] {
-    background: #1d4ed8 !important;
+    background: var(--sf-primary) !important;
     color: #ffffff !important;
     box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08) !important;
   }
@@ -3621,17 +3607,17 @@ label.weigh-field { display: flex; flex-direction: column; gap: 4px; font-size: 
   }
 
   body.weighing-body .weigh-meta-est {
-    color: #1d4ed8 !important;
+    color: var(--sf-primary) !important;
     font-weight: 700 !important;
   }
 
   body.weighing-body .weigh-meta-ot {
-    background: #fffbeb !important;
+    background: var(--sf-warn-soft) !important;
     border: 1px solid rgba(217, 119, 6, 0.3) !important;
   }
 
   body.weighing-body .weigh-empty.m-empty {
-    color: #475569 !important;
+    color: var(--sf-muted) !important;
   }
 
   /* Compact density (Stitch) */
@@ -3742,7 +3728,7 @@ label.weigh-field { display: flex; flex-direction: column; gap: 4px; font-size: 
   }
 
   body.weighing-body .weigh-section--output h3 .material-symbols-outlined {
-    color: #1d4ed8;
+    color: var(--sf-primary);
     font-size: 16px;
   }
 }
@@ -3750,16 +3736,16 @@ label.weigh-field { display: flex; flex-direction: column; gap: 4px; font-size: 
 /* Floorboard follows the phone skin. Light keeps the stitch lock above. */
 @media (max-width: 768px) {
   html:not([data-m-skin="light"]) body.weighing-body {
-    --ink: #1c1914 !important;
-    --muted: #6b645b !important;
-    --line: #e4ddd0 !important;
-    --paper: #ebe6dc !important;
-    --card: #f6f3ec !important;
+    --ink: var(--sf-ink) !important;
+    --muted: var(--sf-muted) !important;
+    --line: var(--sf-line) !important;
+    --paper: var(--sf-canvas) !important;
+    --card: var(--sf-surface) !important;
     --field: #ffffff !important;
-    --soft: #efeae1 !important;
-    --accent: #c4511a !important;
-    --accent-strong: #c4511a !important;
-    --on-accent: #ffffff !important;
+    --soft: var(--sf-subtle) !important;
+    --accent: var(--sf-primary) !important;
+    --accent-strong: var(--sf-primary-strong) !important;
+    --on-accent: var(--sf-on-primary) !important;
     background: var(--paper) !important;
     color: var(--ink) !important;
   }
@@ -3859,3 +3845,35 @@ label.weigh-field { display: flex; flex-direction: column; gap: 4px; font-size: 
     color: var(--accent) !important;
   }
 }
+
+/* Detail header: status chip replaces the old "SCALE · Weighing" kicker on every width. */
+body.weighing-body .weigh-head .weigh-kicker {
+  display: flex !important;
+  margin: 0 0 6px !important;
+  letter-spacing: 0 !important;
+  text-transform: none !important;
+}
+body.weighing-body .weigh-head .weigh-kicker .sf-chip .material-symbols-outlined {
+  display: inline-flex !important;
+}
+body.weighing-body .weigh-lot.sf-mono {
+  font-family: var(--sf-font-mono);
+  font-weight: 700;
+  letter-spacing: 0;
+}
+body.weighing-body .weigh-trail-more .weigh-trail-title { display: none; }
+body.weighing-body .weigh-trail-more .weigh-section--trail {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+body.weighing-body .weigh-detail .sf-more,
+body.weighing-body .weigh-detail > .sf-more {
+  margin-left: 0;
+  margin-right: 0;
+}
+body.weighing-body .weigh-detail > .weigh-trail-more { margin: 12px 14px; }
+body.weighing-body .weigh-section .sf-more .weigh-stats { margin-top: 10px; }
+body.weighing-body .weigh-group-hint { font-family: var(--sf-font-mono); }

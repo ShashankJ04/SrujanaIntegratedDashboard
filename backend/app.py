@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import os
 import sys
-from typing import Any, Optional
+from typing import Any, Dict, Optional
 
 from flask import Flask, current_app, g, jsonify, make_response, redirect, render_template, request, send_file, send_from_directory, url_for
 from werkzeug.utils import secure_filename
@@ -235,8 +235,23 @@ def create_app() -> Flask:
         is_dpr_editor,
         is_lw_editor,
         login_required,
+        shop_floor_perms,
         verify_credentials,
     )
+
+    @app.context_processor
+    def _inject_shop_floor_perms() -> Dict[str, Any]:
+        if "sf_perms" not in g:
+            g.sf_perms = shop_floor_perms(get_current_user())
+        return {"sf_perms": g.sf_perms}
+
+    def _shop_floor_forbidden(need: str, user: Optional[Dict[str, Any]]) -> Any:
+        return render_template(
+            "shop_floor_forbidden.html",
+            user=user or {},
+            need=need,
+            machine_dpr_path=_read_machine_dpr_path_cookie(),
+        ), 403
 
     @app.route("/")
     def index() -> str:
@@ -508,22 +523,26 @@ def create_app() -> Flask:
 
         from .auth import get_current_user
 
-        dest = f"/weighing?card={quote(str(token or '').strip())}"
-        if not get_current_user():
+        tok = quote(str(token or "").strip())
+        dest = f"/weighing?card={tok}"
+        user = get_current_user()
+        if not user:
             return redirect(url_for("login", next=dest))
+        if not shop_floor_perms(user)["weighing"]:
+            return redirect(f"/bin/{tok}/tag")
         return redirect(dest)
 
     @app.route("/weighing")
     def weighing_station() -> Any:
         """Shop-floor weighing: open a pending bin card and post the ERP production entry."""
-        from .auth import get_current_user, is_dpr_editor
+        from .auth import get_current_user, is_weighing_editor
 
         user = get_current_user()
         if not user:
             nxt = request.full_path if request.query_string else "/weighing"
             return redirect(url_for("login", next=nxt))
-        if not is_dpr_editor(user):
-            return "You are not allowed to post production entries.", 403
+        if not is_weighing_editor(user):
+            return _shop_floor_forbidden("weighing", user)
         return render_template(
             "weighing.html",
             user=user,
@@ -533,11 +552,14 @@ def create_app() -> Flask:
     @app.route("/outward")
     def outward_compose() -> Any:
         """Shop-floor outward DC: scan lots onto one supplier delivery challan."""
-        from .auth import get_current_user
+        from .auth import get_current_user, is_outward_editor
 
         user = get_current_user()
         if not user:
-            return redirect(url_for("login", next="/outward"))
+            nxt = request.full_path if request.query_string else "/outward"
+            return redirect(url_for("login", next=nxt))
+        if not is_outward_editor(user):
+            return _shop_floor_forbidden("outward", user)
         return render_template(
             "outward.html",
             user=user,
@@ -547,12 +569,14 @@ def create_app() -> Flask:
     @app.route("/inward")
     def inward_receive() -> Any:
         """Shop-floor inward: pending outward lines and receive against a DC."""
-        from .auth import get_current_user
+        from .auth import get_current_user, is_inward_editor
 
         user = get_current_user()
         if not user:
             nxt = request.full_path if request.query_string else "/inward"
             return redirect(url_for("login", next=nxt))
+        if not is_inward_editor(user):
+            return _shop_floor_forbidden("inward", user)
         return render_template(
             "inward.html",
             user=user,
@@ -568,6 +592,8 @@ def create_app() -> Flask:
         user = get_current_user()
         if not user:
             return redirect(url_for("login", next=f"/return/{qd_id}/print"))
+        if not shop_floor_perms(user)["track"]:
+            return _shop_floor_forbidden("track", user)
         try:
             receipt = get_return_receipt(qd_id)
         except ValueError as exc:
@@ -581,13 +607,15 @@ def create_app() -> Flask:
 
     @app.route("/return/<int:qd_id>")
     def inward_return_view(qd_id: int) -> Any:
-        """Scan landing for a return QR (QA builds here later)."""
+        """Scan landing for a return QR (read-only; QA is completed on /inward)."""
         from .auth import get_current_user
         from .inward_dc import get_return_receipt
 
         user = get_current_user()
         if not user:
             return redirect(url_for("login", next=f"/return/{qd_id}"))
+        if not shop_floor_perms(user)["track"]:
+            return _shop_floor_forbidden("track", user)
         try:
             receipt = get_return_receipt(qd_id)
         except ValueError as exc:
@@ -611,6 +639,8 @@ def create_app() -> Flask:
         if not user:
             dest = f"/dc/{report_no}/print"
             return redirect(url_for("login", next=dest))
+        if not shop_floor_perms(user)["track"]:
+            return _shop_floor_forbidden("track", user)
         rn = normalize_dc_report_no(report_no)
         try:
             report = get_dc_report(rn)
@@ -636,6 +666,8 @@ def create_app() -> Flask:
         user = get_current_user()
         if not user:
             return redirect(url_for("login", next=f"/dc/{rn}"))
+        if not shop_floor_perms(user)["track"]:
+            return _shop_floor_forbidden("track", user)
         return render_template(
             "dc_hub.html",
             user=user,
@@ -654,6 +686,8 @@ def create_app() -> Flask:
         user = get_current_user()
         if not user:
             return redirect(url_for("login", next=f"/lot/{lot}"))
+        if not shop_floor_perms(user)["track"]:
+            return _shop_floor_forbidden("track", user)
         return render_template(
             "lot_trail.html",
             user=user,

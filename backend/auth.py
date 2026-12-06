@@ -178,6 +178,53 @@ def is_dpr_editor(user: Optional[Dict[str, Any]] = None) -> bool:
     return "edit_dpr" in perms.get("plusAccess", [])
 
 
+SHOP_FLOOR_ADMIN_ID = 43
+
+
+def shop_floor_perms(user: Optional[Dict[str, Any]] = None) -> Dict[str, bool]:
+    """Shop-floor permission flags: track (view), weighing/outward/inward (edit).
+
+    Admin bypasses every check. No user → all False.
+    """
+    if user is None or not isinstance(user, dict):
+        user = get_current_user()
+    if not user:
+        return {"track": False, "weighing": False, "outward": False, "inward": False}
+    if user.get("userId") == SHOP_FLOOR_ADMIN_ID:
+        return {"track": True, "weighing": True, "outward": True, "inward": True}
+    from . import rbac
+    perms = rbac.get_effective_permissions(
+        user.get("userId", 0), user.get("login", ""), False
+    )
+    access = perms.get("access", [])
+    plus = perms.get("plusAccess", [])
+    weighing = "weighing_plus" in plus
+    outward = "outward_plus" in plus
+    inward = "inward_plus" in plus
+    return {
+        "track": "sf_track" in access or weighing or outward or inward,
+        "weighing": weighing,
+        "outward": outward,
+        "inward": inward,
+    }
+
+
+def has_sf_track(user: Optional[Dict[str, Any]] = None) -> bool:
+    return shop_floor_perms(user)["track"]
+
+
+def is_weighing_editor(user: Optional[Dict[str, Any]] = None) -> bool:
+    return shop_floor_perms(user)["weighing"]
+
+
+def is_outward_editor(user: Optional[Dict[str, Any]] = None) -> bool:
+    return shop_floor_perms(user)["outward"]
+
+
+def is_inward_editor(user: Optional[Dict[str, Any]] = None) -> bool:
+    return shop_floor_perms(user)["inward"]
+
+
 def is_machine_qr_manager(user: Optional[Dict[str, Any]] = None) -> bool:
     """Only the vivaan login may create new machine QR rows."""
     if user is not None and not isinstance(user, dict):

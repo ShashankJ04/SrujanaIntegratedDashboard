@@ -226,9 +226,22 @@
   }
 
   /** Enable #sf-tab-dpr from cookie / session / first machine QR (Weighing + Outward + Inward). */
+  let dprTabWiring = null;
   function wireMachineDprTab() {
+    if (dprTabWiring) return dprTabWiring;
+    dprTabWiring = wireMachineDprTabOnce();
+    return dprTabWiring;
+  }
+
+  function wireMachineDprTabOnce() {
     const tab = document.getElementById("sf-tab-dpr");
     if (!tab) return Promise.resolve();
+    const disable = (title) => {
+      tab.removeAttribute("href");
+      tab.classList.add("sf-tab--disabled");
+      tab.setAttribute("aria-disabled", "true");
+      tab.title = title;
+    };
     const applyPath = (path) => {
       tab.href = path;
       tab.hidden = false;
@@ -247,22 +260,12 @@
         const first = data && Array.isArray(data.pages) ? data.pages[0] : null;
         const tok = first && first.qrToken ? String(first.qrToken) : "";
         if (!tok) {
-          tab.href = "#";
-          tab.classList.add("sf-tab--disabled");
-          tab.setAttribute("aria-disabled", "true");
-          tab.title = "No machine QR yet";
-          tab.addEventListener("click", (ev) => {
-            if (tab.getAttribute("aria-disabled") === "true") ev.preventDefault();
-          });
+          disable("Scan a machine QR to open Machine DPR");
           return;
         }
         applyPath(rememberMachinePath(`/machine/${encodeURIComponent(tok)}`));
       })
-      .catch(() => {
-        tab.href = "#";
-        tab.classList.add("sf-tab--disabled");
-        tab.setAttribute("aria-disabled", "true");
-      });
+      .catch(() => disable("Scan a machine QR to open Machine DPR"));
   }
 
   global.ShopFloorScan = {

@@ -222,22 +222,11 @@
     return hit?.name || "Operation";
   }
 
-  const POSTED_STAGES = [
-    { key: "eway", label: "Pending E-WayBill", short: "E-Way", icon: "receipt_long" },
-    { key: "security", label: "Security Dispatch", short: "Gate", icon: "shield_person" },
-    { key: "dispatched", label: "Dispatched", short: "Out", icon: "local_shipping" },
-  ];
+  const POSTED_STAGES = window.SFUI.DC_STAGES.slice(0, 3);
 
   /** ERP CM_EWAYBILLSTATUS → card highlight (AP e-way, SP security, SS dispatched). */
   function postedDispatchStage(p) {
-    const key = String(p?.dispatchStage || "").toLowerCase();
-    const hit = POSTED_STAGES.find((s) => s.key === key) || POSTED_STAGES[0];
-    return {
-      key: hit.key,
-      label: p?.dispatchStageLabel || hit.label,
-      icon: hit.icon,
-      index: POSTED_STAGES.findIndex((s) => s.key === hit.key),
-    };
+    return window.SFUI.dcStage(p);
   }
 
   function postedStageCounts() {
@@ -299,11 +288,7 @@
   }
 
   function postedStageMarkup(stage) {
-    const short = POSTED_STAGES.find((s) => s.key === stage.key)?.short || stage.label;
-    return `<span class="out-pick__chip out-pick__chip--stage out-pick__chip--stage-${esc(stage.key)}" title="${esc(stage.label)}" aria-label="Stage: ${esc(stage.label)}">
-      <span class="material-symbols-outlined" aria-hidden="true">${esc(stage.icon)}</span>
-      ${esc(short)}
-    </span>`;
+    return window.SFUI.dcStageChip(stage);
   }
 
   function openSheet(el) {
@@ -338,6 +323,9 @@
     if (draftsEl) draftsEl.hidden = listTab !== "drafts";
     if (postedEl) postedEl.hidden = listTab !== "posted";
     updateStageFilterUi();
+    if (window.SFUI?.waveEnter) {
+      SFUI.waveEnter(listTab === "posted" ? postedEl : draftsEl, ".out-pick");
+    }
     if (listTab === "posted") {
       requestAnimationFrame(() => syncStageFilterPill(false));
     }
@@ -473,26 +461,9 @@
 
   function renderPostedDc(report) {
     if (!postedDetailEl) return;
-    const stage = postedDispatchStage(report);
-    const activeI = Math.max(0, stage.index);
-    const stageIcon =
-      stage.key === "security" ? "shield_person" : stage.key === "dispatched" ? "local_shipping" : "receipt_long";
-    const pipe = POSTED_STAGES.map((s, i) => {
-      const nodeClass = i < activeI ? "is-done" : i === activeI ? "is-active" : "";
-      const lineClass = i < activeI ? "is-done" : i === activeI ? "is-active" : "";
-      const stepIcon = i < activeI ? "check" : s.icon;
-      const node = `<span class="out-dc-stage__node ${nodeClass}">
-          <span class="out-dc-stage__step" title="${esc(s.short)}">
-            <span class="material-symbols-outlined">${stepIcon}</span>
-          </span>
-          <span class="out-dc-stage__caption">${esc(s.short)}</span>
-        </span>`;
-      const line =
-        i < POSTED_STAGES.length - 1
-          ? `<span class="out-dc-stage__line ${lineClass}"></span>`
-          : "";
-      return node + line;
-    }).join("");
+    const sf = window.SFUI;
+    const perms = window.SF_PERMS || {};
+    const block = sf.dcStageBlock(report);
 
     const lines = (report.lines || [])
       .map(
@@ -507,7 +478,7 @@
               line.lotNo
                 ? `<span class="out-dc-pill out-dc-pill--lot">
               <span class="material-symbols-outlined" aria-hidden="true">tag</span>
-              ${esc(line.lotNo)}
+              ${perms.track ? `<a class="sf-lot-link" href="${esc(sf.paths.lot(line.lotNo))}">${esc(line.lotNo)}</a>` : esc(line.lotNo)}
             </span>`
                 : ""
             }
@@ -517,21 +488,10 @@
       )
       .join("");
 
-    const dcPath = report.path || `/dc/${report.reportNo}`;
+    const dcPath = report.path || sf.paths.dc(report.reportNo);
     const printPath = report.printPath || `${dcPath}/print`;
-    const metaBits = [
-      report.date ? esc(report.date) : "",
-      `${esc(report.fromPlantName || "—")} → ${esc(report.returnPlantName || "—")}`,
-      report.totalWt != null && report.totalWt !== "" ? `${esc(report.totalWt)} kg` : "",
-      report.totalValue != null && report.totalValue !== "" ? esc(report.totalValue) : "",
-    ].filter(Boolean);
-    const ewayMeta =
-      report.eWayBillNo && report.eWayBillNo !== "NA"
-        ? `E-Way ${esc(report.eWayBillNo)}${
-            report.eWayDate && report.eWayDate !== "NA" ? ` · ${esc(report.eWayDate)}` : ""
-          }`
-        : "";
-    const metaLine = [...metaBits, ewayMeta].filter(Boolean).join(" · ");
+    const metaLine = sf.dcMetaLine(report);
+    const lineCount = (report.lines || []).length;
 
     postedDetailEl.innerHTML = `
       <header class="out-dc-head out-dc-head--compact">
@@ -541,38 +501,26 @@
               <h2 class="out-dc-id">${esc(report.reportNo)}</h2>
               ${report.supplierName ? `<p class="out-dc-sub">${esc(report.supplierName)}</p>` : ""}
             </div>
-            <span class="out-dc-stage-badge out-dc-stage-badge--${esc(stage.key)}">
-              <span class="material-symbols-outlined" aria-hidden="true">${stageIcon}</span>
-              <span>${esc(stage.label)}</span>
-            </span>
+            ${block.badge}
           </div>
-          <div class="out-dc-stage out-dc-stage--rail out-dc-stage--${esc(stage.key)}" aria-label="Dispatch stage: ${esc(stage.label)}">
-            <span class="out-dc-stage__glow" aria-hidden="true"></span>
-            <span class="out-dc-stage__pipe" aria-hidden="true">${pipe}</span>
-          </div>
+          ${block.rail}
           ${metaLine ? `<p class="out-dc-meta-line">${metaLine}</p>` : ""}
-          <div class="out-icon-row out-icon-row--triple" role="group" aria-label="DC actions">
-            <a class="out-icon-act" href="${esc(dcPath)}" title="Open full DC status">
-              <span class="material-symbols-outlined" aria-hidden="true">hub</span>
-              <span>Full DC</span>
-            </a>
-            <a class="out-icon-act" href="${esc(printPath)}" title="View DC report">
-              <span class="material-symbols-outlined" aria-hidden="true">visibility</span>
-              <span>View</span>
-            </a>
-            <a class="out-icon-act" href="${esc(printPath)}?print=1" title="Print DC">
-              <span class="material-symbols-outlined" aria-hidden="true">print</span>
-              <span>Print</span>
-            </a>
-          </div>
+          ${sf.crossLinks(
+            [
+              perms.track ? { href: dcPath, label: "Open DC status", icon: "hub", primary: true, title: "Logistics + inward + return QRs" } : null,
+              { href: printPath, label: "View", icon: "visibility" },
+              { href: `${printPath}?print=1`, label: "Print", icon: "print" },
+            ],
+            "DC actions",
+          )}
         </div>
       </header>
-      <section class="out-dc-body">
-        <h3 class="out-h">
-          <span class="material-symbols-outlined" aria-hidden="true">list_alt</span>
-          Lines · ${(report.lines || []).length}
-        </h3>
-        <ul class="out-dc-lines">${lines || "<li class=\"out-dc-lines__empty\">No lines</li>"}</ul>
+      <section class="out-dc-body out-dc-body--bare">
+        ${sf.more(
+          "Lines",
+          `<ul class="out-dc-lines">${lines || "<li class=\"out-dc-lines__empty\">No lines</li>"}</ul>`,
+          { icon: "list_alt", count: lineCount, open: !isPhone() },
+        )}
       </section>`;
   }
 
@@ -756,7 +704,8 @@
             </div>`
           )
           .join("");
-        if (window.PhoneUI?.stagger) window.PhoneUI.stagger(draftsEl, ".out-pick");
+        if (window.SFUI?.waveEnter) window.SFUI.waveEnter(draftsEl, ".out-pick");
+        else if (window.PhoneUI?.stagger) window.PhoneUI.stagger(draftsEl, ".out-pick");
       }
     }
 
@@ -809,12 +758,14 @@
             </button>`;
           })
           .join("");
-        // Own enter animation — skip PhoneUI.stagger (m-enter fights out-pick--enter).
-        postedEl.querySelectorAll(".out-pick").forEach((el, i) => {
-          el.style.setProperty("--out-stagger", `${Math.min(i, 8) * 45}ms`);
-          el.classList.remove("m-enter");
-          el.classList.add("out-pick--enter");
-        });
+        if (window.SFUI?.waveEnter) window.SFUI.waveEnter(postedEl, ".out-pick");
+        else {
+          postedEl.querySelectorAll(".out-pick").forEach((el, i) => {
+            el.style.setProperty("--out-stagger", `${Math.min(i, 8) * 45}ms`);
+            el.classList.remove("m-enter");
+            el.classList.add("out-pick--enter");
+          });
+        }
         markPostedSelected(openReportNo);
       }
     }
@@ -1391,10 +1342,11 @@
       void openPosted(parsed.reportNo);
       return;
     }
-    if (parsed?.kind === "machine") {
-      window.location.assign(`/machine/${encodeURIComponent(parsed.token)}`);
+    if (parsed?.kind === "machine" || parsed?.kind === "return") {
+      window.SFUI?.handoff(parsed, { where: "Outward" });
       return;
     }
+    window.SFUI?.hideHandoff();
 
     if (!draft) {
       pendingScanQuery = text;

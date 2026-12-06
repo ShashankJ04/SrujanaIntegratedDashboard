@@ -10,30 +10,23 @@
     <link href="https://fonts.googleapis.com/css2?family=PT+Sans:ital,wght@0,400;0,700;1,400&family=Spline+Sans+Mono:wght@500;600;700&family=Titillium+Web:wght@400;600;700&display=swap" rel="stylesheet" />
     <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0&display=block" rel="stylesheet" />
     <link rel="stylesheet" href="{{ url_for('static', filename='css/m-toolbar.css', v='1') }}" />
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/shop-floor-tabs.css', v='10') }}" />
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/inward.css', v='27') }}" />
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/shop-floor-tabs.css', v='11') }}" />
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/inward.css', v='30') }}" />
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/shop-floor.css', v='8') }}" />
     {% include '_phone_skin.html' %}
   </head>
   <body class="inward-body in-detail-open dc-hub-body">
     {% include '_phone_icons.html' %}
     <header class="in-top m-toolbar-stack sf-shop-top">
       <div class="m-toolbar-head in-top-bar sf-topbar">
-        {% set active = 'inward' %}
+        {% set active = '' %}
         {% include '_shop_floor_tabs.html' %}
-        <a class="in-back in-back--header" href="/inward" id="dc-hub-back">
+        <a class="in-back in-back--header" href="/app" id="dc-hub-back">
           <span class="material-symbols-outlined" aria-hidden="true">arrow_back</span>
-          <span>Back to list</span>
+          <span>Back</span>
         </a>
-        <span class="sf-top-actions">
-          <a class="in-logout sf-shop-logout" href="/app" title="Home" aria-label="Home">
-            <span class="material-symbols-outlined" aria-hidden="true">home</span>
-            <span>Home</span>
-          </a>
-          <a class="in-logout sf-shop-logout" href="/logout" title="Log out" aria-label="Log out">
-            <span class="material-symbols-outlined" aria-hidden="true">logout</span>
-            <span>Log out</span>
-          </a>
-        </span>
+        {% set sf_action_cls = 'in-logout' %}
+        {% include '_shop_floor_actions.html' %}
       </div>
     </header>
 
@@ -47,6 +40,8 @@
       window.DC_HUB_REPORT_NO = {{ (report_no or '')|tojson }};
     </script>
     <script src="{{ url_for('static', filename='js/api.js', v='42') }}"></script>
-    <script src="{{ url_for('static', filename='js/dc_hub.js', v='8') }}"></script>
+    <script src="{{ url_for('static', filename='js/shop-floor-scan.js', v='11') }}"></script>
+    <script src="{{ url_for('static', filename='js/sf-ui.js', v='4') }}"></script>
+    <script src="{{ url_for('static', filename='js/dc_hub.js', v='9') }}"></script>
   </body>
 </html>

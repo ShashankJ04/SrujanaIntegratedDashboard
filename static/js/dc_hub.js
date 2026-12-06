@@ -4,13 +4,6 @@ window.DcHubPage = (() => {
   const backEl = document.getElementById("dc-hub-back");
   const reportNo = String(window.DC_HUB_REPORT_NO || root?.dataset.reportNo || "").trim();
 
-  const STAGES = [
-    { key: "eway", label: "Pending E-WayBill", short: "E-Way", icon: "receipt_long" },
-    { key: "security", label: "Security Dispatch", short: "Gate", icon: "shield_person" },
-    { key: "dispatched", label: "Dispatched", short: "Out", icon: "local_shipping" },
-    { key: "received", label: "Inwarded", short: "In", icon: "move_to_inbox" },
-  ];
-
   function esc(value) {
     return String(value ?? "").replace(/[&<>"']/g, (ch) =>
       ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]),
@@ -21,25 +14,6 @@ window.DcHubPage = (() => {
     if (!statusEl) return;
     statusEl.textContent = msg || "";
     statusEl.classList.toggle("is-error", !!isError);
-  }
-
-  function resolveStage(report) {
-    const hasOpen = (report?.lines || []).some((ln) => Number(ln.openQty) > 0);
-    const hasRecv = (report?.lines || []).some((ln) => Number(ln.receivedQty) > 0);
-    const dispatchKey = String(report?.dispatchStage || "").toLowerCase();
-    if (hasRecv && hasOpen) {
-      return { key: "partial", label: "Partial inward", icon: "move_to_inbox", index: 3 };
-    }
-    if (hasRecv && !hasOpen) {
-      return { key: "received", label: "Inwarded", icon: "move_to_inbox", index: 3 };
-    }
-    const hit = STAGES.find((s) => s.key === dispatchKey) || STAGES[0];
-    return {
-      key: hit.key,
-      label: report?.dispatchStageLabel || hit.label,
-      icon: hit.icon,
-      index: STAGES.findIndex((s) => s.key === hit.key),
-    };
   }
 
   function receiptsForLine(line, receipts) {
@@ -54,51 +28,19 @@ window.DcHubPage = (() => {
   }
 
   function wireBack() {
-    if (!backEl) return;
-    backEl.setAttribute("href", "#");
-    backEl.addEventListener("click", (e) => {
-      e.preventDefault();
-      window.history.back();
-    });
+    window.SFUI?.wireBack(backEl, "/app");
   }
 
   function render(report, receipts) {
-    const stage = resolveStage(report);
-    const activeI = Math.max(0, stage.index);
-    const pipe = STAGES.map((s, i) => {
-      const nodeClass = i < activeI ? "is-done" : i === activeI ? "is-active" : "";
-      const lineClass = i < activeI ? "is-done" : i === activeI ? "is-active" : "";
-      const stepIcon = i < activeI ? "check" : i === activeI ? stage.icon : s.icon;
-      const caption = i === activeI && stage.key === "partial" ? "In" : s.short;
-      return `<span class="out-dc-stage__node ${nodeClass}">
-          <span class="out-dc-stage__step" title="${esc(caption)}">
-            <span class="material-symbols-outlined">${stepIcon}</span>
-          </span>
-          <span class="out-dc-stage__caption">${esc(caption)}</span>
-        </span>${
-          i < STAGES.length - 1
-            ? `<span class="out-dc-stage__line ${lineClass}"></span>`
-            : ""
-        }`;
-    }).join("");
+    const sf = window.SFUI;
+    const perms = window.SF_PERMS || {};
+    const block = sf.dcStageBlock(report, { withInward: true });
 
     const hasOpen = (report.lines || []).some((ln) => Number(ln.openQty) > 0);
-    const canReceive = hasOpen && String(report.dispatchStage || "").toLowerCase() === "dispatched";
-    const printPath = report.printPath || `/dc/${encodeURIComponent(report.reportNo)}/print`;
-    const receiveHref = `/inward?dc=${encodeURIComponent(report.reportNo)}`;
-    const metaBits = [
-      report.date ? esc(report.date) : "",
-      `${esc(report.fromPlantName || "—")} → ${esc(report.returnPlantName || "—")}`,
-      report.totalWt != null && report.totalWt !== "" ? `${esc(report.totalWt)} kg` : "",
-      report.totalValue != null && report.totalValue !== "" ? esc(report.totalValue) : "",
-    ].filter(Boolean);
-    const ewayMeta =
-      report.eWayBillNo && report.eWayBillNo !== "NA"
-        ? `E-Way ${esc(report.eWayBillNo)}${
-            report.eWayDate && report.eWayDate !== "NA" ? ` · ${esc(report.eWayDate)}` : ""
-          }`
-        : "";
-    const metaLine = [...metaBits, ewayMeta].filter(Boolean).join(" · ");
+    const canReceive =
+      !!perms.inward && hasOpen && String(report.dispatchStage || "").toLowerCase() === "dispatched";
+    const printPath = report.printPath || sf.paths.dcPrint(report.reportNo);
+    const metaLine = sf.dcMetaLine(report);
 
     const lines = (report.lines || [])
       .map((line) => {
@@ -110,7 +52,7 @@ window.DcHubPage = (() => {
           : `${esc(line.qty)} nos · ${esc(line.kgQty)} kg`;
         const qrActions = hits
           .map((r) => {
-            const viewPath = r.returnPath || `/return/${r.qdId}`;
+            const viewPath = r.returnPath || sf.paths.ret(r.qdId);
             const pPath = r.printPath || `${viewPath}/print`;
             return `<div class="in-line-qr" role="group" aria-label="Return QR ${esc(r.qdId)}">
               <span class="in-line-qr__id">
@@ -139,7 +81,7 @@ window.DcHubPage = (() => {
               line.lotNo
                 ? `<span class="out-dc-pill out-dc-pill--lot">
               <span class="material-symbols-outlined" aria-hidden="true">tag</span>
-              <a class="in-lot-link" href="/lot/${esc(line.lotNo)}">${esc(line.lotNo)}</a>
+              <a class="sf-lot-link" href="${esc(sf.paths.lot(line.lotNo))}" title="View lot trail">${esc(line.lotNo)}</a>
             </span>`
                 : ""
             }
@@ -151,6 +93,8 @@ window.DcHubPage = (() => {
         </li>`;
       })
       .join("");
+    const lineCount = (report.lines || []).length;
+    const phone = window.matchMedia("(max-width: 768px)").matches;
 
     root.innerHTML = `
       <div class="in-posted-detail">
@@ -161,46 +105,30 @@ window.DcHubPage = (() => {
                 <h1 class="out-dc-id">${esc(report.reportNo)}</h1>
                 ${report.supplierName ? `<p class="out-dc-sub">${esc(report.supplierName)}</p>` : ""}
               </div>
-              <span class="out-dc-stage-badge out-dc-stage-badge--${esc(stage.key)}">
-                <span class="material-symbols-outlined" aria-hidden="true">${stage.icon}</span>
-                <span>${esc(stage.label)}</span>
-              </span>
+              ${block.badge}
             </div>
-            <div class="out-dc-stage out-dc-stage--rail out-dc-stage--${esc(stage.key)}" aria-label="Current stage: ${esc(stage.label)}">
-              <span class="out-dc-stage__glow" aria-hidden="true"></span>
-              <span class="out-dc-stage__pipe" aria-hidden="true">${pipe}</span>
-            </div>
+            ${block.rail}
             ${metaLine ? `<p class="out-dc-meta-line">${metaLine}</p>` : ""}
-            <div class="out-icon-row" role="group" aria-label="DC documents">
-              <a class="out-icon-act" href="${esc(printPath)}">
-                <span class="material-symbols-outlined" aria-hidden="true">visibility</span>
-                <span>View DC Report</span>
-              </a>
-              <a class="out-icon-act" href="${esc(printPath)}?print=1">
-                <span class="material-symbols-outlined" aria-hidden="true">print</span>
-                <span>Print DC</span>
-              </a>
-            </div>
-            ${
-              canReceive
-                ? `<a class="out-icon-act out-icon-act--primary out-icon-act--solo" href="${esc(receiveHref)}">
-              <span class="material-symbols-outlined" aria-hidden="true">move_to_inbox</span>
-              <span>Receive inward</span>
-            </a>`
-                : ""
-            }
+            ${sf.crossLinks(
+              [
+                canReceive ? { href: sf.paths.inwardReceive(report.reportNo), label: "Receive inward", icon: "move_to_inbox", primary: true } : null,
+                perms.outward ? { href: sf.paths.outwardPosted(report.reportNo), label: "Outward", icon: "local_shipping", up: true, title: "Open in Outward" } : null,
+                { href: printPath, label: "View DC", icon: "visibility" },
+                { href: `${printPath}?print=1`, label: "Print", icon: "print" },
+              ],
+              "DC actions",
+            )}
           </div>
         </header>
-        <section class="out-dc-body">
-          <h2 class="out-h">
-            <span class="material-symbols-outlined" aria-hidden="true">list_alt</span>
-            Lines · ${(report.lines || []).length}
-          </h2>
-          <ul class="out-dc-lines">${lines || '<li class="out-dc-lines__empty">No lines</li>'}</ul>
+        <section class="out-dc-body out-dc-body--bare">
+          ${sf.more(
+            "Lines & return QRs",
+            `<ul class="out-dc-lines">${lines || '<li class="out-dc-lines__empty">No lines</li>'}</ul>`,
+            { icon: "list_alt", count: lineCount, open: !phone || lineCount <= 3 },
+          )}
         </section>
       </div>`;
   }
-
   async function boot() {
     wireBack();
     if (!reportNo || !root) {

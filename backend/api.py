@@ -3,7 +3,7 @@ from __future__ import annotations
 import os
 from datetime import date
 from io import BytesIO
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
 from flask import Blueprint, current_app, g, jsonify, request, send_file, url_for
 
@@ -103,7 +103,44 @@ def _require_auth():
         # Phone photo decode for login, Machine DPR, hub, and weighing.
         # The response is only the text printed in the QR.
         return None
-    return api_login_required()
+    denied = api_login_required()
+    if denied:
+        return denied
+    return _shop_floor_api_gate(path, request.method)
+
+
+def _shop_floor_need(path: str, method: str) -> Optional[str]:
+    """Shop-floor permission flag an API path needs, or None if not shop-floor."""
+    if path.startswith("/api/lots/"):
+        return "track"
+    if path.startswith("/api/outward/"):
+        if method == "GET" and path.startswith("/api/outward/dc/"):
+            return "track"
+        return "outward"
+    if path.startswith("/api/inward/"):
+        if method == "GET" and (
+            (path.startswith("/api/inward/dc/") and path.endswith("/receipts"))
+            or path.startswith("/api/inward/return/")
+        ):
+            return "track"
+        return "inward"
+    return None
+
+
+def _shop_floor_api_gate(path: str, method: str):
+    need = _shop_floor_need(path, method)
+    if not need:
+        return None
+    from .auth import shop_floor_perms
+
+    if shop_floor_perms(g.current_user).get(need):
+        return None
+    labels = {
+        "track": "Shop-floor tracking",
+        "outward": "Outward (outward_plus)",
+        "inward": "Inward (inward_plus)",
+    }
+    return jsonify({"error": f"You don't have access to {labels[need]}."}), 403
 
 
 def _parse_int(name: str, default: int) -> int:
@@ -960,9 +997,11 @@ def dpr_machine_produced(token: str) -> Any:
     return jsonify({"row": saved, "ok": True})
 
 
-def _dpr_editor_or_403():
-    if not is_dpr_editor(g.current_user):
-        return jsonify({"error": "You are not allowed to edit Daily Production Review"}), 403
+def _weighing_editor_or_403():
+    from .auth import is_weighing_editor
+
+    if not is_weighing_editor(g.current_user):
+        return jsonify({"error": "You don't have access to Weighing (weighing_plus)."}), 403
     return None
 
 
@@ -1093,7 +1132,7 @@ def dpr_machine_bin_card_create(token: str) -> Any:
 
 @api_bp.get("/dpr/bin-cards")
 def dpr_bin_cards_pending() -> Any:
-    denied = _dpr_editor_or_403()
+    denied = _weighing_editor_or_403()
     if denied:
         return denied
     raw_date = (request.args.get("date") or "").strip()
@@ -1118,7 +1157,7 @@ def dpr_bin_cards_pending() -> Any:
 
 @api_bp.get("/dpr/bin-cards/<int:card_id>")
 def dpr_bin_card_form(card_id: int) -> Any:
-    denied = _dpr_editor_or_403()
+    denied = _weighing_editor_or_403()
     if denied:
         return denied
     try:
@@ -1133,7 +1172,7 @@ def dpr_bin_card_form(card_id: int) -> Any:
 
 @api_bp.post("/dpr/bin-cards/<int:card_id>/post")
 def dpr_bin_card_post(card_id: int) -> Any:
-    denied = _dpr_editor_or_403()
+    denied = _weighing_editor_or_403()
     if denied:
         return denied
     payload = request.get_json(silent=True) or {}
@@ -1189,7 +1228,7 @@ def dpr_bin_scan() -> Any:
 @api_bp.get("/dpr/bin/<token>")
 def dpr_bin_by_token(token: str) -> Any:
     """Open a scanned tag: the weighing form while pending, the posted card after."""
-    denied = _dpr_editor_or_403()
+    denied = _weighing_editor_or_403()
     if denied:
         return denied
     card = get_bin_card_by_token(token)

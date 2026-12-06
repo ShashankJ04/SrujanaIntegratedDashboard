@@ -16,34 +16,20 @@
     />
     <link rel="stylesheet" href="{{ url_for('static', filename='css/mobile-shell.css', v='unslop-3') }}" />
     <link rel="stylesheet" href="{{ url_for('static', filename='css/m-toolbar.css', v='1') }}" />
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/shop-floor-tabs.css', v='10') }}" />
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/shop-floor-tabs.css', v='12') }}" />
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/shop-floor.css', v='8') }}" />
     {% include '_phone_skin.html' %}
   </head>
-  <body class="machine-dpr-body">
+  <body class="machine-dpr-body sf-body">
     {% include '_phone_icons.html' %}
     <header class="sf-shop-top m-toolbar-stack mdpr-topbar">
       <div class="m-toolbar-head sf-topbar">
         {% set active = 'dpr' %}
         {% include '_shop_floor_tabs.html' %}
-        <span class="sf-top-actions">
-          <a class="sf-shop-logout mdpr-home" href="/app" title="Dashboard">
-            <span class="material-symbols-outlined" aria-hidden="true">home</span>
-            <span>Home</span>
-          </a>
-          {% if user and user.get('userId') %}
-          <a class="sf-shop-logout mdpr-logout" href="/logout">
-            <span class="material-symbols-outlined" aria-hidden="true">logout</span>
-            <span>Log out</span>
-          </a>
-          {% else %}
-          <a class="sf-shop-logout mdpr-logout" href="{{ url_for('login', next=request.path) }}">
-            <span class="material-symbols-outlined" aria-hidden="true">login</span>
-            <span>Log in</span>
-          </a>
-          {% endif %}
-        </span>
+        {% set sf_action_cls = 'mdpr-logout' %}
+        {% include '_shop_floor_actions.html' %}
       </div>
-      <form id="mdpr-scan" class="sf-shop-scan m-search-row" action="/weighing" method="get">
+      <form id="mdpr-scan" class="sf-shop-scan m-search-row" role="search">
         <label class="m-cap-field" for="mdpr-query">
           <span class="m-cap-field__label">
             <span class="material-symbols-outlined" aria-hidden="true">inventory_2</span>
@@ -52,7 +38,7 @@
           <span class="m-search-input-wrap">
             <span class="material-symbols-outlined weigh-search-ico" aria-hidden="true">search</span>
             <svg class="m-ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-search"></use></svg>
-            <input id="mdpr-query" name="card" type="search" enterkeyhint="search" autocomplete="off" placeholder="Machine or bin QR / code" />
+            <input id="mdpr-query" name="card" type="search" enterkeyhint="search" autocomplete="off" placeholder="Scan machine QR" />
           </span>
         </label>
         <button type="button" id="mdpr-cam" class="m-icon-btn m-icon-btn--accent" aria-label="Scan machine or bin QR">
@@ -231,10 +217,11 @@
       window.DPR_POLL_INTERVAL_MS = {{ dpr_poll_interval_ms|tojson }};
     </script>
     <script src="{{ url_for('static', filename='js/html5-qrcode.min.js', v='1') }}"></script>
-    <script src="{{ url_for('static', filename='js/shop-floor-scan.js', v='9') }}"></script>
+    <script src="{{ url_for('static', filename='js/shop-floor-scan.js', v='11') }}"></script>
     <script src="{{ url_for('static', filename='js/api.js', v='8') }}"></script>
     <script src="{{ url_for('static', filename='js/phone-ui.js', v='phone-ui-22') }}"></script>
+    <script src="{{ url_for('static', filename='js/sf-ui.js', v='4') }}"></script>
     <script src="{{ url_for('static', filename='js/dpr_ot_time.js', v='1') }}"></script>
-    <script src="{{ url_for('static', filename='js/machine_dpr.js', v='48') }}"></script>
+    <script src="{{ url_for('static', filename='js/machine_dpr.js', v='49') }}"></script>
   </body>
 </html>

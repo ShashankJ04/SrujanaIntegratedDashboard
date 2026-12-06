@@ -96,17 +96,24 @@ window.WeighingPage = (() => {
   function openScannedQr(raw) {
     const parsed = window.ShopFloorScan?.parse(raw);
     if (!parsed) {
-      setStatus("That QR is not a machine, bin, or DC. Try again.", true);
+      setStatus("That QR is not a bin card. Try again.", true);
       return;
     }
-    if (parsed.kind === "machine") {
-      window.location.assign(`/machine/${encodeURIComponent(parsed.token)}`);
+    if (parsed.kind === "lot") {
+      const hit = lastPosted.find((c) => String(c.lotNo || "").trim() === parsed.lotNo);
+      if (hit) {
+        window.SFUI?.hideHandoff();
+        setListTab("posted");
+        void openCard(hit.qrToken);
+        return;
+      }
+    }
+    if (parsed.kind !== "bin") {
+      setStatus("");
+      if (window.SFUI) window.SFUI.handoff(parsed, { where: "Weighing" });
       return;
     }
-    if (parsed.kind === "dc") {
-      window.location.assign(`/inward?dc=${encodeURIComponent(parsed.reportNo)}`);
-      return;
-    }
+    window.SFUI?.hideHandoff();
     void openCard(parsed.token);
   }
 
@@ -196,7 +203,7 @@ window.WeighingPage = (() => {
     btn.className = "weigh-pick" + (card.qrToken === openToken ? " is-on" : "");
     const qty = posted ? card.producedQty : card.machineQty;
     const { partNo, partName } = partFields(card);
-    const tagDisplay = cardTagDisplay(card);
+    const tagDisplay = String(card?.lotNo || "").trim() ? cardTagDisplay(card) : "";
     const operator = card.operatorLabel || "";
     const prodDate = formatProdDate(card.productionDate);
     btn.innerHTML = `
@@ -339,7 +346,7 @@ window.WeighingPage = (() => {
         </div>
         <span class="weigh-group-hint">${
           posted
-            ? `<span class="material-symbols-outlined" aria-hidden="true">check_circle</span>Posted`
+            ? `${groupCards.length}`
             : `<span class="material-symbols-outlined" aria-hidden="true">touch_app</span>Tap to weigh`
         }</span>`;
       group.appendChild(head);
@@ -370,7 +377,8 @@ window.WeighingPage = (() => {
         : `<p class="weigh-empty">${query ? "No waiting bins match that search." : `Nothing waiting${waitScope}.`}</p>`;
     } else {
       renderGroup(pendingEl, waiting, false);
-      if (window.PhoneUI) PhoneUI.stagger(pendingEl, ".weigh-pick");
+      if (window.SFUI?.waveEnter) SFUI.waveEnter(pendingEl, ".weigh-pick");
+      else if (window.PhoneUI) PhoneUI.stagger(pendingEl, ".weigh-pick");
     }
     if (!done.length) {
       const postScope =
@@ -380,7 +388,8 @@ window.WeighingPage = (() => {
         : `<p class="weigh-empty">${query ? "No posted bins match that search." : `Nothing posted${postScope}.`}</p>`;
     } else {
       renderGroup(postedEl, done, true);
-      if (window.PhoneUI) PhoneUI.stagger(postedEl, ".weigh-pick");
+      if (window.SFUI?.waveEnter) SFUI.waveEnter(postedEl, ".weigh-pick");
+      else if (window.PhoneUI) PhoneUI.stagger(postedEl, ".weigh-pick");
     }
   }
 
@@ -421,6 +430,9 @@ window.WeighingPage = (() => {
     }
     if (pendingEl) pendingEl.hidden = !waitingOn;
     if (postedEl) postedEl.hidden = waitingOn;
+    if (window.SFUI?.waveEnter) {
+      SFUI.waveEnter(waitingOn ? pendingEl : postedEl, ".weigh-pick");
+    }
   }
 
   function setCardOpen(open) {
@@ -599,17 +611,17 @@ window.WeighingPage = (() => {
       ? `<span class="weigh-meta-ot"><span class="material-symbols-outlined" aria-hidden="true">more_time</span>OT ${esc([formatOtClock(card.otFrom), formatOtClock(card.otTo)].filter(Boolean).join("–") || "yes")}</span>`
       : "";
     const { partNo, partName } = partFields(card);
+    const statusChip = window.SFUI ? window.SFUI.statusChip("posted") : "";
     copy.innerHTML = `
-      <span class="weigh-kicker"><span class="material-symbols-outlined" aria-hidden="true">scale</span><span>SCALE · Weighing</span></span>
+      <span class="weigh-kicker">${statusChip}</span>
       <h2 class="weigh-head-partno">${esc(partNo)}</h2>
       ${partName ? `<p class="weigh-head-partname">${esc(partName)}</p>` : ""}
       <p class="weigh-meta">
-        ${cardTagDisplay(card) ? `<span class="weigh-meta-part"><span class="material-symbols-outlined" aria-hidden="true">tag</span>${esc(cardTagDisplay(card))}</span>` : ""}
         ${card.machineLabel ? `<span class="weigh-meta-machine"><span class="material-symbols-outlined" aria-hidden="true">precision_manufacturing</span>${esc(card.machineLabel)}</span>` : ""}
         ${card.operatorLabel ? `<span class="weigh-meta-op"><span class="material-symbols-outlined" aria-hidden="true">person</span>${esc(card.operatorLabel)}</span>` : ""}
         ${otChip}
       </p>
-      <p class="weigh-lot">${esc(card.lotNo || "Posted")}</p>`;
+      ${card.lotNo ? `<p class="weigh-lot sf-mono">${esc(card.lotNo)}</p>` : ""}`;
     top.append(back, copy);
     const actions = document.createElement("div");
     actions.className = "weigh-icon-row";
@@ -635,14 +647,15 @@ window.WeighingPage = (() => {
     head.appendChild(main);
     const body = document.createElement("section");
     body.className = "weigh-section";
-    const stats = [
-      ["Date", card.productionDate],
-      ["Shift", shiftLabel(card.shiftCode)],
-      ["Category", card.category || (Number(card.ecsId) === 6 ? "NPD" : "Regular")],
-      ["Overtime", otBit],
+    const keyStats = [
       ["Weighed qty (nos)", card.producedQty],
       ["Weight (kg)", card.weightKg],
       ["Bins", card.binsCount],
+      ["Date · Shift", `${formatProdDate(card.productionDate) || "—"} · ${shiftLabel(card.shiftCode)}`],
+    ];
+    const moreStats = [
+      ["Category", card.category || (Number(card.ecsId) === 6 ? "NPD" : "Regular")],
+      ["Overtime", otBit],
       ["Tool", card.toolNo],
       ["RM batch", card.heatNo],
       ["SF rejection (nos)", card.sfRejectNos],
@@ -655,15 +668,33 @@ window.WeighingPage = (() => {
       .filter((row) => Number(row.quantity) > 0)
       .map((row) => `<span class="weigh-chip">${esc(row.label || "Reason")} · ${esc(fmt(row.quantity))}</span>`)
       .join("");
+    const moreBody = `<div class="weigh-stats">${moreStats.map(([label, value]) => fact(label, value)).join("")}</div>
+      ${chips ? `<div class="weigh-chips">${chips}</div>` : ""}`;
+    const sf = window.SFUI;
+    const perms = window.SF_PERMS || {};
+    const links = sf && card.lotNo
+      ? sf.crossLinks(
+          [
+            perms.track ? { href: sf.paths.lot(card.lotNo), label: "View lot", icon: "account_tree", primary: true } : null,
+            window.SF_MACHINE_DPR_PATH ? { href: window.SF_MACHINE_DPR_PATH, label: "Machine DPR", icon: "precision_manufacturing", up: true } : null,
+          ],
+          "Lot tracking",
+        )
+      : "";
     body.innerHTML = `
-      <div class="weigh-stats">${stats.map(([label, value]) => fact(label, value)).join("")}</div>
-      ${chips ? `<div class="weigh-chips">${chips}</div>` : ""}
+      <div class="weigh-stats">${keyStats.map(([label, value]) => fact(label, value)).join("")}</div>
+      ${links}
+      ${sf ? sf.more("More details", moreBody, { icon: "info" }) : moreBody}
     `;
     detailEl.appendChild(head);
     detailEl.appendChild(body);
     if (card.lotNo) {
+      const t = trail || { events: [], stages: [] };
+      const dcCount = (Array.isArray(t.events) ? t.events : []).filter((ev) => ev.kind === "outward_dc").length;
       const trailWrap = document.createElement("div");
-      trailWrap.innerHTML = trailHtml(trail || { events: [], stages: [] });
+      trailWrap.innerHTML = sf
+        ? sf.more("Lot trail · DCs & returns", trailHtml(t), { icon: "timeline", count: dcCount, cls: "weigh-trail-more" })
+        : trailHtml(t);
       const trailSection = trailWrap.firstElementChild;
       if (trailSection) detailEl.appendChild(trailSection);
     }
@@ -696,24 +727,19 @@ window.WeighingPage = (() => {
     const copy = document.createElement("div");
     copy.className = "weigh-head-copy";
     const { partNo, partName } = partFields(card);
+    const statusChip = window.SFUI ? window.SFUI.statusChip("waiting") : "";
     copy.innerHTML = `
-      <span class="weigh-kicker"><span class="material-symbols-outlined" aria-hidden="true">scale</span><span>SCALE · Weighing</span></span>
+      <span class="weigh-kicker">${statusChip}</span>
       <h2 class="weigh-head-partno">${esc(partNo)}</h2>
       ${partName ? `<p class="weigh-head-partname">${esc(partName)}</p>` : ""}
       <p class="weigh-meta">
-        ${cardTagDisplay(card) ? `<span class="weigh-meta-part"><span class="material-symbols-outlined" aria-hidden="true">tag</span>${esc(cardTagDisplay(card))}</span>` : ""}
         ${card.machineLabel ? `<span class="weigh-meta-machine"><span class="material-symbols-outlined" aria-hidden="true">precision_manufacturing</span>${esc(card.machineLabel)}</span>` : ""}
         ${card.operatorLabel ? `<span class="weigh-meta-op"><span class="material-symbols-outlined" aria-hidden="true">person</span>${esc(card.operatorLabel)}</span>` : ""}
         <span class="weigh-meta-shift"><span class="material-symbols-outlined" aria-hidden="true">schedule</span>${esc(shiftLabel(card.shiftCode))}</span>
         ${otChip}
         <span class="weigh-meta-est"><span class="material-symbols-outlined" aria-hidden="true">inventory_2</span>estimate ${esc(fmt(card.machineQty))} nos</span>
       </p>`;
-    const logout = document.createElement("a");
-    logout.className = "weigh-logout weigh-logout--detail";
-    logout.href = "/logout";
-    logout.innerHTML =
-      `<span class="material-symbols-outlined" aria-hidden="true">logout</span><span>Log out</span>`;
-    top.append(backButton(), copy, logout);
+    top.append(backButton(), copy);
     main.appendChild(top);
     head.appendChild(main);
     detailEl.appendChild(head);

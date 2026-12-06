@@ -34,6 +34,11 @@ DASHBOARD_KEYS: List[str] = [
     "lw_plus",
     "edit_dpr",
     "edit_buffer",
+    # Shop floor: sf_track is view (access); the rest are edit (plusAccess).
+    "sf_track",
+    "weighing_plus",
+    "outward_plus",
+    "inward_plus",
 ]
 
 # ── Store path ──────────────────────────────────────────────────────────
