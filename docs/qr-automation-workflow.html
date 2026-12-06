@@ -278,7 +278,7 @@
         </div>
         <div class="step">
           <div class="rail"><span class="node design"></span><span class="stem"></span></div>
-          <div class="card"><h3>Supplier <span class="pill live">Outward live</span></h3><p>Shop-floor outward: scan lots onto one DC (ERP form fields, per-line operation), write <span class="mono">comp_inward*</span>, print the DC report with a scannable QR. Inward against that report is still designed.</p></div>
+          <div class="card"><h3>Supplier <span class="pill live">Live</span></h3><p>Outward and inward are live: scan lots onto one DC, print the DC report; scan that report at <span class="mono">/inward</span> to receive partially and print a return QR (<span class="mono">QD_ID</span>).</p></div>
         </div>
         <div class="step">
           <div class="rail"><span class="node design"></span><span class="stem"></span></div>
@@ -304,7 +304,7 @@
           <tr><td>Machine QR</td><td>Already fixed on machines 1 to 5</td><td>It identifies the machine, not a lot</td></tr>
           <tr><td>Bin tag</td><td>Add to bin</td><td>Weighing posts it. Then the ERP lot carries the quantity</td></tr>
           <tr><td><span class="mono">LN / plant / year / n</span></td><td>Post production entry</td><td>The supplier return, which issues a new QR</td></tr>
-          <tr><td>Return QR</td><td>Inward booking of the delivery challan</td><td>QA, finished goods, PDIR, and dispatch</td></tr>
+          <tr><td>Return QR (<span class="mono">/return/&lt;QD_ID&gt;</span>)</td><td>Inward booking of the delivery challan</td><td>QA, finished goods, PDIR, and dispatch (and LW entry scan for supplier-fed batches)</td></tr>
         </tbody>
       </table>
       <p class="tiny">The board writes “(CON)” beside the lot number. That word is not a step in this design. The lot created today is the <span class="mono">LN</span> number above.</p>
@@ -360,11 +360,11 @@
     </section>
 
     <section id="supplier">
-      <h2>Supplier <span class="pill live">Outward live</span></h2>
+      <h2>Supplier <span class="pill live">Live</span></h2>
       <p>On the board this stage is electroplating. The same two scans should later cover every stage the ERP already tracks as “with supplier”: tapping, etching, deburring, and the rest. Electroplating is the first one.</p>
       <div class="two">
-        <div class="card"><h3>Outward <span class="pill live">Live</span></h3><p>Flask <span class="mono">/outward</span>: scan lots onto one delivery challan (date, supplier, receiving plant; operation per line like ERP). Confirming allocates <span class="mono">DC/plant/FY/n</span>, writes the same tables as ERP, and prints the DC report with a QR that opens <span class="mono">/dc/…</span> from any shop-floor scanner.</p></div>
-        <div class="card"><h3>Inward</h3><p>The same DC report comes back with the material. Open that DC by its number or by scanning the report. Receive line by line: a lot or part can come back in full or only in part. Unreceived quantity stays open on that DC. Each received section gets a new QR, still tied to its source lot. That QR is what QA scans.</p></div>
+        <div class="card"><h3>Outward <span class="pill live">Live</span></h3><p>Flask <span class="mono">/outward</span>: scan lots onto one delivery challan (date, supplier, receiving plant; operation per line like ERP). Confirming allocates <span class="mono">DC/plant/FY/n</span>, writes the same tables as ERP, and prints the DC report with a QR that opens inward receive (<span class="mono">/inward?dc=…</span>; print stays at <span class="mono">/dc/…/print</span>).</p></div>
+        <div class="card"><h3>Inward <span class="pill live">Live</span></h3><p>Flask <span class="mono">/inward</span> (pending / posted like weighing). Scan the DC report or type <span class="mono">CM_ReportNo</span>. Receive line by line; unreceived qty stays open. Each receipt writes ERP inward + <span class="mono">qa_details</span> and prints return QR <span class="mono">/return/&lt;QD_ID&gt;</span>, still tied to the source lot. That QR is what QA scans.</p></div>
       </div>
       <p>Partial inward is expected. One DC can close over several returns. A receipt above the open quantity on a line is refused.</p>
     </section>
@@ -396,7 +396,7 @@
         <thead><tr><th></th><th>Slice</th><th>Done when</th></tr></thead>
         <tbody>
           <tr><td>1</td><td>Build an outward DC from scanned lots, generate the DC number, print the DC report</td><td><span class="pill live">Done</span> — <span class="mono">/outward</span>, report QR → <span class="mono">/dc/…</span></td></tr>
-          <tr><td>2</td><td>Open that DC at inward and receive lines partially, printing a return QR per received section</td><td>Unreceived lines stay open on the DC, and QA can scan what came back</td></tr>
+          <tr><td>2</td><td>Open that DC at inward and receive lines partially, printing a return QR per received section</td><td><span class="pill live">Done</span> — <span class="mono">/inward</span>, return QR → <span class="mono">/return/&lt;QD_ID&gt;</span></td></tr>
           <tr><td>3</td><td>QA, then QA disposition</td><td>QA accept reaches the next stage. QA reject opens disposition. Disposition accept reaches the next stage, re-work opens a new outward challan, and reject is scrap</td></tr>
           <tr><td>4</td><td>PDIR, then dispatch, both by scanning the same QR</td><td>A dispatched quantity is the lots that were scanned, matched to the schedule</td></tr>
         </tbody>
@@ -428,7 +428,7 @@
         <li>Whether every lot goes to a supplier, or only when the part’s route says so.</li>
         <li>Who the supplier is on the DC: fixed for the stage, or chosen when the DC is opened.</li>
         <li>At outward: is the quantity always the full open balance of the scanned lot, or can a lot be put on the DC only in part?</li>
-        <li>At inward: either — the DC report QR and typed <span class="mono">CM_ReportNo</span> both open <span class="mono">/dc/…</span> (locked for outward; inward receive still to build).</li>
+        <li>At inward: locked — the DC report QR and typed <span class="mono">CM_ReportNo</span> both open <span class="mono">/inward?dc=…</span>; return QR is <span class="mono">QD_ID</span>.</li>
         <li>Whether PDIR is a checklist filled against the lot, or a document the scan should generate.</li>
       </ul>
     </section>

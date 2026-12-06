@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Return QR {{ receipt.qdId }}</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <style>
+      @page { size: 80mm 100mm; margin: 4mm; }
+      body {
+        margin: 0;
+        font-family: "Segoe UI", system-ui, sans-serif;
+        color: #111;
+      }
+      .sheet {
+        width: 72mm;
+        margin: 0 auto;
+        padding: 6px 4px;
+        text-align: center;
+      }
+      h1 {
+        margin: 0 0 4px;
+        font-size: 14px;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+      }
+      .id {
+        font-family: ui-monospace, Consolas, monospace;
+        font-size: 16px;
+        font-weight: 700;
+        margin: 4px 0 8px;
+      }
+      .meta {
+        font-size: 11px;
+        line-height: 1.35;
+        text-align: left;
+        margin: 8px 0;
+      }
+      .meta div { margin: 2px 0; }
+      .qr {
+        width: 42mm;
+        height: 42mm;
+        object-fit: contain;
+      }
+      .hint {
+        margin-top: 6px;
+        font-size: 10px;
+        color: #444;
+      }
+      @media screen {
+        body { background: #e8eef6; padding: 24px; }
+        .sheet {
+          background: #fff;
+          box-shadow: 0 8px 24px rgba(0,0,0,.12);
+          padding: 16px;
+          border-radius: 8px;
+        }
+        .actions {
+          margin: 16px auto 0;
+          width: 72mm;
+          display: flex;
+          gap: 8px;
+          justify-content: center;
+        }
+        .actions a, .actions button {
+          font: inherit;
+          padding: 8px 12px;
+          border-radius: 6px;
+          border: 0;
+          cursor: pointer;
+          text-decoration: none;
+          background: #0d6ae0;
+          color: #fff;
+        }
+        .actions a.secondary { background: #445d78; }
+      }
+      @media print {
+        .actions { display: none !important; }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="sheet">
+      <h1>Supplier return</h1>
+      <div class="id">QR {{ receipt.qdId }}</div>
+      <img class="qr" src="{{ qr_src }}" alt="Return QR {{ receipt.qdId }}" />
+      <div class="meta">
+        <div><strong>Part</strong> {{ receipt.partNo }}</div>
+        <div><strong>Lot</strong> {{ receipt.lotNo }}</div>
+        <div><strong>DC</strong> {{ receipt.reportNo }}</div>
+        <div><strong>Qty</strong> {{ receipt.qty }} nos / {{ receipt.kgQty }} kg</div>
+        <div><strong>Process</strong> {{ receipt.process or '—' }}</div>
+        <div><strong>Supplier</strong> {{ receipt.supplierName }}</div>
+        <div><strong>Date</strong> {{ receipt.date }}</div>
+        <div><strong>QA</strong> {{ receipt.qaStatus }}</div>
+      </div>
+      <p class="hint">Scan at QA · same QR through FG / PDIR / dispatch</p>
+    </div>
+    <div class="actions">
+      <button type="button" onclick="window.print()">Print</button>
+      <a class="secondary" href="{{ receipt.inwardPath or '/inward' }}">Back to inward</a>
+      <a class="secondary" href="{{ receipt.returnPath }}">Open</a>
+    </div>
+    {% if autoprint %}
+    <script>window.addEventListener("load", () => setTimeout(() => window.print(), 250));</script>
+    {% endif %}
+  </body>
+</html>

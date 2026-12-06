@@ -41,7 +41,7 @@
       }
       const dc = path.match(/^\/dc\/(.+?)\/?$/i);
       if (dc && dc[1]) {
-        return `${window.location.origin}/dc/${decodeURIComponent(dc[1])}`;
+        return `${window.location.origin}/inward?dc=${encodeURIComponent(decodeURIComponent(dc[1]))}`;
       }
     } catch (err) {
       /* not a URL — try path-only below */
@@ -51,7 +51,7 @@
       return `${window.location.origin}/${pathOnly[1].toLowerCase()}/${decodeURIComponent(pathOnly[2])}`;
     }
     if (/^DC\/\d+\/\d{2}-\d{2}\/\d+$/i.test(text)) {
-      return `${window.location.origin}/dc/${text}`;
+      return `${window.location.origin}/inward?dc=${encodeURIComponent(text)}`;
     }
     return null;
   }

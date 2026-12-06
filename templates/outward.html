@@ -10,8 +10,8 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=PT+Sans:ital,wght@0,400;0,700;1,400&family=Spline+Sans+Mono:wght@500;600;700&family=Titillium+Web:wght@400;600;700&display=swap" rel="stylesheet" />
     <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0&display=block" rel="stylesheet" />
     <link rel="stylesheet" href="{{ url_for('static', filename='css/m-toolbar.css', v='1') }}" />
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/shop-floor-tabs.css', v='8') }}" />
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/outward.css', v='27') }}" />
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/shop-floor-tabs.css', v='10') }}" />
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/outward.css', v='39') }}" />
     {% include '_phone_skin.html' %}
   </head>
   <body class="outward-body">
@@ -133,39 +133,43 @@
         </footer>
       </aside>
 
-      <main id="out-detail" class="out-detail" hidden>
-        <button type="button" id="out-hdr-strip" class="out-strip" aria-haspopup="dialog" aria-controls="out-hdr-sheet">
-          <span class="out-strip__main">
-            <span class="out-strip__title-row">
-              <span class="material-symbols-outlined out-strip__ico" aria-hidden="true">local_shipping</span>
-              <h1 class="out-strip__title">Delivery challan</h1>
-              <span id="out-hdr-badge" class="out-badge out-badge--ok">
-                <span class="material-symbols-outlined" aria-hidden="true">edit_note</span>
-                Draft
+      <main id="out-detail" class="out-detail">
+        <p id="out-detail-placeholder" class="out-detail-placeholder">Select a draft, create a new DC, or find a lot by QR / code.</p>
+        <div id="out-posted-detail" class="out-posted-detail" hidden></div>
+        <div id="out-detail-body" class="out-detail-body" hidden>
+          <button type="button" id="out-hdr-strip" class="out-strip" aria-haspopup="dialog" aria-controls="out-hdr-sheet">
+            <span class="out-strip__main">
+              <span class="out-strip__title-row">
+                <span class="material-symbols-outlined out-strip__ico" aria-hidden="true">local_shipping</span>
+                <h1 class="out-strip__title">Delivery challan</h1>
+                <span id="out-hdr-badge" class="out-badge out-badge--ok">
+                  <span class="material-symbols-outlined" aria-hidden="true">edit_note</span>
+                  Draft
+                </span>
               </span>
+              <span id="out-hdr-summary" class="out-strip__sub"></span>
             </span>
-            <span id="out-hdr-summary" class="out-strip__sub"></span>
-          </span>
-          <span class="material-symbols-outlined out-strip__chev" aria-hidden="true">chevron_right</span>
-        </button>
-        <section class="out-lines-block" aria-labelledby="out-lines-title">
-          <div class="out-lines-head">
-            <h2 id="out-lines-title" class="out-h">
-              <span class="material-symbols-outlined" aria-hidden="true">list_alt</span>
-              <span>Lines</span>
-            </h2>
-            <div class="out-lines-head__actions">
-              <span id="out-line-count" class="out-count">0</span>
-              <button type="button" id="out-add-line" class="out-add-line" aria-haspopup="dialog" aria-controls="out-add-sheet">
-                <span class="material-symbols-outlined" aria-hidden="true">add</span>
-                <span>Add line</span>
-              </button>
+            <span class="material-symbols-outlined out-strip__chev" aria-hidden="true">chevron_right</span>
+          </button>
+          <section class="out-lines-block" aria-labelledby="out-lines-title">
+            <div class="out-lines-head">
+              <h2 id="out-lines-title" class="out-h">
+                <span class="material-symbols-outlined" aria-hidden="true">list_alt</span>
+                <span>Lines</span>
+              </h2>
+              <div class="out-lines-head__actions">
+                <span id="out-line-count" class="out-count">0</span>
+                <button type="button" id="out-add-line" class="out-add-line" aria-haspopup="dialog" aria-controls="out-add-sheet">
+                  <span class="material-symbols-outlined" aria-hidden="true">add</span>
+                  <span>Add line</span>
+                </button>
+              </div>
             </div>
-          </div>
-          <div id="out-lines" class="out-lines"></div>
-          <div id="out-empty" class="out-empty"></div>
-        </section>
-        <footer class="out-foot out-foot--detail">
+            <div id="out-lines" class="out-lines"></div>
+            <div id="out-empty" class="out-empty"></div>
+          </section>
+        </div>
+        <footer id="out-foot-detail" class="out-foot out-foot--detail" hidden>
           <div class="out-totals">
             <span class="out-totals__row">
               <span class="material-symbols-outlined" aria-hidden="true">scale</span>
@@ -447,9 +451,9 @@
       window.SF_MACHINE_DPR_PATH = {{ (machine_dpr_path or '')|tojson }};
     </script>
     <script src="{{ url_for('static', filename='js/html5-qrcode.min.js', v='1') }}"></script>
-    <script src="{{ url_for('static', filename='js/shop-floor-scan.js', v='5') }}"></script>
+    <script src="{{ url_for('static', filename='js/shop-floor-scan.js', v='10') }}"></script>
     <script src="{{ url_for('static', filename='js/api.js', v='15') }}"></script>
     <script src="{{ url_for('static', filename='js/phone-ui.js', v='phone-ui-12') }}"></script>
-    <script src="{{ url_for('static', filename='js/outward.js', v='25') }}"></script>
+    <script src="{{ url_for('static', filename='js/outward.js', v='39') }}"></script>
   </body>
 </html>

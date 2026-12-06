@@ -10,8 +10,8 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=PT+Sans:ital,wght@0,400;0,700;1,400&family=Spline+Sans+Mono:wght@500;600;700&family=Titillium+Web:wght@400;600;700&display=swap" rel="stylesheet" />
     <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0&display=block" rel="stylesheet" />
     <link rel="stylesheet" href="{{ url_for('static', filename='css/m-toolbar.css', v='1') }}" />
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/shop-floor-tabs.css', v='8') }}" />
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/weighing.css', v='43') }}" />
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/shop-floor-tabs.css', v='10') }}" />
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/weighing.css', v='46') }}" />
     {% include '_phone_skin.html' %}
   </head>
   <body class="weighing-body">
@@ -96,9 +96,9 @@
       window.SF_MACHINE_DPR_PATH = {{ (machine_dpr_path or '')|tojson }};
     </script>
     <script src="{{ url_for('static', filename='js/html5-qrcode.min.js', v='1') }}"></script>
-    <script src="{{ url_for('static', filename='js/shop-floor-scan.js', v='5') }}"></script>
+    <script src="{{ url_for('static', filename='js/shop-floor-scan.js', v='10') }}"></script>
     <script src="{{ url_for('static', filename='js/api.js', v='11') }}"></script>
     <script src="{{ url_for('static', filename='js/phone-ui.js', v='phone-ui-12') }}"></script>
-    <script src="{{ url_for('static', filename='js/weighing.js', v='60') }}"></script>
+    <script src="{{ url_for('static', filename='js/weighing.js', v='63') }}"></script>
   </body>
 </html>

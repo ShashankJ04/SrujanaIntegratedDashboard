@@ -113,6 +113,13 @@ class Config:
         os.environ.get("PM_ATTACHMENTS_DIR", ""),
         "pm-attachments",
     )
+    # Supplier inward report attachments (ERP customerSymbolsPath11)
+    _erp_supplier_report = r"D:\ERP_Attachments\uploads\SupplierReport"
+    SUPPLIER_REPORT_DIR = resolve_runtime_path(
+        os.environ.get("SUPPLIER_REPORT_DIR", "")
+        or (_erp_supplier_report if os.path.isdir(_erp_supplier_report) else ""),
+        "supplier-reports",
+    )
 
     # Inventory report — auto snapshot at 23:59 on the last day of each month
     INVENTORY_SNAPSHOT_ENABLED = os.environ.get(

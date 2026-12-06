@@ -213,6 +213,18 @@ def create_app() -> Flask:
     app.register_blueprint(laser_welding_bp)
     app.register_blueprint(scheduler_bp)
 
+    # Warm shop-floor DC modules before the first request. /inward fires
+    # pending+posted in parallel; a cold import race can raise
+    # "partially initialized module … inward_dc".
+    try:
+        from . import dc_consumed as _dc_consumed  # noqa: F401
+        from . import inward_dc as _inward_dc  # noqa: F401
+        from . import outward_dc as _outward_dc  # noqa: F401
+    except Exception:
+        import logging
+
+        logging.getLogger(__name__).exception("Shop-floor DC module warm-import failed")
+
     from .auth import (
         create_token,
         get_current_user,
@@ -532,6 +544,63 @@ def create_app() -> Flask:
             machine_dpr_path=_read_machine_dpr_path_cookie(),
         )
 
+    @app.route("/inward")
+    def inward_receive() -> Any:
+        """Shop-floor inward: pending outward lines and receive against a DC."""
+        from .auth import get_current_user
+
+        user = get_current_user()
+        if not user:
+            nxt = request.full_path if request.query_string else "/inward"
+            return redirect(url_for("login", next=nxt))
+        return render_template(
+            "inward.html",
+            user=user,
+            machine_dpr_path=_read_machine_dpr_path_cookie(),
+        )
+
+    @app.route("/return/<int:qd_id>/print")
+    def inward_return_print(qd_id: int) -> Any:
+        """Printable return QR for a supplier inward receipt."""
+        from .auth import get_current_user
+        from .inward_dc import get_return_receipt
+
+        user = get_current_user()
+        if not user:
+            return redirect(url_for("login", next=f"/return/{qd_id}/print"))
+        try:
+            receipt = get_return_receipt(qd_id)
+        except ValueError as exc:
+            return str(exc), 404
+        return render_template(
+            "inward_return_print.html",
+            receipt=receipt,
+            qr_src=f"/api/inward/return/{qd_id}/qr.png",
+            autoprint=(request.args.get("print") or "").strip() == "1",
+        )
+
+    @app.route("/return/<int:qd_id>")
+    def inward_return_view(qd_id: int) -> Any:
+        """Scan landing for a return QR (QA builds here later)."""
+        from .auth import get_current_user
+        from .inward_dc import get_return_receipt
+
+        user = get_current_user()
+        if not user:
+            return redirect(url_for("login", next=f"/return/{qd_id}"))
+        try:
+            receipt = get_return_receipt(qd_id)
+        except ValueError as exc:
+            return render_template(
+                "inward_return_not_found.html", qd_id=qd_id, error=str(exc)
+            ), 404
+        return render_template(
+            "inward_return.html",
+            user=user,
+            receipt=receipt,
+            machine_dpr_path=_read_machine_dpr_path_cookie(),
+        )
+
     @app.route("/dc/<path:report_no>/print")
     def outward_dc_print(report_no: str) -> Any:
         """Printable JOB ORDER CUM DELIVERY CHALLAN (3 copies) with scan QR."""
@@ -557,23 +626,38 @@ def create_app() -> Flask:
 
     @app.route("/dc/<path:report_no>")
     def outward_dc_view(report_no: str) -> Any:
-        """Scan landing page for a DC report QR (inward builds here later)."""
+        """DC report QR opens the shared status hub (stage + receipts + CTAs)."""
         from .auth import get_current_user
-        from .outward_dc import get_dc_report, normalize_dc_report_no
+        from .outward_dc import normalize_dc_report_no
 
+        rn = normalize_dc_report_no(report_no)
+        if not rn:
+            return "DC number is required", 404
         user = get_current_user()
         if not user:
-            dest = f"/dc/{report_no}"
-            return redirect(url_for("login", next=dest))
-        rn = normalize_dc_report_no(report_no)
-        try:
-            report = get_dc_report(rn)
-        except ValueError as exc:
-            return render_template("outward_dc_not_found.html", report_no=rn, error=str(exc)), 404
+            return redirect(url_for("login", next=f"/dc/{rn}"))
         return render_template(
-            "outward_dc.html",
+            "dc_hub.html",
             user=user,
-            report=report,
+            report_no=rn,
+            machine_dpr_path=_read_machine_dpr_path_cookie(),
+        )
+
+    @app.route("/lot/<path:lot_no>")
+    def lot_trail_view(lot_no: str) -> Any:
+        """Parent lot QR / typed LN opens the forward trail (DCs + return QRs)."""
+        from .auth import get_current_user
+
+        lot = str(lot_no or "").strip()
+        if not lot:
+            return "Lot number is required", 404
+        user = get_current_user()
+        if not user:
+            return redirect(url_for("login", next=f"/lot/{lot}"))
+        return render_template(
+            "lot_trail.html",
+            user=user,
+            lot_no=lot,
             machine_dpr_path=_read_machine_dpr_path_cookie(),
         )
 

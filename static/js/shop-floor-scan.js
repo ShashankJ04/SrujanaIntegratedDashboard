@@ -1,6 +1,7 @@
-/** Shared QR parse for login / Machine DPR / Weighing / Outward — bin, machine, and DC. */
+/** Shared QR parse for login / Machine DPR / Weighing / Outward / Inward — bin, machine, DC, return, lot. */
 (function (global) {
   const DC_BARE = /^DC\/\d+\/\d{2}-\d{2}\/\d+$/i;
+  const LN_BARE = /^LN\/\d+\/\d{2}-\d{2}\/\d+$/i;
 
   function normalizeDcReportNo(raw) {
     let text = String(raw || "").trim();
@@ -18,12 +19,31 @@
     return text;
   }
 
+  function normalizeLotNo(raw) {
+    let text = String(raw || "").trim();
+    if (!text) return "";
+    try {
+      text = decodeURIComponent(text);
+    } catch (err) {
+      /* keep raw */
+    }
+    text = text.replace(/^\/+|\/+$/g, "");
+    if (LN_BARE.test(text)) {
+      const parts = text.split("/");
+      return `LN/${parts[1]}/${parts[2]}/${parts[3]}`;
+    }
+    return text;
+  }
+
   function parseShopFloorScan(raw) {
     const text = String(raw || "").trim();
     if (!text) return null;
 
     if (DC_BARE.test(text)) {
       return { kind: "dc", reportNo: normalizeDcReportNo(text) };
+    }
+    if (LN_BARE.test(text)) {
+      return { kind: "lot", lotNo: normalizeLotNo(text) };
     }
 
     try {
@@ -36,6 +56,20 @@
       const bin = path.match(/^\/bin\/([^/]+)\/?$/i);
       if (bin && bin[1]) {
         return { kind: "bin", token: decodeURIComponent(bin[1]) };
+      }
+      const ret = path.match(/^\/return\/(\d+)\/?$/i);
+      if (ret && ret[1]) {
+        return { kind: "return", qdId: Number(ret[1]) };
+      }
+      const lotPath = path.match(/^\/lot\/(.+?)\/?$/i);
+      if (lotPath && lotPath[1]) {
+        const lotNo = normalizeLotNo(lotPath[1]);
+        if (lotNo) return { kind: "lot", lotNo };
+      }
+      const inwardDc = path.match(/^\/inward\/?$/i);
+      if (inwardDc && url.searchParams.get("dc")) {
+        const reportNo = normalizeDcReportNo(url.searchParams.get("dc"));
+        if (reportNo) return { kind: "dc", reportNo };
       }
       const dc = path.match(/^\/dc\/(.+?)\/?$/i);
       if (dc && dc[1]) {
@@ -52,6 +86,15 @@
         kind: pathOnly[1].toLowerCase() === "machine" ? "machine" : "bin",
         token: decodeURIComponent(pathOnly[2]),
       };
+    }
+    const retPath = text.match(/^\/?return\/(\d+)\/?$/i);
+    if (retPath && retPath[1]) {
+      return { kind: "return", qdId: Number(retPath[1]) };
+    }
+    const lotBarePath = text.match(/^\/?lot\/(.+?)\/?$/i);
+    if (lotBarePath && lotBarePath[1]) {
+      const lotNo = normalizeLotNo(lotBarePath[1]);
+      if (lotNo) return { kind: "lot", lotNo };
     }
     const dcPath = text.match(/^\/?dc\/(.+?)\/?$/i);
     if (dcPath && dcPath[1]) {
@@ -80,6 +123,12 @@
     }
     if (parsed.kind === "dc") {
       return `/dc/${parsed.reportNo}`;
+    }
+    if (parsed.kind === "return") {
+      return `/return/${parsed.qdId}`;
+    }
+    if (parsed.kind === "lot") {
+      return `/lot/${parsed.lotNo}`;
     }
     return null;
   }
@@ -176,7 +225,7 @@
     return rememberMachinePath(readMachinePathCookie());
   }
 
-  /** Enable #sf-tab-dpr from cookie / session / first machine QR (Weighing + Outward). */
+  /** Enable #sf-tab-dpr from cookie / session / first machine QR (Weighing + Outward + Inward). */
   function wireMachineDprTab() {
     const tab = document.getElementById("sf-tab-dpr");
     if (!tab) return Promise.resolve();

@@ -1,0 +1,673 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Inward DC - Receive Entry</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" data-stitch-original-src="31ec54c136f9a42f===../../tailwind.config.js">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#1D4ED8',
+        'primary-container': '#EFF6FF',
+        'on-primary': '#FFFFFF',
+        'on-primary-container': '#1E40AF',
+        'accent': '#2563EB',
+        'danger': '#DC2626',
+        'danger-container': '#FEF2F2',
+        'on-danger': '#FFFFFF',
+        'warning': '#D97706',
+        'warning-container': '#FFFBEB',
+        'success': '#16A34A',
+        'success-container': '#F0FDF4',
+        'neutral-bg': '#F8FAFC',
+        'surface': '#FFFFFF',
+        'surface-subtle': '#F1F5F9',
+        'border': '#E2E8F0',
+        'border-focus': '#3B82F6',
+        'text-primary': '#0F172A',
+        'text-secondary': '#475569',
+        'text-muted': '#94A3B8',
+        'light-primary': '#1D4ED8',
+        'light-on-primary': '#FFFFFF',
+        'light-surface': '#FFFFFF',
+        'light-on-surface': '#0F172A',
+        'dark-primary': '#60A5FA',
+        'dark-on-primary': '#0F172A',
+        'dark-surface': '#0F172A',
+        'dark-on-surface': '#F8FAFC',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '12px',
+        'md': '14px',
+        'lg': '18px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '20px',
+        'gutter-xl': '24px',
+        'section': '32px',
+        'page-margin': '16px',
+      },
+      fontFamily: {
+        'display': ['"Titillium Web"', 'sans-serif'],
+        'headline': ['"Titillium Web"', 'sans-serif'],
+        'body': ['"PT Sans"', 'sans-serif'],
+        'label': ['"Titillium Web"', 'sans-serif'],
+        'mono': ['"Spline Sans Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['32px', { lineHeight: '38px', fontWeight: '700' }],
+        'display-lg-mobile': ['24px', { lineHeight: '30px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '30px', fontWeight: '600' }],
+        'headline-lg-mobile': ['20px', { lineHeight: '26px', fontWeight: '600' }],
+        'headline-sm': ['16px', { lineHeight: '22px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '16px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '18px', letterSpacing: '0.5px', fontWeight: '600' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.8px', fontWeight: '700' }],
+        'mono-num': ['20px', { lineHeight: '24px', fontWeight: '600' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'surface-enter': '220ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.16, 1, 0.3, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=PT+Sans:ital,wght@0,400;0,700;1,400&amp;family=Spline+Sans+Mono:wght@500;600;700&amp;family=Titillium+Web:wght@400;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+    input[type=number]::-webkit-inner-spin-button,
+    input[type=number]::-webkit-outer-spin-button {
+      -webkit-appearance: none;
+      margin: 0;
+    }
+    input[type=number] {
+      -moz-appearance: textfield;
+    }
+    .tap-active:active {
+      transform: scale(0.98);
+    }
+  </style>
+</head>
+<body class="bg-neutral-bg text-text-primary antialiased font-body selection:bg-primary/20">
+
+  <div class="min-h-screen flex flex-col max-w-md mx-auto bg-neutral-bg">
+
+    <!-- Compact Contextual Header (Matches OutwardDCBuilderMobile) -->
+    <header class="sticky top-0 z-30 bg-surface border-b border-border px-3.5 py-2">
+      <div class="flex items-center justify-between gap-2">
+        <a href="InwardDCListMobile.html" class="inline-flex items-center gap-1 text-primary hover:bg-primary-container px-2 py-1 -ml-1.5 rounded-sm transition-colors tap-active focus-visible:ring-2 focus-visible:ring-primary">
+          <span class="material-symbols-outlined text-lg">arrow_back</span>
+          <span data-design-text-token="label-lg" class="font-label text-label-lg">Back to list</span>
+        </a>
+
+        <div class="flex items-center gap-1 shrink-0">
+          <a href="../production-lines/ProductionLinesRedesigned.html" aria-label="Home" title="Home" class="w-8 h-8 rounded bg-surface-subtle border border-border text-text-secondary hover:text-text-primary flex items-center justify-center transition-colors tap-active focus-visible:ring-2 focus-visible:ring-primary">
+            <span class="material-symbols-outlined text-lg">home</span>
+          </a>
+          <button type="button" aria-label="Log out" title="Log out" class="w-8 h-8 rounded bg-surface-subtle border border-border text-text-secondary hover:text-text-primary flex items-center justify-center transition-colors tap-active focus-visible:ring-2 focus-visible:ring-primary">
+            <span class="material-symbols-outlined text-lg">logout</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Scrollable Content -->
+    <main class="flex-1 px-3.5 py-2.5 space-y-2.5">
+
+      <!-- DC Summary Card -->
+      <section class="bg-surface border border-border rounded-md p-3 shadow-sm">
+        <div class="flex items-start justify-between gap-2">
+          <div class="min-w-0 space-y-1">
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <span class="material-symbols-outlined text-lg text-primary shrink-0">move_to_inbox</span>
+              <h1 data-design-text-token="headline-sm" class="font-headline text-headline-sm text-text-primary tabular-nums">DC/2/26-27/3214</h1>
+              <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-warning-container border border-warning/30 font-label text-label-sm uppercase text-text-primary">
+                <span class="material-symbols-outlined text-xs text-warning">hourglass_top</span>
+                Pending
+              </span>
+            </div>
+            <div class="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-text-secondary">
+              <span class="inline-flex items-center gap-1 font-mono text-body-sm font-semibold text-text-primary tabular-nums">
+                <span class="material-symbols-outlined text-xs text-text-secondary">calendar_today</span>
+                03-12-2026
+              </span>
+              <span class="inline-flex items-center gap-1 font-body text-body-sm font-bold text-text-primary">
+                <span class="material-symbols-outlined text-xs text-primary">storefront</span>
+                AGRAJ AUTOMATION
+              </span>
+            </div>
+          </div>
+
+          <button type="button" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-sm bg-primary-container text-on-primary-container hover:bg-primary/15 font-label text-body-sm font-bold transition-colors tap-active focus-visible:ring-2 focus-visible:ring-primary shrink-0">
+            <span class="material-symbols-outlined text-base">print</span>
+            <span>DC print</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- Compact Receive Date & Supplier Report Card -->
+      <section class="bg-surface border border-border rounded-md p-2.5 shadow-sm">
+        <div class="grid grid-cols-12 gap-2 items-end">
+          <div class="col-span-5">
+            <label for="recv-date" data-design-text-token="body-sm" class="flex items-center gap-1 font-body text-body-sm text-text-secondary mb-1">
+              <span class="material-symbols-outlined text-sm text-primary">event</span>
+              <span>Receive date</span>
+            </label>
+            <div class="flex items-center h-9 bg-surface border border-border rounded px-2 gap-1.5 focus-within:border-border-focus focus-within:ring-2 focus-within:ring-primary/20">
+              <span class="material-symbols-outlined text-primary text-base shrink-0">calendar_today</span>
+              <input id="recv-date" type="text" value="04-12-2026" class="w-full border-0 p-0 bg-transparent font-mono text-body-sm font-semibold text-text-primary tabular-nums focus:ring-0 focus-visible:ring-0 outline-none">
+            </div>
+          </div>
+
+          <div class="col-span-7">
+            <label for="supplier-report" data-design-text-token="body-sm" class="flex items-center gap-1 font-body text-body-sm text-text-secondary mb-1">
+              <span class="material-symbols-outlined text-sm text-primary">upload_file</span>
+              <span>Supplier report</span>
+            </label>
+            <label for="supplier-report" class="flex items-center justify-between gap-2 h-9 px-2.5 bg-surface-subtle border border-border rounded cursor-pointer hover:border-border-focus transition-colors">
+              <span class="inline-flex items-center gap-1 font-label text-body-sm font-bold text-primary shrink-0">
+                <span class="material-symbols-outlined text-base">attach_file</span>
+                <span>Choose File</span>
+              </span>
+              <span id="file-name" data-design-text-token="body-sm" class="font-body text-body-sm text-text-secondary truncate">No file chosen</span>
+              <input id="supplier-report" type="file" class="sr-only" onchange="updateFileName(this)">
+            </label>
+          </div>
+        </div>
+      </section>
+
+      <!-- Parts Header + Quick Filter for 20+ Part Lists -->
+      <section class="space-y-2">
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-1.5">
+            <span class="material-symbols-outlined text-base text-primary">checklist</span>
+            <h2 data-design-text-token="label-sm" class="font-label text-label-sm uppercase text-text-secondary tracking-wider">PARTS — TICK TO INCLUDE</h2>
+          </div>
+          <div class="flex items-center gap-2">
+            <button type="button" id="filter-selected-btn" onclick="toggleSelectedFilter()" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-surface border border-border font-body text-body-sm font-semibold text-text-secondary hover:text-primary transition-colors focus-visible:ring-2 focus-visible:ring-primary">
+              <span class="material-symbols-outlined text-xs">filter_list</span>
+              <span id="selected-badge" class="tabular-nums">2 / 4 selected</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Inline Part Search Bar -->
+        <div class="relative">
+          <span class="material-symbols-outlined text-text-secondary text-lg absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none">search</span>
+          <input id="part-filter" type="search" aria-label="Filter parts" placeholder="Search part code or lot..." oninput="filterParts(this.value)" class="w-full h-9 pl-9 pr-3 bg-surface border border-border rounded text-body-md font-body text-text-primary placeholder:text-text-secondary focus:border-border-focus focus:ring-2 focus:ring-primary/20 focus-visible:ring-2 focus-visible:ring-primary outline-none">
+        </div>
+
+        <!-- Ultra-Compact Part List (Tap any row to open Receive & QA pop-up) -->
+        <div class="space-y-1.5" id="parts-list">
+
+          <!-- PART 1: Ticked & Filled -->
+          <div class="part-row bg-surface border-2 border-primary/50 rounded-md shadow-sm overflow-hidden" data-part="2191307-1" data-lot="LN/2/26-27/13315" data-sent-recv="Sent 10 / Recv 4" data-process="ULTRASONIC CLEANING · BRIGHT · CONTACT SPRING" data-open-nos="6" data-open-kg="0.3" data-recv-nos="6" data-recv-kg="0.3" data-scrap-nos="0" data-scrap-kg="0" data-remarks data-qa="pass" data-qa-remarks="Visual &amp; dimension OK" data-search="2191307-1 LN/2/26-27/13315 ULTRASONIC CLEANING BRIGHT CONTACT SPRING">
+            <div class="px-3 py-2.5 flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2.5 min-w-0 flex-1">
+                <input type="checkbox" checked aria-label="Include 2191307-1" onchange="onPartToggle(this)" class="part-check w-4 h-4 rounded text-primary border-border focus:ring-primary focus:ring-2 shrink-0">
+                <button type="button" onclick="openPartModal(this)" class="min-w-0 flex-1 text-left focus-visible:ring-2 focus-visible:ring-primary rounded-sm">
+                  <div class="flex items-center gap-1.5 flex-wrap">
+                    <span class="font-mono text-body-md font-bold text-text-primary tabular-nums truncate">2191307-1</span>
+                    <span class="row-qty-badge inline-flex items-center bg-success-container border border-success/30 px-1.5 py-0.5 rounded-sm font-mono text-label-sm text-text-primary tabular-nums shrink-0">Recv 6 / 0.3 kg</span>
+                    <span class="row-qa-badge inline-flex items-center gap-0.5 bg-success-container border border-success/30 px-1.5 py-0.5 rounded-sm font-label text-label-sm text-text-primary shrink-0">
+                      <span class="material-symbols-outlined text-xs text-success">check_circle</span>
+                      <span>Pass</span>
+                    </span>
+                  </div>
+                  <p class="font-mono text-body-sm text-text-secondary truncate mt-0.5">LN/2/26-27/13315 · Sent 10 / Recv 4</p>
+                </button>
+              </div>
+              <button type="button" onclick="openPartModal(this)" aria-label="Edit 2191307-1" class="w-8 h-8 rounded-full bg-primary-container text-on-primary-container hover:bg-primary/15 flex items-center justify-center shrink-0 tap-active focus-visible:ring-2 focus-visible:ring-primary">
+                <span class="material-symbols-outlined text-base">edit</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- PART 2: Ticked & Filled -->
+          <div class="part-row bg-surface border-2 border-primary/50 rounded-md shadow-sm overflow-hidden" data-part="KE242860" data-lot="LN/2/26-27/13313" data-sent-recv="Sent 10 / Open 10" data-process="ULTRASONIC CLEANING · BRIGHT" data-open-nos="10" data-open-kg="0.5" data-recv-nos="10" data-recv-kg="0.5" data-scrap-nos="0" data-scrap-kg="0" data-remarks data-qa="pass" data-qa-remarks="OK" data-search="KE242860 LN/2/26-27/13313 ULTRASONIC CLEANING">
+            <div class="px-3 py-2.5 flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2.5 min-w-0 flex-1">
+                <input type="checkbox" checked aria-label="Include KE242860" onchange="onPartToggle(this)" class="part-check w-4 h-4 rounded text-primary border-border focus:ring-primary focus:ring-2 shrink-0">
+                <button type="button" onclick="openPartModal(this)" class="min-w-0 flex-1 text-left focus-visible:ring-2 focus-visible:ring-primary rounded-sm">
+                  <div class="flex items-center gap-1.5 flex-wrap">
+                    <span class="font-mono text-body-md font-bold text-text-primary tabular-nums truncate">KE242860</span>
+                    <span class="row-qty-badge inline-flex items-center bg-success-container border border-success/30 px-1.5 py-0.5 rounded-sm font-mono text-label-sm text-text-primary tabular-nums shrink-0">Recv 10 / 0.5 kg</span>
+                    <span class="row-qa-badge inline-flex items-center gap-0.5 bg-success-container border border-success/30 px-1.5 py-0.5 rounded-sm font-label text-label-sm text-text-primary shrink-0">
+                      <span class="material-symbols-outlined text-xs text-success">check_circle</span>
+                      <span>Pass</span>
+                    </span>
+                  </div>
+                  <p class="font-mono text-body-sm text-text-secondary truncate mt-0.5">LN/2/26-27/13313 · Sent 10 / Open 10</p>
+                </button>
+              </div>
+              <button type="button" onclick="openPartModal(this)" aria-label="Edit KE242860" class="w-8 h-8 rounded-full bg-primary-container text-on-primary-container hover:bg-primary/15 flex items-center justify-center shrink-0 tap-active focus-visible:ring-2 focus-visible:ring-primary">
+                <span class="material-symbols-outlined text-base">edit</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- PART 3: Unticked (Ultra-compact row for 20+ part lists) -->
+          <div class="part-row bg-surface border border-border rounded-md overflow-hidden" data-part="KE240530" data-lot="LN/2/26-27/13310" data-sent-recv="Sent 250 / Recv 0" data-process="HEAT TREATMENT · BLACK OXIDE" data-open-nos="250" data-open-kg="4.2" data-recv-nos="250" data-recv-kg="4.2" data-scrap-nos="0" data-scrap-kg="0" data-remarks data-qa="pass" data-qa-remarks data-search="KE240530 LN/2/26-27/13310">
+            <div class="px-3 py-2.5 flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2.5 min-w-0 flex-1">
+                <input type="checkbox" aria-label="Include KE240530" onchange="onPartToggle(this)" class="part-check w-4 h-4 rounded text-primary border-border focus:ring-primary focus:ring-2 shrink-0">
+                <button type="button" onclick="openPartModal(this)" class="min-w-0 flex-1 text-left focus-visible:ring-2 focus-visible:ring-primary rounded-sm">
+                  <div class="flex items-center gap-1.5 flex-wrap">
+                    <span class="font-mono text-body-md font-semibold text-text-primary tabular-nums truncate">KE240530</span>
+                    <span class="row-qty-badge inline-flex items-center bg-surface-subtle border border-border px-1.5 py-0.5 rounded-sm font-mono text-label-sm text-text-secondary tabular-nums shrink-0">Open 250 / 4.2 kg</span>
+                    <span class="row-qa-badge hidden inline-flex items-center gap-0.5 bg-success-container border border-success/30 px-1.5 py-0.5 rounded-sm font-label text-label-sm text-text-primary shrink-0"></span>
+                  </div>
+                  <p class="font-mono text-body-sm text-text-secondary truncate mt-0.5">LN/2/26-27/13310 · Sent 250 / Recv 0</p>
+                </button>
+              </div>
+              <button type="button" onclick="openPartModal(this)" aria-label="Edit KE240530" class="w-8 h-8 rounded-full bg-surface-subtle text-text-secondary hover:text-primary flex items-center justify-center shrink-0 tap-active focus-visible:ring-2 focus-visible:ring-primary">
+                <span class="material-symbols-outlined text-base">edit</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- PART 4: Unticked -->
+          <div class="part-row bg-surface border border-border rounded-md overflow-hidden" data-part="11-195256-000" data-lot="LN/2/26-27/13308" data-sent-recv="Sent 120 / Recv 0" data-process="ZINC PLATING · TRIVALENT" data-open-nos="120" data-open-kg="2.8" data-recv-nos="120" data-recv-kg="2.8" data-scrap-nos="0" data-scrap-kg="0" data-remarks data-qa="pass" data-qa-remarks data-search="11-195256-000 LN/2/26-27/13308">
+            <div class="px-3 py-2.5 flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2.5 min-w-0 flex-1">
+                <input type="checkbox" aria-label="Include 11-195256-000" onchange="onPartToggle(this)" class="part-check w-4 h-4 rounded text-primary border-border focus:ring-primary focus:ring-2 shrink-0">
+                <button type="button" onclick="openPartModal(this)" class="min-w-0 flex-1 text-left focus-visible:ring-2 focus-visible:ring-primary rounded-sm">
+                  <div class="flex items-center gap-1.5 flex-wrap">
+                    <span class="font-mono text-body-md font-semibold text-text-primary tabular-nums truncate">11-195256-000</span>
+                    <span class="row-qty-badge inline-flex items-center bg-surface-subtle border border-border px-1.5 py-0.5 rounded-sm font-mono text-label-sm text-text-secondary tabular-nums shrink-0">Open 120 / 2.8 kg</span>
+                    <span class="row-qa-badge hidden inline-flex items-center gap-0.5 bg-success-container border border-success/30 px-1.5 py-0.5 rounded-sm font-label text-label-sm text-text-primary shrink-0"></span>
+                  </div>
+                  <p class="font-mono text-body-sm text-text-secondary truncate mt-0.5">LN/2/26-27/13308 · Sent 120 / Recv 0</p>
+                </button>
+              </div>
+              <button type="button" onclick="openPartModal(this)" aria-label="Edit 11-195256-000" class="w-8 h-8 rounded-full bg-surface-subtle text-text-secondary hover:text-primary flex items-center justify-center shrink-0 tap-active focus-visible:ring-2 focus-visible:ring-primary">
+                <span class="material-symbols-outlined text-base">edit</span>
+              </button>
+            </div>
+          </div>
+
+        </div>
+      </section>
+
+    </main>
+
+    <!-- Bottom Summary & Action Bar (Matches OutwardDCBuilderMobile) -->
+    <footer class="mt-auto bg-surface border-t border-border px-3.5 py-3">
+      <div class="flex items-center justify-between gap-3">
+        <div class="space-y-0.5">
+          <div class="flex items-center gap-1.5 text-text-secondary">
+            <span class="material-symbols-outlined text-sm text-primary">inventory_2</span>
+            <span data-design-text-token="body-sm" class="font-body text-body-sm text-text-secondary">Recv qty <strong id="total-recv-nos" class="font-mono text-text-primary tabular-nums">16 nos</strong></span>
+          </div>
+          <div class="flex items-center gap-1.5 text-text-secondary">
+            <span class="material-symbols-outlined text-sm text-primary">scale</span>
+            <span data-design-text-token="body-sm" class="font-body text-body-sm text-text-secondary">Total wt <strong id="total-recv-kg" class="font-mono text-text-primary tabular-nums">0.8 kg</strong></span>
+          </div>
+        </div>
+
+        <button type="button" onclick="postInward()" class="h-11 px-5 rounded bg-primary text-on-primary font-headline text-headline-sm font-bold flex items-center justify-center gap-1.5 shadow-sm hover:bg-accent transition-colors tap-active focus-visible:ring-2 focus-visible:ring-primary">
+          <span class="material-symbols-outlined text-xl">check_circle</span>
+          <span>Post inward receipt</span>
+        </button>
+      </div>
+    </footer>
+
+    <!-- Interactive Bottom-Sheet Pop-up for Part Receive & QA -->
+    <div id="part-modal" class="hidden fixed inset-0 z-40 bg-text-primary/50 flex flex-col justify-end max-w-md mx-auto">
+      <div class="w-full bg-surface rounded-t-xl border-t border-border shadow-2xl flex flex-col">
+        <!-- Drag Handle -->
+        <div class="pt-2 pb-0.5">
+          <div class="w-10 h-1 bg-border rounded-full mx-auto"></div>
+        </div>
+
+        <!-- Sheet Header -->
+        <div class="px-4 py-2.5 border-b border-border flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <div class="w-9 h-9 rounded bg-primary-container text-on-primary-container flex items-center justify-center shrink-0">
+              <span class="material-symbols-outlined text-xl">deployed_code</span>
+            </div>
+            <div class="min-w-0">
+              <div class="flex items-center gap-1.5">
+                <h3 id="modal-part-code" class="font-headline text-headline-lg-mobile text-text-primary leading-tight">2191307-1</h3>
+                <span id="modal-open-badge" class="inline-flex items-center bg-primary-container px-1.5 py-0.5 rounded-sm font-mono text-label-sm text-on-primary-container tabular-nums shrink-0">Open 6 / 0.3 kg</span>
+              </div>
+              <p id="modal-lot-meta" class="font-mono text-body-sm text-text-secondary tabular-nums truncate">LN/2/26-27/13315 · Sent 10 / Recv 4</p>
+            </div>
+          </div>
+          <button type="button" onclick="closePartModal()" aria-label="Close" class="w-9 h-9 rounded-full bg-surface-subtle text-text-secondary hover:text-text-primary flex items-center justify-center tap-active focus-visible:ring-2 focus-visible:ring-primary shrink-0">
+            <span class="material-symbols-outlined text-xl">close</span>
+          </button>
+        </div>
+
+        <!-- Sheet Body -->
+        <div class="px-4 py-3 space-y-3">
+          <p id="modal-process" class="font-mono text-body-sm text-text-secondary leading-snug">
+            ULTRASONIC CLEANING · BRIGHT · CONTACT SPRING
+          </p>
+
+          <!-- Receive Qty + 1-Tap Fill Open -->
+          <div class="space-y-1.5">
+            <div class="flex items-center justify-between gap-2">
+              <span class="inline-flex items-center gap-1 font-label text-label-sm uppercase text-text-secondary tracking-wider">
+                <span class="material-symbols-outlined text-xs text-primary">inventory_2</span>
+                <span>Receive</span>
+              </span>
+              <button type="button" id="modal-fill-btn" onclick="fillOpenQty()" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-primary-container text-on-primary-container hover:bg-primary/15 font-mono text-label-sm font-semibold tabular-nums transition-colors tap-active focus-visible:ring-2 focus-visible:ring-primary">
+                <span class="material-symbols-outlined text-xs">bolt</span>
+                <span id="modal-fill-label">Fill 6 / 0.3 kg</span>
+              </button>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2.5">
+              <div>
+                <label for="m-recv-nos" class="flex items-center gap-1 font-body text-body-sm text-text-secondary mb-1">
+                  <span class="material-symbols-outlined text-xs text-primary">tag</span>
+                  <span>Receive nos</span>
+                </label>
+                <input id="m-recv-nos" type="number" value="6" inputmode="numeric" class="w-full h-10 px-3 bg-surface border border-border rounded font-mono text-body-md font-bold text-text-primary tabular-nums focus:border-border-focus focus:ring-2 focus:ring-primary/20 outline-none">
+              </div>
+              <div>
+                <label for="m-recv-kg" class="flex items-center gap-1 font-body text-body-sm text-text-secondary mb-1">
+                  <span class="material-symbols-outlined text-xs text-primary">scale</span>
+                  <span>Receive kg</span>
+                </label>
+                <input id="m-recv-kg" type="number" step="0.01" value="0.3" inputmode="decimal" class="w-full h-10 px-3 bg-surface border border-border rounded font-mono text-body-md font-bold text-text-primary tabular-nums focus:border-border-focus focus:ring-2 focus:ring-primary/20 outline-none">
+              </div>
+            </div>
+          </div>
+
+          <!-- Scrap & Remarks (Direct compact inputs) -->
+          <div class="space-y-2">
+            <div class="grid grid-cols-2 gap-2.5">
+              <div>
+                <label for="m-scrap-nos" class="flex items-center gap-1 font-body text-body-sm text-text-secondary mb-1">
+                  <span class="material-symbols-outlined text-xs text-text-secondary">delete_sweep</span>
+                  <span>Scrap nos</span>
+                </label>
+                <input id="m-scrap-nos" type="number" value="0" inputmode="numeric" class="w-full h-9 px-2.5 bg-surface border border-border rounded font-mono text-body-md font-semibold text-text-primary tabular-nums focus:border-border-focus focus:ring-2 focus:ring-primary/20 outline-none">
+              </div>
+              <div>
+                <label for="m-scrap-kg" class="flex items-center gap-1 font-body text-body-sm text-text-secondary mb-1">
+                  <span class="material-symbols-outlined text-xs text-text-secondary">delete_sweep</span>
+                  <span>Scrap kg</span>
+                </label>
+                <input id="m-scrap-kg" type="number" step="0.01" value="0" inputmode="decimal" class="w-full h-9 px-2.5 bg-surface border border-border rounded font-mono text-body-md font-semibold text-text-primary tabular-nums focus:border-border-focus focus:ring-2 focus:ring-primary/20 outline-none">
+              </div>
+            </div>
+
+            <div>
+              <label for="m-remarks" class="flex items-center gap-1 font-body text-body-sm text-text-secondary mb-1">
+                <span class="material-symbols-outlined text-xs text-primary">notes</span>
+                <span>Remarks</span>
+              </label>
+              <input id="m-remarks" type="text" placeholder="Optional" class="w-full h-9 px-2.5 bg-surface border border-border rounded font-body text-body-md text-text-primary placeholder:text-text-secondary focus:border-border-focus focus:ring-2 focus:ring-primary/20 outline-none">
+            </div>
+          </div>
+
+          <!-- Streamlined QA on Receipt -->
+          <div class="bg-surface-subtle/50 border border-primary/25 rounded p-3 space-y-2.5">
+            <div class="flex items-center justify-between gap-2">
+              <span class="inline-flex items-center gap-1 font-label text-label-sm uppercase text-primary tracking-wider">
+                <span class="material-symbols-outlined text-sm">fact_check</span>
+                <span>QA on receipt</span>
+              </span>
+              <span class="font-body text-label-sm text-text-secondary">Matches receive qty</span>
+            </div>
+
+            <div class="grid grid-cols-3 gap-2" role="radiogroup" aria-label="QA status">
+              <button type="button" onclick="selectQA(this, &#39;pass&#39;)" class="qa-pill h-10 rounded border border-success/40 bg-success-container text-text-primary font-label text-body-sm font-bold flex items-center justify-center gap-1 transition-colors tap-active focus-visible:ring-2 focus-visible:ring-primary" data-qa="pass">
+                <span class="material-symbols-outlined text-sm text-success">check_circle</span>
+                <span>Pass</span>
+              </button>
+              <button type="button" onclick="selectQA(this, &#39;hold&#39;)" class="qa-pill h-10 rounded border border-border bg-surface text-text-secondary font-label text-body-sm font-semibold flex items-center justify-center gap-1 hover:text-text-primary transition-colors tap-active focus-visible:ring-2 focus-visible:ring-primary" data-qa="hold">
+                <span class="material-symbols-outlined text-sm">pause_circle</span>
+                <span>Hold</span>
+              </button>
+              <button type="button" onclick="selectQA(this, &#39;reject&#39;)" class="qa-pill h-10 rounded border border-border bg-surface text-text-secondary font-label text-body-sm font-semibold flex items-center justify-center gap-1 hover:text-text-primary transition-colors tap-active focus-visible:ring-2 focus-visible:ring-primary" data-qa="reject">
+                <span class="material-symbols-outlined text-sm">cancel</span>
+                <span>Reject</span>
+              </button>
+            </div>
+
+            <div>
+              <label for="m-qa-remarks" class="flex items-center gap-1 font-body text-body-sm text-text-secondary mb-1">
+                <span class="material-symbols-outlined text-xs text-primary">edit_note</span>
+                <span>QA remarks</span>
+              </label>
+              <input id="m-qa-remarks" type="text" placeholder="Required — e.g. Visual &amp; dimension OK" class="w-full h-10 px-3 bg-surface border border-border rounded font-body text-body-md text-text-primary placeholder:text-text-secondary focus:border-border-focus focus:ring-2 focus:ring-primary/20 outline-none">
+            </div>
+          </div>
+        </div>
+
+        <!-- Sheet Footer Action -->
+        <div class="px-4 py-3 border-t border-border bg-surface flex items-center gap-2">
+          <button type="button" onclick="closePartModal()" class="h-11 px-4 rounded border border-border bg-surface-subtle text-text-primary font-label text-body-md font-bold flex items-center justify-center gap-1 hover:bg-border/30 transition-colors tap-active focus-visible:ring-2 focus-visible:ring-primary">
+            <span>Cancel</span>
+          </button>
+          <button type="button" onclick="savePartModal()" class="flex-1 h-11 px-5 rounded bg-primary text-on-primary font-headline text-headline-sm font-bold flex items-center justify-center gap-1.5 shadow-sm hover:bg-accent transition-colors tap-active focus-visible:ring-2 focus-visible:ring-primary">
+            <span class="material-symbols-outlined text-xl">check_circle</span>
+            <span>Save part entry</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Confirmation Toast -->
+    <div id="inward-toast" class="hidden fixed top-16 left-1/2 -translate-x-1/2 z-50 bg-success text-surface px-4 py-2.5 rounded-full shadow-lg flex items-center gap-2">
+      <span class="material-symbols-outlined text-lg" style="font-variation-settings: &#39;FILL&#39; 1;">check_circle</span>
+      <span data-design-text-token="body-sm" class="font-body text-body-sm whitespace-nowrap">Inward receipt posted</span>
+    </div>
+
+  </div>
+
+  <script>
+    let showSelectedOnly = false;
+    let activePartRow = null;
+    let activeQA = 'pass';
+
+    function updateFileName(input) {
+      const label = document.getElementById('file-name');
+      label.textContent = (input.files && input.files[0]) ? input.files[0].name : 'No file chosen';
+    }
+
+    function openPartModal(trigger) {
+      const row = trigger.closest('.part-row');
+      activePartRow = row;
+      document.getElementById('modal-part-code').textContent = row.dataset.part || '';
+      document.getElementById('modal-open-badge').textContent = `Open ${row.dataset.openNos} / ${row.dataset.openKg} kg`;
+      document.getElementById('modal-lot-meta').textContent = `${row.dataset.lot} · ${row.dataset.sentRecv}`;
+      document.getElementById('modal-process').textContent = row.dataset.process || '';
+      document.getElementById('modal-fill-label').textContent = `Fill ${row.dataset.openNos} / ${row.dataset.openKg} kg`;
+
+      document.getElementById('m-recv-nos').value = row.dataset.recvNos || row.dataset.openNos || '0';
+      document.getElementById('m-recv-kg').value = row.dataset.recvKg || row.dataset.openKg || '0';
+      document.getElementById('m-scrap-nos').value = row.dataset.scrapNos || '0';
+      document.getElementById('m-scrap-kg').value = row.dataset.scrapKg || '0';
+      document.getElementById('m-remarks').value = row.dataset.remarks || '';
+      document.getElementById('m-qa-remarks').value = row.dataset.qaRemarks || '';
+      updateExtraSummary();
+
+      const qa = row.dataset.qa || 'pass';
+      const qaBtn = document.querySelector(`#part-modal .qa-pill[data-qa="${qa}"]`);
+      if (qaBtn) selectQA(qaBtn, qa);
+
+      document.getElementById('part-modal').classList.remove('hidden');
+    }
+
+    function closePartModal() {
+      document.getElementById('part-modal').classList.add('hidden');
+      activePartRow = null;
+    }
+
+    function savePartModal() {
+      if (!activePartRow) return;
+      const nos = document.getElementById('m-recv-nos').value || '0';
+      const kg = document.getElementById('m-recv-kg').value || '0';
+      activePartRow.dataset.recvNos = nos;
+      activePartRow.dataset.recvKg = kg;
+      activePartRow.dataset.scrapNos = document.getElementById('m-scrap-nos').value || '0';
+      activePartRow.dataset.scrapKg = document.getElementById('m-scrap-kg').value || '0';
+      activePartRow.dataset.remarks = document.getElementById('m-remarks').value || '';
+      activePartRow.dataset.qa = activeQA;
+      activePartRow.dataset.qaRemarks = document.getElementById('m-qa-remarks').value || '';
+
+      const checkbox = activePartRow.querySelector('.part-check');
+      checkbox.checked = true;
+      onPartToggle(checkbox);
+
+      const qtyBadge = activePartRow.querySelector('.row-qty-badge');
+      qtyBadge.textContent = `Recv ${nos} / ${kg} kg`;
+      qtyBadge.className = 'row-qty-badge inline-flex items-center bg-success-container border border-success/30 px-1.5 py-0.5 rounded-sm font-mono text-label-sm text-text-primary tabular-nums shrink-0';
+
+      const qaBadge = activePartRow.querySelector('.row-qa-badge');
+      const qaMeta = {
+        pass: { label: 'Pass', icon: 'check_circle', bg: 'bg-success-container', border: 'border-success/30', iconColor: 'text-success' },
+        hold: { label: 'Hold', icon: 'pause_circle', bg: 'bg-warning-container', border: 'border-warning/30', iconColor: 'text-warning' },
+        reject: { label: 'Reject', icon: 'cancel', bg: 'bg-danger-container', border: 'border-danger/30', iconColor: 'text-danger' }
+      }[activeQA];
+      qaBadge.className = `row-qa-badge inline-flex items-center gap-0.5 ${qaMeta.bg} border ${qaMeta.border} px-1.5 py-0.5 rounded-sm font-label text-label-sm text-text-primary shrink-0`;
+      qaBadge.innerHTML = `<span class="material-symbols-outlined text-xs ${qaMeta.iconColor}">${qaMeta.icon}</span><span>${qaMeta.label}</span>`;
+
+      recalcTotals();
+      closePartModal();
+    }
+
+    function fillOpenQty() {
+      if (!activePartRow) return;
+      document.getElementById('m-recv-nos').value = activePartRow.dataset.openNos || '0';
+      document.getElementById('m-recv-kg').value = activePartRow.dataset.openKg || '0';
+    }
+
+    function toggleExtraFields() {
+      const panel = document.getElementById('extra-fields');
+      const chevron = document.getElementById('extra-chevron');
+      const isHidden = panel.classList.contains('hidden');
+      panel.classList.toggle('hidden', !isHidden);
+      chevron.textContent = isHidden ? 'expand_less' : 'expand_more';
+    }
+
+    function updateExtraSummary() {
+      const scrapNos = parseInt(document.getElementById('m-scrap-nos').value || '0', 10) || 0;
+      document.getElementById('extra-summary').textContent = `${scrapNos} scrap`;
+    }
+
+    function selectQA(btn, status) {
+      activeQA = status;
+      const group = btn.parentElement;
+      group.querySelectorAll('.qa-pill').forEach((pill) => {
+        pill.className = 'qa-pill h-10 rounded border border-border bg-surface text-text-secondary font-label text-body-sm font-semibold flex items-center justify-center gap-1 hover:text-text-primary transition-colors tap-active focus-visible:ring-2 focus-visible:ring-primary';
+        const icon = pill.querySelector('.material-symbols-outlined');
+        if (icon) icon.classList.remove('text-success', 'text-warning', 'text-danger');
+      });
+
+      const styles = {
+        pass: { border: 'border-success/40', bg: 'bg-success-container', icon: 'text-success' },
+        hold: { border: 'border-warning/40', bg: 'bg-warning-container', icon: 'text-warning' },
+        reject: { border: 'border-danger/40', bg: 'bg-danger-container', icon: 'text-danger' }
+      }[status];
+
+      btn.className = `qa-pill h-10 rounded border ${styles.border} ${styles.bg} text-text-primary font-label text-body-sm font-bold flex items-center justify-center gap-1 transition-colors tap-active focus-visible:ring-2 focus-visible:ring-primary`;
+      const activeIcon = btn.querySelector('.material-symbols-outlined');
+      if (activeIcon) activeIcon.classList.add(styles.icon);
+    }
+
+    function onPartToggle(checkbox) {
+      const row = checkbox.closest('.part-row');
+      if (checkbox.checked) {
+        row.classList.remove('border', 'border-border');
+        row.classList.add('border-2', 'border-primary/50');
+      } else {
+        row.classList.remove('border-2', 'border-primary/50');
+        row.classList.add('border', 'border-border');
+      }
+      recalcTotals();
+      applyPartFilters();
+    }
+
+    function toggleSelectedFilter() {
+      showSelectedOnly = !showSelectedOnly;
+      const btn = document.getElementById('filter-selected-btn');
+      btn.classList.toggle('bg-primary-container', showSelectedOnly);
+      btn.classList.toggle('text-on-primary-container', showSelectedOnly);
+      btn.classList.toggle('border-primary/30', showSelectedOnly);
+      applyPartFilters();
+    }
+
+    function filterParts() {
+      applyPartFilters();
+    }
+
+    function applyPartFilters() {
+      const q = (document.getElementById('part-filter').value || '').trim().toLowerCase();
+      document.querySelectorAll('.part-row').forEach((row) => {
+        const checked = row.querySelector('.part-check').checked;
+        const text = (row.dataset.search || '').toLowerCase();
+        const matchesSearch = !q || text.includes(q);
+        const matchesSelected = !showSelectedOnly || checked;
+        row.classList.toggle('hidden', !(matchesSearch && matchesSelected));
+      });
+    }
+
+    function recalcTotals() {
+      let totalNos = 0;
+      let totalKg = 0;
+      let count = 0;
+      const rows = document.querySelectorAll('.part-row');
+      rows.forEach((row) => {
+        if (row.querySelector('.part-check').checked) {
+          count++;
+          totalNos += parseInt(row.dataset.recvNos || '0', 10) || 0;
+          totalKg += parseFloat(row.dataset.recvKg || '0') || 0;
+        }
+      });
+      document.getElementById('selected-badge').textContent = `${count} / ${rows.length} selected`;
+      document.getElementById('total-recv-nos').textContent = `${totalNos} nos`;
+      document.getElementById('total-recv-kg').textContent = `${Number(totalKg.toFixed(2))} kg`;
+    }
+
+    function postInward() {
+      const toast = document.getElementById('inward-toast');
+      toast.classList.remove('hidden');
+      clearTimeout(window.__inwardTimer);
+      window.__inwardTimer = setTimeout(() => {
+        toast.classList.add('hidden');
+      }, 2400);
+    }
+  </script>
+
+
+</body></html>

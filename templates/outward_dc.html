@@ -8,8 +8,8 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=PT+Sans:ital,wght@0,400;0,700;1,400&family=Spline+Sans+Mono:wght@500;600;700&family=Titillium+Web:wght@400;600;700&display=swap" rel="stylesheet" />
     <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0&display=block" rel="stylesheet" />
     <link rel="stylesheet" href="{{ url_for('static', filename='css/m-toolbar.css', v='1') }}" />
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/shop-floor-tabs.css', v='6') }}" />
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/outward.css', v='27') }}" />
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/shop-floor-tabs.css', v='10') }}" />
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/outward.css', v='33') }}" />
     {% include '_phone_skin.html' %}
   </head>
   <body class="outward-body out-dc-card">
@@ -180,6 +180,13 @@
     </main>
     <script>
       window.SF_MACHINE_DPR_PATH = {{ (machine_dpr_path or '')|tojson }};
+      // Desktop uses the new Outward split pane; keep this standalone card for phone.
+      (function () {
+        if (!window.matchMedia("(min-width: 769px)").matches) return;
+        var rn = {{ (report.reportNo or "")|tojson }};
+        if (!rn) return;
+        window.location.replace("/outward?dc=" + encodeURIComponent(rn));
+      })();
     </script>
     <script src="{{ url_for('static', filename='js/phone-ui.js', v='phone-ui-12') }}"></script>
   </body>

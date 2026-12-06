@@ -1,4 +1,4 @@
-/* Shared Machine DPR | Weighing | Outward top chrome (Outward segmented control). */
+/* Shared Machine DPR | Weighing | Outward | Inward top chrome (segmented control). */
 
 :root {
   --sf-primary: #1d4ed8;
@@ -33,6 +33,7 @@
 }
 
 .sf-shop-top > .sf-topbar,
+.sf-shop-top > .m-toolbar-head,
 .sf-topbar {
   display: flex;
   align-items: center;
@@ -41,15 +42,17 @@
   min-width: 0;
   min-height: 0;
   width: 100%;
+  flex-wrap: nowrap;
 }
 
-/* Segmented Machine DPR | Weighing | Outward (2 or 3 tabs) */
+/* Segmented Machine DPR | Weighing | Outward | Inward (equal flex tabs, never wrap) */
 .sf-shop-top .sf-tabs,
 .sf-tabs {
   flex: 1 1 auto;
   display: flex;
+  flex-wrap: nowrap;
   align-items: stretch;
-  gap: 4px;
+  gap: 2px;
   min-width: 0;
   padding: 2px;
   border: 1px solid var(--sf-line);
@@ -66,7 +69,7 @@
   flex: 1 1 0;
   min-width: 0;
   min-height: 28px;
-  padding: 4px 6px;
+  padding: 4px 4px;
   border: 0;
   border-bottom: 0;
   border-radius: var(--sf-radius-sm);

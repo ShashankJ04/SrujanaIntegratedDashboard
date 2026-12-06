@@ -6,9 +6,11 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <style>
       * { box-sizing: border-box; }
-      @page { size: A4; margin: 12mm; }
+      /* Leave room for the 1.5px outer border — exact 100% width clips the right edge in PDF. */
+      @page { size: A4 portrait; margin: 8mm; }
+      /* Page chrome matches identification tag (bin_tag) — report .sheet rules unchanged */
       html, body {
-        margin: 0;
+        margin: 16px;
         background: #fff;
         color: #000;
         font-family: Arial, Helvetica, sans-serif;
@@ -19,21 +21,69 @@
         display: flex;
         flex-wrap: wrap;
         gap: 8px;
-        padding: 12px 16px;
-        border-bottom: 1px solid #ccc;
+        margin-bottom: 12px;
       }
-      .print-bar button, .print-bar a {
-        min-height: 40px;
-        padding: 0 14px;
+      .print-bar button {
+        min-height: 44px;
+        padding: 0 16px;
         font: inherit;
         font-weight: 700;
         cursor: pointer;
-        text-decoration: none;
-        color: inherit;
-        display: inline-flex;
-        align-items: center;
-        border: 1px solid #999;
+      }
+      .print-bar .tag-back {
         background: #fff;
+        border: 1px solid #ccc;
+      }
+      .print-bar .m-ico { display: none; }
+      @media screen and (max-width: 768px) {
+        html { --canvas: #ebe6dc; --ink: #1c1914; --accent: #c4511a; --on-accent: #fff; }
+        html[data-m-skin="light"] { --canvas: #f4f4f5; --ink: #171717; --accent: #2563eb; --on-accent: #fff; }
+        html, body { margin: 0; background: var(--canvas); color: var(--ink); }
+        body { padding: 0 16px 24px; font-family: "IBM Plex Sans", "Segoe UI", sans-serif; }
+        .print-bar {
+          position: sticky;
+          top: 0;
+          z-index: 2;
+          display: grid;
+          grid-template-columns: 1fr 1fr;
+          gap: 8px;
+          margin: 0 -16px 12px;
+          padding: max(12px, env(safe-area-inset-top)) 16px 12px;
+          background: var(--canvas);
+        }
+        .print-bar button {
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          gap: 8px;
+          width: 100%;
+          min-height: 48px;
+          border: 0;
+          border-radius: 12px;
+          background: var(--accent);
+          color: var(--on-accent);
+          font-size: 16px;
+        }
+        .print-bar .tag-back {
+          background: transparent;
+          border: 1px solid color-mix(in srgb, var(--ink) 22%, transparent);
+          color: var(--ink);
+        }
+        .print-bar .m-ico {
+          display: inline-block;
+          width: 20px;
+          height: 20px;
+          fill: none;
+          stroke: currentColor;
+          stroke-width: 1.75;
+          stroke-linecap: round;
+          stroke-linejoin: round;
+        }
+        .sheet {
+          background: #fff;
+          color: #000;
+          font-family: Arial, Helvetica, sans-serif;
+        }
       }
       .sheet {
         width: 186mm;
@@ -41,6 +91,7 @@
         margin: 10px auto 18px;
         border: 1.5px solid #000;
         page-break-after: always;
+        overflow: hidden; /* keep grid/table from spilling past the frame */
       }
       .sheet:last-of-type { page-break-after: auto; }
 
@@ -50,6 +101,7 @@
         grid-template-columns: 50px minmax(0, 1fr) 118px 168px;
         border-bottom: 1px solid #000;
         min-height: 56px;
+        min-width: 0;
       }
       .logo {
         border-right: 1px solid #000;
@@ -237,21 +289,40 @@
 
       @media print {
         .print-bar { display: none !important; }
-        body { margin: 0; background: #fff; }
+        html, body {
+          margin: 0 !important;
+          padding: 0 !important;
+          background: #fff !important;
+          width: auto;
+        }
         .sheet {
-          margin: 0 auto 0;
-          width: 100%;
-          max-width: none;
-          border-width: 1.5px;
+          /* Slightly under page content width so the right border never clips */
+          width: calc(100% - 2px);
+          max-width: 192mm; /* A4 210mm − 8mm − 8mm − safety */
+          margin: 0 auto;
+          border: 1.5px solid #000;
+          box-sizing: border-box;
+          overflow: hidden;
+          page-break-inside: avoid;
+        }
+        .title-row,
+        .parties,
+        .return,
+        table.lines,
+        .totals-row,
+        .sign-block {
+          min-width: 0;
+          max-width: 100%;
         }
       }
     </style>
+    {% include '_phone_skin.html' %}
   </head>
   <body>
+    {% include '_phone_icons.html' %}
     <div class="print-bar">
-      <button type="button" onclick="window.print()">Print</button>
-      <a href="{{ report.path }}">Back to DC</a>
-      <a href="/outward">New outward</a>
+      <button type="button" id="dc-print-back" class="tag-back"><svg class="m-ico" aria-hidden="true"><use href="#i-chevron-left"></use></svg>Back</button>
+      <button type="button" onclick="window.print()"><svg class="m-ico" aria-hidden="true"><use href="#i-printer"></use></svg>Print</button>
     </div>
 
     {% for copy_label in copies %}
@@ -348,6 +419,26 @@
     </section>
     {% endfor %}
 
+    <script>
+      (function () {
+        var back = document.getElementById("dc-print-back");
+        var reportNo = {{ (report.reportNo or "")|tojson }};
+        var dcCard = {{ (report.path or "")|tojson }} || ("/dc/" + encodeURIComponent(reportNo || ""));
+        var outwardDc = "/outward?dc=" + encodeURIComponent(reportNo || "");
+        function isDesktop() {
+          return window.matchMedia("(min-width: 769px)").matches;
+        }
+        if (back) {
+          back.addEventListener("click", function () {
+            if (window.history.length > 1) {
+              window.history.back();
+              return;
+            }
+            window.location.assign(isDesktop() ? outwardDc : dcCard);
+          });
+        }
+      })();
+    </script>
     {% if autoprint %}
     <script>
       window.addEventListener("load", function () {
@@ -355,5 +446,10 @@
       });
     </script>
     {% endif %}
+    <script>
+      if (window.OpsHubAndroid && typeof window.OpsHubAndroid.printUrl === "function") {
+        window.print = function () { window.OpsHubAndroid.printUrl(String(location.href)); };
+      }
+    </script>
   </body>
 </html>

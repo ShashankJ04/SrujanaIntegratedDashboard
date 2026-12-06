@@ -332,6 +332,73 @@ const ApiClient = (() => {
     return handleResponse(res);
   }
 
+  async function getInwardPending(params = {}) {
+    const qs = buildQuery(params);
+    const suffix = qs ? `?${qs}` : "";
+    const res = await fetch(`${BASE}/inward/pending${suffix}`);
+    return handleResponse(res);
+  }
+
+  async function getInwardPosted(params = {}) {
+    const qs = buildQuery(params);
+    const suffix = qs ? `?${qs}` : "";
+    const res = await fetch(`${BASE}/inward/posted${suffix}`);
+    return handleResponse(res);
+  }
+
+  async function getInwardDc(reportNo) {
+    const res = await fetch(
+      `${BASE}/inward/dc/${String(reportNo || "").replace(/^\/+/, "")}`,
+    );
+    return handleResponse(res);
+  }
+
+  async function receiveInward(payload) {
+    const res = await fetch(`${BASE}/inward/receive`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload || {}),
+    });
+    return handleResponse(res);
+  }
+
+  async function receiveInwardBatch(formData) {
+    const res = await fetch(`${BASE}/inward/receive-batch`, {
+      method: "POST",
+      body: formData,
+    });
+    return handleResponse(res);
+  }
+
+  async function getInwardReturn(qdId) {
+    const res = await fetch(`${BASE}/inward/return/${encodeURIComponent(qdId)}`);
+    return handleResponse(res);
+  }
+
+  async function completeInwardQa(qdId, payload) {
+    const res = await fetch(`${BASE}/inward/return/${encodeURIComponent(qdId)}/qa`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload || {}),
+    });
+    return handleResponse(res);
+  }
+
+  async function getInwardDcReceipts(reportNo) {
+    const res = await fetch(
+      `${BASE}/inward/dc/${String(reportNo || "").replace(/^\/+/, "")}/receipts`,
+    );
+    return handleResponse(res);
+  }
+
+  async function getLotTrail(lotNo, params = {}) {
+    const qs = buildQuery(params);
+    const suffix = qs ? `?${qs}` : "";
+    const lot = String(lotNo || "").replace(/^\/+/, "");
+    const res = await fetch(`${BASE}/lots/${lot}/trail${suffix}`);
+    return handleResponse(res);
+  }
+
   return {
     getDashboardRows,
     updateBufferConfig,
@@ -373,5 +440,14 @@ const ApiClient = (() => {
     patchOutwardDraft,
     deleteOutwardDraft,
     createOutwardDcFromDraft,
+    getInwardPending,
+    getInwardPosted,
+    getInwardDc,
+    getInwardDcReceipts,
+    receiveInward,
+    receiveInwardBatch,
+    getInwardReturn,
+    completeInwardQa,
+    getLotTrail,
   };
 })();

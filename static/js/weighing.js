@@ -104,7 +104,7 @@ window.WeighingPage = (() => {
       return;
     }
     if (parsed.kind === "dc") {
-      window.location.assign(`/dc/${parsed.reportNo}`);
+      window.location.assign(`/inward?dc=${encodeURIComponent(parsed.reportNo)}`);
       return;
     }
     void openCard(parsed.token);
@@ -487,7 +487,99 @@ window.WeighingPage = (() => {
     return `<div class="weigh-fact"><span>${esc(label)}</span><strong>${esc(value == null || value === "" ? "—" : fmt(value))}</strong></div>`;
   }
 
-  function postedDetail(card, reasons) {
+  function trailHtml(trail) {
+    if (!trail) return "";
+    const events = Array.isArray(trail.events) ? trail.events : [];
+    const stages = Array.isArray(trail.stages) ? trail.stages : [];
+    const hasEvents = events.length > 0;
+    const hasStages = stages.length > 0;
+    let body = "";
+    if (!hasEvents && !hasStages) {
+      body = `<p class="weigh-trail-empty">No outward or stock movement yet.</p>`;
+    } else {
+      if (hasEvents) {
+        body += `<ul class="weigh-trail-list">`;
+        for (const ev of events) {
+          if (ev.kind !== "outward_dc") continue;
+          const report = esc(ev.reportNo || "");
+          const href = esc(ev.path || "");
+          const title = href
+            ? `<a class="weigh-trail-dc" href="${href}">${report || "DC"}</a>`
+            : `<span class="weigh-trail-dc">${report || "DC"}</span>`;
+          const meta = [
+            ev.date,
+            ev.supplierName,
+            ev.process,
+            ev.qty != null ? `${fmt(ev.qty)} nos` : "",
+            ev.kgQty != null && Number(ev.kgQty) > 0 ? `${fmt(ev.kgQty)} kg` : "",
+          ]
+            .filter(Boolean)
+            .map((x) => esc(x))
+            .join(" · ");
+          let receipts = "";
+          const recv = Array.isArray(ev.receipts) ? ev.receipts : [];
+          if (recv.length) {
+            receipts = `<ul class="weigh-trail-receipts">${recv
+              .map((r) => {
+                const bits = [
+                  r.date,
+                  r.qty != null ? `${fmt(r.qty)} nos` : "",
+                ]
+                  .filter(Boolean)
+                  .map((x) => esc(x))
+                  .join(" · ");
+                const viewPath = r.returnPath || (r.qdId ? `/return/${r.qdId}` : "");
+                const printPath = r.printPath || (viewPath ? `${viewPath}/print` : "");
+                if (!viewPath) {
+                  return `<li><span class="weigh-trail-receipt-label">Received</span> ${bits}</li>`;
+                }
+                return `<li class="weigh-trail-receipt-qr">
+                  <span><span class="weigh-trail-receipt-label">QR ${esc(r.qdId)}</span> ${bits}</span>
+                  <span class="weigh-trail-receipt-acts">
+                    <a class="in-line-qr__btn" href="${esc(viewPath)}" title="View" aria-label="View">
+                      <span class="material-symbols-outlined" aria-hidden="true">visibility</span>
+                    </a>
+                    <a class="in-line-qr__btn" href="${esc(printPath)}?print=1" title="Print" aria-label="Print">
+                      <span class="material-symbols-outlined" aria-hidden="true">print</span>
+                    </a>
+                  </span>
+                </li>`;
+              })
+              .join("")}</ul>`;
+          }
+          body += `<li class="weigh-trail-item">
+            <div class="weigh-trail-item-head">
+              <span class="material-symbols-outlined" aria-hidden="true">local_shipping</span>
+              ${title}
+            </div>
+            ${meta ? `<p class="weigh-trail-meta">${meta}</p>` : ""}
+            ${receipts}
+          </li>`;
+        }
+        body += `</ul>`;
+      }
+      if (hasStages) {
+        body += `<div class="weigh-trail-stock">
+          <p class="weigh-trail-stock-label">On hand by stage</p>
+          <div class="weigh-trail-stages">${stages
+            .map(
+              (s) =>
+                `<span class="weigh-trail-stage"><span>${esc(s.name || `Stage ${s.id}`)}</span><strong>${esc(fmt(s.availableQty))}</strong></span>`
+            )
+            .join("")}</div>
+        </div>`;
+      }
+    }
+    return `<section class="weigh-section weigh-section--trail" aria-label="Lot trail">
+      <h3 class="weigh-trail-title">
+        <span class="material-symbols-outlined" aria-hidden="true">timeline</span>
+        <span>Lot trail</span>
+      </h3>
+      ${body}
+    </section>`;
+  }
+
+  function postedDetail(card, reasons, trail) {
     detailEl.innerHTML = "";
     detailEl.classList.add("weigh-detail--posted");
     setCardOpen(true);
@@ -569,6 +661,12 @@ window.WeighingPage = (() => {
     `;
     detailEl.appendChild(head);
     detailEl.appendChild(body);
+    if (card.lotNo) {
+      const trailWrap = document.createElement("div");
+      trailWrap.innerHTML = trailHtml(trail || { events: [], stages: [] });
+      const trailSection = trailWrap.firstElementChild;
+      if (trailSection) detailEl.appendChild(trailSection);
+    }
   }
 
   function heatsForTool(payload, toolId) {
@@ -975,7 +1073,7 @@ window.WeighingPage = (() => {
       setStatus("");
       if (payload.posted) {
         setListTab("posted");
-        postedDetail(payload.card, payload.reasons || []);
+        postedDetail(payload.card, payload.reasons || [], payload.trail || null);
       } else {
         setListTab("waiting");
         renderForm(payload);

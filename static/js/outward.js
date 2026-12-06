@@ -10,6 +10,10 @@
   const dateCapEl = document.getElementById("out-date-cap");
   const scanForm = document.getElementById("out-scan");
   const detailEl = document.getElementById("out-detail");
+  const detailPlaceholderEl = document.getElementById("out-detail-placeholder");
+  const detailBodyEl = document.getElementById("out-detail-body");
+  const detailFootEl = document.getElementById("out-foot-detail");
+  const postedDetailEl = document.getElementById("out-posted-detail");
   const linesEl = document.getElementById("out-lines");
   const emptyEl = document.getElementById("out-empty");
   const countEl = document.getElementById("out-line-count");
@@ -55,6 +59,8 @@
   let posted = [];
   /** @type {Record<string, any>|null} */
   let draft = null;
+  /** @type {string|null} */
+  let openReportNo = null;
   let listTab = "drafts";
   let dateFilter = "";
   let pendingRange = "month";
@@ -64,6 +70,8 @@
   let editIdx = -1;
   let hdrMode = "create"; // create | edit
   let pendingNewLine = null;
+  /** @type {Set<number>} */
+  let lineErrorIdxs = new Set();
   /** @type {string|null} lot/bin query to add after creating a draft from list scan */
   let pendingScanQuery = null;
   /** @type {(() => void)|null} */
@@ -87,6 +95,72 @@
     statusEl.classList.toggle("is-error", !!isError && !!msg);
   }
 
+  function clearLineErrors() {
+    if (!lineErrorIdxs.size) return;
+    lineErrorIdxs = new Set();
+    linesEl?.querySelectorAll(".out-line.is-error").forEach((el) => {
+      el.classList.remove("is-error");
+      el.removeAttribute("aria-invalid");
+    });
+  }
+
+  function markLineErrors(idxs) {
+    lineErrorIdxs = new Set(
+      (idxs || []).map((n) => Number(n)).filter((n) => Number.isInteger(n) && n >= 0),
+    );
+    if (!linesEl) return;
+    linesEl.querySelectorAll(".out-line").forEach((el) => {
+      const idx = Number(el.getAttribute("data-idx"));
+      const on = lineErrorIdxs.has(idx);
+      el.classList.toggle("is-error", on);
+      if (on) el.setAttribute("aria-invalid", "true");
+      else el.removeAttribute("aria-invalid");
+    });
+    const first = linesEl.querySelector(".out-line.is-error");
+    if (first && typeof first.scrollIntoView === "function") {
+      first.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    }
+  }
+
+  function indexesForLot(lotNo) {
+    const want = String(lotNo || "").trim();
+    if (!want) return [];
+    const hits = [];
+    (draft?.lines || []).forEach((ln, idx) => {
+      if (String(ln.lotNo || "").trim() === want) hits.push(idx);
+    });
+    return hits;
+  }
+
+  /** Map server/client error text to line indexes (lot mentioned in the message). */
+  function lineErrorIndexes(msg) {
+    const lines = draft?.lines || [];
+    const text = String(msg || "").trim();
+    if (!text || !lines.length) return [];
+
+    const patterns = [
+      /for lot\s+(.+?)\s*\.?$/i,
+      /Lot Stock Not Available(?:\s+for\s+(.+?))?\s*\.?$/i,
+      /\blot\s+(LN\/[^\s.,;]+)/i,
+      /\b(LN\/[0-9A-Za-z./_-]+)\b/,
+    ];
+    for (const re of patterns) {
+      const m = text.match(re);
+      const lotHint = String(m?.[1] || "").trim().replace(/[.,;]+$/, "");
+      if (!lotHint) continue;
+      const hits = indexesForLot(lotHint);
+      if (hits.length) return hits;
+    }
+
+    const over = [];
+    lines.forEach((ln, idx) => {
+      const avail = Number(ln.availableQty);
+      const qty = Number(ln.qty);
+      if (Number.isFinite(avail) && Number.isFinite(qty) && qty > avail) over.push(idx);
+    });
+    return over;
+  }
+
   function esc(value) {
     return String(value ?? "").replace(/[&<>"']/g, (ch) =>
       ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch])
@@ -97,6 +171,13 @@
     const x = Number(n);
     if (!Number.isFinite(x)) return 0;
     return Math.round(x * 100) / 100;
+  }
+
+  /** ERP ``Math.round(kg * grade)`` for line / DC value. */
+  function roundDcValue(n) {
+    const x = Number(n);
+    if (!Number.isFinite(x)) return 0;
+    return Math.round(x);
   }
 
   function nameById(items, id) {
@@ -272,29 +353,244 @@
     if (dateCapEl) dateCapEl.textContent = pendingRange === "month" ? "Month of" : "Day";
   }
 
+  function isPhone() {
+    return window.matchMedia("(max-width: 768px)").matches;
+  }
+
   function setDetailChrome(open) {
     const backBtn = document.getElementById("out-back");
     if (backBtn) backBtn.hidden = !open;
     document.body.classList.toggle("out-detail-open", open);
   }
 
+  function markPostedSelected(reportNo) {
+    postedEl?.querySelectorAll(".out-pick--posted").forEach((el) => {
+      const on = reportNo && el.getAttribute("data-report") === String(reportNo);
+      el.classList.toggle("is-on", !!on);
+      if (on) el.setAttribute("aria-current", "true");
+      else el.removeAttribute("aria-current");
+    });
+  }
+
+  function replaceOutwardQuery(mutate) {
+    try {
+      const params = new URLSearchParams(window.location.search || "");
+      mutate(params);
+      const qs = params.toString();
+      const next = window.location.pathname + (qs ? `?${qs}` : "") + (window.location.hash || "");
+      window.history.replaceState({}, "", next);
+    } catch (err) {
+      /* ignore */
+    }
+  }
+
+  function setPostedDcQuery(reportNo) {
+    const rn = String(reportNo || "").trim();
+    replaceOutwardQuery((params) => {
+      if (rn) params.set("dc", rn);
+      else params.delete("dc");
+    });
+  }
+
+  function clearPostedDcQuery() {
+    replaceOutwardQuery((params) => {
+      params.delete("dc");
+    });
+  }
+
+  function readDcQuery() {
+    try {
+      return String(new URLSearchParams(window.location.search || "").get("dc") || "").trim() || null;
+    } catch (err) {
+      return null;
+    }
+  }
+
   function showList() {
     draft = null;
+    openReportNo = null;
     editIdx = -1;
     pendingNewLine = null;
+    lineErrorIdxs = new Set();
+    clearPostedDcQuery();
+    const phone = isPhone();
     layoutEl?.classList.remove("is-card");
-    if (detailEl) detailEl.hidden = true;
+    detailEl?.classList.remove("is-open", "out-detail--posted");
+    if (detailEl) detailEl.hidden = phone;
+    if (detailPlaceholderEl) detailPlaceholderEl.hidden = phone;
+    if (detailBodyEl) detailBodyEl.hidden = true;
+    if (detailFootEl) detailFootEl.hidden = true;
+    if (postedDetailEl) {
+      postedDetailEl.hidden = true;
+      postedDetailEl.innerHTML = "";
+    }
+    markPostedSelected(null);
     if (railEl) railEl.hidden = false;
     if (scanForm) scanForm.hidden = false;
     setDetailChrome(false);
   }
 
   function showDetail() {
-    layoutEl?.classList.add("is-card");
+    openReportNo = null;
+    clearPostedDcQuery();
+    markPostedSelected(null);
+    const phone = isPhone();
+    layoutEl?.classList.toggle("is-card", phone);
+    detailEl?.classList.add("is-open");
+    detailEl?.classList.remove("out-detail--posted");
     if (detailEl) detailEl.hidden = false;
-    // Top find/scan is list-only; draft detail uses Add line sheet instead
-    if (scanForm) scanForm.hidden = true;
-    setDetailChrome(true);
+    if (detailPlaceholderEl) detailPlaceholderEl.hidden = true;
+    if (postedDetailEl) {
+      postedDetailEl.hidden = true;
+      postedDetailEl.innerHTML = "";
+    }
+    if (detailBodyEl) {
+      detailBodyEl.hidden = false;
+      detailBodyEl.scrollTop = 0;
+    }
+    if (detailFootEl) detailFootEl.hidden = false;
+    // Phone: list-only search; desktop keeps find/scan like Weighing
+    if (scanForm) scanForm.hidden = phone;
+    setDetailChrome(phone);
+  }
+
+  function showPostedPane() {
+    draft = null;
+    editIdx = -1;
+    pendingNewLine = null;
+    lineErrorIdxs = new Set();
+    const phone = isPhone();
+    layoutEl?.classList.toggle("is-card", phone);
+    detailEl?.classList.add("is-open", "out-detail--posted");
+    if (detailEl) detailEl.hidden = false;
+    if (detailPlaceholderEl) detailPlaceholderEl.hidden = true;
+    if (detailBodyEl) detailBodyEl.hidden = true;
+    if (detailFootEl) detailFootEl.hidden = true;
+    if (postedDetailEl) postedDetailEl.hidden = false;
+    if (scanForm) scanForm.hidden = phone;
+    setDetailChrome(phone);
+  }
+
+  function renderPostedDc(report) {
+    if (!postedDetailEl) return;
+    const stage = postedDispatchStage(report);
+    const activeI = Math.max(0, stage.index);
+    const stageIcon =
+      stage.key === "security" ? "shield_person" : stage.key === "dispatched" ? "local_shipping" : "receipt_long";
+    const pipe = POSTED_STAGES.map((s, i) => {
+      const nodeClass = i < activeI ? "is-done" : i === activeI ? "is-active" : "";
+      const lineClass = i < activeI ? "is-done" : i === activeI ? "is-active" : "";
+      const stepIcon = i < activeI ? "check" : s.icon;
+      const node = `<span class="out-dc-stage__node ${nodeClass}">
+          <span class="out-dc-stage__step" title="${esc(s.short)}">
+            <span class="material-symbols-outlined">${stepIcon}</span>
+          </span>
+          <span class="out-dc-stage__caption">${esc(s.short)}</span>
+        </span>`;
+      const line =
+        i < POSTED_STAGES.length - 1
+          ? `<span class="out-dc-stage__line ${lineClass}"></span>`
+          : "";
+      return node + line;
+    }).join("");
+
+    const lines = (report.lines || [])
+      .map(
+        (line) => `<li>
+          <div class="out-dc-line__top">
+            <strong class="out-dc-line__part">${esc(line.partNo)}</strong>
+            <span class="out-dc-line__qty">${esc(line.qty)} nos · ${esc(line.kgQty)} kg</span>
+          </div>
+          ${line.partName ? `<span class="out-dc-line__name">${esc(line.partName)}</span>` : ""}
+          <div class="out-dc-line__meta">
+            ${
+              line.lotNo
+                ? `<span class="out-dc-pill out-dc-pill--lot">
+              <span class="material-symbols-outlined" aria-hidden="true">tag</span>
+              ${esc(line.lotNo)}
+            </span>`
+                : ""
+            }
+            ${line.process ? `<span class="out-dc-line__process">${esc(line.process)}</span>` : ""}
+          </div>
+        </li>`
+      )
+      .join("");
+
+    const dcPath = report.path || `/dc/${report.reportNo}`;
+    const printPath = report.printPath || `${dcPath}/print`;
+    const metaBits = [
+      report.date ? esc(report.date) : "",
+      `${esc(report.fromPlantName || "—")} → ${esc(report.returnPlantName || "—")}`,
+      report.totalWt != null && report.totalWt !== "" ? `${esc(report.totalWt)} kg` : "",
+      report.totalValue != null && report.totalValue !== "" ? esc(report.totalValue) : "",
+    ].filter(Boolean);
+    const ewayMeta =
+      report.eWayBillNo && report.eWayBillNo !== "NA"
+        ? `E-Way ${esc(report.eWayBillNo)}${
+            report.eWayDate && report.eWayDate !== "NA" ? ` · ${esc(report.eWayDate)}` : ""
+          }`
+        : "";
+    const metaLine = [...metaBits, ewayMeta].filter(Boolean).join(" · ");
+
+    postedDetailEl.innerHTML = `
+      <header class="out-dc-head out-dc-head--compact">
+        <div class="out-dc-head-main">
+          <div class="out-dc-id-row">
+            <div class="out-dc-head-copy">
+              <h2 class="out-dc-id">${esc(report.reportNo)}</h2>
+              ${report.supplierName ? `<p class="out-dc-sub">${esc(report.supplierName)}</p>` : ""}
+            </div>
+            <span class="out-dc-stage-badge out-dc-stage-badge--${esc(stage.key)}">
+              <span class="material-symbols-outlined" aria-hidden="true">${stageIcon}</span>
+              <span>${esc(stage.label)}</span>
+            </span>
+          </div>
+          <div class="out-dc-stage out-dc-stage--rail out-dc-stage--${esc(stage.key)}" aria-label="Dispatch stage: ${esc(stage.label)}">
+            <span class="out-dc-stage__glow" aria-hidden="true"></span>
+            <span class="out-dc-stage__pipe" aria-hidden="true">${pipe}</span>
+          </div>
+          ${metaLine ? `<p class="out-dc-meta-line">${metaLine}</p>` : ""}
+          <div class="out-icon-row out-icon-row--triple" role="group" aria-label="DC actions">
+            <a class="out-icon-act" href="${esc(dcPath)}" title="Open full DC status">
+              <span class="material-symbols-outlined" aria-hidden="true">hub</span>
+              <span>Full DC</span>
+            </a>
+            <a class="out-icon-act" href="${esc(printPath)}" title="View DC report">
+              <span class="material-symbols-outlined" aria-hidden="true">visibility</span>
+              <span>View</span>
+            </a>
+            <a class="out-icon-act" href="${esc(printPath)}?print=1" title="Print DC">
+              <span class="material-symbols-outlined" aria-hidden="true">print</span>
+              <span>Print</span>
+            </a>
+          </div>
+        </div>
+      </header>
+      <section class="out-dc-body">
+        <h3 class="out-h">
+          <span class="material-symbols-outlined" aria-hidden="true">list_alt</span>
+          Lines · ${(report.lines || []).length}
+        </h3>
+        <ul class="out-dc-lines">${lines || "<li class=\"out-dc-lines__empty\">No lines</li>"}</ul>
+      </section>`;
+  }
+
+  async function openPosted(reportNo) {
+    const rn = String(reportNo || "").trim();
+    if (!rn) return;
+    try {
+      setStatus("Loading DC…");
+      const report = await ApiClient.getOutwardDc(rn);
+      openReportNo = report.reportNo || rn;
+      setPostedDcQuery(openReportNo);
+      showPostedPane();
+      renderPostedDc(report);
+      markPostedSelected(openReportNo);
+      setStatus("");
+    } catch (err) {
+      setStatus(err.message || "Could not open DC", true);
+    }
   }
 
   function updateHeaderStrip() {
@@ -381,7 +677,8 @@
     const lines = draft.lines || [];
     linesEl.innerHTML = lines
       .map((line, idx) => {
-        return `<article class="out-line" data-idx="${idx}" tabindex="0" role="button" aria-label="Edit ${esc(line.partNo)}">
+        const bad = lineErrorIdxs.has(idx);
+        return `<article class="out-line${bad ? " is-error" : ""}" data-idx="${idx}" tabindex="0" role="button" aria-label="Edit ${esc(line.partNo)}"${bad ? ' aria-invalid="true"' : ""}>
           <div class="out-line__body">
             <div class="out-line__part">${esc(line.partNo)}</div>
             <div class="out-line__name">${esc(line.partName || "")}</div>
@@ -518,6 +815,7 @@
           el.classList.remove("m-enter");
           el.classList.add("out-pick--enter");
         });
+        markPostedSelected(openReportNo);
       }
     }
   }
@@ -568,12 +866,34 @@
     }
   }
 
-  function openHdrCreate() {
+  function plantIdFromLotText(raw) {
+    const m = String(raw || "").trim().match(/LN\/(\d+)\/\d{2}-\d{2}\/\d+/i);
+    if (!m) return null;
+    const pid = Number(m[1]);
+    return Number.isFinite(pid) && pid > 0 ? pid : null;
+  }
+
+  function applySuggestedPlant(suggestedPlantId) {
+    if (!plantEl) return;
+    const pid = Number(suggestedPlantId);
+    if (Number.isFinite(pid) && pid > 0) {
+      const value = String(pid);
+      if ([...plantEl.options].some((o) => o.value === value)) {
+        plantEl.value = value;
+        return;
+      }
+    }
+    if (options.plants?.length === 1) {
+      plantEl.value = String(options.plants[0].id);
+    }
+  }
+
+  function openHdrCreate(suggestedPlantId) {
     hdrMode = "create";
     if (hdrTitle) hdrTitle.textContent = "New delivery challan";
     setHdrCta("Continue", true);
     if (dateEl) dateEl.value = todayIso();
-    if (plantEl && options.plants?.length === 1) plantEl.value = String(options.plants[0].id);
+    applySuggestedPlant(suggestedPlantId);
     openSheet(hdrSheet);
   }
 
@@ -668,13 +988,14 @@
     if (lineStageEl) line.stageId = Number(lineStageEl.value);
     if (lineQtyEl) line.qty = Number(lineQtyEl.value) || 0;
     if (lineKgEl) line.kgQty = Number(lineKgEl.value) || 0;
-    if (lineValueEl) line.kgQtyValue = money(Number(lineValueEl.value) || 0);
+    if (lineValueEl) line.kgQtyValue = roundDcValue(lineValueEl.value);
     if (lineTargetEl) line.targetDate = lineTargetEl.value;
     if (lineRemarksEl) line.remarks = lineRemarksEl.value;
   }
 
   function openLineEditor(idx) {
     if (!draft) return;
+    clearLineErrors();
     editIdx = idx;
     pendingNewLine = null;
     syncLineSheetFields(draft.lines[idx]);
@@ -1052,7 +1373,9 @@
       line.stages = resolved.stages || line.stages;
       if (plantId) line.plantId = plantId;
       if (line.qty > line.availableQty) line.qty = line.availableQty;
-      line.kgQtyValue = money((Number(line.kgQty) || 0) * (Number(line.currGradeValue) || 0));
+      line.kgQtyValue = roundDcValue(
+        (Number(line.kgQty) || 0) * (Number(line.currGradeValue) || 0)
+      );
       syncLineSheetFields(line);
     } catch (err) {
       setStatus(err.message || "Could not refresh availability", true);
@@ -1065,7 +1388,7 @@
 
     const parsed = window.ShopFloorScan?.parse(text);
     if (parsed?.kind === "dc") {
-      window.location.assign(`/dc/${parsed.reportNo}`);
+      void openPosted(parsed.reportNo);
       return;
     }
     if (parsed?.kind === "machine") {
@@ -1075,8 +1398,16 @@
 
     if (!draft) {
       pendingScanQuery = text;
+      setStatus("Looking up lot plant…");
+      let suggestedPlant = null;
+      try {
+        const resolved = await ApiClient.resolveOutwardLot(text, null, null);
+        suggestedPlant = resolved.plantId ? Number(resolved.plantId) : null;
+      } catch (_) {
+        suggestedPlant = plantIdFromLotText(text);
+      }
       setStatus("Set the DC header, then we'll add that lot.");
-      openHdrCreate();
+      openHdrCreate(suggestedPlant);
       return;
     }
 
@@ -1137,23 +1468,41 @@
   async function confirmDc() {
     if (submitting || !draft) return;
     if (!(draft.lines || []).length) {
+      clearLineErrors();
       setStatus("Add at least one line.", true);
       return;
     }
-    for (const line of draft.lines) {
+    for (let i = 0; i < draft.lines.length; i += 1) {
+      const line = draft.lines[i];
       if (!line.stageId || !line.lotNo || !line.qty || line.qty < 1) {
+        markLineErrors([i]);
         setStatus("Each line needs operation, lot, and qty.", true);
         return;
       }
       if (line.kgQty == null || Number(line.kgQty) < 0 || Number.isNaN(Number(line.kgQty))) {
+        markLineErrors([i]);
         setStatus(`Kg qty is required for ${line.lotNo}.`, true);
         return;
       }
       if (!line.targetDate) {
+        markLineErrors([i]);
         setStatus(`Target date is required for ${line.lotNo}.`, true);
         return;
       }
+      if (String(line.targetDate) < todayIso()) {
+        markLineErrors([i]);
+        setStatus(`Target date cannot be in the past for lot ${line.lotNo}`, true);
+        return;
+      }
+      const avail = Number(line.availableQty);
+      const qty = Number(line.qty);
+      if (Number.isFinite(avail) && qty > avail) {
+        markLineErrors([i]);
+        setStatus(`Lot Stock Not Available for ${line.lotNo}.`, true);
+        return;
+      }
     }
+    clearLineErrors();
     if (!window.confirm("Are you sure to Submit?")) return;
     submitting = true;
     recomputeDetail();
@@ -1174,6 +1523,21 @@
         showList();
         void refreshLists();
       } else {
+        let bad = lineErrorIndexes(msg);
+        if (!bad.length && /already entered/i.test(msg)) {
+          const dup = [];
+          const seen = new Map();
+          (draft.lines || []).forEach((ln, idx) => {
+            const key = `${ln.stageId}|${ln.compId}|${ln.lotNo}`;
+            if (seen.has(key)) {
+              dup.push(seen.get(key), idx);
+            } else {
+              seen.set(key, idx);
+            }
+          });
+          bad = dup;
+        }
+        if (bad.length) markLineErrors(bad);
         recomputeDetail();
       }
     }
@@ -1242,7 +1606,7 @@
     postedEl?.addEventListener("click", (ev) => {
       const btn = ev.target.closest("[data-report]");
       if (!btn) return;
-      window.location.assign(`/dc/${btn.getAttribute("data-report")}`);
+      void openPosted(btn.getAttribute("data-report"));
     });
   }
 
@@ -1256,6 +1620,7 @@
         ev.stopPropagation();
         const idx = Number(trash.getAttribute("data-remove"));
         if (!draft) return;
+        clearLineErrors();
         draft.lines.splice(idx, 1);
         void persistLines()
           .then(() => setStatus("Line removed"))
@@ -1354,7 +1719,9 @@
       const line = pendingNewLine || (editIdx >= 0 ? draft?.lines?.[editIdx] : null);
       if (!line || !lineValueEl) return;
       const kg = Number(lineKgEl.value) || 0;
-      lineValueEl.value = String(money(kg * (Number(line.currGradeValue) || 0)));
+      lineValueEl.value = String(
+        roundDcValue(kg * (Number(line.currGradeValue) || 0))
+      );
     });
   }
 
@@ -1467,9 +1834,20 @@
     wireDetail();
     wireSheets();
     wireScan();
-    showList();
-    setListTab("drafts");
+    const openDc = readDcQuery();
     setPendingRange("month");
+    // Returning from Full DC with ?dc= — never flash the list first.
+    if (openDc) {
+      setListTab("posted");
+      setPostedDcQuery(openDc);
+      showPostedPane();
+      if (postedDetailEl) {
+        postedDetailEl.innerHTML = `<p class="out-dc-loading">Loading DC…</p>`;
+      }
+    } else {
+      showList();
+      setListTab("drafts");
+    }
 
     try {
       options = await ApiClient.getOutwardOptions();
@@ -1486,6 +1864,7 @@
       }
       if (lineTargetEl) lineTargetEl.min = todayIso();
       await refreshLists();
+      if (openDc) await openPosted(openDc);
     } catch (err) {
       setStatus(err.message || "Could not load options", true);
     }

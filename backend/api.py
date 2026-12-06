@@ -81,6 +81,7 @@ def _require_auth():
         or (path.startswith("/api/dpr/machine/") and path.endswith("/rm-batches"))
         or (path.startswith("/api/dpr/bin/") and path.endswith("/qr.png"))
         or (path.startswith("/api/outward/dc/") and path.endswith("/qr.png"))
+        or (path.startswith("/api/inward/return/") and path.endswith("/qr.png"))
         or path.startswith("/api/dpr/version")
         or path == "/api/dpr/options"
     ):
@@ -1207,6 +1208,20 @@ def dpr_bin_by_token(token: str) -> Any:
                 """,
                 (int(card["pdId"]),),
             )
+        trail = None
+        lot_no = str(card.get("lotNo") or "").strip()
+        if lot_no:
+            try:
+                from .lot_trail import lot_trail
+
+                trail = lot_trail(
+                    lot_no,
+                    plant_id=card.get("plantId"),
+                    comp_id=card.get("compId"),
+                )
+            except Exception:
+                current_app.logger.exception("lot trail failed for %s", lot_no)
+                trail = {"lotNo": lot_no, "events": [], "stages": []}
         return jsonify(
             {
                 "card": card,
@@ -1215,6 +1230,7 @@ def dpr_bin_by_token(token: str) -> Any:
                     {"label": str(row.get("label") or ""), "quantity": row.get("quantity")}
                     for row in reasons
                 ],
+                "trail": trail,
             }
         )
     try:
@@ -1647,6 +1663,213 @@ def api_outward_get_dc(report_no: str) -> Any:
     except Exception:
         current_app.logger.exception("outward get DC failed")
         return jsonify({"error": "Could not load the DC"}), 500
+
+
+# ── Supplier inward (receive against outward DC) ───────────────────
+
+
+@api_bp.get("/inward/pending")
+def api_inward_pending() -> Any:
+    from .inward_dc import list_pending_inward_lines
+
+    date_s = str(request.args.get("date") or "").strip() or None
+    month_scope = str(request.args.get("range") or "").strip().lower() == "month"
+    report_no = str(request.args.get("dc") or "").strip() or None
+    try:
+        return jsonify(
+            list_pending_inward_lines(
+                date_s, month_scope=month_scope, report_no=report_no
+            )
+        )
+    except Exception:
+        current_app.logger.exception("inward pending failed")
+        return jsonify({"error": "Could not load pending inward lines"}), 500
+
+
+@api_bp.get("/inward/posted")
+def api_inward_posted() -> Any:
+    from .inward_dc import list_posted_inward_receipts
+
+    date_s = str(request.args.get("date") or "").strip() or None
+    month_scope = str(request.args.get("range") or "").strip().lower() == "month"
+    try:
+        return jsonify(
+            list_posted_inward_receipts(date_s, month_scope=month_scope)
+        )
+    except Exception:
+        current_app.logger.exception("inward posted failed")
+        return jsonify({"error": "Could not load posted receipts"}), 500
+
+
+@api_bp.get("/inward/dc/<path:report_no>")
+def api_inward_get_dc(report_no: str) -> Any:
+    from .inward_dc import get_dc_open_lines
+    from .outward_dc import normalize_dc_report_no
+
+    try:
+        return jsonify(get_dc_open_lines(normalize_dc_report_no(report_no)))
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 404
+    except Exception:
+        current_app.logger.exception("inward get DC failed")
+        return jsonify({"error": "Could not load the DC"}), 500
+
+
+@api_bp.get("/inward/dc/<path:report_no>/receipts")
+def api_inward_dc_receipts(report_no: str) -> Any:
+    from .inward_dc import list_receipts_for_dc
+    from .outward_dc import normalize_dc_report_no
+
+    try:
+        return jsonify(list_receipts_for_dc(normalize_dc_report_no(report_no)))
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 404
+    except Exception:
+        current_app.logger.exception("inward DC receipts failed")
+        return jsonify({"error": "Could not load receipts"}), 500
+
+
+@api_bp.get("/lots/<path:lot_no>/trail")
+def api_lot_trail(lot_no: str) -> Any:
+    from .lot_trail import lot_trail
+
+    lot = str(lot_no or "").strip()
+    if not lot:
+        return jsonify({"error": "Lot number is required"}), 400
+    plant_id = request.args.get("plantId", type=int)
+    comp_id = request.args.get("compId", type=int)
+    try:
+        return jsonify(lot_trail(lot, plant_id=plant_id, comp_id=comp_id))
+    except Exception:
+        current_app.logger.exception("lot trail failed for %s", lot)
+        return jsonify({"error": "Could not load lot trail"}), 500
+
+
+@api_bp.post("/inward/receive")
+def api_inward_receive() -> Any:
+    from .inward_dc import receive_dc_line
+
+    payload = request.get_json(silent=True) or {}
+    try:
+        result = receive_dc_line(
+            cd_id=payload.get("cdId"),
+            receive_qty=payload.get("receiveQty"),
+            receive_kg=payload.get("receiveKg") or 0,
+            sf_qty=payload.get("sfQty") or 0,
+            sf_kg=payload.get("sfKg") or 0,
+            scrap_qty=payload.get("scrapQty") or 0,
+            scrap_kg=payload.get("scrapKg") or 0,
+            remarks=payload.get("remarks") or "",
+            qa_remarks=payload.get("qaRemarks") or "",
+            qa_received_qty=payload.get("qaReceivedQty"),
+            qa_received_kg=payload.get("qaReceivedKg"),
+            qa_status=payload.get("qaStatus"),
+            next_stage=payload.get("nextStage"),
+            recv_date=payload.get("date"),
+            user_id=_outward_user_id(),
+        )
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
+    except Exception:
+        current_app.logger.exception("inward receive failed")
+        return jsonify({"error": "Could not book the receipt"}), 500
+    return jsonify(result), 201
+
+
+@api_bp.post("/inward/receive-batch")
+def api_inward_receive_batch() -> Any:
+    """Receive one or more open DC lines with a shared supplier report file."""
+    import json
+
+    from .inward_dc import receive_dc_batch
+
+    raw_lines = request.form.get("lines") or request.form.get("linesJson") or "[]"
+    try:
+        lines = json.loads(raw_lines)
+    except json.JSONDecodeError:
+        return jsonify({"error": "Invalid lines payload"}), 400
+    if not isinstance(lines, list):
+        return jsonify({"error": "lines must be a list"}), 400
+
+    report = request.files.get("supplierReport") or request.files.get("custDrw1")
+    if report is None or not getattr(report, "filename", None):
+        return jsonify({"error": "Attach the supplier report for this DC"}), 400
+    file_bytes = report.read()
+    try:
+        result = receive_dc_batch(
+            lines=lines,
+            recv_date=request.form.get("date"),
+            user_id=_outward_user_id(),
+            supplier_report_bytes=file_bytes,
+            supplier_report_name=str(report.filename or ""),
+        )
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
+    except Exception:
+        current_app.logger.exception("inward receive-batch failed")
+        return jsonify({"error": "Could not book the receipts"}), 500
+    return jsonify(result), 201
+
+
+@api_bp.get("/inward/return/<int:qd_id>")
+def api_inward_return(qd_id: int) -> Any:
+    from .inward_dc import get_return_receipt
+
+    try:
+        return jsonify(get_return_receipt(qd_id))
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 404
+    except Exception:
+        current_app.logger.exception("inward return failed")
+        return jsonify({"error": "Could not load the return"}), 500
+
+
+@api_bp.post("/inward/return/<int:qd_id>/qa")
+def api_inward_complete_qa(qd_id: int) -> Any:
+    """Complete pending QA on an already-booked return receipt (P → A/R)."""
+    from .inward_dc import complete_pending_qa
+
+    payload = request.get_json(silent=True) or {}
+    try:
+        result = complete_pending_qa(
+            qd_id,
+            qa_status=payload.get("qaStatus") or payload.get("qdStatus"),
+            next_stage=payload.get("nextStage") or payload.get("qdNextStage"),
+            qa_remarks=payload.get("qaRemarks") or payload.get("qdRemarks") or "",
+            user_id=_outward_user_id(),
+        )
+    except ValueError as exc:
+        msg = str(exc)
+        code = 404 if "not found" in msg.lower() else 400
+        return jsonify({"error": msg}), code
+    except Exception:
+        current_app.logger.exception("inward complete QA failed for %s", qd_id)
+        return jsonify({"error": "Could not complete QA"}), 500
+    return jsonify(result)
+
+
+@api_bp.get("/inward/return/<int:qd_id>/qr.png")
+def api_inward_return_qr_png(qd_id: int) -> Any:
+    from .inward_dc import build_return_scan_url, get_return_receipt
+
+    try:
+        get_return_receipt(qd_id)
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 404
+    try:
+        import qrcode
+    except ImportError:
+        return jsonify({"error": "QR library is not installed"}), 500
+    qr = qrcode.QRCode(
+        error_correction=qrcode.constants.ERROR_CORRECT_M, box_size=8, border=2
+    )
+    qr.add_data(build_return_scan_url(current_app.config, qd_id))
+    qr.make(fit=True)
+    img = qr.make_image(fill_color="black", back_color="white")
+    buf = BytesIO()
+    img.save(buf, format="PNG")
+    buf.seek(0)
+    return send_file(buf, mimetype="image/png")
 
 
 # ── NR DC Stock ─────────────────────────────────────────────────────

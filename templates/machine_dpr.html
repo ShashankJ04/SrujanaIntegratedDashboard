@@ -16,7 +16,7 @@
     />
     <link rel="stylesheet" href="{{ url_for('static', filename='css/mobile-shell.css', v='unslop-3') }}" />
     <link rel="stylesheet" href="{{ url_for('static', filename='css/m-toolbar.css', v='1') }}" />
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/shop-floor-tabs.css', v='8') }}" />
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/shop-floor-tabs.css', v='10') }}" />
     {% include '_phone_skin.html' %}
   </head>
   <body class="machine-dpr-body">
@@ -231,7 +231,7 @@
       window.DPR_POLL_INTERVAL_MS = {{ dpr_poll_interval_ms|tojson }};
     </script>
     <script src="{{ url_for('static', filename='js/html5-qrcode.min.js', v='1') }}"></script>
-    <script src="{{ url_for('static', filename='js/shop-floor-scan.js', v='4') }}"></script>
+    <script src="{{ url_for('static', filename='js/shop-floor-scan.js', v='9') }}"></script>
     <script src="{{ url_for('static', filename='js/api.js', v='8') }}"></script>
     <script src="{{ url_for('static', filename='js/phone-ui.js', v='phone-ui-22') }}"></script>
     <script src="{{ url_for('static', filename='js/dpr_ot_time.js', v='1') }}"></script>

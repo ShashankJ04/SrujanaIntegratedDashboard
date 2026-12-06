@@ -102,6 +102,11 @@ def _money(value: float) -> float:
     return float(Decimal(str(value)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
 
 
+def _round_dc_value(value: float) -> int:
+    """ERP ``Math.round(kg * grade)`` for CD_KGQTYVALUE / CM_TOTALDCVALUE lines."""
+    return int(Decimal(str(value)).quantize(Decimal("1"), rounding=ROUND_HALF_UP))
+
+
 def list_outward_options() -> Dict[str, Any]:
     """Suppliers, plants, stages for the compose form (FG stage 6 excluded).
 
@@ -307,6 +312,13 @@ def _stages_with_qty_for_lot(
             }
         )
     return out
+
+
+def stages_with_qty_for_lot(
+    comp_id: int, plant_id: int, lot_no: str
+) -> List[Dict[str, Any]]:
+    """Public wrapper for lot trail / stock snapshots by LN."""
+    return _stages_with_qty_for_lot(comp_id, plant_id, lot_no)
 
 
 def _component_for_lot(lot_no: str, plant_id: Optional[int] = None) -> Dict[str, Any]:
@@ -799,7 +811,7 @@ def _prepare_outward_lines(
         # Soft early reject (unlocked). Hard check happens inside the write txn.
         avail = lot_available_qty(comp_id, plant_id, stage_id, lot_no)
         if qty > avail:
-            raise ValueError("Lot Stock Not Available.")
+            raise ValueError(f"Lot Stock Not Available for {lot_no}.")
         grade = _as_float(
             raw.get("currGradeValue")
             if raw.get("currGradeValue") is not None
@@ -808,9 +820,9 @@ def _prepare_outward_lines(
         )
         value = raw.get("kgQtyValue")
         if value in (None, ""):
-            value = _money(kg * grade)
+            value = _round_dc_value(kg * grade)
         else:
-            value = _money(_as_float(value, name="value"))
+            value = _round_dc_value(_as_float(value, name="value"))
         target = _as_date(raw.get("targetDate") or raw.get("targetDt"), default=_today())
         if target < _today():
             raise ValueError(f"Target date cannot be in the past for lot {lot_no}")
@@ -875,7 +887,7 @@ def _create_outward_dc_on_cursor(
             str(line["lotNo"]),
         )
         if int(line["qty"]) > avail:
-            raise ValueError("Lot Stock Not Available.")
+            raise ValueError(f"Lot Stock Not Available for {line['lotNo']}.")
 
     report_no = _allocate_dc_report_no(cursor, plant_id, on)
     cursor.execute(
@@ -1112,6 +1124,9 @@ def get_dc_report(report_no: str) -> Dict[str, Any]:
     lines = fetch_all(
         """
         SELECT
+            d.CD_ID AS cd_id,
+            d.CD_COMPID AS comp_id,
+            d.CD_MTYPE AS m_type,
             TRIM(c.CO_PARTNO) AS part_no,
             TRIM(c.CO_PARTNAME) AS part_name,
             d.CD_LOTNO AS lot_no,
@@ -1142,20 +1157,36 @@ def get_dc_report(report_no: str) -> Dict[str, Any]:
         (int(header["cm_id"]),),
     )
 
+    from .dc_consumed import consumed_by_outward_ids
+
+    line_ids = [int(row.get("cd_id") or 0) for row in lines]
+    consumed = consumed_by_outward_ids(line_ids)
+
     line_rows: List[Dict[str, Any]] = []
     for i, row in enumerate(lines, start=1):
+        cd_id = int(row.get("cd_id") or 0)
+        sent_qty = int(float(row.get("qty") or 0))
+        sent_kg = float(row.get("kg_qty") or 0)
+        c_qty, c_kg = consumed.get(cd_id, (0, 0.0))
         line_rows.append(
             {
                 "sl": i,
+                "cdId": cd_id,
+                "compId": int(row.get("comp_id") or 0),
+                "materialType": int(row.get("m_type") or 0),
                 "partNo": str(row.get("part_no") or "").strip(),
                 "partName": str(row.get("part_name") or "").strip(),
                 "lotNo": str(row.get("lot_no") or "").strip(),
                 "process": str(row.get("process_desc") or "").strip(),
-                "qty": int(float(row.get("qty") or 0)),
-                "kgQty": float(row.get("kg_qty") or 0),
+                "qty": sent_qty,
+                "kgQty": sent_kg,
                 "value": float(row.get("value") or 0),
                 "remarks": str(row.get("remarks") or "").strip(),
                 "stageId": int(row.get("stage_id") or 0),
+                "receivedQty": c_qty,
+                "receivedKg": round(c_kg, 3),
+                "openQty": max(0, sent_qty - c_qty),
+                "openKg": round(max(0.0, sent_kg - c_kg), 3),
             }
         )
 

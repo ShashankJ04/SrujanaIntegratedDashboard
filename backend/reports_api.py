@@ -8,9 +8,54 @@ from __future__ import annotations
 import re
 from decimal import Decimal
 from io import BytesIO
-from datetime import datetime
+from datetime import date, datetime, time, timedelta
+from typing import Any
 
 from flask import Blueprint, jsonify, request, send_file
+
+
+def _format_timedelta(value: timedelta) -> str:
+    """Format MySQL TIME (returned as timedelta) as HH:MM[:SS]."""
+    total = int(value.total_seconds())
+    sign = "-" if total < 0 else ""
+    total = abs(total)
+    h, rem = divmod(total, 3600)
+    m, s = divmod(rem, 60)
+    if s:
+        return f"{sign}{h:02d}:{m:02d}:{s:02d}"
+    return f"{sign}{h:02d}:{m:02d}"
+
+
+def _serialize_cell(value: Any) -> Any:
+    """Convert DB cell values into JSON-serializable primitives."""
+    if value is None or isinstance(value, (bool, int, float, str)):
+        return value
+    if isinstance(value, Decimal):
+        if value == value.to_integral_value():
+            return int(value)
+        return float(value)
+    if isinstance(value, timedelta):
+        return _format_timedelta(value)
+    if isinstance(value, time):
+        if value.second or value.microsecond:
+            return value.strftime("%H:%M:%S")
+        return value.strftime("%H:%M")
+    if isinstance(value, datetime):
+        return value.isoformat(sep=" ", timespec="seconds")
+    if isinstance(value, date):
+        return value.isoformat()
+    if isinstance(value, (bytes, bytearray)):
+        return value.decode("utf-8", errors="replace")
+    if hasattr(value, "isoformat"):
+        try:
+            return value.isoformat()
+        except Exception:
+            pass
+    return str(value)
+
+
+def _serialize_rows(rows: list) -> list:
+    return [{k: _serialize_cell(v) for k, v in row.items()} for row in rows]
 
 _EXPORT_DT_FMT = "%d-%m-%Y, %H:%M:%S"
 _EXCEL_INTEGER_FORMAT = "#,##0"
@@ -50,6 +95,12 @@ def _excel_cell_value_and_format(val, col_name: str):
         if val.is_integer():
             return int(val), _EXCEL_INTEGER_FORMAT
         return val, _excel_number_format_for(col_name)
+    if isinstance(val, timedelta):
+        return _format_timedelta(val), None
+    if isinstance(val, time):
+        return _serialize_cell(val), None
+    if isinstance(val, (datetime, date)):
+        return _serialize_cell(val), None
     return val, None
 
 from .auth import api_login_required
@@ -273,12 +324,13 @@ def run_report(report_id):
         return jsonify({"message": f"Query error: {str(e)}"}), 400
 
     columns = list(rows[0].keys()) if rows else []
+    serialized_rows = _serialize_rows(rows)
 
     return jsonify({
         "reportId": report_id,
         "columns": columns,
-        "rows": rows,
-        "rowCount": len(rows),
+        "rows": serialized_rows,
+        "rowCount": len(serialized_rows),
         "executedAt": datetime.utcnow().isoformat(),
         "drilldowns": report.get("drilldowns", []),
         "noFormatColumns": report.get("noFormatColumns", []),
