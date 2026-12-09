@@ -153,7 +153,10 @@ window.MachineDprPage = (() => {
         const next = sel.value;
         if (!next || next === token) return;
         rememberMachinePath(next);
-        window.location.assign(`/machine/${encodeURIComponent(next)}`);
+        // Through SFUI.go: the picker sheet's history entry must be gone before the page changes.
+        const dest = `/machine/${encodeURIComponent(next)}`;
+        if (window.SFUI?.go) window.SFUI.go(dest);
+        else window.location.assign(dest);
       });
       bindMdprSelectSheet(sel, "Machine");
     }
@@ -174,6 +177,9 @@ window.MachineDprPage = (() => {
   let binAddQrToken = "";
   let operatorOptions = null;
   let partOptions = null;
+  /** True only after a successful /api/dpr/options load (failed fetches retry). */
+  let editListsLoaded = false;
+  let editListsInflight = null;
   let machineStatusOptions = null;
   /** Filter shift: "" = All shifts. */
   let activeShift = "";
@@ -198,7 +204,9 @@ window.MachineDprPage = (() => {
 
   function openMdprSheet(el) {
     if (!el) return;
-    if (window.PhoneUI?.openSheetEl) PhoneUI.openSheetEl(el);
+    // The phone's Back button closes a sheet the same way its Close button does.
+    const onBack = el.id === "mdpr-sheet" ? closePartModal : el.id === "mdpr-bin-sheet" ? closeBinSheet : undefined;
+    if (window.PhoneUI?.openSheetEl) PhoneUI.openSheetEl(el, { onBack });
     else {
       el.hidden = false;
       document.body.classList.add("m-sheet-open");
@@ -769,23 +777,48 @@ window.MachineDprPage = (() => {
   }
 
   async function ensureEditLists() {
-    if (operatorOptions && partOptions && machineStatusOptions) return;
-    const options = await ApiClient.getDprOptions();
-    operatorOptions = options.operators || [];
-    partOptions = options.parts || [];
-    machineStatusOptions = Array.isArray(options.machineStatuses) ? options.machineStatuses : [];
-    let list = document.getElementById("mdpr-parts");
-    if (!list) {
-      list = document.createElement("datalist");
-      list.id = "mdpr-parts";
-      document.body.appendChild(list);
+    if (editListsLoaded && operatorOptions && partOptions && machineStatusOptions) {
+      return;
     }
-    list.innerHTML = "";
-    partOptions.forEach((part) => {
-      const opt = document.createElement("option");
-      opt.value = part.part_no || "";
-      if (part.part_name) opt.label = part.part_name;
-      list.appendChild(opt);
+    if (editListsInflight) return editListsInflight;
+    editListsInflight = (async () => {
+      try {
+        const options = await ApiClient.getDprOptions();
+        const parts = Array.isArray(options.parts) ? options.parts : [];
+        if (!parts.length) {
+          throw new Error("Part list came back empty — try again");
+        }
+        operatorOptions = options.operators || [];
+        partOptions = parts;
+        machineStatusOptions = Array.isArray(options.machineStatuses)
+          ? options.machineStatuses
+          : [];
+        // Native <datalist> is skipped on purpose: Android WebView never shows it.
+        // Suggestions are rendered by bindPartSuggest() instead.
+        document.getElementById("mdpr-parts")?.remove();
+        editListsLoaded = true;
+      } catch (err) {
+        editListsLoaded = false;
+        operatorOptions = null;
+        partOptions = null;
+        machineStatusOptions = null;
+        throw err;
+      } finally {
+        editListsInflight = null;
+      }
+    })();
+    return editListsInflight;
+  }
+
+  function closePartSuggest() {
+    if (window.PhoneUI?.closeTextSuggest) PhoneUI.closeTextSuggest();
+  }
+
+  function bindPartSuggest() {
+    const inp = document.getElementById("mdpr-sheet-part");
+    if (!inp || !window.PhoneUI?.bindTextSuggest) return;
+    PhoneUI.bindTextSuggest(inp, () => partOptions || [], {
+      ariaLabel: "Part suggestions",
     });
   }
 
@@ -858,48 +891,33 @@ window.MachineDprPage = (() => {
     return `/bin/${encodeURIComponent(bin.qrToken)}/tag${qs ? `?${qs}` : ""}`;
   }
 
+  const printPath =
+    "M7 3h10v4h2a2 2 0 0 1 2 2v6h-4v6H7v-6H3V9a2 2 0 0 1 2-2h2V3zm2 2v2h6V5H9zm6 14v-4H9v4h6zM5 11v2h2v-2H5z";
+  const qrPath =
+    "M3 3h8v8H3V3zm2 2v4h4V5H5zm8-2h8v8h-8V3zm2 2v4h4V5h-4zM3 13h8v8H3v-8zm2 2v4h4v-4H5zm13-2h3v3h-3v-3zm-5 0h3v3h-3v-3zm2 2h3v3h-3v-3zm3 3h3v3h-3v-3zm-5 0h3v3h-3v-3z";
+
   function isPhone() {
     return window.matchMedia("(max-width: 768px)").matches;
   }
 
+  function tagIcon(label, path, onClick, glyph) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "mdpr-tag-icon" + (isPhone() ? " m-act" : "");
+    btn.setAttribute("aria-label", label);
+    if (isPhone() && glyph) {
+      const word = label.replace(/\s+tag$/i, "");
+      btn.innerHTML =
+        `<svg class="m-ico" aria-hidden="true"><use href="#i-${glyph}"></use></svg><span>${word}</span>`;
+    } else {
+      btn.innerHTML = `<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="${path}"/></svg>`;
+    }
+    btn.addEventListener("click", onClick);
+    return btn;
+  }
+
   function printBinTag(bin) {
-    if (window.OpsHubAndroid && typeof window.OpsHubAndroid.printUrl === "function") {
-      window.OpsHubAndroid.printUrl(new URL(binTagUrl(bin), window.location.href).href);
-      return;
-    }
-    let frame = document.getElementById("mdpr-print-frame");
-    if (!frame) {
-      frame = document.createElement("iframe");
-      frame.id = "mdpr-print-frame";
-      frame.setAttribute("aria-hidden", "true");
-      frame.style.cssText = "position:fixed;left:-10000px;top:0;width:480px;height:1200px;border:0;";
-      document.body.appendChild(frame);
-    }
-    frame.onload = () => {
-      const win = frame.contentWindow;
-      const doc = frame.contentDocument;
-      if (!win || !doc) return;
-      const pending = [...doc.images].filter((img) => !img.complete);
-      const go = () => {
-        win.focus();
-        win.print();
-      };
-      if (!pending.length) {
-        go();
-        return;
-      }
-      let left = pending.length;
-      pending.forEach((img) => {
-        const done = () => {
-          left -= 1;
-          if (left === 0) go();
-        };
-        img.addEventListener("load", done, { once: true });
-        img.addEventListener("error", done, { once: true });
-      });
-    };
-    const url = binTagUrl(bin);
-    frame.src = `${url}${url.includes("?") ? "&" : "?"}t=${Date.now()}`;
+    window.SFUI.printUrl(binTagUrl(bin));
   }
 
   function lossNum(v) {
@@ -1026,6 +1044,18 @@ window.MachineDprPage = (() => {
       copy.appendChild(label);
       appendBinLosses(copy, bin);
       line.appendChild(copy);
+      if (bin.qrToken) {
+        const actions = document.createElement("div");
+        actions.className = "mdpr-tag-actions";
+        // Same-window navigation keeps PWA history (no splash / no quit-on-back).
+        actions.append(
+          tagIcon("Bin tag", qrPath, () => {
+            window.location.assign(binTagUrl(bin));
+          }, "qr")
+        );
+        actions.append(tagIcon("Print tag", printPath, () => printBinTag(bin), "printer"));
+        line.appendChild(actions);
+      }
       wrap.appendChild(line);
     });
     if (canAdd || mine.length) card.appendChild(wrap);
@@ -1195,6 +1225,7 @@ window.MachineDprPage = (() => {
 
   function closePartModal() {
     closeSheetShiftMenu();
+    closePartSuggest();
     closeMdprSheet(document.getElementById("mdpr-sheet"));
     setSheetFloorMode(false);
     sheetRow = null;
@@ -1446,9 +1477,9 @@ window.MachineDprPage = (() => {
       otWrap.setAttribute("aria-hidden", lineIsOt ? "false" : "true");
     }
     if (lineIsOt && OtTime) {
-      // Always blank — re-enter OT From/To on every Add to bin (do not reuse DPR times).
-      OtTime.mountOtTimeHost(otFromHost, "", "OT from");
-      OtTime.mountOtTimeHost(otToHost, "", "OT to");
+      // Prefill from the DPR line; operator can still change the window per bin.
+      OtTime.mountOtTimeHost(otFromHost, row.otFrom || "", "OT from");
+      OtTime.mountOtTimeHost(otToHost, row.otTo || "", "OT to");
     } else {
       if (otFromHost) otFromHost.innerHTML = "";
       if (otToHost) otToHost.innerHTML = "";
@@ -1594,7 +1625,7 @@ window.MachineDprPage = (() => {
       binAddQrToken = "";
       closeBinSheet();
       await load();
-      setStatus("Added to bin. Print the tag from ⋮ and drop it in.");
+      setStatus("Added to bin. Print the tag and drop it in.");
       phoneToast("Added to bin");
     } catch (e) {
       setBinSheetHint(e.message || "Could not add to the bin", true);
@@ -1731,38 +1762,19 @@ window.MachineDprPage = (() => {
 
       top.appendChild(titleBlock);
       top.appendChild(badgeRow);
-      const taggedBins = binCards.filter((c) => c.qrToken && binMatchesRow(c, row));
-      if (editing || guestEdit || taggedBins.length) {
-        const kebab = document.createElement("button");
-        kebab.type = "button";
-        kebab.className = "sf-kebab mdpr-kebab";
-        kebab.setAttribute("aria-label", `More actions for ${titleText}`);
-        kebab.innerHTML = '<span class="material-symbols-outlined" aria-hidden="true">more_vert</span>';
-        kebab.addEventListener("click", () => {
-          const binLabel = (bin) =>
-            bin.status === "posted" ? bin.lotNo || "Posted bin" : "Waiting at the scale";
-          const items = [];
-          if (editing || guestEdit) {
-            items.push({
-              label: guestEdit && !editing ? "Edit floor fields" : "Edit part",
-              icon: "edit",
-              onClick: () =>
-                openPartModal(row, res, { floorOnly: guestEdit && !editing }).catch((err) =>
-                  setStatus(err.message || "Could not open edit", true)
-                ),
-            });
-          }
-          binCards
-            .filter((c) => c.qrToken && binMatchesRow(c, row))
-            .forEach((bin) => {
-              // Same-window navigation keeps PWA history (no splash / no quit-on-back).
-              items.push({ label: "Bin tag", sub: binLabel(bin), icon: "qr_code_2", href: binTagUrl(bin) });
-              items.push({ label: "Print tag", sub: binLabel(bin), icon: "print", onClick: () => printBinTag(bin) });
-            });
-          window.SFUI?.actions(titleText, items, { sub: partNoText });
+      if (editing || guestEdit) {
+        const edit = document.createElement("button");
+        edit.type = "button";
+        edit.className = "mdpr-edit";
+        edit.innerHTML =
+          '<svg class="m-ico mdpr-save-ico" aria-hidden="true"><use href="#i-pencil"></use></svg><span>Edit</span>';
+        edit.addEventListener("click", () => {
+          openPartModal(row, res, { floorOnly: guestEdit && !editing }).catch((err) =>
+            setStatus(err.message || "Could not open edit", true)
+          );
         });
-        if (isPhone()) badgeRow.appendChild(kebab);
-        else top.appendChild(kebab);
+        if (isPhone()) badgeRow.appendChild(edit);
+        else top.appendChild(edit);
       }
 
       function syncBadge() {
@@ -1830,7 +1842,6 @@ window.MachineDprPage = (() => {
 
       const auxMetrics = document.createElement("div");
       auxMetrics.className = "mdpr-detail-grid";
-      const statusLabel = formatMachineStatus(row.machineStatus) || formatAny(row.machineStatus);
       auxMetrics.innerHTML = `
         <div class="mdpr-detail-card">
           <span class="mdpr-detail-label">RM Code</span>
@@ -1844,15 +1855,25 @@ window.MachineDprPage = (() => {
           <span class="mdpr-detail-label">Tool No</span>
           <span class="mdpr-detail-value mdpr-detail-value--text">${escapeHtml(formatAny(row.toolNo))}</span>
         </div>
-        <div class="mdpr-detail-card">
-          <span class="mdpr-detail-label">Machine status</span>
-          <span class="mdpr-detail-value mdpr-detail-value--text">${escapeHtml(statusLabel)}</span>
-        </div>
       `;
       auxMetrics.querySelectorAll(".mdpr-detail-card").forEach((tile) => {
         const v = tile.querySelector(".mdpr-detail-value")?.textContent.trim();
         if (!v || v === "—" || v === "-") tile.classList.add("is-empty");
       });
+
+      const statusRemarks = document.createElement("div");
+      statusRemarks.className = "mdpr-status-remarks";
+      const statusLabel = formatMachineStatus(row.machineStatus) || formatAny(row.machineStatus);
+      const statusCard = document.createElement("div");
+      statusCard.className = "mdpr-detail-card mdpr-detail-card--status";
+      statusCard.innerHTML = `
+          <span class="mdpr-detail-label">Machine status</span>
+          <span class="mdpr-detail-value mdpr-detail-value--text">${escapeHtml(statusLabel)}</span>
+        `;
+      if (!statusLabel || statusLabel === "—" || statusLabel === "-") {
+        statusCard.classList.add("is-empty");
+      }
+      statusRemarks.appendChild(statusCard);
 
       const remWrap = document.createElement("div");
       remWrap.className = "mdpr-remarks-box";
@@ -1865,6 +1886,7 @@ window.MachineDprPage = (() => {
       remField.textContent = row.remarks ? String(row.remarks) : "—";
       remWrap.appendChild(remField);
       if (!row.remarks) remWrap.classList.add("is-empty");
+      statusRemarks.appendChild(remWrap);
 
       const opField = document.createElement("label");
       opField.className = "mdpr-field";
@@ -1884,7 +1906,7 @@ window.MachineDprPage = (() => {
       card.appendChild(opField);
       card.appendChild(primaryMetrics);
       card.appendChild(auxMetrics);
-      card.appendChild(remWrap);
+      card.appendChild(statusRemarks);
       appendPartBins(card, row, res);
 
       syncBadge();
@@ -2007,291 +2029,97 @@ window.MachineDprPage = (() => {
     pollTimer = window.setInterval(loop, POLL_MS);
   }
 
+  /** A machine QR opens that machine; any other shop-floor code opens its tracking page. */
   function openScannedQr(raw) {
-    const parsed = window.ShopFloorScan?.parse(raw);
-    if (!parsed) {
-      setStatus("That QR is not a machine QR. Try again.", true);
-      return;
-    }
-    if (parsed.kind === "machine") {
-      window.SFUI?.hideHandoff();
-      if (String(parsed.token) === String(token)) {
-        setStatus("Already on this machine.");
-        return;
-      }
-      window.location.assign(`/machine/${encodeURIComponent(parsed.token)}`);
-      return;
-    }
-    if (window.SFUI) window.SFUI.handoff(parsed, { where: "Machine DPR" });
-    else setStatus("That QR is not a machine QR.", true);
+    setStatus("");
+    window.ShopFloorScan.follow(raw, "mdpr", {
+      local: (parsed) => {
+        if (String(parsed.token) === String(token)) {
+          setStatus("Already on this machine.");
+          return;
+        }
+        // Remember the path only after that machine page actually opens.
+        window.SFUI.go(`/machine/${encodeURIComponent(parsed.token)}`);
+      },
+      unknown: (text) => {
+        const q = String(text || "").trim();
+        window.SFUI.go(q ? `/track?q=${encodeURIComponent(q)}` : "/track");
+      },
+    });
+  }
+
+  /** Narrow the part cards to the typed text. Returns how many are still shown. */
+  function applyPartSearch() {
+    const queryEl = document.getElementById("mdpr-query");
+    const query = String(queryEl?.value || "").trim().toLowerCase();
+    let shown = 0;
+    document.querySelectorAll("#machine-dpr-cards .mdpr-card").forEach((card) => {
+      const hit = !query || (card.textContent || "").toLowerCase().includes(query);
+      card.style.display = hit ? "" : "none";
+      if (hit) shown += 1;
+    });
+    return shown;
   }
 
   function wireMdprScan() {
     const form = document.getElementById("mdpr-scan");
     const queryEl = document.getElementById("mdpr-query");
     const camBtn = document.getElementById("mdpr-cam");
-    const camClose = document.getElementById("mdpr-cam-close");
-    const photoEl = document.getElementById("mdpr-photo");
-    const camPanel = document.getElementById("mdpr-cam-panel");
-    const readerEl = document.getElementById("mdpr-reader");
-    if (!form || !queryEl || !camPanel || !readerEl) return;
+    const cards = document.getElementById("machine-dpr-cards");
+    if (!form || !queryEl) return;
 
-    let scanner = null;
-    let scanSession = 0;
-    let liveStream = null;
-    let barcodeReader = null;
-
-    function qrScanner() {
-      if (!scanner) {
-        scanner = new window.Html5Qrcode("mdpr-reader", {
-          formatsToSupport: [window.Html5QrcodeSupportedFormats.QR_CODE],
-          useBarCodeDetectorIfSupported: true,
-          verbose: false,
-        });
-      }
-      return scanner;
-    }
-
-    function stopLiveStream() {
-      if (!liveStream) return;
-      liveStream.getTracks().forEach((track) => track.stop());
-      liveStream = null;
-      const video = readerEl.querySelector("video");
-      if (video) {
-        video.srcObject = null;
-        video.remove();
-      }
-    }
-
-    async function stopScan() {
-      scanSession += 1;
-      camPanel.hidden = true;
-      stopLiveStream();
-      if (!scanner) return;
-      try {
-        if (scanner.isScanning) await scanner.stop();
-      } catch (err) {
-        console.warn(err);
-      }
-      try {
-        scanner.clear();
-      } catch (err) {
-        console.warn(err);
-      }
-    }
-
-    function cameraDenied(err) {
-      const text = String((err && (err.name || err.message)) || err || "");
-      return /NotAllowed|Permission/i.test(text);
-    }
-
-    function liveCameraAllowed() {
-      return !!(window.isSecureContext && navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
-    }
-
-    function nativeReader() {
-      if (!("BarcodeDetector" in window)) return null;
-      if (barcodeReader) return barcodeReader;
-      try {
-        barcodeReader = new window.BarcodeDetector({ formats: ["qr_code"] });
-      } catch (_) {
-        return null;
-      }
-      return barcodeReader;
-    }
-
-    async function openCamera(attempts) {
-      let lastError = null;
-      for (const video of attempts) {
-        try {
-          return await navigator.mediaDevices.getUserMedia({ video, audio: false });
-        } catch (err) {
-          lastError = err;
-        }
-      }
-      throw lastError || new Error("No camera");
-    }
-
-    async function startNativeScan(session) {
-      const reader = nativeReader();
-      if (!reader) return false;
-      const video = document.createElement("video");
-      video.muted = true;
-      video.playsInline = true;
-      video.setAttribute("playsinline", "");
-      readerEl.replaceChildren(video);
-      const stream = await openCamera([
-        { facingMode: { ideal: "environment" }, width: { ideal: 1280, max: 1280 }, height: { ideal: 720, max: 720 } },
-        { facingMode: "environment" },
-        { facingMode: "user" },
-      ]);
-      if (session !== scanSession) {
-        stream.getTracks().forEach((track) => track.stop());
-        return true;
-      }
-      liveStream = stream;
-      video.srcObject = stream;
-      await video.play();
+    // Typing narrows the parts on screen; Enter looks the text up as a code.
+    queryEl.addEventListener("input", () => {
       setStatus("");
-      const loop = async () => {
-        if (session !== scanSession) return;
-        try {
-          if (video.readyState >= 2 && video.videoWidth) {
-            const codes = await reader.detect(video);
-            const raw = codes[0] && codes[0].rawValue;
-            if (raw && session === scanSession) {
-              void stopScan();
-              openScannedQr(raw);
-              return;
-            }
-          }
-        } catch (err) {
-          if (session !== scanSession) return;
-          console.warn(err);
-          stopLiveStream();
-          startLibraryScan(session);
-          return;
-        }
-        if (session === scanSession) setTimeout(loop, 100);
-      };
-      loop();
-      return true;
+      applyPartSearch();
+    });
+    // Cards are redrawn on every load and poll: keep the search applied.
+    if (cards && "MutationObserver" in window) {
+      new MutationObserver(() => {
+        if (queryEl.value.trim()) applyPartSearch();
+      }).observe(cards, { childList: true });
     }
-
-    async function startLibraryScan(session) {
-      if (session !== scanSession) return;
-      if (!window.Html5Qrcode) {
-        camPanel.hidden = true;
-        setStatus("The QR reader did not load. Refresh the page and try Scan again.", true);
-        return;
-      }
-      const scanConfig = (facingMode, capSize) => ({
-        fps: 12,
-        disableFlip: true,
-        qrbox: (width, height) => {
-          const edge = Math.max(160, Math.floor(Math.min(width, height) * 0.7));
-          return { width: edge, height: edge };
-        },
-        videoConstraints: capSize
-          ? { facingMode, width: { ideal: 1280, max: 1280 }, height: { ideal: 720, max: 720 } }
-          : { facingMode },
-      });
-      const onHit = (text) => {
-        if (!text || session !== scanSession) return;
-        void stopScan();
-        openScannedQr(text);
-      };
-      const cameras = [scanConfig("environment", true), scanConfig("environment", false), scanConfig("user", false)];
-      let lastError = null;
-      for (const config of cameras) {
-        if (session !== scanSession) return;
-        try {
-          await qrScanner().start(config.videoConstraints, config, onHit, () => {});
-          if (session !== scanSession) {
-            await stopScan();
-            return;
-          }
-          setStatus("");
-          return;
-        } catch (err) {
-          lastError = err;
-          try {
-            if (scanner && scanner.isScanning) await scanner.stop();
-          } catch (stopErr) {
-            console.warn(stopErr);
-          }
-        }
-      }
-      if (session !== scanSession) return;
-      camPanel.hidden = true;
-      setStatus(
-        cameraDenied(lastError)
-          ? "Camera access was blocked. Allow it in the browser prompt, or paste the tag code."
-          : "No camera was found. Paste the tag code.",
-        true
-      );
-    }
-
-    async function startScan() {
-      if (window.ShopFloorScan?.hasNativeScanner?.()) {
-        try {
-          const text = await window.ShopFloorScan.scanNative();
-          if (text) openScannedQr(text);
-        } catch (err) {
-          setStatus(err.message || "Could not scan.", true);
-        }
-        return;
-      }
-      if (!liveCameraAllowed()) {
-        photoEl?.click();
-        return;
-      }
-      await stopScan();
-      const session = scanSession;
-      setStatus("Allow camera access to scan the tag.");
-      camPanel.hidden = false;
-      if (nativeReader()) {
-        try {
-          if (await startNativeScan(session)) return;
-        } catch (err) {
-          if (session !== scanSession) return;
-          stopLiveStream();
-          if (cameraDenied(err)) {
-            camPanel.hidden = true;
-            setStatus("Camera access was blocked. Allow it in the browser prompt, or paste the tag code.", true);
-            return;
-          }
-        }
-      }
-      await startLibraryScan(session);
-    }
-
-    async function scanPhoto(file) {
-      if (!file) return;
-      setStatus("Reading the photo…");
-      await stopScan();
-      if (!window.ShopFloorScan || !window.ShopFloorScan.readPhoto) {
-        setStatus("The QR reader did not load. Refresh the page and try again.", true);
-        return;
-      }
-      try {
-        const text = await window.ShopFloorScan.readPhoto(file);
-        if (!text) {
-          setStatus("No QR in that photo. Move closer so the code is in the picture, then try again.", true);
-          return;
-        }
-        setStatus("");
-        openScannedQr(text);
-      } catch (err) {
-        setStatus(err.message || "Could not read that photo.", true);
-      }
-    }
-
     form.addEventListener("submit", (ev) => {
       ev.preventDefault();
       const raw = queryEl.value.trim();
       if (!raw) {
         phoneShake(queryEl);
-        setStatus("Scan or paste a tag code", true);
         return;
       }
-      if (!window.ShopFloorScan?.looksLike(raw)) {
-        phoneShake(queryEl);
-        setStatus("Scan or paste a machine QR", true);
+      if (applyPartSearch() > 0) {
+        setStatus("");
         return;
       }
+      queryEl.value = "";
+      applyPartSearch();
       openScannedQr(raw);
     });
-    camBtn?.addEventListener("click", startScan);
-    camClose?.addEventListener("click", stopScan);
-    photoEl?.addEventListener("change", async (ev) => {
-      const file = ev.target.files && ev.target.files[0];
+    camBtn?.addEventListener("click", async () => {
       try {
-        await scanPhoto(file);
-      } finally {
-        ev.target.value = "";
+        const text = await window.ShopFloorScan.capture({ hint: "Hold a machine QR inside the frame" });
+        if (text) openScannedQr(text);
+      } catch (err) {
+        setStatus(err.message || "Could not scan.", true);
       }
     });
+  }
+
+  // —— Date and shift survive leaving the page and coming back ——————————————
+  const VIEW_KEY = `mdpr:${token}`;
+
+  function savedView() {
+    const saved = window.SFNav?.view.load(VIEW_KEY);
+    if (!saved || !saved.date) return null;
+    let navType = "";
+    try {
+      navType = performance.getEntriesByType("navigation")[0]?.type || "";
+    } catch (_) {
+      navType = "";
+    }
+    // Back, Forward and reload restore the view; a fresh visit does too while it is recent.
+    // An older visit starts on the live shift again, so the screen matches the clock.
+    const recent = Date.now() - (Number(saved.at) || 0) < 30 * 60 * 1000;
+    return navType === "back_forward" || navType === "reload" || recent ? saved : null;
   }
 
   document.addEventListener("DOMContentLoaded", () => {
@@ -2299,9 +2127,37 @@ window.MachineDprPage = (() => {
     rememberMachinePath(token);
     wireMdprScan();
     const dateInp = document.getElementById("mdpr-date");
+    const saved = savedView();
+    if (saved) {
+      // Skip the jump to the live shift: the user already chose what to look at.
+      shiftBootstrapped = true;
+      setActiveShift(saved.shift || "");
+    }
+    const queryEl = document.getElementById("mdpr-query");
+    if (saved?.query && queryEl) queryEl.value = saved.query;
+    window.SFNav?.view.autosave(VIEW_KEY, () => ({
+      date: getSelectedDate(),
+      shift: activeShift,
+      query: queryEl?.value || "",
+      scrollY: Math.round(window.scrollY || 0),
+      at: Date.now(),
+    }));
+    if (saved?.scrollY) {
+      // Put the page back where it was once the first set of cards is on screen.
+      const cardsEl = document.getElementById("machine-dpr-cards");
+      if (cardsEl && "MutationObserver" in window) {
+        const once = new MutationObserver(() => {
+          if (!cardsEl.querySelector(".mdpr-card")) return;
+          once.disconnect();
+          requestAnimationFrame(() => window.scrollTo(0, saved.scrollY));
+        });
+        once.observe(cardsEl, { childList: true });
+        window.setTimeout(() => once.disconnect(), 8000);
+      }
+    }
     if (dateInp) {
       dateInp.removeAttribute("max");
-      dateInp.value = todayIso();
+      dateInp.value = saved?.date || todayIso();
       dateInp.addEventListener("change", () => {
         load();
       });
@@ -2339,6 +2195,7 @@ window.MachineDprPage = (() => {
     document.getElementById("mdpr-sheet-part")?.addEventListener("change", () => {
       loadSheetTools().catch((err) => setSheetHint(err.message || "Could not load tools.", true));
     });
+    bindPartSuggest();
     document.getElementById("mdpr-bin-sheet-close")?.addEventListener("click", closeBinSheet);
     document.getElementById("mdpr-bin-sheet")?.addEventListener("click", (ev) => {
       if (ev.target.id === "mdpr-bin-sheet") closeBinSheet();

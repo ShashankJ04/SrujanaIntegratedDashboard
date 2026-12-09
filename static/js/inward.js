@@ -32,6 +32,8 @@ window.InwardPage = (() => {
   let activeCompleteQa = "";
   let lastPostedReport = null;
   let lastPostedReceipts = [];
+  /** compId → supplier report File (one file shared across lots of the same part). */
+  let partReportFiles = new Map();
   const statusFilterEl = document.getElementById("in-status-filter");
   const partSheetEl = document.getElementById("in-part-sheet");
   const qaSheetEl = document.getElementById("in-qa-sheet");
@@ -47,76 +49,52 @@ window.InwardPage = (() => {
     if (backBtn) backBtn.hidden = !(open && isPhone());
   }
 
-  function replaceInwardQuery(mutate) {
-    try {
-      const params = new URLSearchParams(window.location.search || "");
-      mutate(params);
-      const qs = params.toString();
-      const next = window.location.pathname + (qs ? `?${qs}` : "") + (window.location.hash || "");
-      window.history.replaceState({}, "", next);
-    } catch (err) {
-      /* ignore */
-    }
-  }
-
-  function clearDcQuery() {
-    replaceInwardQuery((params) => {
-      params.delete("dc");
-    });
-  }
-
-  function clearPostedQuery() {
-    replaceInwardQuery((params) => {
-      params.delete("posted");
-    });
+  // The open DC is one history entry (?dc= to receive, ?posted= for receipts), so the
+  // phone's Back button returns to the list and Forward reopens it.
+  function setDcQuery(reportNo) {
+    const rn = String(reportNo || "").trim();
+    if (rn) window.SFNav?.item.set({ dc: rn });
   }
 
   function setPostedQuery(reportNo) {
     const rn = String(reportNo || "").trim();
-    replaceInwardQuery((params) => {
-      params.delete("dc");
-      if (rn) params.set("posted", rn);
-      else params.delete("posted");
-    });
+    if (rn) window.SFNav?.item.set({ posted: rn });
   }
 
-  /** Read ?dc= once, then strip it so Back + refresh stay on the list. */
-  function consumeDcQuery() {
-    try {
-      const params = new URLSearchParams(window.location.search || "");
-      const dc = String(params.get("dc") || "").trim();
-      if (!dc) return null;
-      params.delete("dc");
-      const qs = params.toString();
-      const next = window.location.pathname + (qs ? `?${qs}` : "") + (window.location.hash || "");
-      window.history.replaceState({}, "", next);
-      return dc;
-    } catch (err) {
-      return null;
-    }
+  /** Where the list was scrolled before a DC covered it. */
+  let listScroll = null;
+
+  function listScrollEls() {
+    return [pendingEl, postedEl, document.getElementById("in-rail")];
   }
 
-  /** Keep ?posted= in the URL so returning from /dc/... reopens this card. */
-  function readPostedQuery() {
-    try {
-      return String(new URLSearchParams(window.location.search || "").get("posted") || "").trim() || null;
-    } catch (err) {
-      return null;
-    }
+  function keepListScroll() {
+    if (!openReportNo && window.SFNav) listScroll = window.SFNav.view.readScroll(listScrollEls());
+  }
+
+  function restoreListScroll() {
+    if (listScroll && window.SFNav) window.SFNav.view.applyScroll(listScroll, listScrollEls());
+    listScroll = null;
   }
 
   function backToList() {
     closePartSheet(true);
     openReportNo = "";
     openDcPayload = null;
-    clearDcQuery();
-    clearPostedQuery();
+    window.SFNav?.item.clear();
     detailEl.classList.remove("in-detail--posted");
     setDetailOpen(false);
-    detailEl.innerHTML = `<p class="in-detail-placeholder">Scan a DC report QR or pick a pending DC.</p>`;
+    detailEl.innerHTML = `<div class="in-detail-placeholder sf-desk-empty"><span class="material-symbols-outlined" aria-hidden="true">move_to_inbox</span><strong>No DC selected</strong><span>Scan a DC report QR or pick a pending DC.</span></div>`;
     renderPending();
     renderPosted();
     setStatus("");
+    restoreListScroll();
+  }
+
+  /** Header Back: same step as the phone's Back button. */
+  function closeDetail() {
+    if (window.SFNav) window.SFNav.item.close();
+    else backToList();
   }
 
   const QA_UI = {
@@ -182,8 +160,74 @@ window.InwardPage = (() => {
     return `Open ${Number(nos) || 0} / ${Number(kg) || 0} kg`;
   }
 
+  function fmtSheetBalance(nos, kg) {
+    return `${Number(nos) || 0} nos · ${Number(kg) || 0} kg`;
+  }
+
+  function defaultQaRemarks(status, remarks) {
+    const text = String(remarks || "").trim();
+    if (text) return text;
+    return status === "A" ? "accepted" : text;
+  }
+
+  function syncSheetRequirementHints() {
+    const accept = activeSheetQa === "A";
+    const reportReq = document.getElementById("in-sheet-report-req");
+    if (reportReq) {
+      reportReq.textContent = "Optional";
+      reportReq.classList.add("is-optional");
+    }
+    const qaReq = document.getElementById("in-sheet-qa-remarks-req");
+    const qaInput = document.getElementById("in-sheet-qa-remarks");
+    if (qaReq) {
+      qaReq.textContent = accept ? "Optional" : "Required";
+      qaReq.classList.toggle("is-optional", accept);
+    }
+    if (qaInput) {
+      qaInput.placeholder = accept
+        ? "Optional — defaults to accepted"
+        : "Required — e.g. Visual & dimension OK";
+    }
+  }
+
   function fmtRecvChip(nos, kg) {
     return `Recv ${Number(nos) || 0} / ${Number(kg) || 0} kg`;
+  }
+
+  function clearPartLineSavedData(card) {
+    if (!card) return;
+    card.dataset.recvNos = "0";
+    card.dataset.recvKg = "0";
+    card.dataset.scrapNos = "0";
+    card.dataset.scrapKg = "0";
+    card.dataset.binsCount = "";
+    card.dataset.remarks = "";
+    card.dataset.qa = "";
+    card.dataset.qaRemarks = "";
+    card.dataset.nextStage = "0";
+    card.dataset.filled = "0";
+  }
+
+  function hasCheckedLineForComp(form, compId, exceptCard) {
+    if (!form || !compId) return false;
+    return [...form.querySelectorAll(".in-part[data-cd]")].some((row) => {
+      if (row === exceptCard) return false;
+      if (!row.querySelector(".in-part__check")?.checked) return false;
+      return partReportCompId(row) === compId;
+    });
+  }
+
+  function clearPartLineOnUntick(card) {
+    const form = document.getElementById("in-batch-form");
+    const compId = partReportCompId(card);
+    clearPartLineSavedData(card);
+    if (form && compId && !hasCheckedLineForComp(form, compId, card)) {
+      partReportFiles.delete(compId);
+      refreshSheetReportLabel(compId);
+      form.querySelectorAll(`.in-part[data-comp-id="${compId}"]`).forEach((row) => {
+        syncPartRowVisual(row);
+      });
+    }
   }
 
   function cardEntry(card) {
@@ -192,6 +236,7 @@ window.InwardPage = (() => {
       recvKg: Number(card.dataset.recvKg || 0) || 0,
       scrapNos: Number(card.dataset.scrapNos || 0) || 0,
       scrapKg: Number(card.dataset.scrapKg || 0) || 0,
+      binsCount: Number(card.dataset.binsCount || 0) || 0,
       remarks: card.dataset.remarks || "",
       qa: card.dataset.qa || "",
       qaRemarks: card.dataset.qaRemarks || "",
@@ -202,6 +247,95 @@ window.InwardPage = (() => {
     };
   }
 
+  function clearPartIssueHighlights(form) {
+    const root = form || document.getElementById("in-batch-form");
+    root?.querySelectorAll(".in-part.is-issue").forEach((row) => {
+      row.classList.remove("is-issue");
+      window.clearTimeout(row._issueTimer);
+      row._issueTimer = 0;
+    });
+  }
+
+  function revealPartRow(card) {
+    if (!card || !card.hidden) return;
+    showSelectedOnly = false;
+    document.getElementById("in-filter-selected")?.classList.remove("is-on");
+    const filter = document.getElementById("in-part-filter");
+    if (filter) filter.value = "";
+    applyPartFilters();
+  }
+
+  function focusPartIssue(cards) {
+    const list = (Array.isArray(cards) ? cards : [cards]).filter(Boolean);
+    if (!list.length) return;
+    const form = document.getElementById("in-batch-form");
+    clearPartIssueHighlights(form);
+    revealPartRow(list[0]);
+    list.forEach((row) => {
+      row.classList.add("is-issue");
+      window.clearTimeout(row._issueTimer);
+      row._issueTimer = window.setTimeout(() => row.classList.remove("is-issue"), 12000);
+    });
+    list[0].scrollIntoView({ block: "nearest", behavior: "smooth" });
+    const toggle = list[0].querySelector(".in-part__toggle");
+    if (toggle && typeof toggle.focus === "function") {
+      try {
+        toggle.focus({ preventScroll: true });
+      } catch (err) {
+        toggle.focus();
+      }
+    }
+  }
+
+  function setBatchIssue(message, cards) {
+    const list = (Array.isArray(cards) ? cards : [cards]).filter(Boolean);
+    const card = list[0];
+    focusPartIssue(list);
+    setStatus(message, true);
+    if (card?.querySelector(".in-part__check")?.checked) openPartSheet(card);
+  }
+
+  function firstSelectedPartIssue(form) {
+    const checked = [...form.querySelectorAll(".in-part[data-cd]")].filter(
+      (row) => row.querySelector(".in-part__check")?.checked,
+    );
+    if (!checked.length) return null;
+
+    for (const row of checked) {
+      const entry = cardEntry(row);
+      if (!entry.filled || (entry.recvNos === 0 && entry.scrapNos === 0)) {
+        return { message: "Please enter a Qty", card: row };
+      }
+      if (!(entry.binsCount >= 1)) {
+        return { message: "Enter the number of bins", card: row };
+      }
+      const qaStatus = entry.qa === "A" || entry.qa === "R" ? entry.qa : "P";
+      if (qaStatus === "A" && !entry.nextStage) {
+        return { message: "Pick Next Stage when QA is Accept", card: row };
+      }
+      if (qaStatus === "R" && !(entry.qaRemarks || "").trim()) {
+        return { message: "QA remarks are required for Disposition", card: row };
+      }
+    }
+    return null;
+  }
+
+  function countSelectedParts(form) {
+    const root = form || document.getElementById("in-batch-form");
+    if (!root) return 0;
+    return [...root.querySelectorAll(".in-part[data-cd]")].filter(
+      (row) => row.querySelector(".in-part__check")?.checked,
+    ).length;
+  }
+
+  function syncPostButton(form) {
+    const btn = document.getElementById("in-submit");
+    if (!btn) return;
+    const enabled = !busy && countSelectedParts(form) > 0;
+    btn.disabled = !enabled;
+    btn.setAttribute("aria-disabled", enabled ? "false" : "true");
+  }
+
   function syncPartRowVisual(card) {
     const on = !!card.querySelector(".in-part__check")?.checked;
     const entry = cardEntry(card);
@@ -209,6 +343,7 @@ window.InwardPage = (() => {
     card.classList.toggle("is-filled", !!entry.filled);
     card.classList.toggle("is-idle", !on);
     if (on) card.classList.remove("is-nudge");
+    if (entry.filled) card.classList.remove("is-issue");
 
     const qtyBadge = card.querySelector(".in-part__qty-badge");
     if (qtyBadge) {
@@ -235,6 +370,12 @@ window.InwardPage = (() => {
       }
     }
 
+    const reportBadge = card.querySelector(".in-part__report-badge");
+    if (reportBadge) {
+      const hasReport = partReportFiles.has(partReportCompId(card));
+      reportBadge.hidden = !(on && hasReport);
+    }
+
     const cue = card.querySelector(".in-part__edit-cue");
     if (cue) {
       cue.hidden = !on;
@@ -244,6 +385,138 @@ window.InwardPage = (() => {
     if (toggle) {
       toggle.setAttribute("aria-disabled", on ? "false" : "true");
       toggle.title = on ? `Edit ${card.dataset.partNo || "part"}` : "Tick the checkbox to include this part";
+    }
+  }
+
+  function partReportCompId(card) {
+    return Number(card.getAttribute("data-comp-id")) || 0;
+  }
+
+  function refreshSheetReportLabel(compId) {
+    const sheetComp = Number(document.getElementById("in-sheet-supplier-report")?.dataset.compId || 0);
+    if (sheetComp !== compId) return;
+    const nameEl = document.getElementById("in-sheet-supplier-report-name");
+    if (!nameEl) return;
+    const file = partReportFiles.get(compId);
+    nameEl.textContent = file ? file.name : "No file chosen";
+    nameEl.classList.toggle("has-file", !!file);
+  }
+
+  function syncPartReportAcrossComp(compId, file, sourceInput) {
+    if (!compId) return;
+    if (file) partReportFiles.set(compId, file);
+    else partReportFiles.delete(compId);
+    const form = document.getElementById("in-batch-form");
+    form?.querySelectorAll(`.in-part[data-comp-id="${compId}"]`).forEach((card) => {
+      syncPartRowVisual(card);
+    });
+    refreshSheetReportLabel(compId);
+    if (
+      sourceInput
+      && (sourceInput.id === "in-sheet-supplier-report" || sourceInput.id === "in-sheet-supplier-camera")
+    ) {
+      return;
+    }
+    ["in-sheet-supplier-report", "in-sheet-supplier-camera"].forEach((id) => {
+      const sheetInput = document.getElementById(id);
+      if (sheetInput && Number(sheetInput.dataset.compId || 0) === compId && sourceInput !== sheetInput) {
+        sheetInput.value = "";
+      }
+    });
+  }
+
+  const REPORT_MAX_BYTES = 1024 * 1024;
+
+  function isReportImage(file) {
+    if (!file) return false;
+    const type = String(file.type || "").toLowerCase();
+    if (type.startsWith("image/")) return true;
+    return /\.(jpe?g|png|webp|heic|heif)$/i.test(file.name || "");
+  }
+
+  function loadImageElement(file) {
+    return new Promise((resolve, reject) => {
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => {
+        URL.revokeObjectURL(url);
+        resolve(img);
+      };
+      img.onerror = () => {
+        URL.revokeObjectURL(url);
+        reject(new Error("Could not read that image"));
+      };
+      img.src = url;
+    });
+  }
+
+  async function compressReportImage(file) {
+    if (!isReportImage(file)) return file;
+    if (file.size <= REPORT_MAX_BYTES) return file;
+    const img = await loadImageElement(file);
+    const canvas = document.createElement("canvas");
+    let width = img.naturalWidth || img.width;
+    let height = img.naturalHeight || img.height;
+    const maxEdge = 1600;
+    if (Math.max(width, height) > maxEdge) {
+      const scale = maxEdge / Math.max(width, height);
+      width = Math.max(1, Math.round(width * scale));
+      height = Math.max(1, Math.round(height * scale));
+    }
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext("2d");
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(0, 0, width, height);
+    ctx.drawImage(img, 0, 0, width, height);
+    let quality = 0.82;
+    let blob = null;
+    for (let i = 0; i < 8; i += 1) {
+      blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", quality));
+      if (!blob) break;
+      if (blob.size <= REPORT_MAX_BYTES) break;
+      if (quality > 0.45) {
+        quality -= 0.12;
+      } else {
+        width = Math.max(640, Math.round(width * 0.75));
+        height = Math.max(640, Math.round(height * 0.75));
+        canvas.width = width;
+        canvas.height = height;
+        ctx.fillStyle = "#fff";
+        ctx.fillRect(0, 0, width, height);
+        ctx.drawImage(img, 0, 0, width, height);
+        quality = 0.72;
+      }
+    }
+    if (!blob || blob.size > REPORT_MAX_BYTES) {
+      throw new Error("Photo is still too large after compression (max 1 MB)");
+    }
+    const base = String(file.name || "photo").replace(/\.[^.]+$/, "") || "photo";
+    return new File([blob], `${base}.jpg`, { type: "image/jpeg", lastModified: Date.now() });
+  }
+
+  async function onPartReportPick(input) {
+    const compId = Number(input.getAttribute("data-comp-id")) || 0;
+    const f = input.files && input.files[0];
+    if (!f) {
+      syncPartReportAcrossComp(compId, null, input);
+      return;
+    }
+    try {
+      const ready = await compressReportImage(f);
+      if (ready.size > REPORT_MAX_BYTES) {
+        setStatus("Supplier report must be 1 MB or smaller", true);
+        input.value = "";
+        syncPartReportAcrossComp(compId, null, input);
+        return;
+      }
+      syncPartReportAcrossComp(compId, ready, input);
+      setStatus("");
+      setSheetStatus("");
+    } catch (err) {
+      setStatus(err?.message || "Could not use that file", true);
+      input.value = "";
+      syncPartReportAcrossComp(compId, null, input);
     }
   }
 
@@ -285,6 +558,7 @@ window.InwardPage = (() => {
       stageEl.disabled = !showStage;
       if (!showStage) stageEl.value = "";
     }
+    syncSheetRequirementHints();
     setSheetStatus("");
   }
 
@@ -316,6 +590,7 @@ window.InwardPage = (() => {
       activePartCard = null;
       return;
     }
+    window.SFNav?.overlay.close("in-part-sheet");
     partSheetEl.classList.add("is-closing");
     window.setTimeout(() => {
       partSheetEl.hidden = true;
@@ -344,38 +619,45 @@ window.InwardPage = (() => {
     const openEl = document.getElementById("in-sheet-open");
     const lotEl = document.getElementById("in-sheet-lot");
     const processEl = document.getElementById("in-sheet-process");
-    const fillLabel = document.getElementById("in-sheet-fill-label");
     const stageEl = document.getElementById("in-sheet-next-stage");
 
     if (partEl) partEl.textContent = partNo;
-    if (openEl) openEl.textContent = fmtOpenChip(entry.openNos, entry.openKg);
+    if (openEl) openEl.textContent = fmtSheetBalance(entry.openNos, entry.openKg);
     if (lotEl) lotEl.textContent = lotMeta;
     if (processEl) {
       processEl.textContent = processBits;
       processEl.hidden = !processBits;
     }
-    if (fillLabel) fillLabel.textContent = `Fill ${entry.openNos} / ${entry.openKg} kg`;
-    if (stageEl) stageEl.innerHTML = stageOptionsHtml(entry.nextStage || "");
+    if (stageEl) stageEl.innerHTML = stageOptionsHtml(entry.filled ? entry.nextStage || "" : "");
 
-    const recvNos = entry.filled ? entry.recvNos : entry.openNos;
-    const recvKg = entry.filled ? entry.recvKg : entry.openKg;
-    document.getElementById("in-sheet-recv-nos").value = String(recvNos);
-    document.getElementById("in-sheet-recv-kg").value = String(recvKg);
-    document.getElementById("in-sheet-scrap-nos").value = String(entry.scrapNos);
-    document.getElementById("in-sheet-scrap-kg").value = String(entry.scrapKg);
-    document.getElementById("in-sheet-remarks").value = entry.remarks;
-    document.getElementById("in-sheet-qa-remarks").value = entry.qaRemarks;
-    setSheetQa(entry.qa === "A" || entry.qa === "R" ? entry.qa : "");
-    if (activeSheetQa === "A" && stageEl && !stageEl.value && (opStages || []).length === 1) {
-      stageEl.value = String(opStages[0].id || "");
-    }
+    const filled = !!entry.filled;
+    document.getElementById("in-sheet-recv-nos").value = filled ? String(entry.recvNos) : "";
+    document.getElementById("in-sheet-recv-kg").value = filled ? String(entry.recvKg) : "";
+    document.getElementById("in-sheet-scrap-nos").value = filled ? String(entry.scrapNos) : "";
+    document.getElementById("in-sheet-scrap-kg").value = filled ? String(entry.scrapKg) : "";
+    document.getElementById("in-sheet-bins").value =
+      filled && entry.binsCount >= 1 ? String(entry.binsCount) : "";
+    document.getElementById("in-sheet-remarks").value = filled ? entry.remarks : "";
+    document.getElementById("in-sheet-qa-remarks").value = filled ? entry.qaRemarks : "";
+    setSheetQa(filled && (entry.qa === "A" || entry.qa === "R") ? entry.qa : "");
+
+    const compId = partReportCompId(card);
+    ["in-sheet-supplier-report", "in-sheet-supplier-camera"].forEach((id) => {
+      const input = document.getElementById(id);
+      if (!input) return;
+      input.value = "";
+      input.dataset.compId = String(compId);
+      input.dataset.partNo = partNo;
+    });
+    refreshSheetReportLabel(compId);
 
     partSheetEl.hidden = false;
     document.body.classList.add("m-sheet-open");
+    window.SFNav?.overlay.open("in-part-sheet", () => closePartSheet());
     window.setTimeout(() => document.getElementById("in-sheet-recv-nos")?.focus(), 40);
   }
 
-  function savePartSheet() {
+  async function savePartSheet() {
     if (!activePartCard) return;
     const card = activePartCard;
     if (!card.querySelector(".in-part__check")?.checked) {
@@ -385,12 +667,14 @@ window.InwardPage = (() => {
     }
     const recvNosEl = document.getElementById("in-sheet-recv-nos");
     const scrapNosEl = document.getElementById("in-sheet-scrap-nos");
+    const binsEl = document.getElementById("in-sheet-bins");
     const stageEl = document.getElementById("in-sheet-next-stage");
     const qaRemarksEl = document.getElementById("in-sheet-qa-remarks");
     const recvNos = Number(recvNosEl?.value || 0) || 0;
     const recvKg = Number(document.getElementById("in-sheet-recv-kg")?.value || 0) || 0;
     const scrapNos = Number(scrapNosEl?.value || 0) || 0;
     const scrapKg = Number(document.getElementById("in-sheet-scrap-kg")?.value || 0) || 0;
+    const binsCount = Number(binsEl?.value || 0) || 0;
     const remarks = document.getElementById("in-sheet-remarks")?.value || "";
     const qaRemarks = qaRemarksEl?.value || "";
     const nextStage = Number(stageEl?.value || 0) || 0;
@@ -399,25 +683,41 @@ window.InwardPage = (() => {
       setSheetStatus("Enter receive or scrap qty", recvNosEl || scrapNosEl);
       return;
     }
+    if (!(binsCount >= 1)) {
+      setSheetStatus("Enter the number of bins", binsEl);
+      return;
+    }
     if (activeSheetQa === "A" && !nextStage) {
       setSheetStatus("Pick Next Stage when QA is Accept", stageEl);
       return;
     }
-    if ((activeSheetQa === "A" || activeSheetQa === "R") && !(qaRemarks || "").trim()) {
-      setSheetStatus("QA remarks are required when QA status is set", qaRemarksEl);
+    if (activeSheetQa === "R" && !(qaRemarks || "").trim()) {
+      setSheetStatus("QA remarks are required for Disposition", qaRemarksEl);
       return;
+    }
+
+    const reportInput = document.getElementById("in-sheet-supplier-report");
+    const cameraInput = document.getElementById("in-sheet-supplier-camera");
+    if (reportInput?.files?.[0]) {
+      await onPartReportPick(reportInput);
+    } else if (cameraInput?.files?.[0]) {
+      await onPartReportPick(cameraInput);
     }
 
     card.dataset.recvNos = String(recvNos);
     card.dataset.recvKg = String(recvKg);
     card.dataset.scrapNos = String(scrapNos);
     card.dataset.scrapKg = String(scrapKg);
+    card.dataset.binsCount = String(binsCount);
     card.dataset.remarks = remarks;
     card.dataset.qa = activeSheetQa;
-    card.dataset.qaRemarks = activeSheetQa ? qaRemarks : "";
+    card.dataset.qaRemarks = activeSheetQa
+      ? defaultQaRemarks(activeSheetQa, qaRemarks)
+      : "";
     card.dataset.nextStage = activeSheetQa === "A" ? String(nextStage) : "0";
     card.dataset.filled = "1";
 
+    card.classList.remove("is-issue");
     syncPartRowVisual(card);
     recalcTotals();
     applyPartFilters();
@@ -444,9 +744,9 @@ window.InwardPage = (() => {
   }
 
   function receiptsForReport(reportNo) {
-    const rn = String(reportNo || "").trim();
+    const rn = collapseReportKey(reportNo);
     if (!rn) return [];
-    return (lastPosted || []).filter((r) => String(r.reportNo || "").trim() === rn);
+    return (lastPosted || []).filter((r) => collapseReportKey(r.reportNo) === rn);
   }
 
   function receiptsForLine(line, receipts) {
@@ -484,15 +784,49 @@ window.InwardPage = (() => {
     return params;
   }
 
+  function collapseReportKey(raw) {
+    return String(raw || "").trim().replace(/\s+/g, " ");
+  }
+
+  function plantRouteLabel(report) {
+    const from = String(report?.fromPlantName || "").trim();
+    const to = String(report?.returnPlantName || "").trim();
+    if (!from && !to) return "";
+    return `${from || "—"} → ${to || "—"}`;
+  }
+
+  function plantRouteHtml(report) {
+    const label = plantRouteLabel(report);
+    return label ? `<span class="sf-plant-route">${esc(label)}</span>` : "";
+  }
+
   function normalizeDc(raw) {
     const parsed = window.ShopFloorScan?.parse(raw);
     if (parsed?.kind === "dc") return parsed.reportNo;
-    const text = String(raw || "").trim();
+    const text = collapseReportKey(raw);
     if (/^DC\/\d+\/\d{2}-\d{2}\/\d+$/i.test(text)) {
       const p = text.split("/");
       return `DC/${p[1]}/${p[2]}/${p[3]}`;
     }
     return text;
+  }
+
+  function isPlantDcReportNo(raw) {
+    return /^DC\/\d+\/\d{2}-\d{2}\/\d+$/i.test(collapseReportKey(raw));
+  }
+
+  /** When the outward DC is missing (supplier invoice / messy report no), still show receipts. */
+  function postedReportStub(reportNo, receipts) {
+    const rows = receipts || [];
+    const first = rows[0] || {};
+    return {
+      reportNo: collapseReportKey(reportNo) || String(first.reportNo || "").trim(),
+      supplierName: first.supplierName || "",
+      date: first.date || "",
+      lines: [],
+      path: "",
+      printPath: "",
+    };
   }
 
   function groupPendingByDc(lines) {
@@ -525,11 +859,11 @@ window.InwardPage = (() => {
   function groupPostedByDc(rows) {
     const map = new Map();
     for (const r of rows || []) {
-      const key = String(r.reportNo || "").trim() || `QD-${r.qdId}`;
+      const key = collapseReportKey(r.reportNo) || `QD-${r.qdId}`;
       let g = map.get(key);
       if (!g) {
         g = {
-          reportNo: String(r.reportNo || "").trim(),
+          reportNo: key.startsWith("QD-") ? "" : key,
           supplierName: r.supplierName || "",
           date: r.date || "",
           parts: 0,
@@ -666,6 +1000,16 @@ window.InwardPage = (() => {
     return `<span class="in-pick__qa-row">${bits.join("")}</span>`;
   }
 
+  /** Text typed in the search box, used to narrow the two lists. */
+  function listQuery() {
+    return String(queryEl?.value || "").trim().toLowerCase();
+  }
+
+  function dcMatches(dc, query) {
+    if (!query) return true;
+    return [dc.reportNo, dc.supplierName, dc.date].join(" ").toLowerCase().includes(query);
+  }
+
   function postedCardHtml(dc) {
     const parts = dc.parts === 1 ? "1 part" : `${dc.parts} parts`;
     const on = dc.reportNo && dc.reportNo === openReportNo ? " is-on" : "";
@@ -686,7 +1030,6 @@ window.InwardPage = (() => {
             <span class="in-pick__id">${esc(dc.reportNo || `QR ${dc.firstQdId}`)}</span>
           </strong>
           <span class="in-pick__top-end">
-            ${postedStatusChip(dc)}
             <span class="in-pick__date">${esc(dc.date)}</span>
           </span>
         </span>
@@ -704,19 +1047,29 @@ window.InwardPage = (() => {
             ${esc(dc.qty)} nos / ${esc(dc.kg)} kg
           </span>
         </span>
-        ${postedQaTallyHtml(dc)}
+        <span class="in-pick__state">
+          ${postedStatusChip(dc)}
+          ${postedQaTallyHtml(dc)}
+        </span>
       </span>
       <span class="in-pick__trail" aria-hidden="true">
-        <span class="material-symbols-outlined in-pick__qr-affordance">qr_code_2</span>
         <span class="material-symbols-outlined">chevron_right</span>
       </span>
     </button>`;
   }
 
+  const NO_MATCH = "Nothing here matches. Press Enter to look it up as a DC.";
+
   function renderPending() {
-    const dcs = groupPendingByDc(lastPending);
-    if (!dcs.length) {
+    const all = groupPendingByDc(lastPending);
+    const query = listQuery();
+    const dcs = all.filter((dc) => dcMatches(dc, query));
+    if (!all.length) {
       pendingEl.innerHTML = `<p class="in-empty">No open dispatched DCs for this range.</p>`;
+      return;
+    }
+    if (!dcs.length) {
+      pendingEl.innerHTML = `<p class="in-empty">${NO_MATCH}</p>`;
       return;
     }
     pendingEl.innerHTML = dcs.map(pendingCardHtml).join("");
@@ -800,11 +1153,17 @@ window.InwardPage = (() => {
   }
 
   function renderPosted() {
-    const dcs = filteredPostedDcs();
+    const filtered = filteredPostedDcs();
+    const query = listQuery();
+    const dcs = filtered.filter((dc) => dcMatches(dc, query));
     const all = groupPostedByDc(lastPosted);
     updateStatusFilterUi();
     if (!all.length) {
       postedEl.innerHTML = `<p class="in-empty">No inward receipts for this range.</p>`;
+      return;
+    }
+    if (filtered.length && !dcs.length) {
+      postedEl.innerHTML = `<p class="in-empty">${NO_MATCH}</p>`;
       return;
     }
     if (!dcs.length) {
@@ -893,13 +1252,14 @@ window.InwardPage = (() => {
         sfKg: 0,
         scrapQty,
         scrapKg: entry.scrapKg,
+        binsCount: entry.binsCount,
         // On-the-spot QA: accepted qty = receive qty (no separate QA qty entry).
         qaReceivedQty: receiveQty,
         qaReceivedKg: entry.recvKg,
         qaStatus,
         nextStage: qaStatus === "A" ? entry.nextStage : 0,
         remarks: entry.remarks,
-        qaRemarks: qaStatus === "P" ? "" : entry.qaRemarks,
+        qaRemarks: qaStatus === "P" ? "" : defaultQaRemarks(qaStatus, entry.qaRemarks),
       });
     });
     return lines;
@@ -926,6 +1286,7 @@ window.InwardPage = (() => {
     const kgEl = document.getElementById("in-total-kg");
     if (nosEl) nosEl.textContent = `${totalNos} nos`;
     if (kgEl) kgEl.textContent = `${Number(totalKg.toFixed(3))} kg`;
+    syncPostButton(form);
   }
 
   function applyPartFilters() {
@@ -980,11 +1341,20 @@ window.InwardPage = (() => {
     form.querySelectorAll(".in-part[data-cd]").forEach((card) => {
       const check = card.querySelector(".in-part__check");
       check?.addEventListener("change", () => {
+        card.classList.remove("is-issue");
         syncPartRowVisual(card);
         recalcTotals();
         applyPartFilters();
-        if (check.checked) openPartSheet(card);
-        else if (activePartCard === card) closePartSheet(true);
+        if (!countSelectedParts(form)) {
+          clearPartIssueHighlights(form);
+          setStatus("");
+        }
+        if (check.checked) {
+          openPartSheet(card);
+        } else {
+          if (activePartCard === card) closePartSheet(true);
+          clearPartLineOnUntick(card);
+        }
       });
       syncPartRowVisual(card);
 
@@ -998,18 +1368,7 @@ window.InwardPage = (() => {
           openPartSheet(card);
         });
       });
-    });
 
-    const fileEl = document.getElementById("in-supplier-report");
-    const fileNameEl = document.getElementById("in-supplier-report-name");
-    fileEl?.addEventListener("change", () => {
-      const f = fileEl.files && fileEl.files[0];
-      if (fileNameEl) fileNameEl.textContent = f ? f.name : "No file chosen";
-      if (f && f.size > 1024 * 1024) {
-        setStatus("Supplier report must be 1 MB or smaller", true);
-        fileEl.value = "";
-        if (fileNameEl) fileNameEl.textContent = "No file chosen";
-      }
     });
 
     document.getElementById("in-filter-selected")?.addEventListener("click", () => {
@@ -1022,51 +1381,58 @@ window.InwardPage = (() => {
     form.addEventListener("submit", async (ev) => {
       ev.preventDefault();
       if (busy) return;
-      const lines = collectBatchLines(form);
-      if (!lines.length) {
-        setStatus("Open a part, save receive + QA, then post", true);
+      if (countSelectedParts(form) === 0) return;
+      const issue = firstSelectedPartIssue(form);
+      if (issue) {
+        setBatchIssue(issue.message, issue.card);
         return;
       }
+      const lines = collectBatchLines(form);
+      if (!lines.length) return;
+
+      const compIds = new Set();
       for (const ln of lines) {
-        if (ln.receiveQty <= 0) continue;
-        if (ln.qaStatus === "A" && !ln.nextStage) {
-          setStatus("Pick Next Stage when QA is Accept", true);
-          return;
-        }
-        if ((ln.qaStatus === "A" || ln.qaStatus === "R") && !(ln.qaRemarks || "").trim()) {
-          setStatus("QA remarks are required when QA status is set", true);
-          return;
-        }
+        const card = form.querySelector(`.in-part[data-cd="${ln.cdId}"]`);
+        const compId = partReportCompId(card);
+        if (compId) compIds.add(compId);
       }
-      const file = fileEl?.files && fileEl.files[0];
-      if (!file) {
-        setStatus("Attach the supplier report for this DC", true);
+      clearPartIssueHighlights(form);
+      const supplierDcEl = document.getElementById("in-supplier-dc");
+      const supplierDcNo = String(supplierDcEl?.value || "").trim();
+      if (!supplierDcNo) {
+        setStatus("Enter the supplier DC number", true);
+        supplierDcEl?.focus();
         return;
       }
       const body = new FormData();
       body.append("date", document.getElementById("in-recv-date")?.value || todayIso());
+      body.append("supplierDcNo", supplierDcNo);
       body.append("lines", JSON.stringify(lines));
-      body.append("supplierReport", file, file.name);
+      for (const compId of compIds) {
+        const file = partReportFiles.get(compId);
+        if (file) body.append(`supplierReport_${compId}`, file, file.name);
+      }
 
       busy = true;
-      const btn = document.getElementById("in-submit");
-      if (btn) btn.disabled = true;
+      syncPostButton(form);
       setStatus(`Booking ${lines.length} receipt(s)…`);
       try {
         const result = await ApiClient.receiveInwardBatch(body);
         setStatus(`Inwarded ${result.count || lines.length} part(s)`);
-        await refreshLists();
         const receipts = Array.isArray(result.receipts) ? result.receipts : [];
-        if (receipts.length === 1 && receipts[0].printPath) {
-          window.location.assign(`${receipts[0].printPath}?print=1`);
+        const ids = receipts.map((r) => String(r.qdId || "").trim()).filter((id) => /^\d+$/.test(id));
+        // Go straight to QA QR print — skip refreshLists + inward reload (very slow on old WebViews).
+        if (ids.length) {
+          window.location.assign(`/return/print?ids=${ids.join(",")}`);
           return;
         }
+        await refreshLists();
         busy = false;
         showBatchResult(result);
       } catch (err) {
         setStatus(err.message || "Receive failed", true);
         busy = false;
-        if (btn) btn.disabled = false;
+        recalcTotals();
       }
     });
 
@@ -1078,7 +1444,9 @@ window.InwardPage = (() => {
     const openKg = Number(ln.openKg) || 0;
     const processBits = [ln.process, ln.partName].filter(Boolean).join(" · ");
     const lotMeta = `${ln.lotNo || ""} · Sent ${ln.sentQty || 0} / Recv ${ln.receivedQty || 0}`;
-    return `<fieldset class="in-part is-idle" data-cd="${esc(ln.cdId)}" data-search="${esc(partSearchHay(ln))}"
+    const lotLine = `<span class="in-part__lot">${esc(ln.lotNo || "")}</span><span class="in-part__meta"> · Sent ${esc(ln.sentQty || 0)} / Recv ${esc(ln.receivedQty || 0)}</span>`;
+    return `<fieldset class="in-part is-idle" data-cd="${esc(ln.cdId)}" data-comp-id="${esc(ln.compId || 0)}"
+      data-search="${esc(partSearchHay(ln))}"
       data-part-no="${esc(ln.partNo)}" data-lot-meta="${esc(lotMeta)}" data-process="${esc(processBits)}"
       data-open-nos="${esc(openQty)}" data-open-kg="${esc(openKg)}"
       data-recv-nos="0" data-recv-kg="0" data-scrap-nos="0" data-scrap-kg="0"
@@ -1096,8 +1464,11 @@ window.InwardPage = (() => {
             <span class="in-part__code">${esc(ln.partNo)}</span>
             <span class="in-part__qty-badge">${esc(fmtOpenChip(openQty, openKg))}</span>
             <span class="in-part__qa-badge" hidden></span>
+            <span class="in-part__report-badge" hidden title="Supplier report attached">
+              <span class="material-symbols-outlined" aria-hidden="true">attach_file</span>
+            </span>
           </span>
-          <p class="in-part__sub">${esc(lotMeta)}</p>
+          <p class="in-part__sub">${lotLine}</p>
         </button>
         <span class="in-part__edit-cue" hidden aria-hidden="true">
           <span class="material-symbols-outlined">edit</span>
@@ -1107,6 +1478,7 @@ window.InwardPage = (() => {
   }
 
   function renderDcDetail(dc) {
+    partReportFiles = new Map();
     openDcPayload = dc;
     openReportNo = String(dc.reportNo || "");
     opStages = Array.isArray(dc.stages) ? dc.stages : [];
@@ -1160,8 +1532,12 @@ window.InwardPage = (() => {
             </a>
           </div>
         </section>
-        <p class="in-empty">This DC is fully received. Open Posted for return QRs.</p>
+        <p class="in-empty">This DC is fully received.</p>
+        <button type="button" class="sf-btn sf-btn--primary sf-btn--block" id="in-open-receipts">
+          <span class="material-symbols-outlined" aria-hidden="true">qr_code_2</span>Receipts and QA QRs
+        </button>
         ${closedHtml}`;
+      detailEl.querySelector("#in-open-receipts")?.addEventListener("click", () => void openPostedDc(dc.reportNo));
       setDetailOpen(true);
       renderPending();
       return;
@@ -1214,18 +1590,15 @@ window.InwardPage = (() => {
             </div>
           </div>
           <div>
-            <span class="in-field-label">
-              <span class="material-symbols-outlined" aria-hidden="true">upload_file</span>
-              <span>Supplier report</span>
-            </span>
-            <label class="in-file-pick" for="in-supplier-report">
-              <span class="in-file-pick__cta">
-                <span class="material-symbols-outlined" aria-hidden="true">attach_file</span>
-                <span>Choose File</span>
-              </span>
-              <span id="in-supplier-report-name" class="in-file-pick__name">No file chosen</span>
-              <input id="in-supplier-report" name="supplierReport" type="file" accept=".pdf,.jpg,.jpeg,.png,.doc,.docx,.xls,.xlsx,image/*,application/pdf" required />
+            <label class="in-field-label" for="in-supplier-dc">
+              <span class="material-symbols-outlined" aria-hidden="true">receipt_long</span>
+              <span>Supplier DC number</span>
             </label>
+            <div class="in-date-ctrl">
+              <span class="material-symbols-outlined" aria-hidden="true">tag</span>
+              <input id="in-supplier-dc" name="supplierDcNo" type="text" maxlength="45"
+                placeholder="As on supplier challan" required autocomplete="off" />
+            </div>
           </div>
         </section>
 
@@ -1261,7 +1634,7 @@ window.InwardPage = (() => {
               <span>Total wt <strong id="in-total-kg">0 kg</strong></span>
             </div>
           </div>
-          <button type="submit" class="in-submit" id="in-submit">
+          <button type="submit" class="in-submit" id="in-submit" disabled aria-disabled="true">
             <span class="material-symbols-outlined" aria-hidden="true">check_circle</span>
             <span>Post inward receipt</span>
           </button>
@@ -1286,14 +1659,16 @@ window.InwardPage = (() => {
     setStatus(`Loading ${rn}…`);
     try {
       const dc = await ApiClient.getInwardDc(rn);
+      keepListScroll();
       openReportNo = dc.reportNo || rn;
-      clearPostedQuery();
-      queryEl.value = openReportNo;
-      setListTab("pending");
+      setDcQuery(openReportNo);
+      if (listTab !== "pending") setListTab("pending");
       renderDcDetail(dc);
       setStatus("");
       await refreshLists();
     } catch (err) {
+      // A DC that would not open must not leave a dead ?dc= entry behind.
+      if (!openReportNo) backToList();
       setStatus(err.message || "DC not found", true);
     }
   }
@@ -1304,18 +1679,151 @@ window.InwardPage = (() => {
     return Number(`${m[3]}${m[2]}${m[1]}`);
   }
 
+  function postedReceiptsPhone(report, receiptRows, dayGroups, openNos, openKg, hasOpen, stage) {
+    const sf = window.SFUI;
+    const perms = window.SF_PERMS || {};
+    const plantDc = isPlantDcReportNo(report.reportNo);
+    const dcPath = plantDc ? report.path || report.dcPath || sf.paths.dc(report.reportNo) : "";
+    const dcPrint = plantDc ? sf.paths.dcPrint(report.reportNo) : "";
+    const openLabel = `${Number(openNos || 0).toLocaleString("en-US")} nos · ${Number(Number(openKg || 0).toFixed(3)).toLocaleString("en-US")} kg`;
+    const counts = { all: receiptRows.length, qa: 0, accept: 0, disposition: 0 };
+    for (const r of receiptRows) {
+      const st = normalizeQaStatus(r.qaStatus);
+      if (st === "A") counts.accept += 1;
+      else if (st === "R") counts.disposition += 1;
+      else counts.qa += 1;
+    }
+    const statusCls = stage.key === "partial" ? " sf-rec__status--warn" : "";
+    const receive = hasOpen
+      ? `<button type="button" class="sf-inr__receive" id="in-receive-more" data-dc="${esc(report.reportNo)}">
+          <span class="material-symbols-outlined" aria-hidden="true">move_to_inbox</span>Receive
+        </button>`
+      : "";
+    const dcTrack = plantDc && perms.track ? `data-qr-trackhref="${esc(dcPath)}"` : "";
+    const dcQrBtn = plantDc
+      ? `<button type="button" class="sf-rec__trigger sf-rec__trigger--soft" data-sf-qr aria-label="Show DC QR code"
+              data-qr-title="${esc(report.reportNo)}"
+              data-qr-sub="${esc(report.supplierName || "")}"
+              data-qr-caption="${esc(`Open: ${openLabel}`)}"
+              data-qr-img="${esc(`/api/outward/dc/${report.reportNo}/qr.png`)}"
+              data-qr-printhref="${esc(dcPrint)}"
+              data-qr-pagehref="${esc(dcPrint)}"
+              ${dcTrack}>
+              <span class="material-symbols-outlined" aria-hidden="true">qr_code_2</span>
+            </button>`
+      : "";
+    const rowHtml = (r) => {
+      const st = normalizeQaStatus(r.qaStatus);
+      const status = st === "A" ? "accept" : st === "R" ? "disposition" : "qa";
+      const viewPath = r.returnPath || `/return/${r.qdId}`;
+      const printPath = r.printPath || `${viewPath}/print`;
+      const lotRaw = String(r.lotNo || "").trim();
+      const partLabel = String(r.partNo || "").trim() || "—";
+      const qty = Number(r.qty) || 0;
+      const lotHtml = lotRaw
+        ? perms.track
+          ? `<a class="sf-inr__lot" href="${esc(sf.paths.lot(lotRaw))}">${esc(lotRaw)}</a>`
+          : `<span class="sf-inr__lot">${esc(lotRaw)}</span>`
+        : "";
+      const next =
+        String(r.nextStageName || "").trim() || (Number(r.nextStage) > 0 ? `Stage ${r.nextStage}` : "");
+      const badge =
+        st === "A"
+          ? `<span class="sf-inr__pill sf-inr__pill--ok"><span class="material-symbols-outlined" aria-hidden="true">check_circle</span>Accept${next ? ` · ${esc(next)}` : ""}</span>`
+          : st === "R"
+            ? `<span class="sf-inr__pill sf-inr__pill--bad"><span class="material-symbols-outlined" aria-hidden="true">error</span>Disposition</span>`
+            : `<span class="sf-inr__pill sf-inr__pill--qa">Pending QA</span>
+               <button type="button" class="sf-inr__qa" data-complete-qa="${esc(r.qdId)}">Complete QA</button>`;
+      const cardTrack = perms.track ? `data-qr-trackhref="${esc(viewPath)}"` : "";
+      return `<div class="sf-inr__row" data-status="${status}">
+        <div class="sf-inr__line">
+          ${lotHtml || `<span class="sf-inr__lot sf-inr__lot--empty">No lot</span>`}
+          <div class="sf-inr__side">
+            <span class="sf-inr__qty">${qty} nos</span>
+            <button type="button" class="sf-rec__trigger sf-rec__trigger--soft sf-inr__qrbtn" data-sf-qr aria-label="Show QR ${esc(r.qdId)}"
+              data-qr-title="${esc(`QR ${r.qdId}`)}"
+              data-qr-sub="${esc([lotRaw, partLabel].filter((s) => s && s !== "—").join(" · "))}"
+              data-qr-caption="${esc(partLabel)}"
+              data-qr-img="${esc(`/api/inward/return/${Number(r.qdId)}/qr.png`)}"
+              data-qr-printhref="${esc(printPath)}"
+              data-qr-pagehref="${esc(printPath)}"
+              ${cardTrack}>
+              <span class="material-symbols-outlined" aria-hidden="true">qr_code_2</span>
+            </button>
+          </div>
+        </div>
+        <div class="sf-inr__line">
+          <div class="sf-inr__id">
+            <span class="sf-inr__part">${esc(partLabel)}</span>
+            <span class="sf-inr__qr">QR ${esc(r.qdId)}</span>
+          </div>
+          <div class="sf-inr__side">${badge}</div>
+        </div>
+      </div>`;
+    };
+    const days = dayGroups.length
+      ? dayGroups
+          .map(([day, rows], i) => {
+            const nos = rows.reduce((n, r) => n + (Number(r.qty) || 0), 0);
+            const ids = rows.map((r) => esc(r.qdId)).join(",");
+            return `<section class="sf-inr__day">
+              <div class="sf-inr__day-h">
+                <button type="button" class="sf-inr__day-title" data-in-day aria-expanded="${i === 0 ? "true" : "false"}" aria-controls="in-day-${i}">
+                  <span class="material-symbols-outlined sf-inr__chev" aria-hidden="true">expand_more</span>
+                  <span class="material-symbols-outlined sf-inr__cal" aria-hidden="true">calendar_today</span>
+                  ${esc(day)}
+                  <span class="sf-inr__meta">· ${rows.length} QR${rows.length === 1 ? "" : "s"} · ${nos} nos</span>
+                </button>
+                <span class="sf-inr__day-acts">
+                  <button type="button" class="sf-inr__icon" data-view-qrs="${ids}" aria-label="View QRs for ${esc(day)}">
+                    <span class="material-symbols-outlined" aria-hidden="true">visibility</span>
+                  </button>
+                  <button type="button" class="sf-inr__icon" data-print-qrs="${ids}" aria-label="Print QRs for ${esc(day)}">
+                    <span class="material-symbols-outlined" aria-hidden="true">print</span>
+                  </button>
+                </span>
+              </div>
+              <div class="sf-inr__rows" id="in-day-${i}"${i === 0 ? "" : " hidden"}>${rows.map(rowHtml).join("")}</div>
+            </section>`;
+          })
+          .join("")
+      : `<p class="sf-rec__empty">No inward receipts on this DC yet.</p>`;
+    return `<div class="sf-rec sf-inr">
+      <section class="sf-rec__hero" aria-label="Inward receipts">
+        <div class="sf-rec__idrow">
+          <div class="sf-rec__id">
+            <span class="material-symbols-outlined" aria-hidden="true">move_to_inbox</span>
+            <h2>${esc(report.reportNo)}</h2>
+          </div>
+          <div class="sf-inr__tools">
+            ${receive}
+            ${dcQrBtn}
+          </div>
+        </div>
+        <div class="sf-rec__supplier">
+          <p><span class="material-symbols-outlined" aria-hidden="true">storefront</span><span>${esc(report.supplierName || "—")}</span></p>
+          ${plantRouteHtml(report)}
+          <span class="sf-rec__status${statusCls}">${esc(stage.key === "partial" ? "Partial" : "Done")}</span>
+        </div>
+        <div class="sf-inr__balance"><span>Open balance</span><strong>${esc(openLabel)}</strong></div>
+        <div class="sf-inr__filters" role="tablist" aria-label="Filter inwarded QRs by QA status">
+          <button type="button" class="sf-inr__filter sf-inr__filter--all" data-in-qa-filter="all" aria-pressed="true">All · ${counts.all}</button>
+          <button type="button" class="sf-inr__filter sf-inr__filter--qa" data-in-qa-filter="qa" aria-pressed="false">QA · ${counts.qa}</button>
+          <button type="button" class="sf-inr__filter sf-inr__filter--ok" data-in-qa-filter="accept" aria-pressed="false">Accept · ${counts.accept}</button>
+          <button type="button" class="sf-inr__filter sf-inr__filter--bad" data-in-qa-filter="disposition" aria-pressed="false">Disp · ${counts.disposition}</button>
+        </div>
+      </section>
+      ${days}
+    </div>`;
+  }
+
   function renderPostedDc(report, receipts) {
     const stage = inwardPostedStage(report);
     const hasOpen = (report.lines || []).some((ln) => Number(ln.openQty) > 0);
     const openNos = (report.lines || []).reduce((n, ln) => n + (Number(ln.openQty) || 0), 0);
     const openKg = (report.lines || []).reduce((n, ln) => n + (Number(ln.openKg) || 0), 0);
     const statusCls = stage.key === "partial" ? "in-dc-status--partial" : "in-dc-status--done";
-    const statusIcon = stage.key === "partial" ? "timelapse" : "task_alt";
     const statusLabel = stage.key === "partial" ? "Partial" : "Done";
-    const openHint =
-      stage.key === "partial"
-        ? `<span class="in-dc-status__open">Open ${openNos} nos${openKg ? ` · ${Number(openKg.toFixed(3))} kg` : ""}</span>`
-        : "";
 
     const receiptRows = Array.isArray(receipts) ? receipts : [];
     lastPostedReport = report;
@@ -1364,12 +1872,15 @@ window.InwardPage = (() => {
             <span>${esc(statusLabel)}</span>
           </span>
           <div class="in-qr-rail__acts">
-            <a class="in-line-qr__btn" href="${esc(viewPath)}" title="View return QR" aria-label="View return QR ${esc(r.qdId)}">
-              <span class="material-symbols-outlined" aria-hidden="true">visibility</span>
-            </a>
-            <a class="in-line-qr__btn" href="${esc(printPath)}?print=1" title="Print return QR" aria-label="Print return QR ${esc(r.qdId)}">
-              <span class="material-symbols-outlined" aria-hidden="true">print</span>
-            </a>
+            ${window.SFUI.qrButton({
+              title: `QA QR ${r.qdId}`,
+              sub: [partLabel, lotRaw].filter(Boolean).join(" · "),
+              img: `/api/inward/return/${Number(r.qdId)}/qr.png`,
+              code: `QR ${r.qdId}`,
+              printHref: printPath,
+              pageHref: printPath,
+              trackHref: viewPath,
+            })}
           </div>
         </div>
         ${completeBtn}
@@ -1396,13 +1907,17 @@ window.InwardPage = (() => {
           .map(([day, rows], dayIdx) => {
             const nos = rows.reduce((n, r) => n + (Number(r.qty) || 0), 0);
             const qrN = rows.length;
-            const dayPrint =
+            const dayIds = rows.map((r) => esc(r.qdId)).join(",");
+            const dayQrActs =
               qrN > 0
-                ? `<button type="button" class="in-day__print" data-print-qrs="${rows
-                    .map((r) => esc(r.qdId))
-                    .join(",")}" title="Print QRs for ${esc(day)}" aria-label="Print QRs for ${esc(day)}">
-                    <span class="material-symbols-outlined" aria-hidden="true">print</span>
-                  </button>`
+                ? `<div class="in-day__qr-acts" role="group" aria-label="QRs for ${esc(day)}">
+                    <button type="button" class="in-day__view-qrs" data-view-qrs="${dayIds}" title="View QRs for ${esc(day)}" aria-label="View QRs for ${esc(day)}">
+                      <span class="material-symbols-outlined" aria-hidden="true">visibility</span>
+                    </button>
+                    <button type="button" class="in-day__print" data-print-qrs="${dayIds}" title="Print QRs for ${esc(day)}" aria-label="Print QRs for ${esc(day)}">
+                      <span class="material-symbols-outlined" aria-hidden="true">print</span>
+                    </button>
+                  </div>`
                 : "";
             const openAttr = dayIdx === 0 ? " open" : "";
             return `<details class="in-day"${openAttr}>
@@ -1413,7 +1928,7 @@ window.InwardPage = (() => {
                   <strong>${esc(day)}</strong>
                   <span class="in-day__meta">${qrN} QR${qrN === 1 ? "" : "s"} · ${nos} nos</span>
                 </div>
-                ${dayPrint}
+                ${dayQrActs}
               </summary>
               <div class="in-day__body">${rows.map(receiptRowHtml).join("")}</div>
             </details>`;
@@ -1422,37 +1937,9 @@ window.InwardPage = (() => {
       : `<p class="in-empty">No inward receipts on this DC yet.</p>`;
 
     const openLines = (report.lines || []).filter((ln) => Number(ln.openQty) > 0);
-    const openStrip = openLines.length
-      ? `<section class="in-open-strip" aria-label="Still open on this DC">
-          <h3 class="in-open-strip__h">
-            <span class="material-symbols-outlined" aria-hidden="true">pending</span>
-            Still open · ${openLines.length}
-          </h3>
-          <ul class="in-open-strip__list">
-            ${openLines
-              .map((ln) => {
-                const lot = String(ln.lotNo || "").trim();
-                return `<li class="in-open-strip__row">
-                  <span class="in-open-strip__part">${esc(ln.partNo || "—")}</span>
-                  ${
-                    lot
-                      ? `<a class="in-open-strip__lot" href="/lot/${esc(lot)}">${esc(lot)}</a>`
-                      : ""
-                  }
-                  <span class="in-open-strip__qty">Open ${Number(ln.openQty) || 0} nos</span>
-                </li>`;
-              })
-              .join("")}
-          </ul>
-        </section>`
-      : "";
 
-    const dcHubPath = report.path || report.dcPath || `/dc/${report.reportNo}`;
-    const statusChip = `<span class="in-dc-status in-dc-status--chip ${statusCls}" aria-label="DC inward: ${esc(statusLabel)}">
-      <span class="material-symbols-outlined" aria-hidden="true">${statusIcon}</span>
-      <span class="in-dc-status__label">${esc(statusLabel)}</span>
-      ${openHint}
-    </span>`;
+    const plantDc = isPlantDcReportNo(report.reportNo);
+    const dcHubPath = plantDc ? report.path || report.dcPath || `/dc/${report.reportNo}` : "";
     const qaTally = { qaPending: 0, qaAccepted: 0, qaDisposed: 0 };
     for (const r of receiptRows) {
       const st = normalizeQaStatus(r.qaStatus);
@@ -1463,16 +1950,6 @@ window.InwardPage = (() => {
     const itemsSummary = receiptRows.length
       ? postedQaTallyHtml(qaTally)
       : `<span class="in-dual-summary__none">No receipts yet</span>`;
-    const dualSummary = `<div class="in-dual-summary" role="group" aria-label="DC and item status">
-        <div class="in-dual-summary__cell">
-          <span class="in-dual-summary__k">DC</span>
-          ${statusChip}
-        </div>
-        <div class="in-dual-summary__cell">
-          <span class="in-dual-summary__k">Items QA</span>
-          ${itemsSummary}
-        </div>
-      </div>`;
     const receiveMore = hasOpen
       ? `<button type="button" class="out-icon-act out-icon-act--primary" id="in-receive-more" data-dc="${esc(report.reportNo)}">
           <span class="material-symbols-outlined" aria-hidden="true">move_to_inbox</span>
@@ -1481,43 +1958,82 @@ window.InwardPage = (() => {
       : "";
 
     detailEl.classList.add("in-detail--posted");
-    detailEl.innerHTML = `
-      <div class="in-posted-detail">
-        <header class="out-dc-head out-dc-head--compact">
-          <div class="out-dc-head-main">
-            <div class="out-dc-id-row">
-              <div class="out-dc-head-copy">
-                <h2 class="out-dc-id">${esc(report.reportNo)}</h2>
-                ${
-                  report.supplierName
-                    ? `<p class="out-dc-sub">${esc(report.supplierName)}</p>`
-                    : ""
-                }
+    if (isPhone()) {
+      detailEl.innerHTML = postedReceiptsPhone(report, receiptRows, dayGroups, openNos, openKg, hasOpen, stage);
+    } else {
+      const statusChip = `<span class="in-dc-status in-dc-status--chip ${statusCls}" aria-label="DC inward: ${esc(statusLabel)}">
+        <span class="in-dc-status__dot" aria-hidden="true"></span>
+        <span class="in-dc-status__label">${esc(statusLabel)}</span>
+      </span>`;
+      const trackIcon =
+        plantDc && (window.SF_PERMS || {}).track && dcHubPath
+          ? `<a class="in-posted-desk__track" href="${esc(dcHubPath)}" title="Track this DC" aria-label="Track this DC">
+              <span class="material-symbols-outlined" aria-hidden="true">travel_explore</span>
+            </a>`
+          : "";
+      const route = plantRouteLabel(report);
+      const openFacts =
+        stage.key === "partial"
+          ? `<div class="in-posted-desk__facts" aria-label="Still open">
+              <div class="in-posted-desk__fact"><span>Open qty</span><strong>${openNos} nos</strong></div>
+              <div class="in-posted-desk__fact"><span>Open weight</span><strong>${
+                openKg ? `${Number(openKg.toFixed(3))} kg` : "—"
+              }</strong></div>
+              <div class="in-posted-desk__fact"><span>Open lines</span><strong>${openLines.length}</strong></div>
+              <div class="in-posted-desk__fact"><span>Receipts</span><strong>${receiptRows.length}</strong></div>
+            </div>`
+          : `<div class="in-posted-desk__facts" aria-label="Receipt totals">
+              <div class="in-posted-desk__fact"><span>Receipts</span><strong>${receiptRows.length}</strong></div>
+              <div class="in-posted-desk__fact"><span>QA pending</span><strong>${qaTally.qaPending}</strong></div>
+              <div class="in-posted-desk__fact"><span>Accepted</span><strong>${qaTally.qaAccepted}</strong></div>
+              <div class="in-posted-desk__fact"><span>Disposition</span><strong>${qaTally.qaDisposed}</strong></div>
+            </div>`;
+      detailEl.innerHTML = `
+      <div class="in-posted-detail in-posted-detail--desk">
+        <div class="in-posted-desk">
+          <header class="in-posted-desk__head">
+            <div class="in-posted-desk__id">
+              <div class="in-posted-desk__id-line">
+                <span class="sf-kicker">Inward receipts</span>
+                <span class="in-posted-desk__dot" aria-hidden="true">·</span>
+                <h2 class="out-dc-id sf-mono">${esc(report.reportNo)}</h2>
               </div>
+              ${report.supplierName ? `<p class="in-posted-desk__supplier">${esc(report.supplierName)}</p>` : ""}
+              ${
+                route
+                  ? `<p class="in-posted-desk__route"><span class="material-symbols-outlined" aria-hidden="true">location_on</span><span>${esc(route)}</span></p>`
+                  : ""
+              }
             </div>
-            ${dualSummary}
-            <div class="in-dc-primary-acts" role="group" aria-label="DC actions">
+            <div class="in-posted-desk__aside" role="group" aria-label="DC actions">
+              ${statusChip}
+              ${trackIcon}
               ${receiveMore}
-              <a class="out-icon-act" href="${esc(dcHubPath)}" title="Logistics, inward and return QRs">
-                <span class="material-symbols-outlined" aria-hidden="true">hub</span>
-                <span>Open DC status</span>
-              </a>
             </div>
+          </header>
+          <div class="in-posted-desk__qa" aria-label="Items QA">
+            <span class="in-posted-desk__qa-k">Items QA</span>
+            ${itemsSummary}
           </div>
-        </header>
-        <section class="out-dc-body">
-          <h3 class="out-h">
-            <span class="material-symbols-outlined" aria-hidden="true">history</span>
-            Inwarded · ${receiptRows.length} QR${receiptRows.length === 1 ? "" : "s"}
-          </h3>
-          <div class="in-day-timeline">${timelineHtml}</div>
-          ${openStrip}
-        </section>
+          ${openFacts}
+          <section class="in-posted-desk__body">
+            <h3 class="in-posted-desk__lots-h">Inwarded · ${receiptRows.length} QR${receiptRows.length === 1 ? "" : "s"}</h3>
+            <div class="in-day-timeline">${timelineHtml}</div>
+          </section>
+        </div>
       </div>`;
+    }
 
     detailEl.querySelector("#in-receive-more")?.addEventListener("click", () => {
       const rn = detailEl.querySelector("#in-receive-more")?.getAttribute("data-dc");
       if (rn) void openDc(rn);
+    });
+    detailEl.querySelectorAll("[data-view-qrs]").forEach((btn) => {
+      btn.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        viewReturnQrs(String(btn.getAttribute("data-view-qrs") || ""));
+      });
     });
     detailEl.querySelectorAll("[data-print-qrs]").forEach((btn) => {
       btn.addEventListener("click", (e) => {
@@ -1533,23 +2049,84 @@ window.InwardPage = (() => {
         if (receipt) openCompleteQaSheet(receipt);
       });
     });
+    detailEl.querySelectorAll("[data-in-day]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const panel = document.getElementById(btn.getAttribute("aria-controls") || "");
+        if (!panel) return;
+        const open = panel.hidden;
+        panel.hidden = !open;
+        btn.setAttribute("aria-expanded", open ? "true" : "false");
+      });
+    });
+    detailEl.querySelectorAll("[data-in-qa-filter]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const status = btn.getAttribute("data-in-qa-filter") || "all";
+        detailEl.querySelectorAll("[data-in-qa-filter]").forEach((other) => {
+          const on = other === btn;
+          other.classList.toggle("is-on", on);
+          other.setAttribute("aria-pressed", on ? "true" : "false");
+        });
+        detailEl.querySelectorAll(".sf-inr__row").forEach((row) => {
+          row.hidden = status !== "all" && row.getAttribute("data-status") !== status;
+        });
+        detailEl.querySelectorAll(".sf-inr__day").forEach((day) => {
+          day.hidden = ![...day.querySelectorAll(".sf-inr__row")].some((row) => !row.hidden);
+        });
+      });
+    });
+  }
+
+  function continueToPostedQrs() {
+    const q = new URLSearchParams(window.location.search);
+    const raw = (q.get("qrs") || "").trim();
+    if (!raw) return;
+    q.delete("qrs");
+    const search = q.toString();
+    const postedUrl = `${window.location.pathname}${search ? `?${search}` : ""}`;
+    window.history.replaceState(window.history.state, "", postedUrl);
+    const ids = raw.split(",").map((s) => s.trim()).filter((id) => /^\d+$/.test(id));
+    if (!ids.length) return;
+    window.location.assign(`/return/print?ids=${ids.join(",")}`);
+  }
+
+  function parseReturnQrIds(csv) {
+    return String(csv || "")
+      .split(",")
+      .map((s) => s.trim())
+      .filter((id) => /^\d+$/.test(id));
+  }
+
+  function returnQrsPageUrl(ids, { print = false } = {}) {
+    if (!ids.length) return "";
+    const url = `/return/print?ids=${ids.join(",")}`;
+    return print ? `${url}&print=1` : url;
+  }
+
+  function viewReturnQrs(csv) {
+    const ids = parseReturnQrIds(csv);
+    const url = returnQrsPageUrl(ids);
+    if (!url) {
+      setStatus("No QRs to show", true);
+      return;
+    }
+    setStatus("");
+    window.location.assign(url);
   }
 
   function printReturnQrs(csv) {
-    const ids = String(csv || "")
-      .split(",")
-      .map((s) => s.trim())
-      .filter(Boolean);
-    if (!ids.length) {
+    const ids = parseReturnQrIds(csv);
+    const url = returnQrsPageUrl(ids, { print: true });
+    if (!url) {
       setStatus("No QRs to print", true);
       return;
     }
-    ids.forEach((id, i) => {
-      window.setTimeout(() => {
-        window.open(`/return/${encodeURIComponent(id)}/print?print=1`, "_blank");
-      }, i * 180);
-    });
-    setStatus(`Opening ${ids.length} QR print${ids.length === 1 ? "" : "s"}`);
+    setStatus("");
+    // Prefer in-app print bridge (no full navigation) when available.
+    if (window.SFUI?.printUrl) {
+      window.SFUI.printUrl(url);
+      return;
+    }
+    window.location.assign(url);
   }
 
   function setCompleteQa(status, opts = {}) {
@@ -1600,6 +2177,7 @@ window.InwardPage = (() => {
       activeQaReceipt = null;
       return;
     }
+    window.SFNav?.overlay.close("in-qa-sheet");
     qaSheetEl.classList.add("is-closing");
     window.setTimeout(() => {
       qaSheetEl.hidden = true;
@@ -1646,6 +2224,7 @@ window.InwardPage = (() => {
     setCompleteQa("");
     qaSheetEl.hidden = false;
     document.body.classList.add("m-sheet-open");
+    window.SFNav?.overlay.open("in-qa-sheet", () => closeCompleteQaSheet());
   }
 
   async function saveCompleteQa() {
@@ -1703,100 +2282,126 @@ window.InwardPage = (() => {
       if (!lastPosted.length) {
         await refreshLists();
       }
+      const localReceipts = receiptsForReport(rn);
+      const plantDc = isPlantDcReportNo(rn);
       const [report, apiReceipts, openLines] = await Promise.all([
-        ApiClient.getOutwardDc(rn),
-        ApiClient.getInwardDcReceipts(rn).catch(() => null),
-        ApiClient.getInwardDc(rn).catch(() => null),
+        plantDc ? ApiClient.getOutwardDc(rn).catch(() => null) : Promise.resolve(null),
+        plantDc ? ApiClient.getInwardDcReceipts(rn).catch(() => null) : Promise.resolve(null),
+        plantDc ? ApiClient.getInwardDc(rn).catch(() => null) : Promise.resolve(null),
       ]);
-      openReportNo = report.reportNo || rn;
+      const receipts =
+        Array.isArray(apiReceipts) && apiReceipts.length
+          ? apiReceipts
+          : localReceipts.length
+            ? localReceipts
+            : receiptsForReport(report?.reportNo || rn);
+      const effectiveReport = report || postedReportStub(rn, receipts);
+      if (!receipts.length && !(effectiveReport.lines || []).length) {
+        setStatus("Could not open this receipt", true);
+        return;
+      }
+      keepListScroll();
+      openReportNo = effectiveReport.reportNo || rn;
       openDcPayload = null;
       setPostedQuery(openReportNo);
       if (Array.isArray(openLines?.stages) && openLines.stages.length) {
         opStages = openLines.stages;
       }
-      queryEl.value = openReportNo;
-      setListTab("posted");
+      if (listTab !== "posted") setListTab("posted");
       setDetailOpen(true);
-      const receipts = Array.isArray(apiReceipts) && apiReceipts.length
-        ? apiReceipts
-        : receiptsForReport(openReportNo);
-      renderPostedDc(report, receipts);
+      renderPostedDc(effectiveReport, receipts);
       renderPosted();
       setStatus("");
       if (isPhone()) {
         detailEl.scrollTop = 0;
         window.scrollTo(0, 0);
       }
+      continueToPostedQrs();
     } catch (err) {
+      if (!openReportNo) backToList();
       setStatus(err.message || "Could not open DC", true);
     }
   }
 
+  /** A receipt with no DC number: its QA QR tracking page is the only place to show it. */
   function openPosted(qdId) {
-    window.location.assign(`/return/${qdId}/print`);
+    window.SFUI.go(`/return/${qdId}`);
   }
 
+  /** A DC opens here; any other shop-floor code opens its tracking page. */
   function handleScan(raw) {
-    const parsed = window.ShopFloorScan?.parse(raw);
-    if (parsed?.kind === "dc") {
-      void openDc(parsed.reportNo);
-      return;
-    }
-    if (parsed?.kind === "return") {
-      window.location.assign(`/return/${parsed.qdId}`);
-      return;
-    }
-    if (parsed?.kind === "machine" || parsed?.kind === "bin" || parsed?.kind === "lot") {
-      window.SFUI?.handoff(parsed, { where: "Inward" });
-      return;
-    }
-    window.SFUI?.hideHandoff();
-    const rn = normalizeDc(raw);
-    if (rn) void openDc(rn);
-    else setStatus("Scan a DC QR or type DC/plant/FY/n", true);
+    const text = String(raw || "").trim();
+    if (!text) return;
+    setStatus("");
+    window.ShopFloorScan.follow(text, "inward", {
+      local: (parsed) => void openDc(parsed.reportNo),
+      unknown: () => {
+        const query = text.toLowerCase();
+        const hits =
+          listTab === "posted"
+            ? filteredPostedDcs().filter((dc) => dcMatches(dc, query))
+            : groupPendingByDc(lastPending).filter((dc) => dcMatches(dc, query));
+        if (hits.length === 1 && hits[0].reportNo) {
+          if (listTab === "posted") void openPostedDc(hits[0].reportNo);
+          else void openDc(hits[0].reportNo);
+        } else if (hits.length > 1) {
+          setStatus("Pick one from the list.");
+        } else {
+          const pendingHits = groupPendingByDc(lastPending).filter((dc) => dcMatches(dc, query));
+          const postedHits = filteredPostedDcs().filter((dc) => dcMatches(dc, query));
+          if (!pendingHits.length && !postedHits.length) {
+            if (queryEl) queryEl.value = "";
+            renderPending();
+            renderPosted();
+            window.ShopFloorScan.globalSearch(text);
+            return;
+          }
+          setStatus("Nothing on this tab. Check the other list.");
+        }
+      },
+    });
   }
 
   function wireCamera() {
-    const camBtn = document.getElementById("in-cam");
-    const panel = document.getElementById("in-cam-panel");
-    const closeBtn = document.getElementById("in-cam-close");
-    const photo = document.getElementById("in-photo");
-    camBtn?.addEventListener("click", async () => {
-      if (window.ShopFloorScan?.hasNativeScanner?.()) {
-        try {
-          const text = await window.ShopFloorScan.scanNative();
-          if (text) handleScan(text);
-        } catch (err) {
-          setStatus(err.message || "Camera failed", true);
-        }
-        return;
-      }
-      photo?.click();
-    });
-    photo?.addEventListener("change", async () => {
-      const file = photo.files && photo.files[0];
-      photo.value = "";
-      if (!file || !window.ShopFloorScan?.readPhoto) return;
+    document.getElementById("in-cam")?.addEventListener("click", async () => {
       try {
-        const text = await window.ShopFloorScan.readPhoto(file);
+        const text = await window.ShopFloorScan.capture({ hint: "Hold a DC QR inside the frame" });
         if (text) handleScan(text);
       } catch (err) {
-        setStatus(err.message || "Could not read QR", true);
+        setStatus(err.message || "Could not scan.", true);
       }
     });
-    closeBtn?.addEventListener("click", () => {
-      if (panel) panel.hidden = true;
-    });
+  }
+
+  const VIEW_KEY = "inward";
+
+  function readView() {
+    return {
+      tab: listTab,
+      range: listRange,
+      date: dateEl.value || "",
+      status: postedStatusFilter,
+      needsQa: postedNeedsQaOnly,
+      query: queryEl?.value || "",
+      scroll: openReportNo ? listScroll : window.SFNav?.view.readScroll(listScrollEls()) || null,
+    };
   }
 
   function boot() {
     if (window.ShopFloorScan && typeof window.ShopFloorScan.wireMachineDprTab === "function") {
       void window.ShopFloorScan.wireMachineDprTab();
     }
-    dateFilter = todayIso();
+    // Tab, range, date, filters, search text and scroll survive leaving and coming back.
+    const saved = window.SFNav?.view.load(VIEW_KEY) || null;
+    dateFilter = saved?.date || todayIso();
     dateEl.value = dateFilter;
-    setRange("month");
-    setListTab("pending");
+    setRange(saved?.range || "month");
+    if (saved?.status) postedStatusFilter = saved.status;
+    postedNeedsQaOnly = !!saved?.needsQa;
+    if (queryEl && saved?.query) queryEl.value = saved.query;
+    listScroll = saved?.scroll || null;
+    setListTab(saved?.tab === "posted" ? "posted" : "pending");
+    window.SFNav?.view.autosave(VIEW_KEY, readView);
 
     dateEl.addEventListener("change", () => {
       dateFilter = dateEl.value || todayIso();
@@ -1822,7 +2427,7 @@ window.InwardPage = (() => {
       if (!btn) return;
       setPostedStatusFilter(btn.getAttribute("data-status-filter"));
     });
-    backBtn?.addEventListener("click", () => backToList());
+    backBtn?.addEventListener("click", () => closeDetail());
 
     pendingEl.addEventListener("click", (ev) => {
       const btn = ev.target.closest("[data-dc]");
@@ -1839,9 +2444,15 @@ window.InwardPage = (() => {
       if (qdBtn) openPosted(qdBtn.getAttribute("data-qd"));
     });
 
+    // Typing narrows the lists; Enter looks the text up as a code.
     document.getElementById("in-scan")?.addEventListener("submit", (ev) => {
       ev.preventDefault();
       handleScan(queryEl.value);
+    });
+    queryEl?.addEventListener("input", () => {
+      setStatus("");
+      renderPending();
+      renderPosted();
     });
 
     window.addEventListener("resize", () => {
@@ -1856,13 +2467,12 @@ window.InwardPage = (() => {
     document.getElementById("in-part-sheet-close")?.addEventListener("click", () => closePartSheet());
     document.getElementById("in-part-sheet-cancel")?.addEventListener("click", () => closePartSheet());
     document.getElementById("in-part-sheet-save")?.addEventListener("click", () => savePartSheet());
-    document.getElementById("in-sheet-fill")?.addEventListener("click", () => {
-      if (!activePartCard) return;
-      const entry = cardEntry(activePartCard);
-      document.getElementById("in-sheet-recv-nos").value = String(entry.openNos);
-      document.getElementById("in-sheet-recv-kg").value = String(entry.openKg);
-      setSheetStatus("");
-    });
+    const onSheetReportChange = async (ev) => {
+      await onPartReportPick(ev.target);
+      refreshSheetReportLabel(Number(ev.target?.dataset?.compId || 0));
+    };
+    document.getElementById("in-sheet-supplier-report")?.addEventListener("change", onSheetReportChange);
+    document.getElementById("in-sheet-supplier-camera")?.addEventListener("change", onSheetReportChange);
     partSheetEl?.querySelectorAll(".in-qa-pill").forEach((pill) => {
       pill.addEventListener("click", () => {
         setSheetQa(pill.getAttribute("data-qa") || "", { toggle: true });
@@ -1901,23 +2511,50 @@ window.InwardPage = (() => {
       if (document.getElementById("in-qa-sheet-status")?.textContent) setCompleteQaStatus("");
     });
 
-    const posted = readPostedQuery();
-    const dc = posted ? null : consumeDcQuery();
-    // Returning from Full DC — open card shell immediately (no list flash).
-    if (posted) {
-      setListTab("posted");
-      setPostedQuery(posted);
+    // Back and Forward walk between the list and the open DC.
+    const openItem = (p) => {
+      if (p.posted) void openPostedDc(p.posted);
+      else if (p.dc) void openDc(p.dc);
+    };
+    const start = window.SFNav
+      ? window.SFNav.item.init({ keys: ["dc", "posted"], open: openItem, close: backToList })
+      : null;
+    const posted = start?.posted || null;
+    const dc = posted ? null : start?.dc || null;
+    // Opening straight onto a DC: show its shell at once (no list flash).
+    if (posted || dc) {
+      setListTab(posted ? "posted" : "pending");
       setDetailOpen(true);
-      detailEl.classList.add("in-detail--posted");
-      detailEl.innerHTML = `<p class="in-detail-placeholder">Loading DC…</p>`;
-    } else if (!dc) {
-      detailEl.innerHTML = `<p class="in-detail-placeholder">Scan a DC report QR or pick a pending DC.</p>`;
+      detailEl.classList.toggle("in-detail--posted", !!posted);
+      detailEl.innerHTML = window.SFUI.stateHtml("loading", "", "Loading DC…");
+    } else {
+      detailEl.innerHTML = `<div class="in-detail-placeholder sf-desk-empty"><span class="material-symbols-outlined" aria-hidden="true">move_to_inbox</span><strong>No DC selected</strong><span>Scan a DC report QR or pick a pending DC.</span></div>`;
+    }
+    // Legacy post redirect used ?posted=&qrs= — jump to print without loading both lists + DC.
+    const bootQrs = (new URLSearchParams(window.location.search).get("qrs") || "").trim();
+    if (bootQrs && parseReturnQrIds(bootQrs).length) {
+      continueToPostedQrs();
+      return;
     }
     void refreshLists().then(() => {
       if (posted) void openPostedDc(posted);
       else if (dc) void openDc(dc);
+      else restoreListScroll();
     });
   }
+
+  // Returning with Back to a page the browser kept in memory (for example from a QR print
+  // page): what is on screen may be out of date, so load it again.
+  window.addEventListener("pageshow", (ev) => {
+    if (!ev.persisted) return;
+    // `busy` is still set only when the page was left right after posting a receipt.
+    const justPosted = busy;
+    busy = false;
+    const rn = openReportNo;
+    if (rn && detailEl.classList.contains("in-detail--posted")) void openPostedDc(rn);
+    else if (rn && justPosted) void openDc(rn);
+    else void refreshLists(); // a half-filled receive form is left exactly as it was
+  });
 
   boot();
   return { openDc, openPostedDc, refreshLists };

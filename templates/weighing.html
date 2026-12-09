@@ -8,11 +8,11 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=PT+Sans:ital,wght@0,400;0,700;1,400&family=Spline+Sans+Mono:wght@500;600;700&family=Titillium+Web:wght@400;600;700&display=swap" rel="stylesheet" />
-    <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0&display=block" rel="stylesheet" />
+    {% include '_shop_floor_fonts.html' %}
     <link rel="stylesheet" href="{{ url_for('static', filename='css/m-toolbar.css', v='1') }}" />
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/shop-floor-tabs.css', v='12') }}" />
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/weighing.css', v='49') }}" />
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/shop-floor.css', v='8') }}" />
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/shop-floor-tabs.css', v='14') }}" />
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/weighing.css', v='55') }}" />
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/shop-floor.css', v='13') }}" />
     {% include '_phone_skin.html' %}
   </head>
   <body class="weighing-body">
@@ -21,6 +21,10 @@
       <div class="m-toolbar-head weigh-top-bar sf-topbar">
         {% set active = 'weighing' %}
         {% include '_shop_floor_tabs.html' %}
+        <button type="button" id="weigh-back-header" class="weigh-back--header" hidden>
+          <span class="material-symbols-outlined" aria-hidden="true">arrow_back</span>
+          <span>Back to list</span>
+        </button>
         {% set sf_action_cls = 'weigh-logout' %}
         {% include '_shop_floor_actions.html' %}
       </div>
@@ -33,23 +37,15 @@
           <span class="m-search-input-wrap">
             <span class="material-symbols-outlined weigh-search-ico" aria-hidden="true">search</span>
             <svg class="m-ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-search"></use></svg>
-            <input id="weigh-query" name="query" type="search" enterkeyhint="search" autocomplete="off" placeholder="Machine or bin QR / code" />
+            <input id="weigh-query" name="query" type="search" enterkeyhint="search" autocomplete="off" placeholder="Scan or type a code" aria-label="Search bins, or type any shop-floor code" />
           </span>
         </label>
-        <button type="button" id="weigh-cam" class="m-icon-btn m-icon-btn--accent" aria-label="Scan machine or bin QR">
+        <button type="button" id="weigh-cam" class="m-icon-btn m-icon-btn--accent" aria-label="Scan a QR code">
           <span class="material-symbols-outlined" aria-hidden="true">qr_code_scanner</span>
           <svg class="m-ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-scan"></use></svg>
         </button>
-        <input id="weigh-photo" type="file" accept="image/*" capture="environment" hidden />
       </form>
     </header>
-    <div id="weigh-cam-panel" class="weigh-cam" hidden>
-      <div class="weigh-cam-card" role="dialog" aria-modal="true" aria-label="Scan machine or bin QR">
-        <div id="weigh-reader"></div>
-        <p>Hold a machine or bin QR in the frame</p>
-        <button type="button" id="weigh-cam-close">Close camera</button>
-      </div>
-    </div>
     <p id="weigh-status" class="weigh-status" aria-live="polite"></p>
     <div class="weigh-layout">
       <aside class="weigh-rail">
@@ -89,10 +85,11 @@
       window.SF_MACHINE_DPR_PATH = {{ (machine_dpr_path or '')|tojson }};
     </script>
     <script src="{{ url_for('static', filename='js/html5-qrcode.min.js', v='1') }}"></script>
-    <script src="{{ url_for('static', filename='js/shop-floor-scan.js', v='11') }}"></script>
-    <script src="{{ url_for('static', filename='js/api.js', v='11') }}"></script>
-    <script src="{{ url_for('static', filename='js/phone-ui.js', v='phone-ui-12') }}"></script>
-    <script src="{{ url_for('static', filename='js/sf-ui.js', v='4') }}"></script>
-    <script src="{{ url_for('static', filename='js/weighing.js', v='66') }}"></script>
+    <script src="{{ url_for('static', filename='js/sf-nav.js', v='1') }}"></script>
+    <script src="{{ url_for('static', filename='js/shop-floor-scan.js', v='16') }}"></script>
+    <script src="{{ url_for('static', filename='js/api.js', v='45') }}"></script>
+    <script src="{{ url_for('static', filename='js/phone-ui.js', v='phone-ui-28') }}"></script>
+    <script src="{{ url_for('static', filename='js/sf-ui.js', v='9') }}"></script>
+    <script src="{{ url_for('static', filename='js/weighing.js', v='80') }}"></script>
   </body>
 </html>

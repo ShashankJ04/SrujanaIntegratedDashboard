@@ -467,7 +467,7 @@ def resolve_lot(
     stock_plant = requested_plant or int(info["plantId"])
     stages = _stages_with_qty_for_lot(info["compId"], stock_plant, lot_no)
     if requested_plant and not stages:
-        raise ValueError(f"No available stock for {lot_no} at the selected plant")
+        raise ValueError(f"No available stock for {lot_no}")
 
     grade = _grade_value(info["compId"])
     mtype = _material_type(info["compId"])
@@ -1500,9 +1500,8 @@ def create_dc_from_draft(draft_id: int, *, user_id: int = 0) -> Dict[str, Any]:
         plant_id = _as_int(row.get("plant_id"), name="plantId")
         supplier_id = _as_int(row.get("supplier_id"), name="supplierId")
         deliver_plant_id = _as_int(row.get("deliver_plant_id"), name="deliverPlantId")
-        on = _as_date(row.get("dc_date"))
-        if on > _today():
-            raise ValueError("DC date cannot be in the future")
+        # Posted DC date is always the transaction day, not the draft's saved header date.
+        on = _today()
         lines = _parse_lines_json(row.get("lines_json"))
         if not lines:
             raise ValueError("Add at least one line before creating the DC")
@@ -1536,7 +1535,7 @@ def _posted_dispatch_stage(status: Any) -> Dict[str, str]:
     if code == "SS":
         return {
             "dispatchStage": "dispatched",
-            "dispatchStageLabel": "Dispatched",
+            "dispatchStageLabel": "At supplier",
             "ewayBillStatus": code,
         }
     if code == "SP":

@@ -2,7 +2,10 @@ package com.srujana.operationshub;
 
 import android.Manifest;
 import android.annotation.SuppressLint;
+import android.content.ClipData;
+import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
 import android.content.ContentValues;
 import android.net.Uri;
 import android.os.Build;
@@ -14,11 +17,15 @@ import android.view.View;
 import android.print.PrintManager;
 import android.view.ViewGroup;
 import android.webkit.CookieManager;
+import android.webkit.ValueCallback;
+import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+
+import androidx.core.content.FileProvider;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.FrameLayout;
@@ -42,6 +49,7 @@ import org.json.JSONObject;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.OutputStream;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 public class MainActivity extends AppCompatActivity {
@@ -70,6 +78,8 @@ public class MainActivity extends AppCompatActivity {
     private File saveFile;
     private String saveName;
     private final AtomicBoolean scanHandled = new AtomicBoolean(true);
+    private ValueCallback<Uri[]> filePathCallback;
+    private Uri pendingCameraUri;
 
     private final BarcodeCallback barcodeCallback = new BarcodeCallback() {
         @Override
@@ -88,6 +98,20 @@ public class MainActivity extends AppCompatActivity {
                 } else {
                     Toast.makeText(this, R.string.camera_denied, Toast.LENGTH_LONG).show();
                     deliverScan("");
+                }
+            });
+
+    private final ActivityResultLauncher<Intent> fileChooser =
+            registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> {
+                deliverFileChooserResult(result.getResultCode(), result.getData());
+            });
+
+    private final ActivityResultLauncher<String> cameraForCapture =
+            registerForActivityResult(new ActivityResultContracts.RequestPermission(), granted -> {
+                if (Boolean.TRUE.equals(granted)) {
+                    launchPendingCapture();
+                } else {
+                    cancelFileChooser(R.string.camera_denied);
                 }
             });
 
@@ -113,7 +137,8 @@ public class MainActivity extends AppCompatActivity {
         Button save = findViewById(R.id.sheet_save);
 
         prepareWebView();
-        webView.clearCache(true);
+        // Trim old captures/temps in the background; WebView disk cache only ~weekly.
+        CacheCleanup.runAsync(this, webView);
         findViewById(R.id.offline_retry).setOnClickListener(v -> retrySite());
         findViewById(R.id.offline_server).setOnClickListener(v -> {
             hideOffline();
@@ -192,6 +217,38 @@ public class MainActivity extends AppCompatActivity {
         webView.addJavascriptInterface(new ScanBridge(this), "OpsHubAndroid");
         webView.setDownloadListener((url, userAgent, contentDisposition, mimeType, contentLength) ->
                 saveHttpDownload(url, userAgent, contentDisposition, mimeType));
+        webView.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public boolean onShowFileChooser(
+                    WebView view,
+                    ValueCallback<Uri[]> filePathCallback,
+                    FileChooserParams fileChooserParams) {
+                if (MainActivity.this.filePathCallback != null) {
+                    MainActivity.this.filePathCallback.onReceiveValue(null);
+                    MainActivity.this.filePathCallback = null;
+                }
+                MainActivity.this.filePathCallback = filePathCallback;
+                pendingCameraUri = null;
+                try {
+                    if (fileChooserParams.isCaptureEnabled()) {
+                        // Take photo — camera only (after permission).
+                        if (ContextCompat.checkSelfPermission(MainActivity.this, Manifest.permission.CAMERA)
+                                != PackageManager.PERMISSION_GRANTED) {
+                            cameraForCapture.launch(Manifest.permission.CAMERA);
+                            return true;
+                        }
+                        launchPendingCapture();
+                        return true;
+                    }
+                    // Choose file — documents / gallery only (no broken Camera tile).
+                    fileChooser.launch(buildContentIntent(fileChooserParams));
+                    return true;
+                } catch (Exception ex) {
+                    cancelFileChooser(R.string.file_picker_fail);
+                    return true;
+                }
+            }
+        });
         webView.setWebViewClient(new WebViewClient() {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
@@ -219,6 +276,121 @@ public class MainActivity extends AppCompatActivity {
                 }
             }
         });
+    }
+
+    private void launchPendingCapture() {
+        try {
+            Intent camera = buildCameraIntent();
+            fileChooser.launch(camera);
+        } catch (Exception ex) {
+            cancelFileChooser(R.string.camera_open_fail);
+        }
+    }
+
+    private void cancelFileChooser(int messageRes) {
+        ValueCallback<Uri[]> callback = filePathCallback;
+        filePathCallback = null;
+        pendingCameraUri = null;
+        if (callback != null) {
+            callback.onReceiveValue(null);
+        }
+        Toast.makeText(this, messageRes, Toast.LENGTH_LONG).show();
+    }
+
+    private void deliverFileChooserResult(int resultCode, Intent data) {
+        ValueCallback<Uri[]> callback = filePathCallback;
+        Uri cameraUri = pendingCameraUri;
+        filePathCallback = null;
+        pendingCameraUri = null;
+        if (callback == null) {
+            return;
+        }
+        if (resultCode != RESULT_OK) {
+            callback.onReceiveValue(null);
+            return;
+        }
+        Uri[] uris = WebChromeClient.FileChooserParams.parseResult(resultCode, data);
+        if ((uris == null || uris.length == 0) && cameraUri != null) {
+            File captured = uriToFileIfExists(cameraUri);
+            if (captured != null && captured.length() > 0) {
+                uris = new Uri[] { cameraUri };
+            }
+        }
+        callback.onReceiveValue(uris);
+        // Drop stale camera files after a successful attach.
+        new Thread(() -> CacheCleanup.cleanCaptures(getApplicationContext()), "ops-hub-captures")
+                .start();
+    }
+
+    private File uriToFileIfExists(Uri uri) {
+        if (uri == null) {
+            return null;
+        }
+        String path = uri.getPath();
+        if (path == null) {
+            return null;
+        }
+        // content://…/captures/name.jpg → find matching cache file by name
+        String name = uri.getLastPathSegment();
+        if (name == null || name.isEmpty()) {
+            return null;
+        }
+        File file = new File(new File(getCacheDir(), "captures"), name);
+        return file.isFile() ? file : null;
+    }
+
+    private Intent buildContentIntent(WebChromeClient.FileChooserParams params) {
+        try {
+            return params.createIntent();
+        } catch (Exception ex) {
+            Intent content = new Intent(Intent.ACTION_GET_CONTENT);
+            content.addCategory(Intent.CATEGORY_OPENABLE);
+            content.setType("*/*");
+            content.putExtra(Intent.EXTRA_MIME_TYPES, new String[] {
+                    "application/pdf",
+                    "image/jpeg",
+                    "image/png",
+                    "image/*",
+                    "application/msword",
+                    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                    "application/vnd.ms-excel",
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+            });
+            return Intent.createChooser(content, getString(R.string.file_picker_title));
+        }
+    }
+
+    private Intent buildCameraIntent() {
+        File dir = new File(getCacheDir(), "captures");
+        if (!dir.exists() && !dir.mkdirs()) {
+            throw new IllegalStateException("capture dir");
+        }
+        File photo = new File(dir, "capture_" + System.currentTimeMillis() + ".jpg");
+        Uri uri = FileProvider.getUriForFile(this, getPackageName() + ".files", photo);
+        pendingCameraUri = uri;
+
+        Intent intent = new Intent(MediaStore.ACTION_IMAGE_CAPTURE);
+        intent.putExtra(MediaStore.EXTRA_OUTPUT, uri);
+        intent.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        intent.setClipData(ClipData.newUri(getContentResolver(), "capture", uri));
+
+        int grant = Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_READ_URI_PERMISSION;
+        List<ResolveInfo> cameras = getPackageManager()
+                .queryIntentActivities(intent, PackageManager.MATCH_DEFAULT_ONLY);
+        if (cameras == null || cameras.isEmpty()) {
+            pendingCameraUri = null;
+            throw new IllegalStateException("no camera app");
+        }
+        for (ResolveInfo info : cameras) {
+            if (info.activityInfo == null) {
+                continue;
+            }
+            grantUriPermission(info.activityInfo.packageName, uri, grant);
+        }
+        // Explicit target avoids ActivityNotFound / silent no-op on some OEMs.
+        ResolveInfo first = cameras.get(0);
+        intent.setClassName(first.activityInfo.packageName, first.activityInfo.name);
+        return intent;
     }
 
     void startScanner() {

@@ -1,0 +1,462 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Outward DC - Record Detail</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" data-stitch-original-src="31ec54c136f9a42f===../../tailwind.config.js">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#1D4ED8',
+        'primary-container': '#EFF6FF',
+        'on-primary': '#FFFFFF',
+        'on-primary-container': '#1E40AF',
+        'accent': '#2563EB',
+        'danger': '#DC2626',
+        'danger-container': '#FEF2F2',
+        'on-danger': '#FFFFFF',
+        'warning': '#D97706',
+        'warning-container': '#FFFBEB',
+        'success': '#16A34A',
+        'success-container': '#F0FDF4',
+        'neutral-bg': '#F8FAFC',
+        'surface': '#FFFFFF',
+        'surface-subtle': '#F1F5F9',
+        'border': '#E2E8F0',
+        'border-focus': '#3B82F6',
+        'text-primary': '#0F172A',
+        'text-secondary': '#475569',
+        'text-muted': '#94A3B8',
+        'light-primary': '#1D4ED8',
+        'light-on-primary': '#FFFFFF',
+        'light-surface': '#FFFFFF',
+        'light-on-surface': '#0F172A',
+        'dark-primary': '#60A5FA',
+        'dark-on-primary': '#0F172A',
+        'dark-surface': '#0F172A',
+        'dark-on-surface': '#F8FAFC',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '12px',
+        'md': '14px',
+        'lg': '18px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '20px',
+        'gutter-xl': '24px',
+        'section': '32px',
+        'page-margin': '16px',
+      },
+      fontFamily: {
+        'display': ['"Titillium Web"', 'sans-serif'],
+        'headline': ['"Titillium Web"', 'sans-serif'],
+        'body': ['"PT Sans"', 'sans-serif'],
+        'label': ['"Titillium Web"', 'sans-serif'],
+        'mono': ['"Spline Sans Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['32px', { lineHeight: '38px', fontWeight: '700' }],
+        'display-lg-mobile': ['24px', { lineHeight: '30px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '30px', fontWeight: '600' }],
+        'headline-lg-mobile': ['20px', { lineHeight: '26px', fontWeight: '600' }],
+        'headline-sm': ['16px', { lineHeight: '22px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '16px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '18px', letterSpacing: '0.5px', fontWeight: '600' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.8px', fontWeight: '700' }],
+        'mono-num': ['20px', { lineHeight: '24px', fontWeight: '600' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'surface-enter': '220ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.16, 1, 0.3, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=PT+Sans:ital,wght@0,400;0,700;1,400&amp;family=Spline+Sans+Mono:wght@500;600;700&amp;family=Titillium+Web:wght@400;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+    .tap-active:active {
+      transform: scale(0.97);
+    }
+    .ios-spring {
+      transition: transform 0.38s cubic-bezier(0.32, 0.72, 0, 1), opacity 0.28s cubic-bezier(0.32, 0.72, 0, 1);
+    }
+    .qr-backdrop-closed {
+      opacity: 0;
+      pointer-events: none;
+    }
+    .qr-backdrop-open {
+      opacity: 1;
+      pointer-events: auto;
+    }
+    .qr-card-closed {
+      opacity: 0;
+      transform: scale(0.72) translateY(24px);
+    }
+    .qr-card-open {
+      opacity: 1;
+      transform: scale(1) translateY(0);
+    }
+    .popover-backdrop-closed {
+      opacity: 0;
+      pointer-events: none;
+    }
+    .popover-backdrop-open {
+      opacity: 1;
+      pointer-events: auto;
+    }
+    .actions-popover-closed {
+      opacity: 0;
+      transform: translateY(-8px) scale(0.92);
+      pointer-events: none;
+    }
+    .actions-popover-open {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+      pointer-events: auto;
+    }
+    .actions-popover-closed .actions-item {
+      opacity: 0;
+      transform: translateY(-6px) scale(0.95);
+    }
+    .actions-popover-open .actions-item {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+  </style>
+</head>
+<body class="bg-neutral-bg text-text-primary antialiased font-body selection:bg-primary/20">
+
+  <div class="min-h-screen flex flex-col max-w-md mx-auto bg-neutral-bg">
+
+    <!-- Compact Contextual Header -->
+    <header class="sticky top-0 z-30 bg-surface border-b border-border px-3.5 py-2">
+      <div class="flex items-center justify-between gap-2">
+        <a href="OutwardDCListMobile.html" class="inline-flex items-center gap-1 text-primary hover:bg-primary-container px-2 py-1 -ml-1.5 rounded-sm transition-colors tap-active focus-visible:ring-2 focus-visible:ring-primary">
+          <span class="material-symbols-outlined text-lg">arrow_back</span>
+          <span data-design-text-token="label-lg" class="font-label text-label-lg">Back to list</span>
+        </a>
+
+        <div class="flex items-center gap-1 shrink-0">
+          <button type="button" aria-label="Global track" title="Global track" class="w-8 h-8 rounded bg-surface-subtle border border-border text-text-secondary hover:text-text-primary flex items-center justify-center transition-colors tap-active focus-visible:ring-2 focus-visible:ring-primary">
+            <span class="material-symbols-outlined text-lg">travel_explore</span>
+          </button>
+          <a href="../production-lines/ProductionLinesRedesigned.html" aria-label="Home" title="Home" class="w-8 h-8 rounded bg-surface-subtle border border-border text-text-secondary hover:text-text-primary flex items-center justify-center transition-colors tap-active focus-visible:ring-2 focus-visible:ring-primary">
+            <span class="material-symbols-outlined text-lg">home</span>
+          </a>
+          <button type="button" aria-label="Log out" title="Log out" class="w-8 h-8 rounded bg-surface-subtle border border-border text-text-secondary hover:text-text-primary flex items-center justify-center transition-colors tap-active focus-visible:ring-2 focus-visible:ring-primary">
+            <span class="material-symbols-outlined text-lg">logout</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Compact Content -->
+    <main class="flex-1 px-3.5 py-2.5 space-y-2.5">
+
+      <!-- Hero DC Identity + Transit Stepper Card -->
+      <section class="relative bg-surface border border-border rounded-md p-3 shadow-sm space-y-2.5">
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-1.5 min-w-0">
+            <span class="material-symbols-outlined text-lg text-primary shrink-0">local_shipping</span>
+            <h1 data-design-text-token="headline-sm" class="font-headline text-headline-sm text-text-primary tabular-nums">DC/2/26-27/3550</h1>
+            <span class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-success-container border border-success/30 font-label text-label-sm uppercase text-text-primary shrink-0">
+              <span class="material-symbols-outlined text-xs text-success">local_shipping</span>
+              At supplier
+            </span>
+          </div>
+
+          <button type="button" onclick="openQR()" aria-label="Show QR code" title="Show QR code" class="w-8 h-8 rounded-lg bg-primary text-on-primary hover:bg-accent shadow-sm flex items-center justify-center tap-active transition-colors focus-visible:ring-2 focus-visible:ring-primary shrink-0">
+            <span class="material-symbols-outlined text-lg">qr_code_2</span>
+          </button>
+        </div>
+
+        <div class="flex items-center justify-between gap-2">
+          <p class="inline-flex items-center gap-1 font-body text-body-md font-bold text-text-primary min-w-0 truncate">
+            <span class="material-symbols-outlined text-sm text-primary shrink-0">storefront</span>
+            <span class="truncate">AADHYA AIRTEK</span>
+          </p>
+
+          <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-surface-subtle border border-border font-mono text-label-sm font-semibold text-text-primary tabular-nums shrink-0">
+            <span class="material-symbols-outlined text-xs text-primary">calendar_today</span>
+            06-12-2026
+          </span>
+        </div>
+
+        <!-- Plant Route Strip -->
+        <div class="flex items-center gap-2 px-2.5 py-1.5 rounded bg-surface-subtle border border-border">
+          <span class="inline-flex items-center gap-1 font-body text-body-sm font-semibold text-text-primary">
+            <span class="material-symbols-outlined text-sm text-primary">outbound</span>
+            <span>Issue: Unit 2</span>
+          </span>
+          <span class="material-symbols-outlined text-sm text-text-secondary">arrow_forward</span>
+          <span class="inline-flex items-center gap-1 font-body text-body-sm font-semibold text-text-primary">
+            <span class="material-symbols-outlined text-sm text-primary">move_to_inbox</span>
+            <span>Recv: Unit 2</span>
+          </span>
+        </div>
+
+        <!-- Compact Transit Stepper -->
+        <div class="bg-success-container/40 border border-success/30 rounded px-3 py-2">
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-1.5">
+              <span class="w-6 h-6 rounded-full bg-surface border border-success text-success flex items-center justify-center">
+                <span class="material-symbols-outlined text-sm">check</span>
+              </span>
+              <span class="font-label text-label-sm font-bold text-text-primary">E-Way</span>
+            </div>
+
+            <div class="h-0.5 flex-1 bg-success/50 rounded-full"></div>
+
+            <div class="flex items-center gap-1.5">
+              <span class="w-6 h-6 rounded-full bg-surface border border-success text-success flex items-center justify-center">
+                <span class="material-symbols-outlined text-sm">check</span>
+              </span>
+              <span class="font-label text-label-sm font-bold text-text-primary">Gate</span>
+            </div>
+
+            <div class="h-0.5 flex-1 bg-success/50 rounded-full"></div>
+
+            <div class="flex items-center gap-1.5">
+              <span class="w-6 h-6 rounded-full bg-success text-surface flex items-center justify-center shadow-sm">
+                <span class="material-symbols-outlined text-sm">local_shipping</span>
+              </span>
+              <span class="font-label text-label-sm font-bold text-text-primary">Out</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3-Column Compact KPI Strip -->
+      <section class="grid grid-cols-3 gap-2">
+        <div class="bg-surface border border-border rounded-md p-2.5 shadow-sm">
+          <div class="flex items-center gap-1 text-text-secondary">
+            <span class="material-symbols-outlined text-sm text-primary">scale</span>
+            <span class="font-label text-label-sm uppercase tracking-wider">Weight</span>
+          </div>
+          <p class="font-mono text-headline-sm font-bold text-text-primary tabular-nums mt-0.5">0.1 <span class="font-body text-body-sm font-normal text-text-secondary">kg</span></p>
+        </div>
+
+        <div class="bg-surface border border-border rounded-md p-2.5 shadow-sm">
+          <div class="flex items-center gap-1 text-text-secondary">
+            <span class="material-symbols-outlined text-sm text-primary">payments</span>
+            <span class="font-label text-label-sm uppercase tracking-wider">Value</span>
+          </div>
+          <p class="font-mono text-headline-sm font-bold text-text-primary tabular-nums mt-0.5">155</p>
+        </div>
+
+        <div class="bg-surface border border-border rounded-md p-2.5 shadow-sm">
+          <div class="flex items-center gap-1 text-text-secondary">
+            <span class="material-symbols-outlined text-sm text-primary">layers</span>
+            <span class="font-label text-label-sm uppercase tracking-wider">Lots</span>
+          </div>
+          <p class="font-mono text-headline-sm font-bold text-text-primary tabular-nums mt-0.5">1 <span class="font-body text-body-sm font-normal text-text-secondary">lot</span></p>
+        </div>
+      </section>
+
+      <!-- E-Way Bill Details Strip -->
+      <section class="bg-surface border border-border rounded-md p-2.5 shadow-sm">
+        <div class="grid grid-cols-12 gap-2 divide-x divide-border">
+          <div class="col-span-7 pr-2">
+            <div class="flex items-center gap-1 text-text-secondary">
+              <span class="material-symbols-outlined text-xs text-primary">receipt_long</span>
+              <span class="font-label text-label-sm uppercase tracking-wider">E-Way bill</span>
+            </div>
+            <p class="font-mono text-body-md font-bold text-text-primary tabular-nums mt-0.5 truncate">123123423432</p>
+          </div>
+          <div class="col-span-5 pl-2.5">
+            <div class="flex items-center gap-1 text-text-secondary">
+              <span class="material-symbols-outlined text-xs text-primary">event</span>
+              <span class="font-label text-label-sm uppercase tracking-wider">E-Way date</span>
+            </div>
+            <p class="font-mono text-body-md font-bold text-text-primary tabular-nums mt-0.5">06-12-2026</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- Expandable Lots Section -->
+      <section class="bg-surface border border-border rounded-md shadow-sm overflow-hidden">
+        <button type="button" onclick="toggleLots()" class="w-full px-3 py-2.5 flex items-center justify-between gap-2 text-left hover:bg-surface-subtle transition-colors focus-visible:ring-2 focus-visible:ring-primary">
+          <div class="flex items-center gap-2">
+            <span class="material-symbols-outlined text-base text-primary">list_alt</span>
+            <span class="font-headline text-body-md font-bold text-text-primary">Lots</span>
+            <span class="inline-flex items-center px-2 py-0.5 rounded-full bg-primary-container text-on-primary-container font-mono text-label-sm font-bold tabular-nums">1</span>
+          </div>
+          <span class="material-symbols-outlined text-lg text-text-secondary" id="lots-chevron">expand_less</span>
+        </button>
+
+        <div id="lots-panel" class="border-t border-border bg-surface-subtle/40 px-3 py-2.5">
+          <div class="flex items-center justify-between gap-2">
+            <div class="min-w-0">
+              <div class="flex items-center gap-1.5">
+                <span class="font-mono text-body-md font-bold text-text-primary tabular-nums">2191307-1</span>
+                <span class="inline-flex items-center bg-primary-container px-1.5 py-0.5 rounded-sm font-mono text-label-sm text-on-primary-container tabular-nums">0.1 kg</span>
+              </div>
+              <p class="font-mono text-body-sm text-text-secondary truncate mt-0.5">LN/2/26-27/15110 · Electroplating</p>
+            </div>
+            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-sm bg-surface border border-border font-mono text-label-sm font-semibold text-text-primary tabular-nums shrink-0">
+              10 nos
+            </span>
+          </div>
+        </div>
+      </section>
+
+    </main>
+
+    <!-- iOS-Style Expanding Card QR Pop-up -->
+    <div id="qr-modal" onclick="if (event.target === this) closeQR();" class="qr-backdrop-closed ios-spring fixed inset-0 z-40 bg-text-primary/45 backdrop-blur-sm flex items-center justify-center p-5 max-w-md mx-auto">
+      <div id="qr-card" class="qr-card-closed ios-spring w-full max-w-xs bg-surface rounded-2xl border border-border shadow-2xl p-4 space-y-3">
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <div class="w-8 h-8 rounded-lg bg-primary-container text-primary flex items-center justify-center">
+              <span class="material-symbols-outlined text-lg">qr_code_2</span>
+            </div>
+            <div>
+              <h3 class="font-headline text-headline-sm text-text-primary leading-tight">DC/2/26-27/3550</h3>
+              <p class="font-mono text-label-sm text-text-secondary">AADHYA AIRTEK</p>
+            </div>
+          </div>
+          <button type="button" onclick="closeQR()" aria-label="Close QR" class="w-8 h-8 rounded-full bg-surface-subtle text-text-secondary hover:text-text-primary flex items-center justify-center tap-active focus-visible:ring-2 focus-visible:ring-primary">
+            <span class="material-symbols-outlined text-lg">close</span>
+          </button>
+        </div>
+
+        <div class="bg-surface-subtle border border-border rounded-xl p-4 flex flex-col items-center gap-2">
+          <svg width="148" height="148" viewBox="0 0 136 136" class="text-text-primary" aria-label="DC QR code">
+            <rect width="136" height="136" fill="white" rx="8"></rect>
+            <rect x="12" y="12" width="36" height="36" fill="none" stroke="currentColor" stroke-width="6"></rect>
+            <rect x="22" y="22" width="16" height="16" fill="currentColor"></rect>
+            <rect x="88" y="12" width="36" height="36" fill="none" stroke="currentColor" stroke-width="6"></rect>
+            <rect x="98" y="22" width="16" height="16" fill="currentColor"></rect>
+            <rect x="12" y="88" width="36" height="36" fill="none" stroke="currentColor" stroke-width="6"></rect>
+            <rect x="22" y="98" width="16" height="16" fill="currentColor"></rect>
+            <path d="M58 14h10v10H58zm12 12h10v10H70zM58 38h10v10H58zm0 20h20v10H58zm26 0h12v12H84zm-72 16h14v10H12zm22 0h14v10H34zm24 14h12v12H58zm18 0h16v10H76zm26 0h22v10h-22zm-44 20h14v16H58zm20 4h14v12H78zm22-4h24v16h-24z" fill="currentColor"></path>
+          </svg>
+          <span class="font-mono text-label-sm text-text-secondary text-center">E-Way: 123123423432</span>
+        </div>
+
+        <div class="grid grid-cols-3 gap-2">
+          <button type="button" class="h-10 rounded-xl bg-surface-subtle border border-border hover:bg-primary-container/50 text-text-primary font-label text-label-sm font-bold flex items-center justify-center gap-1.5 tap-active focus-visible:ring-2 focus-visible:ring-primary">
+            <span class="material-symbols-outlined text-base text-primary">print</span>
+            <span>Print</span>
+          </button>
+          <button type="button" class="h-10 rounded-xl bg-surface-subtle border border-border hover:bg-primary-container/50 text-text-primary font-label text-label-sm font-bold flex items-center justify-center gap-1.5 tap-active focus-visible:ring-2 focus-visible:ring-primary">
+            <span class="material-symbols-outlined text-base text-primary">visibility</span>
+            <span>View</span>
+          </button>
+          <button type="button" class="h-10 rounded-xl bg-primary text-on-primary hover:bg-accent font-label text-label-sm font-bold flex items-center justify-center gap-1.5 shadow-sm tap-active focus-visible:ring-2 focus-visible:ring-primary">
+            <span class="material-symbols-outlined text-base">travel_explore</span>
+            <span>Track</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <script>
+    function toggleLots() {
+      const panel = document.getElementById('lots-panel');
+      const chevron = document.getElementById('lots-chevron');
+      const isHidden = panel.classList.contains('hidden');
+      panel.classList.toggle('hidden', !isHidden);
+      chevron.textContent = isHidden ? 'expand_less' : 'expand_more';
+    }
+
+    let actionsOpen = false;
+
+    function toggleActions() {
+      if (actionsOpen) {
+        closeActions();
+      } else {
+        openActions();
+      }
+    }
+
+    function openActions() {
+      actionsOpen = true;
+      const popover = document.getElementById('actions-popover');
+      const backdrop = document.getElementById('actions-backdrop');
+      const trigger = document.getElementById('actions-trigger');
+      const icon = document.getElementById('actions-icon');
+
+      backdrop.classList.remove('popover-backdrop-closed');
+      backdrop.classList.add('popover-backdrop-open');
+      popover.classList.remove('actions-popover-closed');
+      popover.classList.add('actions-popover-open');
+      trigger.setAttribute('aria-expanded', 'true');
+      icon.textContent = 'close';
+      icon.style.transform = 'rotate(90deg)';
+    }
+
+    function closeActions() {
+      actionsOpen = false;
+      const popover = document.getElementById('actions-popover');
+      const backdrop = document.getElementById('actions-backdrop');
+      const trigger = document.getElementById('actions-trigger');
+      const icon = document.getElementById('actions-icon');
+
+      backdrop.classList.remove('popover-backdrop-open');
+      backdrop.classList.add('popover-backdrop-closed');
+      popover.classList.remove('actions-popover-open');
+      popover.classList.add('actions-popover-closed');
+      trigger.setAttribute('aria-expanded', 'false');
+      icon.textContent = 'qr_code_2';
+      icon.style.transform = 'rotate(0deg)';
+    }
+
+    function openQR() {
+      const modal = document.getElementById('qr-modal');
+      const card = document.getElementById('qr-card');
+      modal.classList.remove('qr-backdrop-closed');
+      modal.classList.add('qr-backdrop-open');
+      card.classList.remove('qr-card-closed');
+      card.classList.add('qr-card-open');
+    }
+
+    function closeQR() {
+      const modal = document.getElementById('qr-modal');
+      const card = document.getElementById('qr-card');
+      modal.classList.remove('qr-backdrop-open');
+      modal.classList.add('qr-backdrop-closed');
+      card.classList.remove('qr-card-open');
+      card.classList.add('qr-card-closed');
+    }
+  </script>
+
+
+</body></html>

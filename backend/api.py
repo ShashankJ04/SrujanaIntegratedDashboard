@@ -1294,7 +1294,8 @@ def dpr_bin_qr_png(token: str) -> Any:
         import qrcode
     except ImportError:
         return jsonify({"error": "QR library is not installed"}), 500
-    qr = qrcode.QRCode(error_correction=qrcode.constants.ERROR_CORRECT_M, box_size=8, border=2)
+    # H + quiet zone: thermal heads smear modules; bin tags print small on 80 mm.
+    qr = qrcode.QRCode(error_correction=qrcode.constants.ERROR_CORRECT_H, box_size=12, border=4)
     qr.add_data(build_bin_scan_url(current_app.config, card["qrToken"]))
     qr.make(fit=True)
     img = qr.make_image(fill_color="black", back_color="white")
@@ -1804,7 +1805,9 @@ def api_inward_receive() -> Any:
             qa_received_kg=payload.get("qaReceivedKg"),
             qa_status=payload.get("qaStatus"),
             next_stage=payload.get("nextStage"),
+            bins_count=payload.get("binsCount"),
             recv_date=payload.get("date"),
+            supplier_dc_no=payload.get("supplierDcNo") or payload.get("cmReportNo"),
             user_id=_outward_user_id(),
         )
     except ValueError as exc:
@@ -1817,7 +1820,7 @@ def api_inward_receive() -> Any:
 
 @api_bp.post("/inward/receive-batch")
 def api_inward_receive_batch() -> Any:
-    """Receive one or more open DC lines with a shared supplier report file."""
+    """Receive one or more open DC lines; one supplier report per part (component)."""
     import json
 
     from .inward_dc import receive_dc_batch
@@ -1830,17 +1833,36 @@ def api_inward_receive_batch() -> Any:
     if not isinstance(lines, list):
         return jsonify({"error": "lines must be a list"}), 400
 
-    report = request.files.get("supplierReport") or request.files.get("custDrw1")
-    if report is None or not getattr(report, "filename", None):
-        return jsonify({"error": "Attach the supplier report for this DC"}), 400
-    file_bytes = report.read()
+    part_reports: dict[int, tuple[bytes, str]] = {}
+    for key, upload in request.files.items():
+        if not key.startswith("supplierReport_"):
+            continue
+        suffix = key[len("supplierReport_") :]
+        try:
+            comp_id = int(suffix)
+        except ValueError:
+            continue
+        if comp_id <= 0 or not getattr(upload, "filename", None):
+            continue
+        part_reports[comp_id] = (upload.read(), str(upload.filename or ""))
+
+    legacy = request.files.get("supplierReport") or request.files.get("custDrw1")
+    legacy_bytes: bytes | None = None
+    legacy_name = ""
+    if legacy is not None and getattr(legacy, "filename", None):
+        legacy_bytes = legacy.read()
+        legacy_name = str(legacy.filename or "")
+
     try:
         result = receive_dc_batch(
             lines=lines,
             recv_date=request.form.get("date"),
+            supplier_dc_no=request.form.get("supplierDcNo")
+            or request.form.get("cmReportNo"),
             user_id=_outward_user_id(),
-            supplier_report_bytes=file_bytes,
-            supplier_report_name=str(report.filename or ""),
+            part_reports=part_reports or None,
+            supplier_report_bytes=legacy_bytes,
+            supplier_report_name=legacy_name,
         )
     except ValueError as exc:
         return jsonify({"error": str(exc)}), 400
@@ -1889,12 +1911,11 @@ def api_inward_complete_qa(qd_id: int) -> Any:
 
 @api_bp.get("/inward/return/<int:qd_id>/qr.png")
 def api_inward_return_qr_png(qd_id: int) -> Any:
-    from .inward_dc import build_return_scan_url, get_return_receipt
+    from .inward_dc import build_return_scan_url, return_receipt_exists
 
-    try:
-        get_return_receipt(qd_id)
-    except ValueError as exc:
-        return jsonify({"error": str(exc)}), 404
+    # QR only encodes the scan URL — skip the heavy receipt join used for print HTML.
+    if not return_receipt_exists(qd_id):
+        return jsonify({"error": f"Return {qd_id} not found"}), 404
     try:
         import qrcode
     except ImportError:

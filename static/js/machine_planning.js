@@ -74,29 +74,20 @@ window.MachinePlanningPage = (() => {
     }
   }
 
-  // ── Load parts into datalist (DPR-style) ──────────────────────────────
+  // ── Load parts (WebView-safe suggest; native datalist is unused) ───────
   async function _loadParts() {
     try {
       const opts = await apiFetch('/api/dpr/options');
       _parts = opts.parts || [];
-      _buildDatalist();
+      document.getElementById('mp-parts-datalist')?.remove();
     } catch (err) {
       console.error('Failed to load parts', err);
     }
   }
 
-  function _buildDatalist() {
-    const dl = $('#mp-parts-datalist');
-    if (!dl) return;
-    dl.innerHTML = '';
-    _parts.forEach(p => {
-      const partNo = String(p.part_no || '').trim();
-      if (!partNo) return;
-      const opt = document.createElement('option');
-      opt.value = partNo;
-      opt.label = String(p.part_name || '').trim();
-      dl.appendChild(opt);
-    });
+  function _bindPartSuggest(inp) {
+    if (!inp || !window.PhoneUI?.bindTextSuggest) return;
+    PhoneUI.bindTextSuggest(inp, () => _parts || [], { ariaLabel: 'Part suggestions' });
   }
 
   function _partNameFor(partNo) {
@@ -233,7 +224,7 @@ window.MachinePlanningPage = (() => {
       <td data-col-name="actions"></td>
       <td data-col-name="part_number" class="mp-edit-cell">
         <input type="text" class="mp-cell-input mp-cell-input--part" id="mp-new-part-input"
-               list="mp-parts-datalist" placeholder="Select part…" autocomplete="off" />
+               placeholder="Select part…" autocomplete="off" />
       </td>
       <td data-col-name="part_name" style="color:var(--ti-text-muted)" id="mp-new-part-name"></td>
       <td data-col-name="production_pending"></td>
@@ -256,6 +247,7 @@ window.MachinePlanningPage = (() => {
 
     const partInput = tr.querySelector('#mp-new-part-input');
     if (partInput) {
+      _bindPartSuggest(partInput);
       partInput.addEventListener('change', _onNewPartSelected);
       partInput.addEventListener('keydown', e => {
         if (e.key === 'Enter') { e.preventDefault(); partInput.blur(); }
@@ -333,7 +325,16 @@ window.MachinePlanningPage = (() => {
   async function _onDelete(e) {
     if (!_canEdit()) return;
     const mpId = parseInt(e.currentTarget.dataset.mpId);
-    if (!confirm('Remove this part from the plan?')) return;
+    const ok = window.PhoneUI?.confirm
+      ? await window.PhoneUI.confirm({
+          title: 'Remove from plan?',
+          message: 'This part will be removed from today’s machine plan.',
+          okLabel: 'Remove',
+          cancelLabel: 'Keep',
+          danger: true,
+        })
+      : window.confirm('Remove this part from the plan?');
+    if (!ok) return;
     try {
       await apiDelete(`/api/machine-planning/plan/${mpId}`);
       showSnackbar('Part removed', 'success');
@@ -916,6 +917,7 @@ window.MachinePlanningPage = (() => {
     $('#mpEditSheetBackdrop')?.addEventListener('click', () => _closeSheet('#mpEditSheet'));
     $('#mpEditSave')?.addEventListener('click', _savePhoneSheet);
     $('#mpEditRemove')?.addEventListener('click', _removePhoneSheet);
+    _bindPartSuggest($('#mpEditPart'));
     $('#mpEditPart')?.addEventListener('input', () => {
       const name = $('#mpEditPartName');
       if (name) name.textContent = _partNameFor($('#mpEditPart')?.value || '');
@@ -1163,7 +1165,16 @@ window.MachinePlanningPage = (() => {
 
   async function _removePhoneSheet() {
     if (!_canEdit() || !_mpSheetId) return;
-    if (!confirm('Remove this part from the plan?')) return;
+    const ok = window.PhoneUI?.confirm
+      ? await window.PhoneUI.confirm({
+          title: 'Remove from plan?',
+          message: 'This part will be removed from today’s machine plan.',
+          okLabel: 'Remove',
+          cancelLabel: 'Keep',
+          danger: true,
+        })
+      : window.confirm('Remove this part from the plan?');
+    if (!ok) return;
     try {
       await apiDelete(`/api/machine-planning/plan/${_mpSheetId}`);
       showSnackbar('Part removed', 'success');

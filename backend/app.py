@@ -118,6 +118,36 @@ def _set_machine_dpr_path_cookie(response: Any, token: str) -> Any:
     return response
 
 
+SF_MACHINE_MISS_COOKIE = "sf_machine_miss"
+
+
+def _machine_dpr_path_for_token(token: str) -> str:
+    from urllib.parse import quote
+
+    tok = str(token or "").strip()
+    if not tok:
+        return ""
+    return _normalize_machine_dpr_path(f"/machine/{quote(tok, safe='')}")
+
+
+def _reject_machine_dpr_path(response: Any, token: str) -> Any:
+    """Drop a machine link the server just refused, so the DPR tab does not open it again."""
+    path = _machine_dpr_path_for_token(token)
+    if not path:
+        return response
+    response.set_cookie(
+        SF_MACHINE_MISS_COOKIE,
+        path,
+        max_age=120,
+        path="/",
+        samesite="Lax",
+        httponly=False,
+    )
+    if _read_machine_dpr_path_cookie() == path:
+        response.delete_cookie(SF_MACHINE_PATH_COOKIE, path="/", samesite="Lax")
+    return response
+
+
 def create_app() -> Flask:
     app = Flask(
         __name__,
@@ -193,6 +223,7 @@ def create_app() -> Flask:
     from .admin_api import admin_bp
 
     from .search_api import search_bp
+    from .track_api import track_bp
     from .rm_calculator_api import rm_calculator_bp
     from .machine_planning_api import machine_planning_bp
     from .laser_welding_api import laser_welding_bp
@@ -208,6 +239,7 @@ def create_app() -> Flask:
     app.register_blueprint(reports_bp)
     app.register_blueprint(admin_bp)
     app.register_blueprint(search_bp)
+    app.register_blueprint(track_bp)
     app.register_blueprint(rm_calculator_bp)
     app.register_blueprint(machine_planning_bp)
     app.register_blueprint(laser_welding_bp)
@@ -461,16 +493,21 @@ def create_app() -> Flask:
         Add to bin is unlocked without login on both HTTP and HTTPS (machine QR
         token is enough). Full DPR row edits still need an editor session; guests
         get a limited floor edit (operator / tool / machine status).
+
+        A code that is not a registered machine opens Track search with that
+        code already filled in, instead of a dead-end page.
         """
+        from urllib.parse import quote
+
         from .auth import get_current_user, is_dpr_editor
         from .models import fetch_dpr_machine_by_qr_token
 
         tok = str(token or "").strip()
-        if not tok:
-            return render_template("machine_dpr_not_found.html"), 404
-        row = fetch_dpr_machine_by_qr_token(tok)
+        row = fetch_dpr_machine_by_qr_token(tok) if tok else None
         if not row:
-            return render_template("machine_dpr_not_found.html"), 404
+            dest = f"/track?q={quote(tok, safe='')}" if tok else "/track"
+            response = make_response(redirect(dest))
+            return _reject_machine_dpr_path(response, tok)
         user = get_current_user()
         response = make_response(
             render_template(
@@ -507,30 +544,78 @@ def create_app() -> Flask:
             payload = bin_tag_copies(token, bins)
         except ValueError as exc:
             return str(exc), 404
+        autoprint = (request.args.get("print") or "").strip() == "1"
+        opsprint = (request.args.get("opsprint") or "").strip() == "1"
         return render_template(
             "bin_tag.html",
             card=payload["card"],
             copies=payload["copies"],
             posted=payload["posted"],
             qr_src=f"/api/dpr/bin/{quote(str(payload['card']['qrToken']))}/qr.png",
-            autoprint=(request.args.get("print") or "").strip() == "1",
+            autoprint=autoprint,
+            # opsprint=1: landscape thermal layout for RollCast / system print.
+            opsprint=opsprint,
         )
 
     @app.route("/bin/<token>")
     def bin_scan(token: str) -> Any:
-        """QR on the tag. Opens weighing for this card, after login if needed."""
+        """QR on the tag: pending card on weighing, posted bin on its lot page."""
         from urllib.parse import quote
 
         from .auth import get_current_user
+        from .bin_cards import bin_qr_href, get_bin_card_by_token
 
-        tok = quote(str(token or "").strip())
-        dest = f"/weighing?card={tok}"
+        raw = str(token or "").strip()
+        tok = quote(raw, safe="")
         user = get_current_user()
         if not user:
-            return redirect(url_for("login", next=dest))
-        if not shop_floor_perms(user)["weighing"]:
+            # Come back here after sign-in so the right destination is picked.
+            return redirect(url_for("login", next=f"/bin/{tok}"))
+        href = bin_qr_href(raw)
+        if href:
+            return redirect(href)
+        if get_bin_card_by_token(raw):
             return redirect(f"/bin/{tok}/tag")
-        return redirect(dest)
+        return "Tag not found", 404
+
+    def _track_page(kind: str, code: str, next_path: str) -> Any:
+        """One tracking page for a lot, DC or QA QR, and for the search page."""
+        from .auth import get_current_user
+
+        user = get_current_user()
+        if not user:
+            return redirect(url_for("login", next=next_path))
+        if not shop_floor_perms(user)["track"]:
+            return _shop_floor_forbidden("track", user)
+        return render_template(
+            "track.html",
+            user=user,
+            track_kind=kind,
+            track_code=code,
+            sf_track_active=True,
+            machine_dpr_path=_read_machine_dpr_path_cookie(),
+        )
+
+    @app.route("/track")
+    def track_search_page() -> Any:
+        """Find and follow any bin, lot, DC or QA QR."""
+        nxt = request.full_path if request.query_string else "/track"
+        return _track_page("search", "", nxt)
+
+    @app.route("/track/bin/<token>")
+    def track_bin_legacy(token: str) -> Any:
+        """Old bin track URLs → weighing (pending) or lot page (posted)."""
+        from .bin_cards import bin_qr_href, get_bin_card_by_token
+
+        raw = str(token or "").strip()
+        href = bin_qr_href(raw)
+        if href:
+            return redirect(href)
+        if get_bin_card_by_token(raw):
+            from urllib.parse import quote
+
+            return redirect(f"/bin/{quote(raw, safe='')}/tag")
+        return "Tag not found", 404
 
     @app.route("/weighing")
     def weighing_station() -> Any:
@@ -583,51 +668,64 @@ def create_app() -> Flask:
             machine_dpr_path=_read_machine_dpr_path_cookie(),
         )
 
-    @app.route("/return/<int:qd_id>/print")
-    def inward_return_print(qd_id: int) -> Any:
-        """Printable return QR for a supplier inward receipt."""
+    def _return_print_ids() -> list[int]:
+        raw = (request.args.get("ids") or "").strip()
+        ids: list[int] = []
+        for part in raw.split(","):
+            part = part.strip()
+            if not part.isdigit():
+                continue
+            qd_id = int(part)
+            if qd_id > 0 and qd_id not in ids:
+                ids.append(qd_id)
+        return ids[:40]
+
+    def _render_return_print(qd_ids: list[int]) -> Any:
         from .auth import get_current_user
-        from .inward_dc import get_return_receipt
+        from .inward_dc import return_tag_copies
 
         user = get_current_user()
+        dest = "/return/print?ids=" + ",".join(str(i) for i in qd_ids)
         if not user:
-            return redirect(url_for("login", next=f"/return/{qd_id}/print"))
+            return redirect(url_for("login", next=dest))
         if not shop_floor_perms(user)["track"]:
             return _shop_floor_forbidden("track", user)
+        raw_bins = (request.args.get("bins") or "").strip()
+        bins = None
+        if raw_bins:
+            try:
+                bins = int(raw_bins)
+            except ValueError:
+                return "Bins must be a number", 400
         try:
-            receipt = get_return_receipt(qd_id)
+            payload = return_tag_copies(qd_ids, bins=bins)
         except ValueError as exc:
             return str(exc), 404
         return render_template(
             "inward_return_print.html",
-            receipt=receipt,
-            qr_src=f"/api/inward/return/{qd_id}/qr.png",
+            receipts=payload["receipts"],
+            pages=payload["pages"],
             autoprint=(request.args.get("print") or "").strip() == "1",
+            opsprint=(request.args.get("opsprint") or "").strip() == "1",
         )
+
+    @app.route("/return/print")
+    def inward_returns_print() -> Any:
+        """One page of supplier-return QRs, stacked, for the ids just posted."""
+        qd_ids = _return_print_ids()
+        if not qd_ids:
+            return "No QR ids", 400
+        return _render_return_print(qd_ids)
+
+    @app.route("/return/<int:qd_id>/print")
+    def inward_return_print(qd_id: int) -> Any:
+        """Printable return QR for a supplier inward receipt."""
+        return _render_return_print([qd_id])
 
     @app.route("/return/<int:qd_id>")
     def inward_return_view(qd_id: int) -> Any:
-        """Scan landing for a return QR (read-only; QA is completed on /inward)."""
-        from .auth import get_current_user
-        from .inward_dc import get_return_receipt
-
-        user = get_current_user()
-        if not user:
-            return redirect(url_for("login", next=f"/return/{qd_id}"))
-        if not shop_floor_perms(user)["track"]:
-            return _shop_floor_forbidden("track", user)
-        try:
-            receipt = get_return_receipt(qd_id)
-        except ValueError as exc:
-            return render_template(
-                "inward_return_not_found.html", qd_id=qd_id, error=str(exc)
-            ), 404
-        return render_template(
-            "inward_return.html",
-            user=user,
-            receipt=receipt,
-            machine_dpr_path=_read_machine_dpr_path_cookie(),
-        )
+        """Scan landing for a QA QR: its tracking page (QA is completed on /inward)."""
+        return _track_page("qa", str(int(qd_id)), f"/return/{qd_id}")
 
     @app.route("/dc/<path:report_no>/print")
     def outward_dc_print(report_no: str) -> Any:
@@ -656,44 +754,21 @@ def create_app() -> Flask:
 
     @app.route("/dc/<path:report_no>")
     def outward_dc_view(report_no: str) -> Any:
-        """DC report QR opens the shared status hub (stage + receipts + CTAs)."""
-        from .auth import get_current_user
+        """DC report QR opens the DC's tracking page (stage, lots, receipts, actions)."""
         from .outward_dc import normalize_dc_report_no
 
         rn = normalize_dc_report_no(report_no)
         if not rn:
             return "DC number is required", 404
-        user = get_current_user()
-        if not user:
-            return redirect(url_for("login", next=f"/dc/{rn}"))
-        if not shop_floor_perms(user)["track"]:
-            return _shop_floor_forbidden("track", user)
-        return render_template(
-            "dc_hub.html",
-            user=user,
-            report_no=rn,
-            machine_dpr_path=_read_machine_dpr_path_cookie(),
-        )
+        return _track_page("dc", rn, f"/dc/{rn}")
 
     @app.route("/lot/<path:lot_no>")
     def lot_trail_view(lot_no: str) -> Any:
-        """Parent lot QR / typed LN opens the forward trail (DCs + return QRs)."""
-        from .auth import get_current_user
-
+        """Lot QR / typed LN opens the lot's tracking page (bins before it, DCs after it)."""
         lot = str(lot_no or "").strip()
         if not lot:
             return "Lot number is required", 404
-        user = get_current_user()
-        if not user:
-            return redirect(url_for("login", next=f"/lot/{lot}"))
-        if not shop_floor_perms(user)["track"]:
-            return _shop_floor_forbidden("track", user)
-        return render_template(
-            "lot_trail.html",
-            user=user,
-            lot_no=lot,
-            machine_dpr_path=_read_machine_dpr_path_cookie(),
-        )
+        return _track_page("lot", lot, f"/lot/{lot}")
 
     @app.route("/qr-codes/<path:filename>")
     def qr_codes_file(filename: str) -> Any:

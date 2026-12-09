@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en" class="sf-html">
+  <head>
+    <meta charset="utf-8" />
+    {% set kind_titles = {'search': 'Track', 'lot': 'Lot', 'dc': 'DC', 'qa': 'QA QR'} %}
+    {% set kind_title = kind_titles.get(track_kind, 'Track') %}
+    <title>{{ kind_title }}{% if track_code %} {{ track_code }}{% endif %}</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    {% include '_pwa_head.html' %}
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=PT+Sans:ital,wght@0,400;0,700;1,400&family=Spline+Sans+Mono:wght@500;600;700&family=Titillium+Web:wght@400;600;700&display=swap" rel="stylesheet" />
+    {% include '_shop_floor_fonts.html' %}
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/m-toolbar.css', v='1') }}" />
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/shop-floor-tabs.css', v='14') }}" />
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/shop-floor.css', v='23') }}" />
+    {% if track_kind == 'qa' %}
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/inward.css', v='45') }}" />
+    {% endif %}
+    {% include '_phone_skin.html' %}
+  </head>
+  <body class="sf-track-body" data-kind="{{ track_kind }}">
+    <header class="sf-shop-top{% if track_kind != 'search' %} sf-shop-top--item{% endif %}">
+      <div class="sf-topbar">
+        {% if track_kind == 'search' %}
+        {% set active = '' %}
+        {% include '_shop_floor_tabs.html' %}
+        {% else %}
+        <a class="sf-back" id="track-back" href="/track">
+          <span class="material-symbols-outlined" aria-hidden="true">arrow_back</span>
+          <span>Back</span>
+        </a>
+        <span class="sf-topbar__title">{{ kind_title }}</span>
+        {% endif %}
+        {% include '_shop_floor_actions.html' %}
+      </div>
+      {% if track_kind == 'search' %}
+      <form id="track-scan" class="sf-shop-scan m-search-row" autocomplete="off">
+        <label class="m-cap-field" for="track-query">
+          <span class="m-cap-field__label">Find anything</span>
+          <span class="m-search-input-wrap">
+            <span class="material-symbols-outlined sf-search-ico" aria-hidden="true">search</span>
+            <input id="track-query" name="query" type="search" enterkeyhint="search" autocomplete="off" placeholder="Scan or type a code" aria-label="Search bins, lots, DCs and QA QRs" />
+          </span>
+        </label>
+        <button type="button" id="track-cam" class="m-icon-btn m-icon-btn--accent" aria-label="Scan a QR code">
+          <span class="material-symbols-outlined" aria-hidden="true">qr_code_scanner</span>
+        </button>
+      </form>
+      {% endif %}
+    </header>
+
+    <p id="track-status" class="sf-status" aria-live="polite"></p>
+    <main id="track" class="sf-page sf-track">
+      <div class="sf-state sf-state--loading">
+        <span class="material-symbols-outlined" aria-hidden="true">progress_activity</span>
+        <span>Loading…</span>
+      </div>
+    </main>
+    <div id="track-bar" class="sf-actionbar" hidden></div>
+    {% if track_kind == 'qa' %}
+    {% include '_complete_qa_sheet.html' %}
+    {% endif %}
+
+    <script>
+      window.SF_MACHINE_DPR_PATH = {{ (machine_dpr_path or '')|tojson }};
+      window.SF_TRACK = { kind: {{ track_kind|tojson }}, code: {{ (track_code or '')|tojson }} };
+    </script>
+    <script src="{{ url_for('static', filename='js/html5-qrcode.min.js', v='1') }}"></script>
+    <script src="{{ url_for('static', filename='js/sf-nav.js', v='1') }}"></script>
+    <script src="{{ url_for('static', filename='js/api.js', v='45') }}"></script>
+    <script src="{{ url_for('static', filename='js/shop-floor-scan.js', v='16') }}"></script>
+    <script src="{{ url_for('static', filename='js/sf-ui.js', v='10') }}"></script>
+    <script src="{{ url_for('static', filename='js/track.js', v='15') }}"></script>
+  </body>
+</html>

@@ -1779,6 +1779,32 @@ body.machine-dpr-body {
   box-sizing: border-box;
 }
 
+.m-text-suggest__opt,
+.mdpr-part-suggest__opt {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-height: 48px;
+}
+
+.m-text-suggest__code,
+.mdpr-part-suggest__code {
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.m-text-suggest__name,
+.mdpr-part-suggest__name {
+  font-size: 0.8rem;
+  font-weight: 500;
+  line-height: 1.25;
+  color: #64748b;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+
 .mdpr-shift-dd {
   position: relative;
 }
@@ -2490,6 +2516,33 @@ body.machine-dpr-body {
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 6px;
   margin-bottom: 7px;
+}
+
+.mdpr-status-remarks {
+  display: grid;
+  grid-template-columns: minmax(140px, 0.42fr) minmax(0, 1fr);
+  gap: 6px;
+  margin-bottom: 7px;
+  align-items: stretch;
+}
+
+.mdpr-status-remarks .mdpr-detail-card--status,
+.mdpr-status-remarks .mdpr-remarks-box {
+  margin: 0;
+  min-width: 0;
+  height: 100%;
+}
+
+.mdpr-status-remarks .mdpr-remarks-box {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+}
+
+@media (max-width: 560px) {
+  .mdpr-status-remarks {
+    grid-template-columns: 1fr;
+  }
 }
 
 .mdpr-detail-card {

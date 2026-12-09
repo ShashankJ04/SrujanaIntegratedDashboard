@@ -3213,6 +3213,28 @@ def _dpr_format_ot_time(raw: Any) -> Optional[str]:
     return s
 
 
+def format_ot_clock_12h(raw: Any) -> str:
+    """Turn HH:MM (24h) into a short 12-hour clock, e.g. 14:59 → 2:59 PM."""
+    s = str(raw or "").strip()
+    if not s:
+        return ""
+    parts = s.split(":")
+    if len(parts) < 2:
+        return s
+    try:
+        hour = int(parts[0])
+        minute = int(float(parts[1]))
+    except (TypeError, ValueError):
+        return s
+    if hour < 0 or hour > 23 or minute < 0 or minute > 59:
+        return s
+    ampm = "PM" if hour >= 12 else "AM"
+    hour12 = hour % 12
+    if hour12 == 0:
+        hour12 = 12
+    return f"{hour12}:{minute:02d} {ampm}"
+
+
 def _dpr_resolve_stored_tool_no(part_no: str, stored_tool_no: Optional[str]) -> Optional[str]:
     """Return stored tool if still active for part, else latest active default."""
     tools = _dpr_active_tools_for_part(part_no)
@@ -3386,6 +3408,7 @@ def get_machine_dpr_payload(
                 "toolNo": r.get("toolNo"),
                 "tools": r.get("tools") or [],
                 "remarks": r.get("remarks") or "",
+                "machineStatus": r.get("machineStatus"),
                 "otFlag": r.get("otFlag") or "N",
                 "otFrom": r.get("otFrom"),
                 "otTo": r.get("otTo"),

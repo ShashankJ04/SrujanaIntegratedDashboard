@@ -16,6 +16,9 @@
     <string name="scan_status">Scanner active</string>
     <string name="close_scanner">Close scanner</string>
     <string name="camera_denied">Camera permission is needed to scan.</string>
+    <string name="file_picker_fail">Could not open the file picker.</string>
+    <string name="file_picker_title">Attach supplier report</string>
+    <string name="camera_open_fail">Could not open the camera. Try Choose file instead.</string>
     <string name="update_title">Update Operations</string>
     <string name="update_message">A newer app is on the server (%1$s). Download it and install?</string>
     <string name="later">Later</string>

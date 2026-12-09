@@ -2244,20 +2244,13 @@ window.DprPage = (() => {
   }
 
   function ensurePartDatalist() {
-    let dl = document.getElementById(DPR_PARTS_DATALIST_ID);
-    if (!dl) {
-      dl = document.createElement("datalist");
-      dl.id = DPR_PARTS_DATALIST_ID;
-      document.body.appendChild(dl);
-    }
-    dl.innerHTML = "";
-    parts.forEach((p) => {
-      const partNo = String(p.part_no || "").trim();
-      if (!partNo) return;
-      const opt = document.createElement("option");
-      opt.value = partNo;
-      dl.appendChild(opt);
-    });
+    // Native <datalist> is unused: Android WebView never shows it.
+    document.getElementById(DPR_PARTS_DATALIST_ID)?.remove();
+  }
+
+  function bindDprPartSuggest(inp) {
+    if (!inp || !window.PhoneUI?.bindTextSuggest) return;
+    PhoneUI.bindTextSuggest(inp, () => parts || [], { ariaLabel: "Part suggestions" });
   }
 
   function loadDprLayout() {
@@ -3380,6 +3373,7 @@ window.DprPage = (() => {
     phoneLineEditIdx = null;
     phoneLineTools = [];
     phoneLinePartFetchGen += 1;
+    if (window.PhoneUI?.closeTextSuggest) PhoneUI.closeTextSuggest();
     closeSheet(document.getElementById("dprLineSheet"));
     // Closing Add line without a machine/part should drop the draft card.
     if (idx != null && isBlankUnsavedPhoneLine(pendingRows[idx])) {
@@ -4432,9 +4426,9 @@ window.DprPage = (() => {
         inp.type = "text";
         inp.className = "ti-dpr-input-text dpr-input-text";
         inp.dataset.field = "partNo";
-        inp.setAttribute("list", DPR_PARTS_DATALIST_ID);
         inp.placeholder = "Type part no";
         inp.value = row.partNo || "";
+        bindDprPartSuggest(inp);
         inp.addEventListener("change", async () => {
           const partNo = String(inp.value || "").trim();
           if (!partNo) {
@@ -4748,11 +4742,24 @@ window.DprPage = (() => {
       return;
     }
     if (!opts.skipConfirm) {
+      const label = row?.machineLabel || row?.machineId || "";
       if (hubPhone()) {
-        openDprDeleteSheet(index, ids[0], row?.machineLabel || row?.machineId || "");
+        openDprDeleteSheet(index, ids[0], label);
         return;
       }
-      if (!window.confirm("Delete this line?")) return;
+      const ask = window.PhoneUI?.confirm
+        ? window.PhoneUI.confirm({
+            title: "Delete this line?",
+            message: label
+              ? `Remove ${label} from today’s list? This can’t be undone.`
+              : "This removes the production line for today.",
+            okLabel: "Delete",
+            cancelLabel: "Keep line",
+            danger: true,
+          })
+        : Promise.resolve(window.confirm("Delete this line?"));
+      const ok = await ask;
+      if (!ok) return;
     }
     setStatus("");
     try {
@@ -4947,6 +4954,7 @@ window.DprPage = (() => {
     const partInput = document.getElementById("dprLinePart");
     if (partInput && partInput.dataset.toolBound !== "1") {
       partInput.dataset.toolBound = "1";
+      bindDprPartSuggest(partInput);
       partInput.addEventListener("change", () => {
         onDprLinePartChange().catch((e) => console.error(e));
       });

@@ -2,106 +2,306 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <title>Return QR {{ receipt.qdId }}</title>
+    <title>{% if receipts|length == 1 %}{{ receipts[0].partNo or 'QA QR' }}{% else %}QA QRs{% endif %}</title>
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <style>
-      @page { size: 80mm 100mm; margin: 4mm; }
-      body {
-        margin: 0;
-        font-family: "Segoe UI", system-ui, sans-serif;
+      html, body {
+        margin: 16px;
+        background: #fff;
         color: #111;
+        font-family: Arial, Helvetica, sans-serif;
+        color-scheme: light;
       }
-      .sheet {
-        width: 72mm;
-        margin: 0 auto;
-        padding: 6px 4px;
+      .tag-slot {
+        margin-bottom: 16px;
+      }
+      .tag {
+        width: 420px;
+        padding: 8px 10px 10px;
+        border: 1px solid #111;
+        page-break-after: always;
+        box-sizing: border-box;
+        background: #fff;
+      }
+      .tag-doc {
+        text-align: right;
+        font-size: 8px;
+        line-height: 1.2;
+      }
+      .tag-title {
         text-align: center;
-      }
-      h1 {
-        margin: 0 0 4px;
-        font-size: 14px;
-        letter-spacing: 0.04em;
-        text-transform: uppercase;
-      }
-      .id {
-        font-family: ui-monospace, Consolas, monospace;
-        font-size: 16px;
+        font-size: 13px;
         font-weight: 700;
-        margin: 4px 0 8px;
+        line-height: 1.25;
+        margin-bottom: 2px;
       }
-      .meta {
-        font-size: 11px;
-        line-height: 1.35;
-        text-align: left;
-        margin: 8px 0;
-      }
-      .meta div { margin: 2px 0; }
       .qr {
-        width: 42mm;
-        height: 42mm;
-        object-fit: contain;
+        width: 132px;
+        height: 132px;
+        display: block;
+        image-rendering: pixelated;
+        image-rendering: crisp-edges;
       }
-      .hint {
-        margin-top: 6px;
-        font-size: 10px;
-        color: #444;
+      .tag table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 12px;
+        font-weight: 700;
       }
-      @media screen {
-        body { background: #e8eef6; padding: 24px; }
-        .sheet {
+      .tag td { vertical-align: top; padding: 1px 0; }
+      .tag td.k,
+      .tag td.c { width: 1%; white-space: nowrap; }
+      .tag td.k { padding-right: 6px; }
+      .tag td.c { padding-right: 4px; }
+      .tag td.v { overflow-wrap: anywhere; padding-right: 8px; }
+      .tag td.qr-cell { width: 140px; text-align: right; }
+      .tag .aside {
+        text-align: right;
+        font-weight: 700;
+      }
+      @media screen and (max-width: 768px) {
+        html { --canvas: #ebe6dc; --ink: #1c1914; --accent: #c4511a; --on-accent: #fff; }
+        html[data-m-skin="light"] { --canvas: #f4f4f5; --ink: #171717; --accent: #2563eb; --on-accent: #fff; }
+        html, body { margin: 0; background: var(--canvas); color: var(--ink); }
+        body { padding: 0 16px 24px; font-family: "IBM Plex Sans", "Segoe UI", sans-serif; }
+        .tag {
           background: #fff;
-          box-shadow: 0 8px 24px rgba(0,0,0,.12);
-          padding: 16px;
-          border-radius: 8px;
+          color: #111;
+          font-family: Arial, Helvetica, sans-serif;
         }
-        .actions {
-          margin: 16px auto 0;
-          width: 72mm;
-          display: flex;
-          gap: 8px;
-          justify-content: center;
-        }
-        .actions a, .actions button {
-          font: inherit;
-          padding: 8px 12px;
-          border-radius: 6px;
-          border: 0;
-          cursor: pointer;
-          text-decoration: none;
-          background: #0d6ae0;
-          color: #fff;
-        }
-        .actions a.secondary { background: #445d78; }
+      }
+      /* Thermal roll (RollCast): same tag, rotated 90° so the short side fills 80 mm → larger QR. */
+      html.thermal-landscape {
+        background: #fff;
+      }
+      html.thermal-landscape body {
+        margin: 0;
+        padding: 0;
+        background: #fff;
+      }
+      html.thermal-landscape .sf-printbar {
+        display: none !important;
+      }
+      html.thermal-landscape .tag-slot {
+        position: relative;
+        width: 80mm;
+        margin: 0;
+        overflow: hidden;
+        page-break-after: always;
+        break-after: page;
+      }
+      html.thermal-landscape .tag-slot:last-child {
+        page-break-after: auto;
+        break-after: auto;
+      }
+      html.thermal-landscape .tag {
+        position: absolute;
+        top: 0;
+        left: 0;
+        margin: 0;
+        page-break-after: auto;
+        transform-origin: top left;
+      }
+      @page {
+        size: 80mm auto;
+        margin: 0;
       }
       @media print {
-        .actions { display: none !important; }
+        body { margin: 0; }
+        .sf-printbar { display: none !important; }
       }
     </style>
+    {% include '_phone_skin.html' %}
   </head>
   <body>
-    <div class="sheet">
-      <h1>Supplier return</h1>
-      <div class="id">QR {{ receipt.qdId }}</div>
-      <img class="qr" src="{{ qr_src }}" alt="Return QR {{ receipt.qdId }}" />
-      <div class="meta">
-        <div><strong>Part</strong> {{ receipt.partNo }}</div>
-        <div><strong>Lot</strong> {{ receipt.lotNo }}</div>
-        <div><strong>DC</strong> {{ receipt.reportNo }}</div>
-        <div><strong>Qty</strong> {{ receipt.qty }} nos / {{ receipt.kgQty }} kg</div>
-        <div><strong>Process</strong> {{ receipt.process or '—' }}</div>
-        <div><strong>Supplier</strong> {{ receipt.supplierName }}</div>
-        <div><strong>Date</strong> {{ receipt.date }}</div>
-        <div><strong>QA</strong> {{ receipt.qaStatus }}</div>
-      </div>
-      <p class="hint">Scan at QA · same QR through FG / PDIR / dispatch</p>
-    </div>
-    <div class="actions">
-      <button type="button" onclick="window.print()">Print</button>
-      <a class="secondary" href="{{ receipt.inwardPath or '/inward' }}">Back to inward</a>
-      <a class="secondary" href="{{ receipt.returnPath }}">Open</a>
-    </div>
-    {% if autoprint %}
-    <script>window.addEventListener("load", () => setTimeout(() => window.print(), 250));</script>
+    {% include '_phone_icons.html' %}
+    {% set first = receipts[0] %}
+    {% if sf_perms and sf_perms.inward and first.reportNo %}
+      {% set sf_print_fallback = '/inward?posted=' ~ (first.reportNo|urlencode) %}
+    {% else %}
+      {% set sf_print_fallback = first.returnPath or ('/return/' ~ first.qdId) %}
     {% endif %}
+    {% include '_sf_print_bar.html' %}
+    {% for page in pages %}
+    {% set receipt = page.receipt %}
+    {% set qa = (receipt.qaStatus or 'P')|upper %}
+    <div class="tag-slot">
+      <div class="tag">
+        <table>
+          <tr>
+            <td colspan="3">
+              <div class="tag-doc">STR-F-03<br />Rev.00 DT 01/01/2022</div>
+              <div class="tag-title">SRUJANA ENTERPRISES, Bengaluru<br /><u>IN PROCESS IDENTIFICATION TAG</u></div>
+            </td>
+            <td class="qr-cell" rowspan="6">
+              <img class="qr" src="/api/inward/return/{{ receipt.qdId }}/qr.png" alt="QA QR {{ receipt.qdId }}" width="264" height="264" />
+            </td>
+          </tr>
+          <tr>
+            <td class="k">Part Name</td>
+            <td class="c">:</td>
+            <td class="v">{{ receipt.partName or "" }}</td>
+          </tr>
+          <tr>
+            <td class="k">Part No</td>
+            <td class="c">:</td>
+            <td class="v">{{ receipt.partNo or "" }}</td>
+          </tr>
+          <tr>
+            <td class="k">Quantity</td>
+            <td class="c">:</td>
+            <td class="v">{{ receipt.qty }}</td>
+          </tr>
+          <tr>
+            <td class="k">Weight</td>
+            <td class="c">:</td>
+            <td class="v">{% if receipt.kgQty is not none %}{{ '%g'|format(receipt.kgQty|float) }}{% endif %}</td>
+          </tr>
+          <tr>
+            <td class="k">Unit</td>
+            <td class="c">:</td>
+            <td class="v">nos</td>
+          </tr>
+          <tr>
+            <td class="k">Lot No</td>
+            <td class="c">:</td>
+            <td class="v" colspan="2">{{ receipt.lotNo or "" }}</td>
+          </tr>
+          <tr>
+            <td class="k">DC</td>
+            <td class="c">:</td>
+            <td class="v" colspan="2">{{ receipt.reportNo or "" }}</td>
+          </tr>
+          <tr>
+            <td class="k">Process</td>
+            <td class="c">:</td>
+            <td class="v" colspan="2">{{ receipt.process or "" }}</td>
+          </tr>
+          <tr>
+            <td class="k">Supplier</td>
+            <td class="c">:</td>
+            <td class="v" colspan="2">{{ receipt.supplierName or "" }}</td>
+          </tr>
+          <tr>
+            <td class="k">Date</td>
+            <td class="c">:</td>
+            <td class="v" colspan="2">{{ receipt.date or "" }}</td>
+          </tr>
+          <tr>
+            <td class="k">QA</td>
+            <td class="c">:</td>
+            <td class="v" colspan="2">
+              {%- if qa == 'A' -%}Accept
+              {%- elif qa == 'R' -%}Disposition
+              {%- else -%}Pending
+              {%- endif -%}
+              {%- if qa == 'A' and receipt.nextStage and (receipt.nextStageName or receipt.nextStage > 0) -%}
+                · {{ receipt.nextStageName or ('Stage ' ~ receipt.nextStage) }}
+              {%- endif -%}
+            </td>
+          </tr>
+          <tr>
+            <td class="v" colspan="4">
+              <div class="aside">
+                {{ page.index }} / {{ page.total }}<br />
+                Bin
+              </div>
+            </td>
+          </tr>
+        </table>
+      </div>
+    </div>
+    {% endfor %}
+    <script>
+      (function () {
+        var PAPER_MM = 80;
+        var PX_PER_MM = 96 / 25.4;
+        var landscape = false;
+
+        function clearLandscape() {
+          landscape = false;
+          document.documentElement.classList.remove("thermal-landscape");
+          document.querySelectorAll(".tag-slot").forEach(function (slot) {
+            slot.style.width = "";
+            slot.style.height = "";
+            var tag = slot.querySelector(".tag");
+            if (!tag) return;
+            tag.style.transform = "";
+            tag.style.position = "";
+            tag.style.left = "";
+            tag.style.top = "";
+            tag.style.zoom = "";
+          });
+        }
+
+        function applyLandscape() {
+          clearLandscape();
+          document.documentElement.classList.add("thermal-landscape");
+          landscape = true;
+          document.querySelectorAll(".tag-slot").forEach(function (slot) {
+            var tag = slot.querySelector(".tag");
+            if (!tag) return;
+            tag.style.zoom = "";
+            var w = tag.offsetWidth;
+            var h = tag.offsetHeight;
+            if (!w || !h) return;
+            var scale = PAPER_MM / (h / PX_PER_MM);
+            var feedMm = (w / PX_PER_MM) * scale;
+            slot.style.width = PAPER_MM + "mm";
+            slot.style.height = feedMm + "mm";
+            tag.style.position = "absolute";
+            tag.style.top = "0";
+            tag.style.left = "0";
+            tag.style.transform =
+              "translateX(" + PAPER_MM + "mm) rotate(90deg) scale(" + scale + ")";
+            tag.style.transformOrigin = "top left";
+          });
+        }
+
+        function fitPhone() {
+          if (landscape) return;
+          var mq = window.matchMedia("screen and (max-width: 768px)");
+          var scale = mq.matches ? Math.min(1, (document.documentElement.clientWidth - 32) / 420) : 1;
+          document.querySelectorAll(".tag").forEach(function (tag) {
+            tag.style.zoom = scale === 1 ? "" : String(scale);
+          });
+        }
+
+        var params = new URLSearchParams(window.location.search);
+        var forceThermal =
+          params.get("opsprint") === "1" ||
+          params.get("print") === "1" ||
+          {{ "true" if opsprint else "false" }};
+
+        function preparePrint() {
+          applyLandscape();
+        }
+
+        window.addEventListener("beforeprint", preparePrint);
+        window.addEventListener("afterprint", function () {
+          clearLandscape();
+          fitPhone();
+        });
+        window.addEventListener("resize", fitPhone);
+
+        if (forceThermal) {
+          document.documentElement.setAttribute("data-await-thermal", "1");
+          var go = function () {
+            applyLandscape();
+            document.documentElement.setAttribute("data-thermal-ready", "1");
+            if ({{ "true" if autoprint else "false" }} && !window.OpsHubAndroid) {
+              window.print();
+            }
+          };
+          if (document.readyState === "complete") go();
+          else window.addEventListener("load", go);
+        } else {
+          fitPhone();
+          if ({{ "true" if autoprint else "false" }}) {
+            window.addEventListener("load", function () { window.print(); });
+          }
+        }
+      })();
+    </script>
   </body>
 </html>

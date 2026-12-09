@@ -1,0 +1,104 @@
+{# One top bar for every printable shop-floor page (bin tag, DC print, QA QR print): Back · Print.
+   Set sf_print_fallback to the page Back should open when there is no previous shop-floor page
+   (a QR opened from the phone camera, a shared link). Hidden on paper. #}
+<style>
+  .sf-printbar {
+    display: flex;
+    gap: 8px;
+    margin: 0 0 12px;
+  }
+  .sf-printbar__btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 44px;
+    padding: 0 16px;
+    border: 1px solid #1d4ed8;
+    border-radius: 8px;
+    background: #1d4ed8;
+    color: #fff;
+    font: inherit;
+    font-size: 15px;
+    font-weight: 700;
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+  .sf-printbar__btn--ghost {
+    background: #fff;
+    border-color: #c4c4c4;
+    color: #111;
+  }
+  .sf-printbar__btn svg {
+    width: 20px;
+    height: 20px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.75;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .sf-printbar__btn:focus-visible {
+    outline: 3px solid #f59e0b;
+    outline-offset: 2px;
+  }
+  @media screen and (max-width: 768px) {
+    html { --sfp-canvas: #ebe6dc; --sfp-ink: #1c1914; --sfp-accent: #c4511a; }
+    html[data-m-skin="light"] { --sfp-canvas: #f4f4f5; --sfp-ink: #171717; --sfp-accent: #2563eb; }
+    .sf-printbar {
+      position: sticky;
+      top: 0;
+      z-index: 5;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      margin: 0 0 12px;
+      padding: max(12px, env(safe-area-inset-top)) 0 12px;
+      background: var(--sfp-canvas);
+    }
+    .sf-printbar__btn {
+      min-height: 48px;
+      border-radius: 12px;
+      border-color: var(--sfp-accent);
+      background: var(--sfp-accent);
+      font-size: 16px;
+    }
+    .sf-printbar__btn--ghost {
+      background: transparent;
+      border-color: color-mix(in srgb, var(--sfp-ink) 24%, transparent);
+      color: var(--sfp-ink);
+    }
+    .sf-printbar__btn:active { transform: scale(0.98); }
+  }
+  @media print {
+    .sf-printbar { display: none !important; }
+  }
+</style>
+<div class="sf-printbar">
+  <button type="button" id="sf-print-back" class="sf-printbar__btn sf-printbar__btn--ghost">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>Back
+  </button>
+  <button type="button" id="sf-print-go" class="sf-printbar__btn">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 9V4h10v5M7 17H5a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2M7 14h10v6H7z" /></svg>Print
+  </button>
+</div>
+<script>window.SF_PERMS = {{ (sf_perms or {})|tojson }};</script>
+<script src="{{ url_for('static', filename='js/sf-nav.js', v='1') }}"></script>
+<script>
+  (function () {
+    var fallback = {{ (sf_print_fallback or "")|tojson }};
+    var back = document.getElementById("sf-print-back");
+    var go = document.getElementById("sf-print-go");
+    if (back) {
+      back.addEventListener("click", function () {
+        if (window.SFNav) window.SFNav.back(fallback || undefined);
+        else if (window.history.length > 1) window.history.back();
+        else window.location.assign(fallback || "/app");
+      });
+    }
+    if (go) go.addEventListener("click", function () { window.print(); });
+    // In the Android app the system print dialog needs the page URL, not window.print().
+    if (window.OpsHubAndroid && typeof window.OpsHubAndroid.printUrl === "function") {
+      window.print = function () { window.OpsHubAndroid.printUrl(String(location.href)); };
+    }
+  })();
+</script>

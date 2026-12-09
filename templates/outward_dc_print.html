@@ -17,68 +17,11 @@
         font-size: 11px;
         color-scheme: light;
       }
-      .print-bar {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 8px;
-        margin-bottom: 12px;
-      }
-      .print-bar button {
-        min-height: 44px;
-        padding: 0 16px;
-        font: inherit;
-        font-weight: 700;
-        cursor: pointer;
-      }
-      .print-bar .tag-back {
-        background: #fff;
-        border: 1px solid #ccc;
-      }
-      .print-bar .m-ico { display: none; }
       @media screen and (max-width: 768px) {
         html { --canvas: #ebe6dc; --ink: #1c1914; --accent: #c4511a; --on-accent: #fff; }
         html[data-m-skin="light"] { --canvas: #f4f4f5; --ink: #171717; --accent: #2563eb; --on-accent: #fff; }
         html, body { margin: 0; background: var(--canvas); color: var(--ink); }
         body { padding: 0 16px 24px; font-family: "IBM Plex Sans", "Segoe UI", sans-serif; }
-        .print-bar {
-          position: sticky;
-          top: 0;
-          z-index: 2;
-          display: grid;
-          grid-template-columns: 1fr 1fr;
-          gap: 8px;
-          margin: 0 -16px 12px;
-          padding: max(12px, env(safe-area-inset-top)) 16px 12px;
-          background: var(--canvas);
-        }
-        .print-bar button {
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          gap: 8px;
-          width: 100%;
-          min-height: 48px;
-          border: 0;
-          border-radius: 12px;
-          background: var(--accent);
-          color: var(--on-accent);
-          font-size: 16px;
-        }
-        .print-bar .tag-back {
-          background: transparent;
-          border: 1px solid color-mix(in srgb, var(--ink) 22%, transparent);
-          color: var(--ink);
-        }
-        .print-bar .m-ico {
-          display: inline-block;
-          width: 20px;
-          height: 20px;
-          fill: none;
-          stroke: currentColor;
-          stroke-width: 1.75;
-          stroke-linecap: round;
-          stroke-linejoin: round;
-        }
         .sheet {
           background: #fff;
           color: #000;
@@ -288,7 +231,6 @@
       }
 
       @media print {
-        .print-bar { display: none !important; }
         html, body {
           margin: 0 !important;
           padding: 0 !important;
@@ -320,10 +262,9 @@
   </head>
   <body>
     {% include '_phone_icons.html' %}
-    <div class="print-bar">
-      <button type="button" id="dc-print-back" class="tag-back"><svg class="m-ico" aria-hidden="true"><use href="#i-chevron-left"></use></svg>Back</button>
-      <button type="button" onclick="window.print()"><svg class="m-ico" aria-hidden="true"><use href="#i-printer"></use></svg>Print</button>
-    </div>
+    {# Back: the page this DC was opened from; else its tracking page. #}
+    {% set sf_print_fallback = report.path or ('/dc/' ~ report.reportNo) %}
+    {% include '_sf_print_bar.html' %}
 
     {% for copy_label in copies %}
     <section class="sheet">
@@ -419,26 +360,6 @@
     </section>
     {% endfor %}
 
-    <script>
-      (function () {
-        var back = document.getElementById("dc-print-back");
-        var reportNo = {{ (report.reportNo or "")|tojson }};
-        var dcCard = {{ (report.path or "")|tojson }} || ("/dc/" + encodeURIComponent(reportNo || ""));
-        var outwardDc = "/outward?dc=" + encodeURIComponent(reportNo || "");
-        function isDesktop() {
-          return window.matchMedia("(min-width: 769px)").matches;
-        }
-        if (back) {
-          back.addEventListener("click", function () {
-            if (window.history.length > 1) {
-              window.history.back();
-              return;
-            }
-            window.location.assign(isDesktop() ? outwardDc : dcCard);
-          });
-        }
-      })();
-    </script>
     {% if autoprint %}
     <script>
       window.addEventListener("load", function () {
@@ -446,10 +367,5 @@
       });
     </script>
     {% endif %}
-    <script>
-      if (window.OpsHubAndroid && typeof window.OpsHubAndroid.printUrl === "function") {
-        window.print = function () { window.OpsHubAndroid.printUrl(String(location.href)); };
-      }
-    </script>
   </body>
 </html>

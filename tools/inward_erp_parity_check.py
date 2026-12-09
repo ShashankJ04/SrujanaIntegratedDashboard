@@ -1,20 +1,23 @@
-"""Dry-run post-inward paths and assert ERP table/field parity (rolls back)."""
+"""Dry-run post-inward + Complete QA vs ERP table/field parity (always rolls back)."""
 from __future__ import annotations
 
 import traceback
-from typing import Any, Dict, List, Optional, Tuple
+from datetime import date
+from typing import Any, Dict, Optional
 
 from backend.app import create_app
 from backend.db import fetch_all, fetch_one, get_cursor
 from backend.inward_dc import (
     CR_SRC_SUPPLIER_SF,
+    FG_STAGE_ID,
     QD_SOURCE_SUPPLIER_DC,
     _QA_STATUS_ACCEPTED,
     _QA_STATUS_DISPOSITION,
     _book_one_line_locked,
+    _complete_pending_qa_locked,
     _parse_line_recv,
 )
-from backend.outward_dc import CT_SOURCE_SUPPLIER_DC, FG_STAGE_ID
+from backend.outward_dc import CT_SOURCE_SUPPLIER_DC
 
 
 class Failures(list):
@@ -73,7 +76,6 @@ def _stage_id() -> int:
 
 
 def _load_snapshot(cursor: Any, cm_id: int, qd_id: int) -> Dict[str, Any]:
-    # Must use the same cursor — booking is uncommitted until get_cursor exits.
     cursor.execute(
         """
         SELECT CM_ID, CM_REPORTNO, CM_PLANT, CM_DELIVERPLANT, CM_RECEIVEPLANT,
@@ -95,7 +97,8 @@ def _load_snapshot(cursor: Any, cm_id: int, qd_id: int) -> Dict[str, Any]:
     cursor.execute(
         """
         SELECT QD_ID, QD_CMID, QD_STATUS, QD_REWORK, QD_OFFEREDQTY, QD_RECEIVEDQTY,
-               QD_QTYKG, QD_NEXTSTAGE, QD_SOURCE, QD_CRID, QD_PDID, QD_REJTYPE
+               QD_QTYKG, QD_NEXTSTAGE, QD_SOURCE, QD_CRID, QD_PDID, QD_REJTYPE,
+               QD_REMARKS
         FROM qa_details WHERE QD_ID=%s
         """,
         (qd_id,),
@@ -109,7 +112,7 @@ def _load_snapshot(cursor: Any, cm_id: int, qd_id: int) -> Dict[str, Any]:
         """,
         (qd_id,),
     )
-    txns = cursor.fetchall()
+    txns = list(cursor.fetchall() or [])
     cursor.execute(
         """
         SELECT CR_ID, CR_SOURCE, CR_SRC, CR_STATUS, CR_QTY, CR_QTYKG, CR_PLANT, CR_QAID
@@ -117,7 +120,7 @@ def _load_snapshot(cursor: Any, cm_id: int, qd_id: int) -> Dict[str, Any]:
         """,
         (cm_id,),
     )
-    rejects = cursor.fetchall()
+    rejects = list(cursor.fetchall() or [])
     cursor.execute(
         """
         SELECT SD_ID, SD_SOURCE, SD_SRC, SD_QTY, SD_QTYKG, SD_PLANTID, SD_REFNO, SD_MOVEMENT
@@ -125,14 +128,14 @@ def _load_snapshot(cursor: Any, cm_id: int, qd_id: int) -> Dict[str, Any]:
         """,
         (cm_id,),
     )
-    scraps = cursor.fetchall()
+    scraps = list(cursor.fetchall() or [])
     return {
         "master": master,
         "detail": detail,
         "qa": qa,
-        "txns": list(txns or []),
-        "rejects": list(rejects or []),
-        "scraps": list(scraps or []),
+        "txns": txns,
+        "rejects": rejects,
+        "scraps": scraps,
     }
 
 
@@ -143,20 +146,19 @@ def _assert_common(
     outward_cd: int,
     recv_nos: int,
     recv_kg: float,
-    recv_plant: int,
     out_plant: int,
     out_deliver: int,
-) -> None:
+) -> int:
     m = snap["master"]
     d = snap["detail"]
     q = snap["qa"]
+    expected_plant = out_deliver if out_deliver > 0 else out_plant
     f.check(m["CM_MOVEMENT"] == "I", "master movement I")
     f.check(int(m["CM_SECURITYID"] or 0) == 0, "master security id 0")
     f.check(m["CM_RECEIVEPLANT"] in (0, None), "master receive plant 0")
-    expected_plant = out_deliver if out_deliver > 0 else out_plant
     f.check(
         int(m["CM_PLANT"]) == expected_plant,
-        f"CM_PLANT={m['CM_PLANT']} == recv/deliver {expected_plant} (ERP form)",
+        f"CM_PLANT={m['CM_PLANT']} == recv/deliver {expected_plant}",
     )
     f.check(
         int(m["CM_DELIVERPLANT"]) == expected_plant,
@@ -170,10 +172,79 @@ def _assert_common(
     f.check(int(q["QD_SOURCE"]) == QD_SOURCE_SUPPLIER_DC, "qa source 3")
     f.check(int(q["QD_CRID"] or 0) == 0, "qa crid 0")
     f.check(int(q["QD_OFFEREDQTY"]) == recv_nos, "qa offered = receive")
-    f.check(int(recv_plant) == expected_plant, "recv_plant helper")
+    return expected_plant
 
 
-def run_case(
+def _assert_qa_outcome(
+    f: Failures,
+    snap: Dict[str, Any],
+    *,
+    expect: Dict[str, Any],
+    recv_plant: int,
+    offered: int,
+) -> None:
+    q = snap["qa"]
+    m = snap["master"]
+    f.check(q["QD_STATUS"] == expect["status"], f"qa status {q['QD_STATUS']}")
+    f.check(q["QD_REWORK"] == expect["rework"], f"qa rework {q['QD_REWORK']}")
+    f.check(
+        int(q["QD_RECEIVEDQTY"] or 0) == expect["received"],
+        f"qa received {q['QD_RECEIVEDQTY']}=={expect['received']}",
+    )
+    f.check(
+        abs(float(q["QD_QTYKG"] or 0) - float(expect["qd_kg"])) < 0.0005,
+        f"qa kg {q['QD_QTYKG']}=={expect['qd_kg']}",
+    )
+    f.check(
+        int(q["QD_NEXTSTAGE"] or 0) == expect["next"],
+        f"qa next {q['QD_NEXTSTAGE']}=={expect['next']}",
+    )
+    f.check(
+        (m["CM_INSPECTIONYN"] or "N") == expect["insp"],
+        f"inspection {m['CM_INSPECTIONYN']}=={expect['insp']}",
+    )
+    if expect.get("remarks") is not None:
+        f.check(
+            str(q.get("QD_REMARKS") or "") == expect["remarks"],
+            "qa remarks saved",
+        )
+    f.check(len(snap["txns"]) == expect["txn_n"], f"txn count {len(snap['txns'])}")
+    if expect["txn_n"]:
+        t = snap["txns"][0]
+        f.check(t["CT_MOVEMENT"] == "I", "txn movement I")
+        f.check(int(t["CT_SOURCE"]) == QD_SOURCE_SUPPLIER_DC, "txn source 3")
+        f.check(int(t["CT_PLANTID"]) == recv_plant, "txn plant = CM_Plant")
+        f.check(int(t["CT_QTY"]) == expect["received"], "txn qty")
+        f.check(int(t["CT_NEXTSTAGE"]) == expect["next"], "txn next stage")
+        f.check(int(t["CT_CDID"]) == int(snap["detail"]["CD_ID"]), "txn CDID = inward detail")
+        f.check(
+            t["CT_FG"] == ("Y" if expect["next"] == FG_STAGE_ID else "N"),
+            "txn FG flag",
+        )
+    q_rej = [r for r in snap["rejects"] if r["CR_SOURCE"] == "Q"]
+    s_rej = [r for r in snap["rejects"] if r["CR_SOURCE"] == "S"]
+    f.check(len(q_rej) == expect["q_rej_n"], f"QA reject rows {len(q_rej)}")
+    f.check(len(s_rej) == expect["s_rej_n"], f"SF reject rows {len(s_rej)}")
+    f.check(len(snap["scraps"]) == expect["scrap_n"], f"scrap rows {len(snap['scraps'])}")
+    if expect["scrap_n"]:
+        sc = snap["scraps"][0]
+        f.check(sc["SD_SOURCE"] == "S", "scrap source S")
+        f.check(int(sc["SD_SRC"]) == CT_SOURCE_SUPPLIER_DC, "scrap src 3")
+        f.check(int(sc["SD_PLANTID"]) == recv_plant, "scrap plant = recv")
+        f.check(sc["SD_MOVEMENT"] == "I", "scrap movement I")
+    if expect["q_rej_n"]:
+        rj = q_rej[0]
+        f.check(rj["CR_STATUS"] == "P", "QA reject pending")
+        f.check(int(rj["CR_SRC"]) == QD_SOURCE_SUPPLIER_DC, "QA reject src 3")
+        f.check(int(rj["CR_PLANT"]) == recv_plant, "QA reject plant")
+        f.check(int(rj["CR_QTY"]) == offered, "QA reject qty = offered")
+    if expect["s_rej_n"]:
+        rj = s_rej[0]
+        f.check(int(rj["CR_SRC"]) == CR_SRC_SUPPLIER_SF, "SF reject src 13")
+        f.check(int(rj["CR_PLANT"]) == recv_plant, "SF reject plant")
+
+
+def run_post_case(
     f: Failures,
     line: Dict[str, Any],
     *,
@@ -181,10 +252,8 @@ def run_case(
     payload: Dict[str, Any],
     expect: Dict[str, Any],
 ) -> None:
-    print(f"\n== {name} ==")
+    print(f"\n== post inward: {name} ==")
     parsed = _parse_line_recv(payload)
-    from datetime import date
-
     with get_cursor() as cursor:
         try:
             result = _book_one_line_locked(
@@ -193,75 +262,116 @@ def run_case(
                 on=date.today(),
                 uid=0,
                 supplier_report="CDrw_parity_test.pdf",
+                supplier_dc_no="PARITY-DC",
             )
             snap = _load_snapshot(cursor, int(result["cmId"]), int(result["qdId"]))
-            out_plant = int(line["out_plant"] or 0)
-            out_deliver = int(line["out_deliver"] or 0)
-            recv_plant = out_deliver if out_deliver > 0 else out_plant
-            _assert_common(
+            recv_plant = _assert_common(
                 f,
                 snap,
                 outward_cd=int(line["cd_id"]),
                 recv_nos=int(payload["receiveQty"]),
                 recv_kg=float(payload.get("receiveKg") or 0),
+                out_plant=int(line["out_plant"] or 0),
+                out_deliver=int(line["out_deliver"] or 0),
+            )
+            _assert_qa_outcome(
+                f,
+                snap,
+                expect=expect,
                 recv_plant=recv_plant,
-                out_plant=out_plant,
-                out_deliver=out_deliver,
+                offered=int(payload["receiveQty"]),
             )
-            q = snap["qa"]
-            m = snap["master"]
-            f.check(q["QD_STATUS"] == expect["status"], f"qa status {q['QD_STATUS']}")
-            f.check(q["QD_REWORK"] == expect["rework"], f"qa rework {q['QD_REWORK']}")
-            f.check(
-                int(q["QD_RECEIVEDQTY"] or 0) == expect["received"],
-                f"qa received {q['QD_RECEIVEDQTY']}=={expect['received']}",
-            )
-            f.check(
-                abs(float(q["QD_QTYKG"] or 0) - float(expect["qd_kg"])) < 0.0005,
-                f"qa kg {q['QD_QTYKG']}=={expect['qd_kg']}",
-            )
-            f.check(
-                int(q["QD_NEXTSTAGE"] or 0) == expect["next"],
-                f"qa next {q['QD_NEXTSTAGE']}=={expect['next']}",
-            )
-            f.check(
-                (m["CM_INSPECTIONYN"] or "N") == expect["insp"],
-                f"inspection {m['CM_INSPECTIONYN']}=={expect['insp']}",
-            )
-            f.check(len(snap["txns"]) == expect["txn_n"], f"txn count {len(snap['txns'])}")
-            if expect["txn_n"]:
-                t = snap["txns"][0]
-                f.check(t["CT_MOVEMENT"] == "I", "txn movement I")
-                f.check(int(t["CT_SOURCE"]) == QD_SOURCE_SUPPLIER_DC, "txn source 3")
-                f.check(int(t["CT_PLANTID"]) == recv_plant, "txn plant = recv plant")
-                f.check(int(t["CT_QTY"]) == expect["received"], "txn qty")
-                f.check(int(t["CT_NEXTSTAGE"]) == expect["next"], "txn next stage")
-                f.check(
-                    t["CT_FG"] == ("Y" if expect["next"] == FG_STAGE_ID else "N"),
-                    "txn FG flag",
-                )
-            q_rej = [r for r in snap["rejects"] if r["CR_SOURCE"] == "Q"]
-            s_rej = [r for r in snap["rejects"] if r["CR_SOURCE"] == "S"]
-            f.check(len(q_rej) == expect["q_rej_n"], f"QA reject rows {len(q_rej)}")
-            f.check(len(s_rej) == expect["s_rej_n"], f"SF reject rows {len(s_rej)}")
-            f.check(len(snap["scraps"]) == expect["scrap_n"], f"scrap rows {len(snap['scraps'])}")
-            if expect["scrap_n"]:
-                sc = snap["scraps"][0]
-                f.check(sc["SD_SOURCE"] == "S", "scrap source S")
-                f.check(int(sc["SD_SRC"]) == CT_SOURCE_SUPPLIER_DC, "scrap src 3")
-                f.check(int(sc["SD_PLANTID"]) == recv_plant, "scrap plant = recv")
-                f.check(sc["SD_MOVEMENT"] == "I", "scrap movement I")
-            if expect["q_rej_n"]:
-                rj = q_rej[0]
-                f.check(rj["CR_STATUS"] == "P", "QA reject pending")
-                f.check(int(rj["CR_SRC"]) == QD_SOURCE_SUPPLIER_DC, "QA reject src 3")
-                f.check(int(rj["CR_PLANT"]) == recv_plant, "QA reject plant")
-            if expect["s_rej_n"]:
-                rj = s_rej[0]
-                f.check(int(rj["CR_SRC"]) == CR_SRC_SUPPLIER_SF, "SF reject src 13")
-                f.check(int(rj["CR_PLANT"]) == recv_plant, "SF reject plant")
         finally:
-            # Always roll back — never leave parity posts in ERP.
+            cursor.connection.rollback()
+            print("  (rolled back)")
+
+
+def run_complete_qa_case(
+    f: Failures,
+    line: Dict[str, Any],
+    *,
+    name: str,
+    qa_status: str,
+    next_stage: int,
+    remarks: str,
+    expect: Dict[str, Any],
+) -> None:
+    print(f"\n== complete QA modal: {name} ==")
+    recv_nos = 1
+    recv_kg = 0.01
+    parsed = _parse_line_recv(
+        {
+            "cdId": int(line["cd_id"]),
+            "receiveQty": recv_nos,
+            "receiveKg": recv_kg,
+            "sfQty": 0,
+            "sfKg": 0,
+            "scrapQty": 0,
+            "scrapKg": 0,
+            "binsCount": 1,
+            "qaStatus": "P",
+            "remarks": "parity-receive-only",
+        }
+    )
+    with get_cursor() as cursor:
+        try:
+            booked = _book_one_line_locked(
+                cursor,
+                parsed=parsed,
+                on=date.today(),
+                uid=0,
+                supplier_report="CDrw_parity_qa.pdf",
+                supplier_dc_no="PARITY-QA",
+            )
+            qd_id = int(booked["qdId"])
+            cm_id = int(booked["cmId"])
+            snap_p = _load_snapshot(cursor, cm_id, qd_id)
+            f.check(snap_p["qa"]["QD_STATUS"] == "P", "pre: pending status P")
+            f.check(int(snap_p["qa"]["QD_RECEIVEDQTY"] or 0) == 0, "pre: received 0")
+            f.check(abs(float(snap_p["qa"]["QD_QTYKG"] or 0)) < 0.0005, "pre: qd kg 0")
+            f.check((snap_p["master"]["CM_INSPECTIONYN"] or "N") == "N", "pre: inspection N")
+            f.check(len(snap_p["txns"]) == 0, "pre: no txn yet")
+
+            _complete_pending_qa_locked(
+                cursor,
+                qd_id,
+                qa_status=qa_status,
+                next_stage=next_stage,
+                qa_remarks=remarks,
+                user_id=0,
+            )
+            snap = _load_snapshot(cursor, cm_id, qd_id)
+            recv_plant = _assert_common(
+                f,
+                snap,
+                outward_cd=int(line["cd_id"]),
+                recv_nos=recv_nos,
+                recv_kg=recv_kg,
+                out_plant=int(line["out_plant"] or 0),
+                out_deliver=int(line["out_deliver"] or 0),
+            )
+            _assert_qa_outcome(
+                f,
+                snap,
+                expect=expect,
+                recv_plant=recv_plant,
+                offered=recv_nos,
+            )
+
+            # Second complete must fail (ERP already-inspected).
+            try:
+                _complete_pending_qa_locked(
+                    cursor,
+                    qd_id,
+                    qa_status=qa_status,
+                    next_stage=next_stage,
+                    qa_remarks=remarks + " again",
+                    user_id=0,
+                )
+                f.check(False, "reject double-complete")
+            except ValueError as exc:
+                f.check("already" in str(exc).lower(), f"reject double-complete ({exc})")
+        finally:
             cursor.connection.rollback()
             print("  (rolled back)")
 
@@ -288,11 +398,12 @@ def main() -> None:
             "sfKg": 0,
             "scrapQty": 0,
             "scrapKg": 0,
+            "binsCount": 1,
             "remarks": "parity-check",
         }
 
-        # 1) Receive only (ERP updateInwardWIPComponents, QA pending)
-        run_case(
+        # —— Post inward (updateInwardWIP + optional on-the-spot QA) ——
+        run_post_case(
             fails,
             line,
             name="receive-only (P)",
@@ -310,12 +421,10 @@ def main() -> None:
                 "scrap_n": 0,
             },
         )
-
-        # 2) ACCEPTED on-the-spot (inward + updatePendingQA A)
-        run_case(
+        run_post_case(
             fails,
             line,
-            name="accepted (A)",
+            name="on-the-spot ACCEPTED (A)",
             payload={
                 **base,
                 "qaStatus": "A",
@@ -335,12 +444,10 @@ def main() -> None:
                 "scrap_n": 0,
             },
         )
-
-        # 3) Disposition on-the-spot
-        run_case(
+        run_post_case(
             fails,
             line,
-            name="disposition (R)",
+            name="on-the-spot Disposition (R)",
             payload={
                 **base,
                 "qaStatus": "R",
@@ -359,10 +466,8 @@ def main() -> None:
                 "scrap_n": 0,
             },
         )
-
-        # 4) Receive + scrap
         if int(line["open_qty"]) >= 2:
-            run_case(
+            run_post_case(
                 fails,
                 line,
                 name="receive+scrap",
@@ -386,27 +491,106 @@ def main() -> None:
                 },
             )
         else:
-            print("\n== receive+scrap ==\n  SKIP open qty < 2")
+            print("\n== post inward: receive+scrap ==\n  SKIP open qty < 2")
 
-        # Validation checks (no DB write)
+        # —— Separate Complete QA modal (updatePendingQA only) ——
+        run_complete_qa_case(
+            fails,
+            line,
+            name="Accept",
+            qa_status="A",
+            next_stage=stage,
+            remarks="parity complete accept",
+            expect={
+                "status": _QA_STATUS_ACCEPTED,
+                "rework": "C",
+                "received": 1,
+                "qd_kg": 0.01,
+                "next": stage,
+                "insp": "Y",
+                "txn_n": 1,
+                "q_rej_n": 0,
+                "s_rej_n": 0,
+                "scrap_n": 0,
+                "remarks": "parity complete accept",
+            },
+        )
+        run_complete_qa_case(
+            fails,
+            line,
+            name="Disposition",
+            qa_status="R",
+            next_stage=0,
+            remarks="parity complete disposition",
+            expect={
+                "status": _QA_STATUS_DISPOSITION,
+                "rework": "Y",
+                "received": 1,
+                "qd_kg": 0.01,
+                "next": 0,
+                "insp": "Y",
+                "txn_n": 0,
+                "q_rej_n": 1,
+                "s_rej_n": 0,
+                "scrap_n": 0,
+                "remarks": "parity complete disposition",
+            },
+        )
+
         print("\n== validation checks ==")
         try:
             _parse_line_recv({**base, "receiveQty": 0, "scrapQty": 0})
-            fails.check(False, "reject empty receive+scrap")
+            fails.check(False, "post: reject empty receive+scrap")
         except ValueError:
-            fails.check(True, "reject empty receive+scrap")
+            fails.check(True, "post: reject empty receive+scrap")
         try:
             _parse_line_recv({**base, "qaStatus": "A", "nextStage": 0, "qaRemarks": "x"})
-            fails.check(False, "ACCEPTED requires next stage")
+            fails.check(False, "post: ACCEPTED requires next stage")
         except ValueError:
-            fails.check(True, "ACCEPTED requires next stage")
-        try:
-            _parse_line_recv({**base, "qaStatus": "A", "nextStage": stage, "qaRemarks": ""})
-            fails.check(False, "ACCEPTED requires QA remarks")
-        except ValueError:
-            fails.check(True, "ACCEPTED requires QA remarks")
+            fails.check(True, "post: ACCEPTED requires next stage")
+        # On-the-spot Accept defaults blank remarks to "accepted" (ERP form always
+        # posts a remark; Complete-QA modal still requires an explicit remark).
+        parsed_accept = _parse_line_recv(
+            {**base, "qaStatus": "A", "nextStage": stage, "qaRemarks": ""}
+        )
+        fails.check(
+            parsed_accept.get("qaRemarks") == "accepted",
+            "post: ACCEPTED blanks default to 'accepted'",
+        )
 
-        # Historical plant mismatch report
+        # Complete-QA validations (no DB write needed beyond locked helper args)
+        with get_cursor() as cursor:
+            try:
+                _complete_pending_qa_locked(
+                    cursor, 0, qa_status="A", next_stage=stage, qa_remarks="x"
+                )
+                fails.check(False, "complete: reject missing qdId")
+            except ValueError:
+                fails.check(True, "complete: reject missing qdId")
+            try:
+                _complete_pending_qa_locked(
+                    cursor, 1, qa_status="", next_stage=stage, qa_remarks="x"
+                )
+                fails.check(False, "complete: reject blank status")
+            except ValueError:
+                fails.check(True, "complete: reject blank status")
+            try:
+                _complete_pending_qa_locked(
+                    cursor, 1, qa_status="A", next_stage=0, qa_remarks="x"
+                )
+                fails.check(False, "complete: ACCEPTED requires next stage")
+            except ValueError:
+                fails.check(True, "complete: ACCEPTED requires next stage")
+            try:
+                _complete_pending_qa_locked(
+                    cursor, 1, qa_status="A", next_stage=stage, qa_remarks=""
+                )
+                fails.check(False, "complete: remarks required")
+            except ValueError:
+                fails.check(True, "complete: remarks required")
+            finally:
+                cursor.connection.rollback()
+
         print("\n== historical plant audit (supplier DC, last 60d) ==")
         bad = fetch_all(
             """
@@ -425,9 +609,22 @@ def main() -> None:
             LIMIT 20
             """
         )
-        print(f"cross-plant rows with CM_PLANT=issue plant (pre-fix pattern): {len(bad)}")
+        print(f"cross-plant rows with CM_PLANT=issue plant: {len(bad)}")
         for r in bad[:5]:
             print(" ", r)
+
+        pending = fetch_one(
+            """
+            SELECT COUNT(*) AS n
+            FROM qa_details q
+            INNER JOIN comp_inwardmaster im ON im.CM_ID = q.QD_CMID
+            WHERE q.QD_STATUS='P' AND q.QD_SOURCE=%s AND q.QD_CRID=0
+              AND im.CM_MOVEMENT='I' AND im.CM_INSPECTIONYN='N'
+              AND im.CM_DATE >= DATE_SUB(CURDATE(), INTERVAL 30 DAY)
+            """,
+            (QD_SOURCE_SUPPLIER_DC,),
+        )
+        print(f"pending supplier QRs last 30d (Complete QA targets): {int((pending or {}).get('n') or 0)}")
 
     print("\n==== SUMMARY ====")
     if fails:
@@ -435,7 +632,7 @@ def main() -> None:
         for msg in fails:
             print(" -", msg)
         raise SystemExit(1)
-    print("All parity checks passed.")
+    print("All post-inward + Complete QA parity checks passed.")
 
 
 if __name__ == "__main__":

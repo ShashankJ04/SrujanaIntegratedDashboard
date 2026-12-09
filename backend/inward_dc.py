@@ -5,6 +5,9 @@ optional on-the-spot Component QA (``updatePendingQA`` / ``compInwardInspectionL
 
 - Always: ``comp_inwardmaster`` (I), ``comp_inwarddetails`` (``CD_OutwardId``,
   ``CD_SRC=3``), ``qa_details`` (``QD_SOURCE=3``; pending leaves received qty 0)
+- ``CM_REPORTNO`` = typed Supplier DC Number (ERP ``cmReportNo``), not our
+  outward ``DC/…``; app navigation still keys off the outward report via
+  ``CD_OUTWARDID``
 - Plants: ``CM_PLANT`` = ``CM_DELIVERPLANT`` = outward deliver plant (ERP form)
 - Optional scrap: ``comp_scrapdetails`` (``SD_SOURCE='S'``, ``SD_SRC=3``)
 - ACCEPTED: ``comp_transaction`` / ``comp_stock`` / ``comp_lotstock``, inspection Y
@@ -18,10 +21,11 @@ from __future__ import annotations
 
 import os
 import re
+import threading
 from datetime import date, datetime, timedelta
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
-from .db import fetch_all, fetch_one, get_cursor
+from .db import execute, fetch_all, fetch_one, get_cursor
 from .dc_consumed import consumed_by_outward_ids
 from .dpr_qr_util import get_app_port_for_qr, get_machine_ip_for_qr
 
@@ -31,6 +35,76 @@ FG_STAGE_ID = 6
 CT_SOURCE_SUPPLIER_DC = 3
 QD_SOURCE_SUPPLIER_DC = 3
 CR_SRC_SUPPLIER_SF = 13
+_MAX_RETURN_TAG_COPIES = 50
+
+_RETURN_BINS_READY = False
+_RETURN_BINS_LOCK = threading.Lock()
+
+
+def _ensure_return_bins_table() -> None:
+    """App-owned print meta for return/QA QR copies (ERP has no bins column)."""
+    global _RETURN_BINS_READY
+    if _RETURN_BINS_READY:
+        return
+    with _RETURN_BINS_LOCK:
+        if _RETURN_BINS_READY:
+            return
+        execute(
+            """
+            CREATE TABLE IF NOT EXISTS inward_return_bins (
+                qd_id INT NOT NULL,
+                bins_count INT NOT NULL,
+                updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+                    ON UPDATE CURRENT_TIMESTAMP,
+                PRIMARY KEY (qd_id)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+            """
+        )
+        _RETURN_BINS_READY = True
+
+
+def _clamp_bins_count(raw: Any, *, label: str = "bins") -> int:
+    try:
+        bins_count = int(raw)
+    except (TypeError, ValueError):
+        raise ValueError(f"{label}: enter the number of bins") from None
+    if bins_count < 1:
+        raise ValueError(f"{label}: bins must be at least 1")
+    return min(bins_count, _MAX_RETURN_TAG_COPIES)
+
+
+def _save_return_bins(cursor: Any, qd_id: int, bins_count: int) -> None:
+    _ensure_return_bins_table()
+    cursor.execute(
+        """
+        INSERT INTO inward_return_bins (qd_id, bins_count)
+        VALUES (%s, %s)
+        ON DUPLICATE KEY UPDATE bins_count = VALUES(bins_count)
+        """,
+        (int(qd_id), int(bins_count)),
+    )
+
+
+def _bins_for_qd_ids(qd_ids: Sequence[int]) -> Dict[int, int]:
+    ids = [int(q) for q in qd_ids if int(q or 0) > 0]
+    if not ids:
+        return {}
+    _ensure_return_bins_table()
+    placeholders = ", ".join(["%s"] * len(ids))
+    rows = fetch_all(
+        f"""
+        SELECT qd_id, bins_count
+        FROM inward_return_bins
+        WHERE qd_id IN ({placeholders})
+        """,
+        tuple(ids),
+    ) or []
+    out: Dict[int, int] = {}
+    for row in rows:
+        qid = int(row.get("qd_id") or 0)
+        if qid > 0:
+            out[qid] = max(1, min(int(row.get("bins_count") or 1), _MAX_RETURN_TAG_COPIES))
+    return out
 
 
 def _build_dc_path(report_no: str) -> str:
@@ -52,8 +126,21 @@ def _is_dc_report_no(report_no: Any) -> bool:
 
 
 _SUPPLIER_REPORT_MAX_BYTES = 1 * 1024 * 1024
+_SUPPLIER_DC_MAX_LEN = 45
 _QA_STATUS_ACCEPTED = "A"
 _QA_STATUS_DISPOSITION = "R"
+
+
+def _normalize_supplier_dc_no(value: Any) -> str:
+    """ERP Inward Components ``cmReportNo`` — required free text, max 45."""
+    text = str(value or "").strip()
+    if not text:
+        raise ValueError("Supplier DC number is required")
+    if len(text) > _SUPPLIER_DC_MAX_LEN:
+        raise ValueError(
+            f"Supplier DC number must be {_SUPPLIER_DC_MAX_LEN} characters or fewer"
+        )
+    return text
 
 
 def build_return_path(qd_id: int) -> str:
@@ -262,6 +349,14 @@ def list_pending_inward_lines(
     return out
 
 
+def _dispatch_hold_status_label(eway_status: Any) -> str:
+    """CM_EWAYBILLSTATUS → user-facing stage when inward is blocked (not SS)."""
+    code = str(eway_status or "").strip().upper()
+    if code == "SP":
+        return "Security"
+    return "E Way bill"
+
+
 def get_dc_open_lines(report_no: str) -> Dict[str, Any]:
     rn = _normalize_dc_report_no(report_no)
     if not rn or not _is_dc_report_no(rn):
@@ -284,10 +379,8 @@ def get_dc_open_lines(report_no: str) -> Dict[str, Any]:
     )
     status = str((eway or {}).get("eway_status") or "").strip().upper()
     if status != "SS":
-        raise ValueError(
-            f"DC {rn} is not dispatched yet (status {status or 'AP'}). "
-            "Inward opens only after security submit (SS)."
-        )
+        label = _dispatch_hold_status_label(status)
+        raise ValueError(f"DC {rn} is not dispatched yet (status {label}).")
     ids = [_as_int(r.get("cd_id")) for r in all_rows]
     consumed = _consumed_by_outward_ids(ids)
     all_lines = [_line_payload(r, consumed) for r in all_rows]
@@ -361,7 +454,11 @@ def open_balances_for_report_nos(
 
 
 def list_receipts_for_dc(report_no: str) -> List[Dict[str, Any]]:
-    """All supplier-return receipts for one outward DC (any date)."""
+    """All supplier-return receipts for one outward DC (any date).
+
+    Inward ``CM_REPORTNO`` is the typed Supplier DC Number (ERP). Match the
+    outward DC via ``CD_OUTWARDID``, with a legacy fallback on inward report no.
+    """
     rn = _normalize_dc_report_no(report_no)
     if not rn or not _is_dc_report_no(rn):
         raise ValueError("DC number is required")
@@ -379,7 +476,8 @@ def list_receipts_for_dc(report_no: str) -> List[Dict[str, Any]]:
             i.CD_OutwardId AS outward_id,
             i.CD_OPSTAGE AS stage_id,
             im.CM_ID AS cm_id,
-            im.CM_REPORTNO AS report_no,
+            im.CM_REPORTNO AS supplier_dc_no,
+            om.CM_REPORTNO AS outward_report_no,
             DATE_FORMAT(im.CM_DATE, '%%d-%%m-%%Y') AS date_disp,
             im.CM_SUPPLIERID AS supplier_id,
             TRIM(s.SS_Name) AS supplier_name,
@@ -392,21 +490,29 @@ def list_receipts_for_dc(report_no: str) -> List[Dict[str, Any]]:
         INNER JOIN comp_inwarddetails i ON i.CD_CMID = im.CM_ID
         INNER JOIN components c ON c.CO_ID = i.CD_COMPID
         INNER JOIN supplier s ON s.SS_Id = im.CM_SUPPLIERID
+        LEFT JOIN comp_inwarddetails od ON od.CD_ID = i.CD_OUTWARDID
+        LEFT JOIN comp_inwardmaster om
+          ON om.CM_ID = od.CD_CMID AND om.CM_MOVEMENT = 'O'
         LEFT JOIN comp_opstages os ON os.OS_Id = i.CD_OPSTAGE
         LEFT JOIN comp_opstages ns ON ns.OS_Id = q.QD_NEXTSTAGE
         WHERE im.CM_MOVEMENT = 'I'
           AND i.CD_SOURCE = 'C'
           AND q.QD_CRID = 0
           AND q.QD_SOURCE = %s
-          AND im.CM_REPORTNO = %s
+          AND (
+            om.CM_REPORTNO = %s
+            OR (om.CM_ID IS NULL AND im.CM_REPORTNO = %s)
+          )
         ORDER BY im.CM_DATE ASC, q.QD_ID ASC
         """,
-        (QD_SOURCE_SUPPLIER_DC, rn),
+        (QD_SOURCE_SUPPLIER_DC, rn, rn),
     ) or []
+    bins_map = _bins_for_qd_ids([_as_int(r.get("qd_id")) for r in rows])
     out: List[Dict[str, Any]] = []
     for row in rows:
         qd_id = _as_int(row.get("qd_id"))
-        report = str(row.get("report_no") or "").strip() or rn
+        outward = str(row.get("outward_report_no") or "").strip() or rn
+        supplier_dc = str(row.get("supplier_dc_no") or "").strip()
         out.append(
             {
                 "qdId": qd_id,
@@ -416,7 +522,8 @@ def list_receipts_for_dc(report_no: str) -> List[Dict[str, Any]]:
                 "cdId": _as_int(row.get("cd_id")),
                 "cmId": _as_int(row.get("cm_id")),
                 "outwardId": _as_int(row.get("outward_id")),
-                "reportNo": report,
+                "reportNo": outward,
+                "supplierDcNo": supplier_dc,
                 "date": str(row.get("date_disp") or "").strip(),
                 "supplierName": str(row.get("supplier_name") or "").strip(),
                 "partNo": str(row.get("part_no") or "").strip(),
@@ -426,10 +533,11 @@ def list_receipts_for_dc(report_no: str) -> List[Dict[str, Any]]:
                 "qty": _as_int(row.get("qty")),
                 "kgQty": float(row.get("kg_qty") or 0),
                 "offeredQty": _as_int(row.get("offered_qty")),
+                "binsCount": bins_map.get(qd_id, 1),
                 "returnPath": build_return_path(qd_id),
                 "printPath": f"{build_return_path(qd_id)}/print",
-                "inwardPath": f"/inward?dc={report}" if report else "",
-                "dcPath": _build_dc_path(report) if report else "",
+                "inwardPath": f"/inward?dc={outward}" if outward else "",
+                "dcPath": _build_dc_path(outward) if outward else "",
             }
         )
     return out
@@ -455,7 +563,8 @@ def list_posted_inward_receipts(
             i.CD_OutwardId AS outward_id,
             i.CD_OPSTAGE AS stage_id,
             im.CM_ID AS cm_id,
-            im.CM_REPORTNO AS report_no,
+            im.CM_REPORTNO AS supplier_dc_no,
+            om.CM_REPORTNO AS outward_report_no,
             DATE_FORMAT(im.CM_DATE, '%%d-%%m-%%Y') AS date_disp,
             im.CM_SUPPLIERID AS supplier_id,
             TRIM(s.SS_Name) AS supplier_name,
@@ -468,6 +577,9 @@ def list_posted_inward_receipts(
         INNER JOIN comp_inwarddetails i ON i.CD_CMID = im.CM_ID
         INNER JOIN components c ON c.CO_ID = i.CD_COMPID
         INNER JOIN supplier s ON s.SS_Id = im.CM_SUPPLIERID
+        LEFT JOIN comp_inwarddetails od ON od.CD_ID = i.CD_OUTWARDID
+        LEFT JOIN comp_inwardmaster om
+          ON om.CM_ID = od.CD_CMID AND om.CM_MOVEMENT = 'O'
         LEFT JOIN comp_opstages os ON os.OS_Id = i.CD_OPSTAGE
         LEFT JOIN comp_opstages ns ON ns.OS_Id = q.QD_NEXTSTAGE
         WHERE im.CM_MOVEMENT = 'I'
@@ -485,12 +597,18 @@ def list_posted_inward_receipts(
     params.append(int(limit))
 
     rows = fetch_all(sql, tuple(params)) or []
-    report_nos = [str(r.get("report_no") or "").strip() for r in rows]
+    report_nos = [
+        str(r.get("outward_report_no") or r.get("supplier_dc_no") or "").strip()
+        for r in rows
+    ]
     balances = open_balances_for_report_nos(report_nos)
     out: List[Dict[str, Any]] = []
     for row in rows:
         qd_id = _as_int(row.get("qd_id"))
-        report_no = str(row.get("report_no") or "").strip()
+        supplier_dc = str(row.get("supplier_dc_no") or "").strip()
+        report_no = (
+            str(row.get("outward_report_no") or "").strip() or supplier_dc
+        )
         bal = balances.get(report_no) or {
             "openQty": 0,
             "openKg": 0.0,
@@ -506,6 +624,7 @@ def list_posted_inward_receipts(
                 "cmId": _as_int(row.get("cm_id")),
                 "outwardId": _as_int(row.get("outward_id")),
                 "reportNo": report_no,
+                "supplierDcNo": supplier_dc,
                 "date": str(row.get("date_disp") or "").strip(),
                 "supplierName": str(row.get("supplier_name") or "").strip(),
                 "partNo": str(row.get("part_no") or "").strip(),
@@ -583,13 +702,20 @@ def _parse_line_recv(raw: Dict[str, Any], *, label: str = "line") -> Dict[str, A
             raise ValueError(f"{label}: Next Stage is required when ACCEPTED")
         elif qa_status == _QA_STATUS_DISPOSITION:
             next_stage = 0
-        if qa_status in (_QA_STATUS_ACCEPTED, _QA_STATUS_DISPOSITION) and not qa_remarks:
+        if qa_status == _QA_STATUS_ACCEPTED and not qa_remarks:
+            qa_remarks = "accepted"
+        elif qa_status == _QA_STATUS_DISPOSITION and not qa_remarks:
             raise ValueError(f"{label}: QA remarks are required")
     else:
         qa_nos = 0
         qa_kg = 0.0
         qa_status = "P"
         next_stage = 0
+
+    bins_raw = raw.get("binsCount")
+    if bins_raw is None or bins_raw == "":
+        raise ValueError(f"{label}: enter the number of bins")
+    bins_count = _clamp_bins_count(bins_raw, label=f"{label} bins")
 
     return {
         "cdId": outward_cd_id,
@@ -605,6 +731,7 @@ def _parse_line_recv(raw: Dict[str, Any], *, label: str = "line") -> Dict[str, A
         "nextStage": next_stage,
         "remarks": remarks or None,
         "qaRemarks": qa_remarks or None,
+        "binsCount": bins_count,
     }
 
 
@@ -745,6 +872,26 @@ def _save_supplier_report(
     return stored
 
 
+def _outward_line_part(cursor: Any, outward_cd_id: int) -> Tuple[int, str]:
+    cursor.execute(
+        """
+        SELECT d.CD_COMPID AS comp_id, TRIM(c.CO_PARTNO) AS part_no
+        FROM comp_inwarddetails d
+        INNER JOIN comp_inwardmaster om ON om.CM_ID = d.CD_CMID
+        INNER JOIN components c ON c.CO_ID = d.CD_COMPID
+        WHERE d.CD_ID = %s
+          AND om.CM_MOVEMENT = 'O'
+          AND d.CD_SOURCE = 'C'
+        LIMIT 1
+        """,
+        (outward_cd_id,),
+    )
+    row = cursor.fetchone()
+    if not row:
+        raise ValueError(f"Outward line {outward_cd_id} not found")
+    return _as_int(row.get("comp_id")), str(row.get("part_no") or "").strip()
+
+
 def _book_one_line_locked(
     cursor: Any,
     *,
@@ -752,6 +899,7 @@ def _book_one_line_locked(
     on: date,
     uid: int,
     supplier_report: Optional[str] = None,
+    supplier_dc_no: Optional[str] = None,
 ) -> Dict[str, Any]:
     outward_cd_id = int(parsed["cdId"])
     recv_nos = int(parsed["receiveQty"])
@@ -764,8 +912,11 @@ def _book_one_line_locked(
     qa_kg = float(parsed["qaReceivedKg"])
     qa_status = str(parsed["qaStatus"])
     next_stage = int(parsed["nextStage"])
+    bins_count = _clamp_bins_count(parsed.get("binsCount"), label="bins")
     note = parsed.get("remarks")
     qa_note = parsed.get("qaRemarks")
+    # ERP ``cmReportNo`` is the typed Supplier DC Number — not our outward DC/.
+    supplier_dc = _normalize_supplier_dc_no(supplier_dc_no)
 
     cursor.execute(
         """
@@ -798,9 +949,9 @@ def _book_one_line_locked(
         raise ValueError(f"Outward line {outward_cd_id} not found")
     eway_status = str(line.get("eway_status") or "").strip().upper()
     if eway_status != "SS":
-        raise ValueError(
-            "DC is not dispatched yet (security submit required before inward)."
-        )
+        rn = str(line.get("report_no") or "").strip()
+        label = _dispatch_hold_status_label(eway_status)
+        raise ValueError(f"DC {rn} is not dispatched yet (status {label}).")
 
     part_no = str(line.get("part_no") or "").strip() or f"line {outward_cd_id}"
     sent_qty = int(float(line.get("qty") or 0))
@@ -821,7 +972,7 @@ def _book_one_line_locked(
             f"{part_no}: sum of kg quantities ({take_kg}) exceeds open kg ({round(open_kg, 3)})"
         )
 
-    report_no = str(line.get("report_no") or "").strip()
+    outward_report_no = str(line.get("report_no") or "").strip()
     supplier_id = _as_int(line.get("supplier_id"))
     plant_id = _as_int(line.get("plant_id"))
     deliver_plant_id = _as_int(line.get("deliver_plant_id"))
@@ -850,7 +1001,7 @@ def _book_one_line_locked(
         )
         """,
         (
-            report_no,
+            supplier_dc,
             on,
             supplier_id,
             recv_plant,
@@ -1078,12 +1229,16 @@ def _book_one_line_locked(
             ),
         )
 
+    _save_return_bins(cursor, qd_id, bins_count)
+
     return {
         "qdId": qd_id,
         "cdId": inward_cd_id,
         "cmId": cm_id,
         "outwardId": outward_cd_id,
-        "reportNo": report_no,
+        # App navigation key = outward DC; ERP field = supplierDcNo.
+        "reportNo": outward_report_no,
+        "supplierDcNo": supplier_dc,
         "partNo": part_no,
         "lotNo": lot_no,
         "receiveQty": recv_nos,
@@ -1092,6 +1247,7 @@ def _book_one_line_locked(
         "qaReceivedKg": qa_kg,
         "qaStatus": qa_status,
         "nextStage": qa_next,
+        "binsCount": bins_count,
         "returnPath": build_return_path(qd_id),
         "printPath": f"{build_return_path(qd_id)}/print",
         "supplierReport": supplier_report or "",
@@ -1113,8 +1269,10 @@ def receive_dc_line(
     qa_received_kg: Any = None,
     qa_status: Any = None,
     next_stage: Any = None,
+    bins_count: Any = None,
     recv_date: Any = None,
     user_id: int = 0,
+    supplier_dc_no: Any = None,
     supplier_report_bytes: Optional[bytes] = None,
     supplier_report_name: str = "",
 ) -> Dict[str, Any]:
@@ -1134,15 +1292,23 @@ def receive_dc_line(
             "qaReceivedKg": qa_received_kg,
             "qaStatus": qa_status,
             "nextStage": next_stage,
+            "binsCount": bins_count,
         }
     )
     on = _as_date(recv_date, default=_today())
     if on > _today():
         raise ValueError("Receive date cannot be in the future")
     uid = int(user_id or 0)
+    supplier_dc = _normalize_supplier_dc_no(supplier_dc_no)
 
     with get_cursor() as cursor:
-        result = _book_one_line_locked(cursor, parsed=parsed, on=on, uid=uid)
+        result = _book_one_line_locked(
+            cursor,
+            parsed=parsed,
+            on=on,
+            uid=uid,
+            supplier_dc_no=supplier_dc,
+        )
         if supplier_report_bytes:
             stored = _save_supplier_report(
                 cm_id=int(result["cmId"]),
@@ -1162,14 +1328,17 @@ def receive_dc_batch(
     lines: Sequence[Dict[str, Any]],
     recv_date: Any = None,
     user_id: int = 0,
+    supplier_dc_no: Any = None,
+    part_reports: Optional[Dict[int, Tuple[bytes, str]]] = None,
     supplier_report_bytes: Optional[bytes] = None,
     supplier_report_name: str = "",
 ) -> Dict[str, Any]:
-    """Book several open lines on one DC; one supplier report shared across receipts."""
+    """Book several open lines on one DC; one supplier report file per component (part)."""
     if not lines:
         raise ValueError("Select at least one part to receive")
-    if not supplier_report_bytes:
-        raise ValueError("Attach the supplier report for this DC")
+
+    reports: Dict[int, Tuple[bytes, str]] = dict(part_reports or {})
+    supplier_dc = _normalize_supplier_dc_no(supplier_dc_no)
 
     parsed_lines = [
         _parse_line_recv(raw, label=f"Part {idx + 1}")
@@ -1189,36 +1358,72 @@ def receive_dc_batch(
     uid = int(user_id or 0)
 
     with get_cursor() as cursor:
-        receipts: List[Dict[str, Any]] = []
-        for p in parsed_lines:
-            receipts.append(
-                _book_one_line_locked(cursor, parsed=p, on=on, uid=uid)
-            )
-        first_cm = int(receipts[0]["cmId"])
-        stored = _save_supplier_report(
-            cm_id=first_cm,
-            file_bytes=supplier_report_bytes,
-            original_name=supplier_report_name,
-        )
-        cm_ids = [int(r["cmId"]) for r in receipts]
-        ph = ", ".join(["%s"] * len(cm_ids))
-        cursor.execute(
-            f"UPDATE comp_inwardmaster SET CPM_CUSTDRW1 = %s WHERE CM_ID IN ({ph})",
-            tuple([stored, *cm_ids]),
-        )
-        for r in receipts:
-            r["supplierReport"] = stored
+        if not reports and supplier_report_bytes:
+            legacy_blob = (supplier_report_bytes, supplier_report_name)
+            comp_ids: set[int] = set()
+            for p in parsed_lines:
+                comp_id, _ = _outward_line_part(cursor, int(p["cdId"]))
+                if comp_id > 0:
+                    comp_ids.add(comp_id)
+            for comp_id in comp_ids:
+                reports[comp_id] = legacy_blob
 
+        receipts: List[Dict[str, Any]] = []
+        stored_by_comp: Dict[int, str] = {}
+        for p in parsed_lines:
+            outward_cd_id = int(p["cdId"])
+            comp_id, _part_no = _outward_line_part(cursor, outward_cd_id)
+            if comp_id in stored_by_comp:
+                stored = stored_by_comp[comp_id]
+                receipt = _book_one_line_locked(
+                    cursor,
+                    parsed=p,
+                    on=on,
+                    uid=uid,
+                    supplier_report=stored or None,
+                    supplier_dc_no=supplier_dc,
+                )
+                receipt["supplierReport"] = stored
+            else:
+                payload = reports.get(comp_id)
+                receipt = _book_one_line_locked(
+                    cursor,
+                    parsed=p,
+                    on=on,
+                    uid=uid,
+                    supplier_report=None,
+                    supplier_dc_no=supplier_dc,
+                )
+                if payload and payload[0]:
+                    stored = _save_supplier_report(
+                        cm_id=int(receipt["cmId"]),
+                        file_bytes=payload[0],
+                        original_name=payload[1],
+                    )
+                    stored_by_comp[comp_id] = stored
+                    cursor.execute(
+                        "UPDATE comp_inwardmaster SET CPM_CUSTDRW1 = %s WHERE CM_ID = %s",
+                        (stored, int(receipt["cmId"])),
+                    )
+                    receipt["supplierReport"] = stored
+                else:
+                    stored_by_comp[comp_id] = ""
+                    receipt["supplierReport"] = ""
+            receipts.append(receipt)
+
+    first_report = receipts[0].get("supplierReport") or ""
     return {
         "reportNo": receipts[0].get("reportNo") or "",
-        "supplierReport": stored,
+        "supplierDcNo": receipts[0].get("supplierDcNo") or supplier_dc,
+        "supplierReport": first_report,
         "count": len(receipts),
         "receipts": receipts,
         "printPath": receipts[0]["printPath"],
     }
 
 
-def complete_pending_qa(
+def _complete_pending_qa_locked(
+    cursor: Any,
     qd_id: int,
     *,
     qa_status: Any,
@@ -1226,11 +1431,7 @@ def complete_pending_qa(
     qa_remarks: Any = "",
     user_id: int = 0,
 ) -> Dict[str, Any]:
-    """Finish QA on an already-booked receive-only receipt (ERP updatePendingQA).
-
-    Requires ``QD_STATUS='P'`` / ``QD_SOURCE=3``. Does not re-insert inward
-    master/detail — only updates ``qa_details`` and applies A/R stock side effects.
-    """
+    """ERP ``updatePendingQA`` against an existing pending supplier inward QR."""
     qid = _as_int(qd_id, name="qdId")
     if qid <= 0:
         raise ValueError("Return QR id is required")
@@ -1251,193 +1452,200 @@ def complete_pending_qa(
     on = _today()
     now_ts = datetime.now()
 
-    with get_cursor() as cursor:
-        cursor.execute(
-            """
-            SELECT
-                q.QD_ID AS qd_id,
-                q.QD_STATUS AS qa_status,
-                q.QD_OFFEREDQTY AS offered_qty,
-                q.QD_QTYKG AS qd_kg,
-                q.QD_SOURCE AS qd_source,
-                i.CD_ID AS cd_id,
-                i.CD_QTY AS qty,
-                i.CD_KGQTY AS kg_qty,
-                i.CD_LOTNO AS lot_no,
-                i.CD_OPSTAGE AS stage_id,
-                i.CD_COMPID AS comp_id,
-                i.CD_OutwardId AS outward_id,
-                im.CM_ID AS cm_id,
-                im.CM_REPORTNO AS report_no,
-                im.CM_PLANT AS plant_id,
-                im.CM_DELIVERPLANT AS deliver_plant_id,
-                TRIM(c.CO_PARTNO) AS part_no
-            FROM qa_details q
-            INNER JOIN comp_inwardmaster im ON im.CM_ID = q.QD_CMID
-            INNER JOIN comp_inwarddetails i ON i.CD_CMID = im.CM_ID
-            INNER JOIN components c ON c.CO_ID = i.CD_COMPID
-            WHERE q.QD_ID = %s
-              AND im.CM_MOVEMENT = 'I'
-              AND i.CD_SOURCE = 'C'
-              AND q.QD_CRID = 0
-              AND q.QD_SOURCE = %s
-            FOR UPDATE
-            """,
-            (qid, QD_SOURCE_SUPPLIER_DC),
+    cursor.execute(
+        """
+        SELECT
+            q.QD_ID AS qd_id,
+            q.QD_STATUS AS qa_status,
+            q.QD_OFFEREDQTY AS offered_qty,
+            q.QD_QTYKG AS qd_kg,
+            q.QD_SOURCE AS qd_source,
+            i.CD_ID AS cd_id,
+            i.CD_QTY AS qty,
+            i.CD_KGQTY AS kg_qty,
+            i.CD_LOTNO AS lot_no,
+            i.CD_OPSTAGE AS stage_id,
+            i.CD_COMPID AS comp_id,
+            i.CD_OutwardId AS outward_id,
+            im.CM_ID AS cm_id,
+            im.CM_REPORTNO AS supplier_dc_no,
+            om.CM_REPORTNO AS outward_report_no,
+            im.CM_PLANT AS plant_id,
+            im.CM_DELIVERPLANT AS deliver_plant_id,
+            TRIM(c.CO_PARTNO) AS part_no
+        FROM qa_details q
+        INNER JOIN comp_inwardmaster im ON im.CM_ID = q.QD_CMID
+        INNER JOIN comp_inwarddetails i ON i.CD_CMID = im.CM_ID
+        INNER JOIN components c ON c.CO_ID = i.CD_COMPID
+        LEFT JOIN comp_inwarddetails od ON od.CD_ID = i.CD_OUTWARDID
+        LEFT JOIN comp_inwardmaster om
+          ON om.CM_ID = od.CD_CMID AND om.CM_MOVEMENT = 'O'
+        WHERE q.QD_ID = %s
+          AND im.CM_MOVEMENT = 'I'
+          AND i.CD_SOURCE = 'C'
+          AND q.QD_CRID = 0
+          AND q.QD_SOURCE = %s
+        FOR UPDATE
+        """,
+        (qid, QD_SOURCE_SUPPLIER_DC),
+    )
+    row = cursor.fetchone()
+    if not row:
+        raise ValueError(f"Return {qid} not found")
+
+    current = str(row.get("qa_status") or "").strip().upper()
+    if current != "P":
+        raise ValueError(
+            f"QR {qid} is already QA'd "
+            f"({ 'ACCEPTED' if current == _QA_STATUS_ACCEPTED else 'Disposition' if current == _QA_STATUS_DISPOSITION else current or 'unknown' })"
         )
-        row = cursor.fetchone()
-        if not row:
-            raise ValueError(f"Return {qid} not found")
 
-        current = str(row.get("qa_status") or "").strip().upper()
-        if current != "P":
-            raise ValueError(
-                f"QR {qid} is already QA'd "
-                f"({ 'ACCEPTED' if current == _QA_STATUS_ACCEPTED else 'Disposition' if current == _QA_STATUS_DISPOSITION else current or 'unknown' })"
-            )
+    part_no = str(row.get("part_no") or "").strip() or f"QR {qid}"
+    offered = _as_int(row.get("offered_qty") or row.get("qty"))
+    if offered <= 0:
+        offered = _as_int(row.get("qty"))
+    # Pending receive leaves QD_QTYKG=0; kg lives on the inward detail (ERP).
+    kg_qty = float(row.get("kg_qty") or row.get("qd_kg") or 0)
+    cm_id = _as_int(row.get("cm_id"))
+    cd_id = _as_int(row.get("cd_id"))
+    comp_id = _as_int(row.get("comp_id"))
+    lot_no = str(row.get("lot_no") or "").strip()
+    op_stage = _as_int(row.get("stage_id"))
+    plant_id = _as_int(row.get("plant_id"))
+    deliver_plant = _as_int(row.get("deliver_plant_id"))
+    # ERP Component QA form posts plantId = CM_Plant (QA list filter).
+    stock_plant = plant_id if plant_id > 0 else deliver_plant
+    supplier_dc = str(row.get("supplier_dc_no") or "").strip()
+    report_no = str(row.get("outward_report_no") or "").strip() or supplier_dc
 
-        part_no = str(row.get("part_no") or "").strip() or f"QR {qid}"
-        offered = _as_int(row.get("offered_qty") or row.get("qty"))
-        if offered <= 0:
-            offered = _as_int(row.get("qty"))
-        kg_qty = float(row.get("kg_qty") or row.get("qd_kg") or 0)
-        cm_id = _as_int(row.get("cm_id"))
-        cd_id = _as_int(row.get("cd_id"))
-        comp_id = _as_int(row.get("comp_id"))
-        lot_no = str(row.get("lot_no") or "").strip()
-        op_stage = _as_int(row.get("stage_id"))
-        plant_id = _as_int(row.get("plant_id"))
-        deliver_plant = _as_int(row.get("deliver_plant_id"))
-        stock_plant = deliver_plant if deliver_plant > 0 else plant_id
-        report_no = str(row.get("report_no") or "").strip()
+    if status == _QA_STATUS_ACCEPTED:
+        qa_rework = "C"
+        qa_next = stage
+        qa_recv_nos = offered
+        qa_recv_kg = kg_qty
+    else:
+        qa_rework = "Y"
+        qa_next = 0
+        qa_recv_nos = offered
+        qa_recv_kg = kg_qty
 
-        if status == _QA_STATUS_ACCEPTED:
-            qa_rework = "C"
-            qa_next = stage
-            qa_recv_nos = offered
-            qa_recv_kg = kg_qty
-        else:
-            qa_rework = "Y"
-            qa_next = 0
-            qa_recv_nos = offered
-            qa_recv_kg = kg_qty
+    cursor.execute(
+        """
+        UPDATE qa_details
+        SET QD_STATUS = %s,
+            QD_REWORK = %s,
+            QD_NEXTSTAGE = %s,
+            QD_RECEIVEDQTY = %s,
+            QD_QTYKG = %s,
+            QD_REMARKS = %s,
+            QD_LASTUPDATEDBY = %s,
+            QD_DATE = %s
+        WHERE QD_ID = %s
+          AND QD_STATUS = 'P'
+        """,
+        (
+            status,
+            qa_rework,
+            qa_next,
+            qa_recv_nos,
+            qa_recv_kg,
+            remarks,
+            uid,
+            on,
+            qid,
+        ),
+    )
+    if cursor.rowcount != 1:
+        raise ValueError(f"QR {qid} could not be updated (already completed?)")
 
+    if status == _QA_STATUS_ACCEPTED and qa_recv_nos > 0:
+        if qa_next <= 0:
+            raise ValueError(f"{part_no}: Stage not found.")
+        fg_flag = "Y" if qa_next == FG_STAGE_ID else "N"
         cursor.execute(
             """
-            UPDATE qa_details
-            SET QD_STATUS = %s,
-                QD_REWORK = %s,
-                QD_NEXTSTAGE = %s,
-                QD_RECEIVEDQTY = %s,
-                QD_QTYKG = %s,
-                QD_REMARKS = %s,
-                QD_LASTUPDATEDBY = %s,
-                QD_DATE = %s
-            WHERE QD_ID = %s
-              AND QD_STATUS = 'P'
+            INSERT INTO comp_transaction (
+                CT_PLANTID, CT_COMPID, CT_MOVEMENT, CT_QTY,
+                CT_OPSTAGE, CT_NEXTSTAGE, CT_FG, CT_SOURCE,
+                CT_LOT_DC, CT_CDID, CT_PDID, CT_QAID, CT_SUPPID,
+                CT_DATE, CT_LASTUPDATEDBY, CT_LASTUPDATED
+            ) VALUES (
+                %s, %s, 'I', %s,
+                %s, %s, %s, %s,
+                %s, %s, 0, %s, 0,
+                %s, %s, %s
+            )
             """,
             (
-                status,
-                qa_rework,
-                qa_next,
+                stock_plant,
+                comp_id,
                 qa_recv_nos,
-                qa_recv_kg,
-                remarks,
-                uid,
-                on,
+                op_stage,
+                qa_next,
+                fg_flag,
+                QD_SOURCE_SUPPLIER_DC,
+                lot_no,
+                cd_id,
                 qid,
+                now_ts,
+                uid,
+                now_ts,
             ),
         )
-        if cursor.rowcount != 1:
-            raise ValueError(f"QR {qid} could not be updated (already completed?)")
-
-        if status == _QA_STATUS_ACCEPTED and qa_recv_nos > 0:
-            if qa_next <= 0:
-                raise ValueError(f"{part_no}: Stage not found.")
-            fg_flag = "Y" if qa_next == FG_STAGE_ID else "N"
-            cursor.execute(
-                """
-                INSERT INTO comp_transaction (
-                    CT_PLANTID, CT_COMPID, CT_MOVEMENT, CT_QTY,
-                    CT_OPSTAGE, CT_NEXTSTAGE, CT_FG, CT_SOURCE,
-                    CT_LOT_DC, CT_CDID, CT_PDID, CT_QAID, CT_SUPPID,
-                    CT_DATE, CT_LASTUPDATEDBY, CT_LASTUPDATED
-                ) VALUES (
-                    %s, %s, 'I', %s,
-                    %s, %s, %s, %s,
-                    %s, %s, 0, %s, 0,
-                    %s, %s, %s
-                )
-                """,
-                (
-                    stock_plant,
-                    comp_id,
-                    qa_recv_nos,
-                    op_stage,
-                    qa_next,
-                    fg_flag,
-                    QD_SOURCE_SUPPLIER_DC,
-                    lot_no,
-                    cd_id,
-                    qid,
-                    now_ts,
-                    uid,
-                    now_ts,
-                ),
+        _increase_stage_stock(cursor, comp_id, stock_plant, qa_next, qa_recv_nos)
+        _upsert_lot_stock_after_qa(
+            cursor,
+            plant_id=stock_plant,
+            comp_id=comp_id,
+            lot_no=lot_no,
+            received_qty=qa_recv_nos,
+            next_stage=qa_next,
+            offered_qty=offered,
+        )
+        cursor.execute(
+            "UPDATE comp_inwardmaster SET CM_INSPECTIONYN = 'Y' WHERE CM_ID = %s",
+            (cm_id,),
+        )
+    elif status == _QA_STATUS_DISPOSITION:
+        cursor.execute(
+            """
+            INSERT INTO comp_rejectdetails (
+                CR_CMID, CR_COMPID, CR_DATE, CR_LASTUPDATEDBY, CR_LOTNO, CR_NEXTSTAGE,
+                CR_OPSTAGE, CR_PDID, CR_PLANT, CR_QAID, CR_QTY, CR_QTYKG, CR_SOURCE,
+                CR_SRC, CR_STATUS
+            ) VALUES (
+                %s, %s, %s, %s, %s, 0,
+                %s, 0, %s, %s, %s, %s, 'Q',
+                %s, 'P'
             )
-            _increase_stage_stock(cursor, comp_id, stock_plant, qa_next, qa_recv_nos)
-            _upsert_lot_stock_after_qa(
-                cursor,
-                plant_id=stock_plant,
-                comp_id=comp_id,
-                lot_no=lot_no,
-                received_qty=qa_recv_nos,
-                next_stage=qa_next,
-                offered_qty=offered,
-            )
-            cursor.execute(
-                "UPDATE comp_inwardmaster SET CM_INSPECTIONYN = 'Y' WHERE CM_ID = %s",
-                (cm_id,),
-            )
-        elif status == _QA_STATUS_DISPOSITION:
-            cursor.execute(
-                """
-                INSERT INTO comp_rejectdetails (
-                    CR_CMID, CR_COMPID, CR_DATE, CR_LASTUPDATEDBY, CR_LOTNO, CR_NEXTSTAGE,
-                    CR_OPSTAGE, CR_PDID, CR_PLANT, CR_QAID, CR_QTY, CR_QTYKG, CR_SOURCE,
-                    CR_SRC, CR_STATUS
-                ) VALUES (
-                    %s, %s, %s, %s, %s, 0,
-                    %s, 0, %s, %s, %s, %s, 'Q',
-                    %s, 'P'
-                )
-                """,
-                (
-                    cm_id,
-                    comp_id,
-                    on,
-                    uid,
-                    lot_no,
-                    op_stage,
-                    stock_plant,
-                    qid,
-                    offered,
-                    kg_qty,
-                    QD_SOURCE_SUPPLIER_DC,
-                ),
-            )
-            cursor.execute(
-                "UPDATE comp_inwardmaster SET CM_INSPECTIONYN = 'Y' WHERE CM_ID = %s",
-                (cm_id,),
-            )
+            """,
+            (
+                cm_id,
+                comp_id,
+                on,
+                uid,
+                lot_no,
+                op_stage,
+                stock_plant,
+                qid,
+                offered,
+                kg_qty,
+                QD_SOURCE_SUPPLIER_DC,
+            ),
+        )
+        cursor.execute(
+            "UPDATE comp_inwardmaster SET CM_INSPECTIONYN = 'Y' WHERE CM_ID = %s",
+            (cm_id,),
+        )
 
     return {
         "qdId": qid,
         "qaStatus": status,
         "nextStage": stage if status == _QA_STATUS_ACCEPTED else 0,
         "offeredQty": offered,
-        "receivedQty": offered if status == _QA_STATUS_ACCEPTED else offered,
+        "receivedQty": qa_recv_nos,
         "reportNo": report_no,
+        "supplierDcNo": supplier_dc,
         "partNo": part_no,
         "lotNo": lot_no,
         "returnPath": build_return_path(qid),
@@ -1446,13 +1654,31 @@ def complete_pending_qa(
     }
 
 
-def get_return_receipt(qd_id: int) -> Dict[str, Any]:
-    """Load a supplier-return receipt for view/print (QD_SOURCE=3 only)."""
-    qid = _as_int(qd_id, name="qdId")
-    if qid <= 0:
-        raise ValueError("Return QR id is required")
-    row = fetch_one(
-        """
+def complete_pending_qa(
+    qd_id: int,
+    *,
+    qa_status: Any,
+    next_stage: Any = None,
+    qa_remarks: Any = "",
+    user_id: int = 0,
+) -> Dict[str, Any]:
+    """Finish QA on an already-booked receive-only receipt (ERP updatePendingQA).
+
+    Requires ``QD_STATUS='P'`` / ``QD_SOURCE=3``. Does not re-insert inward
+    master/detail — only updates ``qa_details`` and applies A/R stock side effects.
+    """
+    with get_cursor() as cursor:
+        return _complete_pending_qa_locked(
+            cursor,
+            qd_id,
+            qa_status=qa_status,
+            next_stage=next_stage,
+            qa_remarks=qa_remarks,
+            user_id=user_id,
+        )
+
+
+_RETURN_RECEIPT_SELECT = """
         SELECT
             q.QD_ID AS qd_id,
             q.QD_STATUS AS qa_status,
@@ -1469,7 +1695,8 @@ def get_return_receipt(qd_id: int) -> Dict[str, Any]:
             i.CD_REMARKS AS remarks,
             i.CD_COMPID AS comp_id,
             im.CM_ID AS cm_id,
-            im.CM_REPORTNO AS report_no,
+            im.CM_REPORTNO AS supplier_dc_no,
+            om.CM_REPORTNO AS outward_report_no,
             DATE_FORMAT(im.CM_DATE, '%%d-%%m-%%Y') AS date_disp,
             im.CM_SUPPLIERID AS supplier_id,
             im.CM_PLANT AS plant_id,
@@ -1477,37 +1704,44 @@ def get_return_receipt(qd_id: int) -> Dict[str, Any]:
             TRIM(s.SS_Name) AS supplier_name,
             TRIM(c.CO_PARTNO) AS part_no,
             TRIM(c.CO_PARTNAME) AS part_name,
-            TRIM(COALESCE(os.OS_Name, '')) AS process_desc
+            TRIM(COALESCE(os.OS_Name, '')) AS process_desc,
+            TRIM(COALESCE(ns.OS_Name, '')) AS next_stage_name
         FROM qa_details q
         INNER JOIN comp_inwardmaster im ON im.CM_ID = q.QD_CMID
         INNER JOIN comp_inwarddetails i ON i.CD_CMID = im.CM_ID
         INNER JOIN components c ON c.CO_ID = i.CD_COMPID
         INNER JOIN supplier s ON s.SS_Id = im.CM_SUPPLIERID
+        LEFT JOIN comp_inwarddetails od ON od.CD_ID = i.CD_OUTWARDID
+        LEFT JOIN comp_inwardmaster om
+          ON om.CM_ID = od.CD_CMID AND om.CM_MOVEMENT = 'O'
         LEFT JOIN comp_opstages os ON os.OS_Id = i.CD_OPSTAGE
-        WHERE q.QD_ID = %s
-          AND im.CM_MOVEMENT = 'I'
-          AND i.CD_SOURCE = 'C'
-          AND q.QD_CRID = 0
-          AND q.QD_SOURCE = %s
-        LIMIT 1
-        """,
-        (qid, QD_SOURCE_SUPPLIER_DC),
-    )
-    if not row:
-        raise ValueError(f"Return {qid} not found")
+        LEFT JOIN comp_opstages ns ON ns.OS_Id = q.QD_NEXTSTAGE
+"""
 
-    report_no = str(row.get("report_no") or "").strip()
+
+def _return_receipt_from_row(
+    row: Dict[str, Any], *, bins_count: Optional[int] = None
+) -> Dict[str, Any]:
+    qid = _as_int(row.get("qd_id"))
+    supplier_dc = str(row.get("supplier_dc_no") or "").strip()
+    report_no = str(row.get("outward_report_no") or "").strip() or supplier_dc
+    count = int(bins_count) if bins_count is not None else None
+    if count is None:
+        count = _bins_for_qd_ids([qid]).get(qid, 1)
+    count = max(1, min(int(count or 1), _MAX_RETURN_TAG_COPIES))
     return {
         "qdId": qid,
         "qaStatus": str(row.get("qa_status") or "").strip(),
         "offeredQty": _as_int(row.get("offered_qty")),
         "receivedQty": _as_int(row.get("received_qty")),
         "nextStage": _as_int(row.get("next_stage")),
+        "nextStageName": str(row.get("next_stage_name") or "").strip(),
         "cdId": _as_int(row.get("cd_id")),
         "cmId": _as_int(row.get("cm_id")),
         "outwardId": _as_int(row.get("outward_id")),
         "compId": _as_int(row.get("comp_id")),
         "reportNo": report_no,
+        "supplierDcNo": supplier_dc,
         "dcPath": _build_dc_path(report_no) if report_no else "",
         "inwardPath": f"/inward?dc={report_no}" if report_no else "",
         "date": str(row.get("date_disp") or "").strip(),
@@ -1523,6 +1757,111 @@ def get_return_receipt(qd_id: int) -> Dict[str, Any]:
         "qty": _as_int(row.get("qty")),
         "kgQty": float(row.get("kg_qty") or 0),
         "remarks": str(row.get("remarks") or "").strip(),
+        "binsCount": count,
         "returnPath": build_return_path(qid),
         "printPath": f"{build_return_path(qid)}/print",
     }
+
+
+def return_receipt_exists(qd_id: int) -> bool:
+    """Cheap existence check for QR PNG (full receipt join not needed)."""
+    qid = _as_int(qd_id, name="qdId")
+    if qid <= 0:
+        return False
+    row = fetch_one(
+        """
+        SELECT q.QD_ID AS qd_id
+        FROM qa_details q
+        WHERE q.QD_ID = %s
+          AND q.QD_CRID = 0
+          AND q.QD_SOURCE = %s
+        LIMIT 1
+        """,
+        (qid, QD_SOURCE_SUPPLIER_DC),
+    )
+    return bool(row)
+
+
+def get_return_receipt(qd_id: int) -> Dict[str, Any]:
+    """Load a supplier-return receipt for view/print (QD_SOURCE=3 only)."""
+    qid = _as_int(qd_id, name="qdId")
+    if qid <= 0:
+        raise ValueError("Return QR id is required")
+    row = fetch_one(
+        _RETURN_RECEIPT_SELECT
+        + """
+        WHERE q.QD_ID = %s
+          AND im.CM_MOVEMENT = 'I'
+          AND i.CD_SOURCE = 'C'
+          AND q.QD_CRID = 0
+          AND q.QD_SOURCE = %s
+        LIMIT 1
+        """,
+        (qid, QD_SOURCE_SUPPLIER_DC),
+    )
+    if not row:
+        raise ValueError(f"Return {qid} not found")
+    return _return_receipt_from_row(row)
+
+
+def get_return_receipts(qd_ids: list[int]) -> list[Dict[str, Any]]:
+    """Load many return receipts in one query (preserves request order)."""
+    ids: list[int] = []
+    seen: set[int] = set()
+    for raw in qd_ids or []:
+        qid = _as_int(raw)
+        if qid <= 0 or qid in seen:
+            continue
+        seen.add(qid)
+        ids.append(qid)
+    if not ids:
+        return []
+    placeholders = ", ".join(["%s"] * len(ids))
+    rows = fetch_all(
+        _RETURN_RECEIPT_SELECT
+        + f"""
+        WHERE q.QD_ID IN ({placeholders})
+          AND im.CM_MOVEMENT = 'I'
+          AND i.CD_SOURCE = 'C'
+          AND q.QD_CRID = 0
+          AND q.QD_SOURCE = %s
+        """,
+        (*ids, QD_SOURCE_SUPPLIER_DC),
+    )
+    bins_map = _bins_for_qd_ids(ids)
+    by_id: Dict[int, Dict[str, Any]] = {}
+    for row in rows or []:
+        qid = _as_int(row.get("qd_id"))
+        if qid <= 0 or qid in by_id:
+            continue
+        by_id[qid] = _return_receipt_from_row(
+            row, bins_count=bins_map.get(qid, 1)
+        )
+    missing = [qid for qid in ids if qid not in by_id]
+    if missing:
+        raise ValueError(f"Return {missing[0]} not found")
+    return [by_id[qid] for qid in ids]
+
+
+def return_tag_copies(
+    qd_ids: Sequence[int], *, bins: Optional[int] = None
+) -> Dict[str, Any]:
+    """Expand return receipts into print pages — one page per bin (like bin tags)."""
+    receipts = get_return_receipts(list(qd_ids))
+    pages: List[Dict[str, Any]] = []
+    for receipt in receipts:
+        if bins is not None:
+            count = _clamp_bins_count(bins, label="Bins")
+        else:
+            count = _clamp_bins_count(receipt.get("binsCount") or 1, label="Bins")
+        for index in range(1, count + 1):
+            pages.append(
+                {
+                    "receipt": receipt,
+                    "index": index,
+                    "total": count,
+                }
+            )
+    if not pages:
+        raise ValueError("No QR ids")
+    return {"receipts": receipts, "pages": pages}

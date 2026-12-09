@@ -93,28 +93,17 @@ window.WeighingPage = (() => {
     return s;
   }
 
+  /** Bin QR resolves on the server (weighing card or lot); other codes go to tracking. */
   function openScannedQr(raw) {
-    const parsed = window.ShopFloorScan?.parse(raw);
-    if (!parsed) {
-      setStatus("That QR is not a bin card. Try again.", true);
-      return;
-    }
-    if (parsed.kind === "lot") {
-      const hit = lastPosted.find((c) => String(c.lotNo || "").trim() === parsed.lotNo);
-      if (hit) {
-        window.SFUI?.hideHandoff();
-        setListTab("posted");
-        void openCard(hit.qrToken);
-        return;
-      }
-    }
-    if (parsed.kind !== "bin") {
-      setStatus("");
-      if (window.SFUI) window.SFUI.handoff(parsed, { where: "Weighing" });
-      return;
-    }
-    window.SFUI?.hideHandoff();
-    void openCard(parsed.token);
+    setStatus("");
+    window.ShopFloorScan.follow(raw, "weighing", {
+      local: (parsed) => {
+        const dest = `/bin/${encodeURIComponent(parsed.token)}`;
+        if (window.SFNav) window.SFNav.go(dest);
+        else window.location.assign(dest);
+      },
+      unknown: (text) => window.ShopFloorScan.globalSearch(text),
+    });
   }
 
   function esc(value) {
@@ -232,8 +221,8 @@ window.WeighingPage = (() => {
               : ""
           }
           ${
-            posted
-              ? `<span class="weigh-pick-qty"><span class="material-symbols-outlined" aria-hidden="true">inventory_2</span>${esc(fmt(qty))} nos</span>`
+            qty != null && qty !== ""
+              ? `<span class="weigh-pick-qty"><span class="material-symbols-outlined" aria-hidden="true">inventory_2</span>${esc(fmt(qty))} nos${posted ? "" : " est."}</span>`
               : ""
           }
         </span>
@@ -246,6 +235,21 @@ window.WeighingPage = (() => {
   }
 
   const WEIGH_FILTER_KEY = "sfWeighFilters";
+  /** Where the list was scrolled before a card covered it (or before the page was left). */
+  let listScroll = null;
+
+  function listScrollEls() {
+    return [pendingEl, postedEl, document.querySelector(".weigh-rail")];
+  }
+
+  function keepListScroll() {
+    if (!openToken && window.SFNav) listScroll = window.SFNav.view.readScroll(listScrollEls());
+  }
+
+  function restoreListScroll() {
+    if (listScroll && window.SFNav) window.SFNav.view.applyScroll(listScroll, listScrollEls());
+    listScroll = null;
+  }
 
   function saveWeighFilters() {
     try {
@@ -255,6 +259,9 @@ window.WeighingPage = (() => {
           dateFilter: dateEl?.value || dateFilter || todayIso(),
           pendingRange,
           listTab,
+          query: queryEl?.value || "",
+          // With a card open the list is covered, so keep the offset it had before.
+          scroll: openToken ? listScroll : window.SFNav?.view.readScroll(listScrollEls()) || null,
         })
       );
     } catch (_) {
@@ -262,7 +269,7 @@ window.WeighingPage = (() => {
     }
   }
 
-  function restoreWeighFilters() {
+  function restoreWeighFilters(withView) {
     let saved = null;
     try {
       saved = JSON.parse(sessionStorage.getItem(WEIGH_FILTER_KEY) || "null");
@@ -270,6 +277,10 @@ window.WeighingPage = (() => {
       saved = null;
     }
     if (!saved || typeof saved !== "object") return false;
+    if (withView) {
+      if (queryEl && typeof saved.query === "string") queryEl.value = saved.query;
+      listScroll = saved.scroll || null;
+    }
     const nextDate = String(saved.dateFilter || "").trim();
     if (nextDate && dateEl) {
       dateEl.value = nextDate;
@@ -293,43 +304,7 @@ window.WeighingPage = (() => {
   }
 
   function printTag(card) {
-    if (window.OpsHubAndroid && typeof window.OpsHubAndroid.printUrl === "function") {
-      window.OpsHubAndroid.printUrl(new URL(tagUrl(card), window.location.href).href);
-      return;
-    }
-    let frame = document.getElementById("weigh-print-frame");
-    if (!frame) {
-      frame = document.createElement("iframe");
-      frame.id = "weigh-print-frame";
-      frame.setAttribute("aria-hidden", "true");
-      frame.style.cssText = "position:fixed;left:-10000px;top:0;width:480px;height:1200px;border:0;";
-      document.body.appendChild(frame);
-    }
-    frame.onload = () => {
-      const win = frame.contentWindow;
-      const doc = frame.contentDocument;
-      if (!win || !doc) return;
-      const pending = [...doc.images].filter((img) => !img.complete);
-      const go = () => {
-        win.focus();
-        win.print();
-      };
-      if (!pending.length) {
-        go();
-        return;
-      }
-      let left = pending.length;
-      pending.forEach((img) => {
-        const done = () => {
-          left -= 1;
-          if (left === 0) go();
-        };
-        img.addEventListener("load", done, { once: true });
-        img.addEventListener("error", done, { once: true });
-      });
-    };
-    const url = tagUrl(card);
-    frame.src = `${url}${url.includes("?") ? "&" : "?"}t=${Date.now()}`;
+    window.SFUI.printUrl(tagUrl(card));
   }
 
   function renderGroup(parent, cards, posted) {
@@ -435,16 +410,27 @@ window.WeighingPage = (() => {
     }
   }
 
+  function isCompactChrome() {
+    return window.matchMedia("(max-width: 860px)").matches;
+  }
+
   function setCardOpen(open) {
     detailEl.classList.toggle("is-open", !!open);
     const layout = document.querySelector(".weigh-layout");
     if (layout) layout.classList.toggle("is-card", !!open);
+    const compact = !!open && isCompactChrome();
+    document.body.classList.toggle("weigh-detail-open", compact);
+    const headerBack = document.getElementById("weigh-back-header");
+    if (headerBack) headerBack.hidden = !compact;
+    const scanForm = document.getElementById("weigh-scan");
+    if (scanForm) scanForm.hidden = compact;
   }
 
   function backToList() {
     openToken = "";
     emptyDetail();
     renderLists(lastPending, lastPosted);
+    restoreListScroll();
   }
 
   function isPhone() {
@@ -483,8 +469,14 @@ window.WeighingPage = (() => {
       btn.innerHTML =
         '<span class="material-symbols-outlined" aria-hidden="true">chevron_left</span>';
     }
-    btn.addEventListener("click", backToList);
+    btn.addEventListener("click", closeCard);
     return btn;
+  }
+
+  /** Header Back: same step as the phone's Back button (history decides, then backToList runs). */
+  function closeCard() {
+    if (window.SFNav) window.SFNav.item.close();
+    else backToList();
   }
 
   function emptyDetail() {
@@ -545,16 +537,21 @@ window.WeighingPage = (() => {
                 if (!viewPath) {
                   return `<li><span class="weigh-trail-receipt-label">Received</span> ${bits}</li>`;
                 }
+                const sf = window.SFUI;
+                const qrAct = sf
+                  ? sf.qrButton({
+                      title: `QA QR ${r.qdId}`,
+                      sub: bits,
+                      img: `/api/inward/return/${encodeURIComponent(r.qdId)}/qr.png`,
+                      code: String(r.qdId),
+                      printHref: `${printPath}?print=1`,
+                      trackHref: viewPath,
+                      pageHref: viewPath,
+                    })
+                  : `<a class="in-line-qr__btn" href="${esc(viewPath)}" title="View">View</a>`;
                 return `<li class="weigh-trail-receipt-qr">
-                  <span><span class="weigh-trail-receipt-label">QR ${esc(r.qdId)}</span> ${bits}</span>
-                  <span class="weigh-trail-receipt-acts">
-                    <a class="in-line-qr__btn" href="${esc(viewPath)}" title="View" aria-label="View">
-                      <span class="material-symbols-outlined" aria-hidden="true">visibility</span>
-                    </a>
-                    <a class="in-line-qr__btn" href="${esc(printPath)}?print=1" title="Print" aria-label="Print">
-                      <span class="material-symbols-outlined" aria-hidden="true">print</span>
-                    </a>
-                  </span>
+                  <a class="weigh-trail-receipt-main" href="${esc(viewPath)}"><span class="weigh-trail-receipt-label">QR ${esc(r.qdId)}</span> ${bits}</a>
+                  <span class="weigh-trail-receipt-acts">${qrAct}</span>
                 </li>`;
               })
               .join("")}</ul>`;
@@ -591,10 +588,111 @@ window.WeighingPage = (() => {
     </section>`;
   }
 
-  function postedDetail(card, reasons, trail) {
+  function postedRecordHtml(card, reasons) {
+    const sf = window.SFUI;
+    const perms = window.SF_PERMS || {};
+    const { partNo, partName } = partFields(card);
+    const otOn = isOtCard(card);
+    const otBit = otOn
+      ? [formatOtClock(card.otFrom), formatOtClock(card.otTo)].filter(Boolean).join("–") || "yes"
+      : "No";
+    const category = card.category || (Number(card.ecsId) === 6 ? "NPD" : "Regular");
+    const dateShift = [formatProdDate(card.productionDate), shiftLabel(card.shiftCode)].filter(Boolean).join(" · ");
+    const lotNo = String(card.lotNo || "").trim();
+    const viewHref = card.qrToken ? tagUrl(card) : "";
+    const trackHref = lotNo && perms.track ? `/lot/${encodeURIComponent(lotNo)}` : "";
+    const qrBtn = card.qrToken
+      ? `<button type="button" class="sf-rec__trigger" data-sf-qr aria-label="Show QR code"
+          data-qr-title="${esc(partNo || "Bin tag")}"
+          data-qr-sub="${esc(lotNo)}"
+          data-qr-caption="${esc(partName || "")}"
+          data-qr-img="${esc(`/api/dpr/bin/${encodeURIComponent(card.qrToken)}/qr.png`)}"
+          data-qr-printhref="${esc(tagUrl(card))}"
+          data-qr-pagehref="${esc(viewHref)}"
+          ${trackHref ? `data-qr-trackhref="${esc(trackHref)}"` : ""}>
+          <span class="material-symbols-outlined" aria-hidden="true">qr_code_2</span>
+        </button>`
+      : "";
+    const one = (n) => Number(n) === 1;
+    const chip = (icon, text, cls) =>
+      `<span class="sf-rec__chip${cls || ""}"><span class="material-symbols-outlined" aria-hidden="true">${icon}</span>${text}</span>`;
+    const chips = [
+      dateShift ? chip("schedule", esc(dateShift)) : "",
+      lotNo
+        ? perms.track
+          ? `<a class="sf-rec__chip sf-rec__chip--accent" href="${esc(sf.paths.lot(lotNo))}"><span class="material-symbols-outlined" aria-hidden="true">qr_code_2</span>${esc(lotNo)}</a>`
+          : chip("qr_code_2", esc(lotNo), " sf-rec__chip--accent")
+        : "",
+      card.machineLabel ? chip("precision_manufacturing", esc(card.machineLabel)) : "",
+      card.operatorLabel ? chip("person", esc(card.operatorLabel)) : "",
+      chip("category", esc(`${category} · OT: ${otBit}`), " sf-rec__chip--quiet"),
+    ]
+      .filter(Boolean)
+      .join("");
+    const kpi = (icon, label, value, unit) => `<div class="sf-rec__kpi">
+        <div class="sf-rec__kpi-k"><span class="material-symbols-outlined" aria-hidden="true">${icon}</span><span>${esc(label)}</span></div>
+        <p class="sf-rec__kpi-v">${esc(fmt(value))}${unit ? ` <span>${esc(unit)}</span>` : ""}</p>
+      </div>`;
+    const reasonPills = (reasons || [])
+      .filter((row) => Number(row.quantity) > 0)
+      .map((row) => `<span class="sf-rec__pill">${esc(row.label || "Reason")} · ${esc(fmt(row.quantity))}</span>`)
+      .join("");
+    return `<div class="sf-rec">
+      <section class="sf-rec__hero" aria-label="Weighing record">
+        <div class="sf-rec__idrow">
+          <div class="sf-rec__id">
+            <span class="material-symbols-outlined" aria-hidden="true">scale</span>
+            <h2>${esc(partNo)}</h2>
+            <span class="sf-rec__status"><span class="material-symbols-outlined" aria-hidden="true">check_circle</span>Posted</span>
+          </div>
+          ${qrBtn}
+        </div>
+        ${partName ? `<p class="sf-rec__name">${esc(partName)}</p>` : ""}
+        <div class="sf-rec__chips">${chips}</div>
+      </section>
+      <section class="sf-rec__kpis" aria-label="Output">
+        ${kpi("inventory_2", "Weighed", card.producedQty, "nos")}
+        ${kpi("scale", "Weight", card.weightKg, "kg")}
+        ${kpi("inbox", "Bins", card.binsCount, one(card.binsCount) ? "bin" : "bins")}
+      </section>
+      <section class="sf-rec__strip" aria-label="Tool and raw material">
+        <div class="sf-rec__split sf-rec__split--even">
+          <div class="sf-rec__cell">
+            <div class="sf-rec__kpi-k"><span class="material-symbols-outlined" aria-hidden="true">build</span><span>Tool</span></div>
+            <p>${esc(card.toolNo || "—")}</p>
+          </div>
+          <div class="sf-rec__cell">
+            <div class="sf-rec__kpi-k"><span class="material-symbols-outlined" aria-hidden="true">layers</span><span>RM batch</span></div>
+            <p>${esc(card.heatNo || "—")}</p>
+          </div>
+        </div>
+      </section>
+      <section class="sf-rec__card" aria-label="Rejections and wastage">
+        <div class="sf-rec__card-h">
+          <h3><span class="material-symbols-outlined" aria-hidden="true">report_problem</span>Rejections &amp; wastage</h3>
+          <span class="sf-rec__scrap"><span class="material-symbols-outlined" aria-hidden="true">delete_sweep</span>Scrap: ${esc(fmt(card.scrapKg))} kg</span>
+        </div>
+        <div class="sf-rec__pair">
+          <div class="sf-rec__loss sf-rec__loss--rej"><span>SF rejection</span><strong>${esc(fmt(card.sfRejectNos))} nos · ${esc(fmt(card.sfRejectKg))} kg</strong></div>
+          <div class="sf-rec__loss sf-rec__loss--waste"><span>Setup wastage</span><strong>${esc(fmt(card.wastageNos))} nos · ${esc(fmt(card.wastageKg))} kg</strong></div>
+        </div>
+        ${
+          reasonPills
+            ? `<div class="sf-rec__reasons"><span class="sf-rec__reasons-k">Reasons:</span>${reasonPills}</div>`
+            : ""
+        }
+      </section>
+    </div>`;
+  }
+
+  function postedDetail(card, reasons) {
     detailEl.innerHTML = "";
     detailEl.classList.add("weigh-detail--posted");
     setCardOpen(true);
+    if (isPhone()) {
+      detailEl.innerHTML = postedRecordHtml(card, reasons);
+      return;
+    }
     const head = document.createElement("div");
     head.className = "weigh-head";
     const main = document.createElement("div");
@@ -623,41 +721,20 @@ window.WeighingPage = (() => {
       </p>
       ${card.lotNo ? `<p class="weigh-lot sf-mono">${esc(card.lotNo)}</p>` : ""}`;
     top.append(back, copy);
-    const actions = document.createElement("div");
-    actions.className = "weigh-icon-row";
-    const viewTag = iconButton(
-      "weigh-icon weigh-icon-print",
-      "View tag",
-      "M12 5C7 5 2.7 8.1 1 12c1.7 3.9 6 7 11 7s9.3-3.1 11-7c-1.7-3.9-6-7-11-7zm0 11a4 4 0 1 1 0-8 4 4 0 0 1 0 8z",
-      "eye"
-    );
-    viewTag.addEventListener("click", () => {
-      saveWeighFilters();
-      window.location.assign(tagUrl(card));
-    });
-    const print = iconButton(
-      "weigh-icon weigh-icon-print",
-      "Print card",
-      "M7 3h10v4h2a2 2 0 0 1 2 2v6h-4v6H7v-6H3V9a2 2 0 0 1 2-2h2V3zm2 2v2h6V5H9zm6 14v-4H9v4h6zM5 11v2h2v-2H5z",
-      "printer"
-    );
-    print.addEventListener("click", () => printTag(card));
-    actions.append(viewTag, print);
-    main.append(top, actions);
+    main.append(top);
     head.appendChild(main);
     const body = document.createElement("section");
-    body.className = "weigh-section";
-    const keyStats = [
+    body.className = "weigh-section weigh-section--entry";
+    const entryStats = [
       ["Weighed qty (nos)", card.producedQty],
       ["Weight (kg)", card.weightKg],
       ["Bins", card.binsCount],
       ["Date · Shift", `${formatProdDate(card.productionDate) || "—"} · ${shiftLabel(card.shiftCode)}`],
-    ];
-    const moreStats = [
       ["Category", card.category || (Number(card.ecsId) === 6 ? "NPD" : "Regular")],
       ["Overtime", otBit],
       ["Tool", card.toolNo],
       ["RM batch", card.heatNo],
+      ...(card.machineQty != null ? [["Machine qty (nos)", card.machineQty]] : []),
       ["SF rejection (nos)", card.sfRejectNos],
       ["SF rejection (kg)", card.sfRejectKg],
       ["Setup wastage (nos)", card.wastageNos],
@@ -668,36 +745,46 @@ window.WeighingPage = (() => {
       .filter((row) => Number(row.quantity) > 0)
       .map((row) => `<span class="weigh-chip">${esc(row.label || "Reason")} · ${esc(fmt(row.quantity))}</span>`)
       .join("");
-    const moreBody = `<div class="weigh-stats">${moreStats.map(([label, value]) => fact(label, value)).join("")}</div>
-      ${chips ? `<div class="weigh-chips">${chips}</div>` : ""}`;
     const sf = window.SFUI;
     const perms = window.SF_PERMS || {};
-    const links = sf && card.lotNo
-      ? sf.crossLinks(
-          [
-            perms.track ? { href: sf.paths.lot(card.lotNo), label: "View lot", icon: "account_tree", primary: true } : null,
-            window.SF_MACHINE_DPR_PATH ? { href: window.SF_MACHINE_DPR_PATH, label: "Machine DPR", icon: "precision_manufacturing", up: true } : null,
-          ],
-          "Lot tracking",
-        )
-      : "";
+    const viewHref = card.qrToken ? tagUrl(card) : "";
+    const lotNo = String(card.lotNo || "").trim();
+    const binTrack = lotNo ? `/lot/${encodeURIComponent(lotNo)}` : "";
+    const actBtn = (href, icon, label) =>
+      `<a class="sf-btn sf-btn--ghost" data-weigh-go href="${esc(href)}"><span class="material-symbols-outlined" aria-hidden="true">${icon}</span>${esc(label)}</a>`;
+    const qrHtml =
+      sf && card.qrToken
+        ? sf.qrButton({
+            title: card.lotNo || partNo || "Bin tag",
+            sub: partName || "",
+            img: `/api/dpr/bin/${encodeURIComponent(card.qrToken)}/qr.png`,
+            code: card.lotNo || card.qrToken,
+          })
+        : "";
     body.innerHTML = `
-      <div class="weigh-stats">${keyStats.map(([label, value]) => fact(label, value)).join("")}</div>
-      ${links}
-      ${sf ? sf.more("More details", moreBody, { icon: "info" }) : moreBody}
+      <div class="weigh-entry">${entryStats.map(([label, value]) => fact(label, value)).join("")}</div>
+      ${chips ? `<div class="weigh-chips">${chips}</div>` : ""}
+      <div class="weigh-posted-acts">
+        ${qrHtml}
+        <button type="button" class="sf-btn sf-btn--ghost" data-weigh-print><span class="material-symbols-outlined" aria-hidden="true">print</span>Print</button>
+        ${viewHref ? actBtn(viewHref, "visibility", "View") : ""}
+        ${perms.track && binTrack ? actBtn(binTrack, "travel_explore", "Track") : ""}
+      </div>
     `;
+    body.addEventListener("click", (e) => {
+      if (e.target.closest("[data-weigh-print]")) {
+        e.preventDefault();
+        printTag(card);
+        return;
+      }
+      const link = e.target.closest("[data-weigh-go]");
+      if (link && window.SFUI) {
+        e.preventDefault();
+        window.SFUI.go(link.getAttribute("href"));
+      }
+    });
     detailEl.appendChild(head);
     detailEl.appendChild(body);
-    if (card.lotNo) {
-      const t = trail || { events: [], stages: [] };
-      const dcCount = (Array.isArray(t.events) ? t.events : []).filter((ev) => ev.kind === "outward_dc").length;
-      const trailWrap = document.createElement("div");
-      trailWrap.innerHTML = sf
-        ? sf.more("Lot trail · DCs & returns", trailHtml(t), { icon: "timeline", count: dcCount, cls: "weigh-trail-more" })
-        : trailHtml(t);
-      const trailSection = trailWrap.firstElementChild;
-      if (trailSection) detailEl.appendChild(trailSection);
-    }
   }
 
   function heatsForTool(payload, toolId) {
@@ -811,6 +898,39 @@ window.WeighingPage = (() => {
             <label class="weigh-field"><span class="weigh-field-label"><span class="material-symbols-outlined" aria-hidden="true">delete_sweep</span>Scrap (kg)</span><input name="scrapQty" type="number" min="0" step="0.001" value="0" inputmode="decimal" /></label>
           </div>
         </section>
+        <section class="weigh-section weigh-section--qa">
+          <div class="weigh-qa-head">
+            <h3><span class="material-symbols-outlined" aria-hidden="true">fact_check</span>In-house QA</h3>
+            <span class="weigh-qa-note">Optional</span>
+          </div>
+          <p class="weigh-qa-hint">Leave blank to post only — QA can be done later in ERP.</p>
+          <div class="weigh-qa-pills" role="radiogroup" aria-label="QA status">
+            <button type="button" class="weigh-qa-pill" data-qa="A" aria-pressed="false">
+              <span class="material-symbols-outlined" aria-hidden="true">check_circle</span>
+              <span>Accept</span>
+            </button>
+            <button type="button" class="weigh-qa-pill" data-qa="R" aria-pressed="false">
+              <span class="material-symbols-outlined" aria-hidden="true">undo</span>
+              <span>Returned</span>
+            </button>
+          </div>
+          <div class="weigh-grid weigh-grid-qa" id="weigh-qa-fields">
+            <label class="weigh-field"><span class="weigh-field-label">Received qty (nos)</span>
+              <input name="qaReceivedQty" type="number" min="0" step="1" inputmode="numeric" readonly tabindex="-1" disabled />
+            </label>
+            <label class="weigh-field"><span class="weigh-field-label">Received qty (kg)</span>
+              <input name="qaQtyKg" type="number" min="0" step="0.001" inputmode="decimal" readonly tabindex="-1" disabled />
+            </label>
+            <label class="weigh-field weigh-field--full" id="weigh-qa-stage-wrap" hidden>
+              <span class="weigh-field-label">Next Stage</span>
+              <select name="nextStage" disabled></select>
+            </label>
+            <label class="weigh-field weigh-field--full">
+              <span class="weigh-field-label">QA remarks</span>
+              <input name="qaRemarks" type="text" placeholder="Required — e.g. Visual &amp; dimension OK" disabled />
+            </label>
+          </div>
+        </section>
       </div>
       <div class="weigh-post">
         <label class="weigh-field weigh-bins"><span class="weigh-field-label"><span class="material-symbols-outlined" aria-hidden="true">inventory_2</span>Bins</span>
@@ -854,6 +974,71 @@ window.WeighingPage = (() => {
 
     const toolSel = form.querySelector("[name=toolId]");
     const heatSel = form.querySelector("[name=heatNo]");
+    const stageSel = form.querySelector("[name=nextStage]");
+    const qaFields = form.querySelector("#weigh-qa-fields");
+    const stageWrap = form.querySelector("#weigh-qa-stage-wrap");
+    const qaRecvInput = form.querySelector("[name=qaReceivedQty]");
+    const qaKgInput = form.querySelector("[name=qaQtyKg]");
+    const qaRemarksInput = form.querySelector("[name=qaRemarks]");
+    let activeQa = "";
+    if (stageSel) {
+      const blank = document.createElement("option");
+      blank.value = "";
+      blank.textContent = "--select--";
+      stageSel.appendChild(blank);
+      (payload.stages || []).forEach((st) => {
+        const opt = document.createElement("option");
+        opt.value = String(st.id);
+        opt.textContent = st.name || String(st.id);
+        stageSel.appendChild(opt);
+      });
+    }
+    function fillQaFromWeighed() {
+      // Received qty is always the weighed qty — not editable.
+      if (qaRecvInput) qaRecvInput.value = qtyInput.value || "";
+      if (qaKgInput) qaKgInput.value = weightInput.value || "";
+    }
+    function syncQaUi() {
+      form.querySelectorAll(".weigh-qa-pill").forEach((btn) => {
+        const on = btn.getAttribute("data-qa") === activeQa;
+        btn.classList.toggle("is-on", on);
+        btn.setAttribute("aria-pressed", on ? "true" : "false");
+      });
+      // Received qty mirrors weighed qty (read-only). Only remarks (+ Next Stage on Accept) are editable.
+      const on = activeQa === "A" || activeQa === "R";
+      const accept = activeQa === "A";
+      if (qaFields) qaFields.classList.toggle("is-locked", !on);
+      if (qaRecvInput) qaRecvInput.disabled = !on;
+      if (qaKgInput) qaKgInput.disabled = !on;
+      if (qaRemarksInput) qaRemarksInput.disabled = !on;
+      if (stageWrap) {
+        stageWrap.hidden = !accept;
+        if (stageSel) {
+          stageSel.disabled = !accept;
+          if (!accept) stageSel.value = "";
+        }
+      }
+      if (on) fillQaFromWeighed();
+      else {
+        if (qaRecvInput) qaRecvInput.value = "";
+        if (qaKgInput) qaKgInput.value = "";
+        if (qaRemarksInput) qaRemarksInput.value = "";
+      }
+    }
+    qtyInput.addEventListener("input", () => {
+      if (activeQa === "A" || activeQa === "R") fillQaFromWeighed();
+    });
+    weightInput.addEventListener("input", () => {
+      if (activeQa === "A" || activeQa === "R") fillQaFromWeighed();
+    });
+    form.querySelectorAll(".weigh-qa-pill").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const next = btn.getAttribute("data-qa") || "";
+        activeQa = activeQa === next ? "" : next;
+        syncQaUi();
+      });
+    });
+    syncQaUi();
     (payload.tools || []).forEach((tool) => {
       const opt = document.createElement("option");
       opt.value = String(tool.id);
@@ -1051,6 +1236,25 @@ window.WeighingPage = (() => {
         const quantity = Number(row.querySelector("[name=reasonQty]").value);
         if (rejectionTypeId > 0 && quantity > 0) reasons.push({ rejectionTypeId, quantity });
       });
+      if (activeQa === "A" && !Number(data.get("nextStage"))) {
+        phoneShake(stageSel);
+        setStatus("Pick Next Stage when QA is Accept", true);
+        return;
+      }
+      if ((activeQa === "A" || activeQa === "R") && !String(data.get("qaRemarks") || "").trim()) {
+        phoneShake(form.querySelector("[name=qaRemarks]"));
+        setStatus("QA remarks are required", true);
+        return;
+      }
+      if (activeQa === "A" || activeQa === "R") {
+        const offered = Number(data.get("producedQty")) || 0;
+        const recvQa = Number(data.get("qaReceivedQty"));
+        if (!(recvQa >= 0) || recvQa > offered) {
+          phoneShake(qaRecvInput);
+          setStatus("QA received qty must be between 0 and offered qty", true);
+          return;
+        }
+      }
       const submitBtn = form.querySelector('button[type="submit"]');
       form.dataset.posting = "1";
       if (submitBtn) submitBtn.disabled = true;
@@ -1075,6 +1279,20 @@ window.WeighingPage = (() => {
           otFrom: isOtCard(card) ? card.otFrom || undefined : undefined,
           otTo: isOtCard(card) ? card.otTo || undefined : undefined,
           reasons,
+          qaStatus: activeQa || "P",
+          qaReceivedQty:
+            activeQa === "A" || activeQa === "R"
+              ? Number(data.get("qaReceivedQty"))
+              : undefined,
+          qaQtyKg:
+            activeQa === "A" || activeQa === "R"
+              ? Number(data.get("qaQtyKg"))
+              : undefined,
+          nextStage: activeQa === "A" ? Number(data.get("nextStage")) : 0,
+          qaRemarks:
+            activeQa === "A" || activeQa === "R"
+              ? String(data.get("qaRemarks") || "").trim()
+              : "",
         });
         const lot = saved.lotNumber || "";
         await openCard((saved.card && saved.card.qrToken) || card.qrToken);
@@ -1092,14 +1310,16 @@ window.WeighingPage = (() => {
   async function openCard(token) {
     const tok = tokenFrom(token);
     if (!tok) return;
+    keepListScroll();
     openToken = tok;
+    window.SFNav?.item.set({ card: tok });
     setStatus("Opening tag…");
     try {
       const payload = await ApiClient.getBinByToken(tok);
       setStatus("");
       if (payload.posted) {
         setListTab("posted");
-        postedDetail(payload.card, payload.reasons || [], payload.trail || null);
+        postedDetail(payload.card, payload.reasons || []);
       } else {
         setListTab("waiting");
         renderForm(payload);
@@ -1107,253 +1327,25 @@ window.WeighingPage = (() => {
       refreshLists().catch((e) => setStatus(e.message || "Could not load bins", true));
     } catch (e) {
       setStatus(e.message || "Tag not found", true);
+      openToken = "";
+      window.SFNav?.item.clear();
       emptyDetail();
     }
   }
 
-  const camPanel = document.getElementById("weigh-cam-panel");
-  const readerEl = document.getElementById("weigh-reader");
-  let scanner = null;
-  let scanSession = 0;
-  let liveStream = null;
-
-  function qrScanner() {
-    if (!scanner) {
-      scanner = new window.Html5Qrcode("weigh-reader", {
-        formatsToSupport: [window.Html5QrcodeSupportedFormats.QR_CODE],
-        useBarCodeDetectorIfSupported: true,
-        verbose: false,
-      });
-    }
-    return scanner;
-  }
-
-  function stopLiveStream() {
-    if (!liveStream) return;
-    liveStream.getTracks().forEach((track) => track.stop());
-    liveStream = null;
-    const video = readerEl.querySelector("video");
-    if (video) {
-      video.srcObject = null;
-      video.remove();
-    }
-  }
-
-  async function stopScan() {
-    scanSession += 1;
-    camPanel.hidden = true;
-    stopLiveStream();
-    if (!scanner) return;
-    try {
-      if (scanner.isScanning) await scanner.stop();
-    } catch (err) {
-      console.warn(err);
-    }
-    try {
-      scanner.clear();
-    } catch (err) {
-      console.warn(err);
-    }
-  }
-
-  function cameraDenied(err) {
-    const text = String((err && (err.name || err.message)) || err || "");
-    return /NotAllowed|Permission/i.test(text);
-  }
-
-  function liveCameraAllowed() {
-    return !!(window.isSecureContext && navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
-  }
-
-  async function openCamera(attempts) {
-    let lastError = null;
-    for (const video of attempts) {
-      try {
-        return await navigator.mediaDevices.getUserMedia({ video, audio: false });
-      } catch (err) {
-        lastError = err;
-      }
-    }
-    throw lastError || new Error("No camera");
-  }
-
-  async function startNativeScan(session) {
-    const reader = nativeReader();
-    if (!reader) return false;
-    const video = document.createElement("video");
-    video.muted = true;
-    video.playsInline = true;
-    video.setAttribute("playsinline", "");
-    readerEl.replaceChildren(video);
-    const stream = await openCamera([
-      { facingMode: { ideal: "environment" }, width: { ideal: 1280, max: 1280 }, height: { ideal: 720, max: 720 } },
-      { facingMode: "environment" },
-      { facingMode: "user" },
-    ]);
-    if (session !== scanSession) {
-      stream.getTracks().forEach((track) => track.stop());
-      return true;
-    }
-    liveStream = stream;
-    video.srcObject = stream;
-    await video.play();
-    setStatus("");
-    const loop = async () => {
-      if (session !== scanSession) return;
-      try {
-        if (video.readyState >= 2 && video.videoWidth) {
-          const codes = await reader.detect(video);
-          const raw = codes[0] && codes[0].rawValue;
-          if (raw && session === scanSession) {
-            openScannedQr(raw);
-            void stopScan();
-            return;
-          }
-        }
-      } catch (err) {
-        if (session !== scanSession) return;
-        console.warn(err);
-        stopLiveStream();
-        startLibraryScan(session);
-        return;
-      }
-      if (session === scanSession) setTimeout(loop, 100);
-    };
-    loop();
-    return true;
-  }
-
+  /** Camera button: the shared app-scanner → live camera → photo flow. */
   async function startScan() {
-    if (window.ShopFloorScan?.hasNativeScanner?.()) {
-      try {
-        const text = await window.ShopFloorScan.scanNative();
-        if (text) openScannedQr(text);
-      } catch (err) {
-        setStatus(err.message || "Could not scan.", true);
-      }
-      return;
-    }
-    if (!liveCameraAllowed()) {
-      document.getElementById("weigh-photo").click();
-      return;
-    }
-    await stopScan();
-    const session = scanSession;
-    setStatus("Allow camera access to scan the tag.");
-    camPanel.hidden = false;
-    if (nativeReader()) {
-      try {
-        if (await startNativeScan(session)) return;
-      } catch (err) {
-        if (session !== scanSession) return;
-        stopLiveStream();
-        if (cameraDenied(err)) {
-          camPanel.hidden = true;
-          setStatus("Camera access was blocked. Allow it in the browser prompt, or paste the tag code.", true);
-          return;
-        }
-      }
-    }
-    await startLibraryScan(session);
-  }
-
-  async function startLibraryScan(session) {
-    if (session !== scanSession) return;
-    if (!window.Html5Qrcode) {
-      camPanel.hidden = true;
-      setStatus("The QR reader did not load. Refresh the page and try Scan again.", true);
-      return;
-    }
-    // disableFlip skips the mirrored second pass. A capped stream keeps
-    // each frame small; an uncapped phone camera is often 1080p or 4K.
-    const scanConfig = (facingMode, capSize) => ({
-      fps: 12,
-      disableFlip: true,
-      qrbox: (width, height) => {
-        const edge = Math.max(160, Math.floor(Math.min(width, height) * 0.7));
-        return { width: edge, height: edge };
-      },
-      videoConstraints: capSize
-        ? { facingMode, width: { ideal: 1280, max: 1280 }, height: { ideal: 720, max: 720 } }
-        : { facingMode },
-    });
-    const onHit = (text) => {
-      if (!text || session !== scanSession) return;
-      openScannedQr(text);
-      void stopScan();
-    };
-    const cameras = [scanConfig("environment", true), scanConfig("environment", false), scanConfig("user", false)];
-    let lastError = null;
-    for (const config of cameras) {
-      if (session !== scanSession) return;
-      try {
-        await qrScanner().start(config.videoConstraints, config, onHit, () => {});
-        if (session !== scanSession) {
-          await stopScan();
-          return;
-        }
-        setStatus("");
-        return;
-      } catch (err) {
-        lastError = err;
-        try {
-          if (scanner && scanner.isScanning) await scanner.stop();
-        } catch (stopErr) {
-          console.warn(stopErr);
-        }
-      }
-    }
-    if (session !== scanSession) return;
-    camPanel.hidden = true;
-    setStatus(
-      cameraDenied(lastError)
-        ? "Camera access was blocked. Allow it in the browser prompt, or paste the tag code."
-        : "No camera was found. Paste the tag code and tap Open.",
-      true
-    );
-  }
-
-  let barcodeReader = null;
-
-  function nativeReader() {
-    if (!("BarcodeDetector" in window)) return null;
-    if (barcodeReader) return barcodeReader;
     try {
-      barcodeReader = new window.BarcodeDetector({ formats: ["qr_code"] });
+      const text = await window.ShopFloorScan.capture({ hint: "Hold a bin tag inside the frame" });
+      if (text) openScannedQr(text);
     } catch (err) {
-      return null;
-    }
-    return barcodeReader;
-  }
-
-  async function scanPhoto(file) {
-    if (!file) return;
-    setStatus("Reading the photo…");
-    await stopScan();
-    try {
-      const text = await ApiClient.readBinQr(file);
-      if (!text) {
-        setStatus("No QR in that photo. Move closer so the code is in the picture, then try again.", true);
-        return;
-      }
-      setStatus("");
-      openScannedQr(text);
-    } catch (err) {
-      setStatus(err.message || "Could not read that photo.", true);
+      setStatus(err.message || "Could not scan.", true);
     }
   }
 
-  document.getElementById("weigh-photo").addEventListener("change", async (ev) => {
-    const file = ev.target.files && ev.target.files[0];
-    try {
-      await scanPhoto(file);
-    } finally {
-      ev.target.value = "";
-    }
-  });
   document.getElementById("weigh-cam").addEventListener("click", startScan);
-  document.getElementById("weigh-cam-close").addEventListener("click", stopScan);
 
+  // Typing filters the list; Enter opens a code (here or on its tracking page) or the single match.
   document.getElementById("weigh-scan").addEventListener("submit", (ev) => {
     ev.preventDefault();
     const raw = queryEl.value.trim();
@@ -1370,9 +1362,14 @@ window.WeighingPage = (() => {
     const query = raw.toLowerCase();
     const matches = lastPending.concat(lastPosted).filter((card) => cardMatches(card, query));
     if (matches.length === 1) openCard(matches[0].qrToken);
-    else {
+    else if (matches.length > 1) {
       phoneShake(queryEl);
-      setStatus(matches.length ? "Pick the bin from the list." : "Nothing matches that search.", !matches.length);
+      setStatus("Pick the bin from the list.");
+    } else {
+      queryEl.value = "";
+      renderLists(lastPending, lastPosted);
+      saveWeighFilters();
+      window.ShopFloorScan.globalSearch(raw);
     }
   });
   queryEl.addEventListener("input", () => {
@@ -1382,8 +1379,9 @@ window.WeighingPage = (() => {
   dateEl.value = todayIso();
   dateFilter = todayIso();
   setPendingRange("month");
-  restoreWeighFilters();
+  restoreWeighFilters(true);
   dateFilter = dateEl.value || todayIso();
+  window.addEventListener("pagehide", saveWeighFilters);
   dateEl.addEventListener("click", () => {
     if (typeof dateEl.showPicker !== "function") return;
     try {
@@ -1415,6 +1413,8 @@ window.WeighingPage = (() => {
       }
     });
   });
+  document.getElementById("weigh-back-header")?.addEventListener("click", closeCard);
+
   [listTabWaiting, listTabPosted].forEach((btn) => {
     if (!btn) return;
     btn.addEventListener("click", () => {
@@ -1433,10 +1433,18 @@ window.WeighingPage = (() => {
     dateFilter = dateEl?.value || dateFilter || todayIso();
     if (!listTab) setListTab("waiting");
     emptyDetail();
-    queryEl.focus();
-    const params = new URLSearchParams(location.search);
-    const initial = params.get("card");
-    const wantScan = params.get("scan") === "1";
+    // No autofocus on a phone: it opens the keyboard over the list.
+    if (!isPhone()) queryEl.focus();
+    const wantScan = new URLSearchParams(location.search).get("scan") === "1";
+    // Back and Forward walk between the list and the open bin; a deep link gets the list underneath.
+    const start = window.SFNav
+      ? window.SFNav.item.init({
+          keys: ["card"],
+          open: (p) => void openCard(p.card),
+          close: backToList,
+        })
+      : { card: new URLSearchParams(location.search).get("card") };
+    const initial = start && start.card;
     if (initial) void openCard(initial);
     try {
       dateFilter = dateEl?.value || dateFilter;
@@ -1444,12 +1452,9 @@ window.WeighingPage = (() => {
     } catch (e) {
       setStatus(e.message || "Could not load bins", true);
     }
+    if (!openToken) restoreListScroll();
     if (wantScan && !initial) {
-      try {
-        history.replaceState({}, "", "/weighing");
-      } catch (_) {
-        /* ignore */
-      }
+      if (window.SFNav) window.SFNav.replaceUrl("/weighing");
       startScan();
     }
   }

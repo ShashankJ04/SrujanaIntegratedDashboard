@@ -11,6 +11,7 @@ Theme: Precision Industrial — primary `#1D4ED8`, canvas `#F8FAFC`, Titillium W
 | Inward DC — Posted Queue DUAL-AXIS | `3c6d7dab314c4d319cc3e5f670e1917f` | **INWARD** All/Partial/Done + **ITEMS** Needs QA (secondary); DC rail = Partial/Done only; QA chips secondary |
 | Inward DC — Posted Detail DUAL-AXIS | `ca00826fc1ed411d8f636b1ecf3858d4` | No logistics pipe; DC inward banner; DC vs Items summary; part-pipeline QR rails |
 | Inward DC — Complete QA Sheet | `1335358383614aedabec20116a842695` | Bottom sheet for pending receipts: ACCEPTED / Disposition, Next Stage, QA remarks, Save QA |
+| Inward DC — Receipts & QA | `node_5426395533583953730` | Phone posted DC: open balance, QA filters, date groups, QR rows (`docs/references/stitch/inward-receipts-qa.html`) |
 
 Reference HTML:
 
@@ -19,6 +20,7 @@ Reference HTML:
 - `docs/references/stitch/inward-posted-queue-dual.html`
 - `docs/references/stitch/inward-posted-detail-dual.html`
 - `docs/references/stitch/inward-complete-qa-sheet.html`
+- `docs/references/stitch/inward-receipts-qa.html`
 
 Implemented in `templates/inward.html`, `static/css/inward.css`, `static/js/inward.js`.
 
@@ -73,4 +75,17 @@ On-the-spot QA is **optional** — leave status blank to receive only (`QD_STATU
 | ACCEPTED | `QD_STATUS` = `A`, `QD_REWORK` = `C`, Next Stage required |
 | QA Disposition | `QD_STATUS` = `R`, `QD_REWORK` = `Y` (terminal on Inward; disposition module elsewhere) |
 
-`complete_pending_qa` / `POST /api/inward/return/<qd_id>/qa` applies A/R on existing `P` rows. Receipt payloads include `nextStage` + `nextStageName`.
+### Separate Complete QA sheet (ERP `updatePendingQA`)
+
+UI: `_complete_qa_sheet.html` on Inward Posted + Track QA QR.  
+API: `complete_pending_qa` → `POST /api/inward/return/<qd_id>/qa`.
+
+Requires existing `QD_STATUS='P'` / `QD_SOURCE=3`. Does **not** re-insert inward master/detail.
+
+| Decision | Writes |
+|----------|--------|
+| Accept (`A`) | Update `qa_details` (`REWORK=C`, received=offered, kg from `CD_KGQTY`), `comp_transaction` (I), `comp_stock` +, `comp_lotstock`, `CM_INSPECTIONYN='Y'` |
+| Disposition (`R`) | Update `qa_details` (`REWORK=Y`, next=0), `comp_rejectdetails` (`CR_SOURCE='Q'`, pending), `CM_INSPECTIONYN='Y'` |
+
+Checks: status A/R required, remarks required, Next Stage required when Accept, reject if already QA'd.  
+Receipt payloads include `nextStage` + `nextStageName`. Parity dry-run: `python tools/inward_erp_parity_check.py`.

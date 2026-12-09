@@ -74,6 +74,8 @@
   let lineErrorIdxs = new Set();
   /** @type {string|null} lot/bin query to add after creating a draft from list scan */
   let pendingScanQuery = null;
+  /** Issue plant fixed after scan-until-draft flow until lines are cleared or user leaves draft */
+  let lockIssuePlant = false;
   /** @type {(() => void)|null} */
   let startScanFn = null;
   let addMode = "scan"; // scan | browse
@@ -291,11 +293,14 @@
     return window.SFUI.dcStageChip(stage);
   }
 
+  /** What the phone's Back button does on each sheet: the same as that sheet's X. */
+  const sheetBack = new Map();
+
   function openSheet(el) {
     if (!el) return;
     el.classList.add("m-sheet");
     el.querySelector(".out-sheet__panel")?.classList.add("m-sheet__panel");
-    if (window.PhoneUI?.openSheetEl) window.PhoneUI.openSheetEl(el);
+    if (window.PhoneUI?.openSheetEl) window.PhoneUI.openSheetEl(el, { onBack: sheetBack.get(el) });
     else {
       el.hidden = false;
       el.classList.add("is-open");
@@ -360,38 +365,31 @@
     });
   }
 
-  function replaceOutwardQuery(mutate) {
-    try {
-      const params = new URLSearchParams(window.location.search || "");
-      mutate(params);
-      const qs = params.toString();
-      const next = window.location.pathname + (qs ? `?${qs}` : "") + (window.location.hash || "");
-      window.history.replaceState({}, "", next);
-    } catch (err) {
-      /* ignore */
-    }
-  }
-
+  // The open draft or posted DC is one history entry (?draft= / ?dc=), so the phone's
+  // Back button returns to the list and Forward reopens it.
   function setPostedDcQuery(reportNo) {
     const rn = String(reportNo || "").trim();
-    replaceOutwardQuery((params) => {
-      if (rn) params.set("dc", rn);
-      else params.delete("dc");
-    });
+    if (rn) window.SFNav?.item.set({ dc: rn });
   }
 
-  function clearPostedDcQuery() {
-    replaceOutwardQuery((params) => {
-      params.delete("dc");
-    });
+  function setDraftQuery(id) {
+    if (id) window.SFNav?.item.set({ draft: String(id) });
   }
 
-  function readDcQuery() {
-    try {
-      return String(new URLSearchParams(window.location.search || "").get("dc") || "").trim() || null;
-    } catch (err) {
-      return null;
-    }
+  /** Where the list was scrolled before a draft or DC covered it. */
+  let listScroll = null;
+
+  function listScrollEls() {
+    return [draftsEl, postedEl, railEl];
+  }
+
+  function keepListScroll() {
+    if (!draft && !openReportNo && window.SFNav) listScroll = window.SFNav.view.readScroll(listScrollEls());
+  }
+
+  function restoreListScroll() {
+    if (listScroll && window.SFNav) window.SFNav.view.applyScroll(listScroll, listScrollEls());
+    listScroll = null;
   }
 
   function showList() {
@@ -400,7 +398,8 @@
     editIdx = -1;
     pendingNewLine = null;
     lineErrorIdxs = new Set();
-    clearPostedDcQuery();
+    lockIssuePlant = false;
+    window.SFNav?.item.clear();
     const phone = isPhone();
     layoutEl?.classList.remove("is-card");
     detailEl?.classList.remove("is-open", "out-detail--posted");
@@ -416,11 +415,13 @@
     if (railEl) railEl.hidden = false;
     if (scanForm) scanForm.hidden = false;
     setDetailChrome(false);
+    restoreListScroll();
   }
 
   function showDetail() {
+    keepListScroll();
     openReportNo = null;
-    clearPostedDcQuery();
+    setDraftQuery(draft?.id);
     markPostedSelected(null);
     const phone = isPhone();
     layoutEl?.classList.toggle("is-card", phone);
@@ -459,69 +460,227 @@
     setDetailChrome(phone);
   }
 
+  function postedFact(label, value) {
+    const v = value == null || value === "" ? "—" : value;
+    return `<div class="out-posted-desk__fact"><span>${esc(label)}</span><strong>${esc(String(v))}</strong></div>`;
+  }
+
+  function postedRecordHtml(report) {
+    const sf = window.SFUI;
+    const perms = window.SF_PERMS || {};
+    const stage = sf.dcStage(report);
+    const stageLabels = ["E-Way", "Gate", "Out"];
+    const stageIcons = ["receipt_long", "shield_person", "local_shipping"];
+    const activeI = Math.max(0, Math.min(stage.index, 2));
+    const statusTone = activeI === 0 ? " sf-rec__status--warn" : activeI === 1 ? " sf-rec__status--go" : "";
+    const steps = stageLabels
+      .map((label, i) => {
+        const cls = i < activeI ? "is-done" : i === activeI ? "is-now" : "";
+        const icon = i < activeI ? "check" : stageIcons[i];
+        const node = `<div class="sf-rec__step ${cls}"><span class="sf-rec__dot"><span class="material-symbols-outlined" aria-hidden="true">${icon}</span></span><span>${label}</span></div>`;
+        const bar = i < stageLabels.length - 1 ? `<span class="sf-rec__bar${i < activeI ? " is-done" : ""}"></span>` : "";
+        return node + bar;
+      })
+      .join("");
+    const lines = report.lines || [];
+    const lineCount = lines.length;
+    const eway = report.eWayBillNo && report.eWayBillNo !== "NA" ? report.eWayBillNo : "";
+    const ewayDate = report.eWayDate && report.eWayDate !== "NA" ? report.eWayDate : "";
+    const dcPath = report.path || sf.paths.dc(report.reportNo);
+    const printPath = report.printPath || `${dcPath}/print`;
+    const trackHref = perms.track ? dcPath : "";
+    const ewayCaption = eway ? `E-Way: ${eway}` : "";
+    const hasNum = (v) => v != null && v !== "";
+    const kpi = (icon, label, value, unit) => `<div class="sf-rec__kpi">
+        <div class="sf-rec__kpi-k"><span class="material-symbols-outlined" aria-hidden="true">${icon}</span><span>${esc(label)}</span></div>
+        <p class="sf-rec__kpi-v">${esc(value)}${unit ? ` <span>${esc(unit)}</span>` : ""}</p>
+      </div>`;
+    const lotRows = lines.length
+      ? lines
+          .map((line) => {
+            const lot = String(line.lotNo || "").trim();
+            const lotHtml = lot
+              ? perms.track
+                ? `<a href="${esc(sf.paths.lot(lot))}">${esc(lot)}</a>`
+                : esc(lot)
+              : "";
+            const sub = [lotHtml, line.process ? esc(line.process) : ""].filter(Boolean).join(" · ");
+            return `<div class="sf-rec__lot">
+              <div>
+                <div class="sf-rec__lot-top">
+                  <span class="sf-rec__lot-part">${esc(line.partNo || "—")}</span>
+                  <span class="sf-rec__kg">${esc(line.kgQty)} kg</span>
+                </div>
+                ${sub ? `<p class="sf-rec__lot-sub">${sub}</p>` : ""}
+              </div>
+              <span class="sf-rec__nos">${esc(line.qty)} nos</span>
+            </div>`;
+          })
+          .join("")
+      : `<p class="sf-rec__empty">No lots</p>`;
+    return `<div class="sf-rec">
+      <section class="sf-rec__hero" aria-label="Delivery challan">
+        <div class="sf-rec__idrow">
+          <div class="sf-rec__id">
+            <span class="material-symbols-outlined" aria-hidden="true">local_shipping</span>
+            <h2>${esc(report.reportNo)}</h2>
+            <span class="sf-rec__status${statusTone}"><span class="material-symbols-outlined" aria-hidden="true">${esc(stage.icon || "local_shipping")}</span>${esc(stage.label)}</span>
+          </div>
+          <button type="button" class="sf-rec__trigger" data-sf-qr aria-label="Show QR code"
+            data-qr-title="${esc(report.reportNo)}"
+            data-qr-sub="${esc(report.supplierName || "")}"
+            data-qr-caption="${esc(ewayCaption)}"
+            data-qr-img="${esc(`/api/outward/dc/${report.reportNo}/qr.png`)}"
+            data-qr-printhref="${esc(printPath)}"
+            data-qr-pagehref="${esc(printPath)}"
+            ${trackHref ? `data-qr-trackhref="${esc(trackHref)}"` : ""}>
+            <span class="material-symbols-outlined" aria-hidden="true">qr_code_2</span>
+          </button>
+        </div>
+        <div class="sf-rec__supplier">
+          <p><span class="material-symbols-outlined" aria-hidden="true">storefront</span><span>${esc(report.supplierName || "—")}</span></p>
+          <span class="sf-rec__chip"><span class="material-symbols-outlined" aria-hidden="true">calendar_today</span>${esc(report.date || "—")}</span>
+        </div>
+        <div class="sf-rec__route">
+          <span><span class="material-symbols-outlined" aria-hidden="true">outbound</span>Issue: ${esc(report.fromPlantName || "—")}</span>
+          <span class="material-symbols-outlined" aria-hidden="true">arrow_forward</span>
+          <span><span class="material-symbols-outlined" aria-hidden="true">move_to_inbox</span>Recv: ${esc(report.returnPlantName || "—")}</span>
+        </div>
+        <div class="sf-rec__steps" aria-label="Stage: ${esc(stage.label)}">${steps}</div>
+      </section>
+      <section class="sf-rec__kpis" aria-label="Challan totals">
+        ${kpi("scale", "Weight", hasNum(report.totalWt) ? report.totalWt : "—", hasNum(report.totalWt) ? "kg" : "")}
+        ${kpi("payments", "Value", hasNum(report.totalValue) ? report.totalValue : "—", "")}
+        ${kpi("layers", "Lots", lineCount, lineCount === 1 ? "lot" : "lots")}
+      </section>
+      ${
+        eway
+          ? `<section class="sf-rec__strip" aria-label="E-Way bill">
+              <div class="sf-rec__split">
+                <div class="sf-rec__cell">
+                  <div class="sf-rec__kpi-k"><span class="material-symbols-outlined" aria-hidden="true">receipt_long</span><span>E-Way bill</span></div>
+                  <p>${esc(eway)}</p>
+                </div>
+                <div class="sf-rec__cell">
+                  <div class="sf-rec__kpi-k"><span class="material-symbols-outlined" aria-hidden="true">event</span><span>E-Way date</span></div>
+                  <p>${esc(ewayDate || "—")}</p>
+                </div>
+              </div>
+            </section>`
+          : ""
+      }
+      <section class="sf-rec__lots-card">
+        <button type="button" class="sf-rec__lots-btn" data-sf-rec-lots aria-expanded="true" aria-controls="out-rec-lots">
+          <span><span class="material-symbols-outlined" aria-hidden="true">list_alt</span>Lots <span class="sf-rec__lots-n">${lineCount}</span></span>
+          <span class="material-symbols-outlined sf-rec__chev" aria-hidden="true">expand_less</span>
+        </button>
+        <div class="sf-rec__lots" id="out-rec-lots">${lotRows}</div>
+      </section>
+    </div>`;
+  }
+
   function renderPostedDc(report) {
     if (!postedDetailEl) return;
+    postedDetailEl.className = "out-posted-detail out-posted-detail--desk";
+    if (isPhone()) {
+      postedDetailEl.className = "out-posted-detail weigh-detail weigh-detail--posted";
+      postedDetailEl.innerHTML = postedRecordHtml(report);
+      return;
+    }
     const sf = window.SFUI;
     const perms = window.SF_PERMS || {};
     const block = sf.dcStageBlock(report);
 
     const lines = (report.lines || [])
-      .map(
-        (line) => `<li>
-          <div class="out-dc-line__top">
-            <strong class="out-dc-line__part">${esc(line.partNo)}</strong>
-            <span class="out-dc-line__qty">${esc(line.qty)} nos · ${esc(line.kgQty)} kg</span>
+      .map((line) => {
+        const lot = String(line.lotNo || "").trim();
+        const lotHtml = lot
+          ? perms.track
+            ? `<a class="sf-lot-link" href="${esc(sf.paths.lot(lot))}">${esc(lot)}</a>`
+            : esc(lot)
+          : "";
+        const sub = [lotHtml ? `# ${lotHtml}` : "", line.process ? esc(line.process) : ""].filter(Boolean).join(" · ");
+        return `<li class="out-posted-desk__lot">
+          <div class="out-posted-desk__lot-main">
+            <div class="out-posted-desk__lot-top">
+              <strong class="out-dc-line__part">${esc(line.partNo || "—")}</strong>
+              ${line.partName ? `<span class="out-dc-line__name">${esc(line.partName)}</span>` : ""}
+            </div>
+            ${sub ? `<div class="out-posted-desk__lot-sub">${sub}</div>` : ""}
           </div>
-          ${line.partName ? `<span class="out-dc-line__name">${esc(line.partName)}</span>` : ""}
-          <div class="out-dc-line__meta">
-            ${
-              line.lotNo
-                ? `<span class="out-dc-pill out-dc-pill--lot">
-              <span class="material-symbols-outlined" aria-hidden="true">tag</span>
-              ${perms.track ? `<a class="sf-lot-link" href="${esc(sf.paths.lot(line.lotNo))}">${esc(line.lotNo)}</a>` : esc(line.lotNo)}
-            </span>`
-                : ""
-            }
-            ${line.process ? `<span class="out-dc-line__process">${esc(line.process)}</span>` : ""}
-          </div>
-        </li>`
-      )
+          <span class="out-dc-line__qty">${esc(line.qty)} nos · ${esc(line.kgQty)} kg</span>
+        </li>`;
+      })
       .join("");
 
     const dcPath = report.path || sf.paths.dc(report.reportNo);
     const printPath = report.printPath || `${dcPath}/print`;
-    const metaLine = sf.dcMetaLine(report);
     const lineCount = (report.lines || []).length;
+    const eway = report.eWayBillNo && report.eWayBillNo !== "NA" ? report.eWayBillNo : "";
+    const ewayDate = report.eWayDate && report.eWayDate !== "NA" ? report.eWayDate : "";
+    const hasNum = (v) => v != null && v !== "";
+
+    const entryStats = [
+      ["Date", report.date || "—"],
+      ["Weight", hasNum(report.totalWt) ? `${report.totalWt} kg` : "—"],
+      ["Value", hasNum(report.totalValue) ? report.totalValue : "—"],
+      ["Lots", lineCount],
+    ];
+    if (eway) {
+      entryStats.push(["E-Way bill", eway]);
+      if (ewayDate) entryStats.push(["E-Way date", ewayDate]);
+    }
+
+    const fromPlant = report.fromPlantName || "—";
+    const toPlant = report.returnPlantName || "—";
+
+    const qrHtml = sf.qrButton({
+      title: report.reportNo,
+      sub: report.supplierName || "",
+      img: `/api/outward/dc/${report.reportNo}/qr.png`,
+      code: report.reportNo,
+    });
 
     postedDetailEl.innerHTML = `
-      <header class="out-dc-head out-dc-head--compact">
-        <div class="out-dc-head-main">
-          <div class="out-dc-id-row">
-            <div class="out-dc-head-copy">
-              <h2 class="out-dc-id">${esc(report.reportNo)}</h2>
-              ${report.supplierName ? `<p class="out-dc-sub">${esc(report.supplierName)}</p>` : ""}
+      <div class="out-posted-desk">
+        <header class="out-posted-desk__head">
+          <div class="out-posted-desk__id">
+            <div class="out-posted-desk__id-line">
+              <span class="sf-kicker">Outward DC</span>
+              <span class="out-posted-desk__dot" aria-hidden="true">·</span>
+              <h2 class="out-dc-id sf-mono">${esc(report.reportNo)}</h2>
             </div>
-            ${block.badge}
+            ${report.supplierName ? `<p class="out-posted-desk__supplier">${esc(report.supplierName)}</p>` : ""}
+            <p class="out-posted-desk__route">
+              <span class="material-symbols-outlined" aria-hidden="true">location_on</span>
+              <span>${esc(fromPlant)}</span>
+              <span class="material-symbols-outlined" aria-hidden="true">arrow_forward</span>
+              <span>${esc(toPlant)}</span>
+            </p>
           </div>
-          ${block.rail}
-          ${metaLine ? `<p class="out-dc-meta-line">${metaLine}</p>` : ""}
-          ${sf.crossLinks(
-            [
-              perms.track ? { href: dcPath, label: "Open DC status", icon: "hub", primary: true, title: "Logistics + inward + return QRs" } : null,
-              { href: printPath, label: "View", icon: "visibility" },
-              { href: `${printPath}?print=1`, label: "Print", icon: "print" },
-            ],
-            "DC actions",
-          )}
-        </div>
-      </header>
-      <section class="out-dc-body out-dc-body--bare">
-        ${sf.more(
-          "Lines",
-          `<ul class="out-dc-lines">${lines || "<li class=\"out-dc-lines__empty\">No lines</li>"}</ul>`,
-          { icon: "list_alt", count: lineCount, open: !isPhone() },
-        )}
-      </section>`;
+          <div class="out-posted-desk__aside">
+            ${block.badge}
+            <div class="out-posted-desk__toolbar" role="group" aria-label="DC actions">
+              ${qrHtml}
+              <button type="button" class="out-posted-desk__tool" data-out-posted-print="${esc(printPath)}"><span class="material-symbols-outlined" aria-hidden="true">print</span>Print</button>
+              <a class="out-posted-desk__tool" data-out-posted-go href="${esc(printPath)}"><span class="material-symbols-outlined" aria-hidden="true">visibility</span>View</a>
+              ${
+                perms.track
+                  ? `<a class="out-posted-desk__tool out-posted-desk__tool--primary" data-out-posted-go href="${esc(dcPath)}"><span class="material-symbols-outlined" aria-hidden="true">travel_explore</span>Track</a>`
+                  : ""
+              }
+            </div>
+          </div>
+        </header>
+        <div class="out-posted-desk__stage">${block.rail}</div>
+        <div class="out-posted-desk__facts" aria-label="Challan totals">${entryStats
+          .map(([l, v]) => postedFact(l, v))
+          .join("")}</div>
+        <section class="out-posted-desk__body" aria-label="Lots">
+          <h3 class="out-posted-desk__lots-h">Lots (${lineCount})</h3>
+          <ul class="out-dc-lines out-dc-lines--desk">${lines || '<li class="out-dc-lines__empty">No lots</li>'}</ul>
+        </section>
+      </div>`;
   }
 
   async function openPosted(reportNo) {
@@ -530,14 +689,18 @@
     try {
       setStatus("Loading DC…");
       const report = await ApiClient.getOutwardDc(rn);
+      keepListScroll();
       openReportNo = report.reportNo || rn;
       setPostedDcQuery(openReportNo);
+      if (listTab !== "posted") setListTab("posted");
       showPostedPane();
       renderPostedDc(report);
       markPostedSelected(openReportNo);
       setStatus("");
     } catch (err) {
       setStatus(err.message || "Could not open DC", true);
+      // A DC that would not open must not leave an empty detail pane (or a dead ?dc= entry).
+      if (!draft && !openReportNo) showList();
     }
   }
 
@@ -648,6 +811,7 @@
       .join("");
     if (window.PhoneUI?.stagger && lines.length) window.PhoneUI.stagger(linesEl, ".out-line");
     recomputeDetail();
+    syncHdrPlantLock();
   }
 
   function listEmpty(message, iconHref) {
@@ -657,15 +821,33 @@
     </div>`;
   }
 
+  /** Text typed in the search box, used to narrow the two lists. */
+  function listQuery() {
+    return String(document.getElementById("out-query")?.value || "").trim().toLowerCase();
+  }
+
+  function rowMatches(row, query) {
+    if (!query) return true;
+    return [row.reportNo, row.supplierName, row.plantName, row.deliverPlantName, row.dateDisplay, row.date]
+      .join(" ")
+      .toLowerCase()
+      .includes(query);
+  }
+
   function renderLists() {
     if (draftCountEl) draftCountEl.textContent = String(drafts.length);
     if (postedCountEl) postedCountEl.textContent = String(posted.length);
+    const query = listQuery();
+    const noMatch = "Nothing here matches. Press Enter to search the floor.";
 
     if (draftsEl) {
+      const draftRows = drafts.filter((d) => rowMatches(d, query));
       if (!drafts.length) {
         draftsEl.innerHTML = listEmpty(`No drafts for this ${pendingRange}.`, "#i-inbox");
+      } else if (!draftRows.length) {
+        draftsEl.innerHTML = listEmpty(noMatch, "#i-inbox");
       } else {
-        draftsEl.innerHTML = drafts
+        draftsEl.innerHTML = draftRows
           .map(
             (d) => `<div class="out-pick out-pick--draft">
               <button type="button" class="out-pick__main" data-draft="${esc(d.id)}" aria-label="Open draft for ${esc(d.supplierName)}">
@@ -712,9 +894,12 @@
     updateStageFilterUi();
 
     if (postedEl) {
-      const rows = filteredPosted();
+      const staged = filteredPosted();
+      const rows = staged.filter((p) => rowMatches(p, query));
       if (!posted.length) {
         postedEl.innerHTML = listEmpty(`No posted DCs for this ${pendingRange}.`, "#i-check-circle");
+      } else if (staged.length && !rows.length) {
+        postedEl.innerHTML = listEmpty(noMatch, "#i-check-circle");
       } else if (!rows.length) {
         const stageLabel =
           POSTED_STAGES.find((s) => s.key === postedStageFilter)?.label || "this stage";
@@ -728,13 +913,14 @@
                 <span class="out-pick__top">
                   <strong class="out-pick__title">
                     <span class="material-symbols-outlined out-pick__ico" aria-hidden="true">check_circle</span>
-                    <span class="out-pick__id">${esc(p.supplierName || p.reportNo)}</span>
+                    <span class="out-pick__id out-mono">${esc(p.reportNo || "—")}</span>
                   </strong>
                   <span class="out-pick__top-end">
                     ${postedStageMarkup(stage)}
                     <span class="out-pick__date">${esc(p.dateDisplay || p.date)}</span>
                   </span>
                 </span>
+                ${p.supplierName ? `<span class="out-pick__sub">${esc(p.supplierName)}</span>` : ""}
                 <span class="out-pick__route-row">
                   <span class="material-symbols-outlined" aria-hidden="true">factory</span>
                   <span class="out-pick__route-text">${esc(p.plantName)}</span>
@@ -742,10 +928,6 @@
                   <span class="out-pick__route-text">${esc(p.deliverPlantName)}</span>
                 </span>
                 <span class="out-pick__meta">
-                  <span class="out-pick__chip out-pick__chip--dc out-mono" title="DC number">
-                    <span class="material-symbols-outlined" aria-hidden="true">inventory_2</span>
-                    ${esc(p.reportNo || "—")}
-                  </span>
                   <span class="out-pick__chip out-pick__chip--wt-ok">
                     <span class="material-symbols-outlined" aria-hidden="true">scale</span>
                     ${esc(p.totalWt)} kg · ${esc(p.totalValue)}
@@ -797,14 +979,34 @@
       renderLines();
       setStatus("");
     } catch (err) {
+      // Gone (posted or deleted): drop its history entry and show the list.
+      if (!draft && !openReportNo) showList();
       setStatus(err.message || "Could not open draft", true);
     }
+  }
+
+  /** A draft reached through the address bar or Back. It may have been posted since. */
+  async function openDraftFromUrl(id) {
+    await openDraft(id);
+    if (draft) return;
+    setListTab("posted");
+    setStatus("That draft is no longer open. It was posted or deleted.");
   }
 
   async function deleteDraft(id) {
     const hit = drafts.find((d) => Number(d.id) === Number(id));
     const label = hit?.supplierName || "this draft";
-    if (!window.confirm(`Delete draft for ${label}?`)) return;
+    const sf = window.SFUI;
+    const ok = sf?.confirm
+      ? await sf.confirm({
+          title: "Delete draft?",
+          message: `Remove the draft for ${label}. This can’t be undone.`,
+          okLabel: "Delete",
+          cancelLabel: "Keep draft",
+          danger: true,
+        })
+      : window.confirm(`Delete draft for ${label}?`);
+    if (!ok) return;
     try {
       await ApiClient.deleteOutwardDraft(id);
       if (draft && Number(draft.id) === Number(id)) {
@@ -839,13 +1041,42 @@
     }
   }
 
+  function issuePlantLocked() {
+    if (pendingScanQuery || lockIssuePlant) return true;
+    return !!(draft && (draft.lines || []).length);
+  }
+
+  function syncHdrPlantLock() {
+    if (!plantEl) return;
+    const locked = issuePlantLocked();
+    plantEl.disabled = locked;
+    plantEl.closest(".out-field")?.classList.toggle("out-field--locked", locked);
+  }
+
   function openHdrCreate(suggestedPlantId) {
     hdrMode = "create";
+    if (!pendingScanQuery) lockIssuePlant = false;
     if (hdrTitle) hdrTitle.textContent = "New delivery challan";
     setHdrCta("Continue", true);
     if (dateEl) dateEl.value = todayIso();
     applySuggestedPlant(suggestedPlantId);
+    syncHdrPlantLock();
     openSheet(hdrSheet);
+  }
+
+  /** New DC: if the search box already has a lot/bin, treat that as the add — picks issue plant. */
+  function openNewDc() {
+    const text = String(document.getElementById("out-query")?.value || "").trim();
+    if (!text) {
+      openHdrCreate();
+      return;
+    }
+    const parsed = window.ShopFloorScan?.parse(text);
+    if (parsed?.kind === "lot" || parsed?.kind === "bin") {
+      void addLot(text);
+      return;
+    }
+    openHdrCreate();
   }
 
   function openHdrEdit() {
@@ -857,34 +1088,86 @@
     if (plantEl) plantEl.value = String(draft.plantId || "");
     if (supplierEl) supplierEl.value = String(draft.supplierId || "");
     if (deliverEl) deliverEl.value = String(draft.deliverPlantId || "");
+    syncHdrPlantLock();
     openSheet(hdrSheet);
   }
 
+  function outwardStockAtPlant(resolved) {
+    const stages = resolved.stages || [];
+    const stage =
+      stages.length === 1
+        ? stages[0]
+        : stages.find((s) => s.id === resolved.stageId) || stages[0] || null;
+    const available = stage
+      ? Number(stage.availableQty) || 0
+      : Number(resolved.availableQty) || 0;
+    return { stages, available };
+  }
+
+  async function assertOutwardLotAtPlant(scanText, plantId) {
+    const resolved = await ApiClient.resolveOutwardLot(scanText, null, plantId);
+    const { stages, available } = outwardStockAtPlant(resolved);
+    if (available <= 0 && !stages.length) {
+      throw new Error(`No available stock for ${resolved.lotNo || "that lot"}`);
+    }
+    return resolved;
+  }
+
+  async function buildLineFromScan(text, plantId) {
+    const resolved = await assertOutwardLotAtPlant(text, plantId);
+    const { stages, available } = outwardStockAtPlant(resolved);
+    const stage =
+      stages.length === 1
+        ? stages[0]
+        : stages.find((s) => s.id === resolved.stageId) || stages[0] || null;
+    const qty = available > 0 ? available : 1;
+    const grade = Number(resolved.currGradeValue) || 0;
+    return {
+      compId: resolved.compId,
+      partNo: resolved.partNo,
+      partName: resolved.partName,
+      lotNo: resolved.lotNo,
+      plantId: plantId || resolved.plantId,
+      materialType: resolved.materialType,
+      currGradeValue: grade,
+      stages,
+      stageId: stage?.id || resolved.stageId || "",
+      availableQty: available,
+      qty,
+      kgQty: 0,
+      kgQtyValue: 0,
+      targetDate: todayIso(),
+      remarks: "",
+    };
+  }
+
   async function saveHeader() {
+    const dcDate = hdrMode === "edit" && draft?.date ? draft.date : todayIso();
     const payload = {
-      date: dateEl?.value,
+      date: dcDate,
       plantId: Number(plantEl?.value),
       supplierId: Number(supplierEl?.value),
       deliverPlantId: Number(deliverEl?.value),
     };
-    if (!payload.date || !payload.plantId || !payload.supplierId || !payload.deliverPlantId) {
-      setStatus("Date, plants, and supplier are required.", true);
-      return;
-    }
-    if (payload.date > todayIso()) {
-      setStatus("DC date cannot be in the future.", true);
+    if (!payload.plantId || !payload.supplierId || !payload.deliverPlantId) {
+      setStatus("Plants and supplier are required.", true);
       return;
     }
     try {
       if (hdrMode === "create") {
+        const queued = pendingScanQuery;
+        if (queued) {
+          setStatus("Checking lot stock…");
+          await assertOutwardLotAtPlant(queued, payload.plantId);
+          lockIssuePlant = true;
+        }
         draft = await ApiClient.createOutwardDraft(payload);
+        pendingScanQuery = null;
         closeSheet(hdrSheet);
         await refreshLists();
         showDetail();
         renderEmpty();
         renderLines();
-        const queued = pendingScanQuery;
-        pendingScanQuery = null;
         if (queued) {
           setStatus("Draft created. Adding scanned lot…");
           await addLot(queued);
@@ -907,6 +1190,10 @@
     if (!draft) return;
     draft = await ApiClient.patchOutwardDraft(draft.id, { lines: draft.lines || [] });
     renderLines();
+    if (!(draft.lines || []).length) {
+      lockIssuePlant = false;
+      syncHdrPlantLock();
+    }
     await refreshLists();
   }
 
@@ -1151,7 +1438,7 @@
 
   function openAddSheet(mode) {
     if (!draft) {
-      openHdrCreate();
+      openNewDc();
       return;
     }
     setAddMode(mode || "scan");
@@ -1182,8 +1469,8 @@
       const available = resolvedStage
         ? Number(resolvedStage.availableQty) || Number(resolved.availableQty) || 0
         : Number(resolved.availableQty) || 0;
-      if (available <= 0 && !(resolved.stages || []).length) {
-        setStatus("No outward-available qty for that lot at the selected plant.", true);
+        if (available <= 0 && !(resolved.stages || []).length) {
+        setStatus(`No available stock for ${resolved.lotNo || "that lot"}`, true);
         return;
       }
       const dup = (draft.lines || []).find(
@@ -1337,80 +1624,58 @@
     const text = String(raw || "").trim();
     if (!text) return;
 
-    const parsed = window.ShopFloorScan?.parse(text);
-    if (parsed?.kind === "dc") {
-      void openPosted(parsed.reportNo);
+    // Lots and bins are added here and a DC opens here; any other code opens its tracking page.
+    const hit = window.ShopFloorScan.route(text, "outward");
+    if (hit.action === "go") {
+      window.SFUI.go(hit.dest);
       return;
     }
-    if (parsed?.kind === "machine" || parsed?.kind === "return") {
-      window.SFUI?.handoff(parsed, { where: "Outward" });
+    if (hit.parsed?.kind === "dc") {
+      void openPosted(hit.parsed.reportNo);
       return;
     }
-    window.SFUI?.hideHandoff();
 
     if (!draft) {
-      pendingScanQuery = text;
-      setStatus("Looking up lot plant…");
-      let suggestedPlant = null;
+      setStatus("Looking up lot…");
+      const lotPlant = plantIdFromLotText(text);
       try {
-        const resolved = await ApiClient.resolveOutwardLot(text, null, null);
-        suggestedPlant = resolved.plantId ? Number(resolved.plantId) : null;
-      } catch (_) {
-        suggestedPlant = plantIdFromLotText(text);
+        let checkPlant = lotPlant || null;
+        let resolved = await ApiClient.resolveOutwardLot(text, null, checkPlant);
+        if (!checkPlant && resolved.plantId) {
+          checkPlant = Number(resolved.plantId);
+          resolved = await ApiClient.resolveOutwardLot(text, null, checkPlant);
+        }
+        const { stages, available } = outwardStockAtPlant(resolved);
+        if (available <= 0 && !stages.length) {
+          throw new Error(`No available stock for ${resolved.lotNo || "that lot"}`);
+        }
+        pendingScanQuery = text;
+        const suggestedPlant = checkPlant || (resolved.plantId ? Number(resolved.plantId) : null);
+        setStatus("Set the DC header, then we'll add that lot.");
+        openHdrCreate(suggestedPlant);
+      } catch (err) {
+        pendingScanQuery = null;
+        setStatus(err.message || "Could not add that lot", true);
       }
-      setStatus("Set the DC header, then we'll add that lot.");
-      openHdrCreate(suggestedPlant);
       return;
     }
 
     setStatus("Resolving lot…");
     try {
       const plantId = draft.plantId ? Number(draft.plantId) : null;
-      const resolved = await ApiClient.resolveOutwardLot(text, null, plantId);
-      const stage =
-        resolved.stages && resolved.stages.length === 1
-          ? resolved.stages[0]
-          : resolved.stages?.find((s) => s.id === resolved.stageId) ||
-            resolved.stages?.[0] ||
-            null;
-      const available = stage
-        ? Number(stage.availableQty) || 0
-        : Number(resolved.availableQty) || 0;
-      if (available <= 0 && !(resolved.stages || []).length) {
-        setStatus("No outward-available qty for that lot at the selected plant.", true);
-        return;
-      }
+      const line = await buildLineFromScan(text, plantId);
       const dup = (draft.lines || []).find(
         (l) =>
-          l.lotNo === resolved.lotNo &&
-          Number(l.stageId) === Number(stage?.id || resolved.stageId || 0)
+          l.lotNo === line.lotNo &&
+          Number(l.stageId) === Number(line.stageId || 0)
       );
       if (dup) {
         setStatus("That lot/stage is already on this DC.", true);
         return;
       }
-      const qty = available > 0 ? available : 1;
-      const grade = Number(resolved.currGradeValue) || 0;
-      const line = {
-        compId: resolved.compId,
-        partNo: resolved.partNo,
-        partName: resolved.partName,
-        lotNo: resolved.lotNo,
-        plantId: plantId || resolved.plantId,
-        materialType: resolved.materialType,
-        currGradeValue: grade,
-        stages: resolved.stages || [],
-        stageId: stage?.id || resolved.stageId || "",
-        availableQty: available,
-        qty,
-        kgQty: 0,
-        kgQtyValue: 0,
-        targetDate: todayIso(),
-        remarks: "",
-      };
       const query = document.getElementById("out-query");
       if (query) query.value = "";
-      setStatus(`Confirm details for ${resolved.lotNo}`);
+      setStatus(`Confirm details for ${line.lotNo}`);
       openNewLineEditor(line);
     } catch (err) {
       setStatus(err.message || "Could not add that lot", true);
@@ -1455,7 +1720,20 @@
       }
     }
     clearLineErrors();
-    if (!window.confirm("Are you sure to Submit?")) return;
+    const supplier = String(draft.supplierName || "").trim();
+    const lineCount = (draft.lines || []).length;
+    const sf = window.SFUI;
+    const ok = sf?.confirm
+      ? await sf.confirm({
+          title: "Post delivery challan?",
+          message: supplier
+            ? `Post ${lineCount} line${lineCount === 1 ? "" : "s"} for ${supplier}. This creates the DC.`
+            : `Post ${lineCount} line${lineCount === 1 ? "" : "s"} and create the DC.`,
+          okLabel: "Post DC",
+          cancelLabel: "Cancel",
+        })
+      : window.confirm("Post this delivery challan?");
+    if (!ok) return;
     submitting = true;
     recomputeDetail();
     if (confirmBtn) confirmBtn.disabled = true;
@@ -1463,8 +1741,15 @@
     const draftId = draft.id;
     try {
       const result = await ApiClient.createOutwardDcFromDraft(draftId);
-      setStatus(`Created ${result.reportNo}`);
-      window.location.assign(result.printPath || result.path);
+      submitting = false;
+      draft = null;
+      lockIssuePlant = false;
+      if (confirmBtn) confirmBtn.disabled = false;
+      const reportNo = result.reportNo || result.report_no || "";
+      setStatus(reportNo ? `Created ${reportNo}` : "DC created");
+      await refreshLists();
+      if (reportNo) await openPosted(reportNo);
+      else showList();
     } catch (err) {
       const msg = err.message || "Could not create DC";
       setStatus(msg, true);
@@ -1504,6 +1789,11 @@
     lineQtyEl.value = String(next);
   }
 
+  function backToList() {
+    showList();
+    void refreshLists();
+  }
+
   function wireLists() {
     document.getElementById("out-tab-drafts")?.addEventListener("click", () => {
       setListTab("drafts");
@@ -1535,10 +1825,10 @@
     window.addEventListener("resize", () => {
       if (listTab === "posted") syncStageFilterPill(false);
     });
-    document.getElementById("out-new")?.addEventListener("click", () => openHdrCreate());
+    document.getElementById("out-new")?.addEventListener("click", () => openNewDc());
     document.getElementById("out-back")?.addEventListener("click", () => {
-      showList();
-      void refreshLists();
+      if (window.SFNav) window.SFNav.item.close();
+      else backToList();
     });
 
     draftsEl?.addEventListener("click", (ev) => {
@@ -1584,9 +1874,34 @@
       openLineEditor(Number(card.getAttribute("data-idx")));
     });
     confirmBtn?.addEventListener("click", () => void confirmDc());
+    postedDetailEl?.addEventListener("click", (e) => {
+      const printBtn = e.target.closest("[data-out-posted-print]");
+      if (printBtn) {
+        e.preventDefault();
+        window.SFUI?.printUrl(printBtn.getAttribute("data-out-posted-print"));
+        return;
+      }
+      const link = e.target.closest("[data-out-posted-go]");
+      if (link && window.SFUI) {
+        e.preventDefault();
+        window.SFUI.go(link.getAttribute("href"));
+      }
+    });
   }
 
   function wireSheets() {
+    const sheetGone = (el) => !el || el.hidden || el.classList.contains("is-closing") || !el.classList.contains("is-open");
+    sheetBack.set(hdrSheet, () => {
+      pendingScanQuery = null;
+      closeSheet(hdrSheet);
+    });
+    sheetBack.set(addSheet, () => closeAddSheet());
+    // Same as the X: save the line; a line that fails its checks keeps the sheet open.
+    sheetBack.set(lineSheet, async () => {
+      await closeLineEditor(true);
+      return sheetGone(lineSheet);
+    });
+
     document.getElementById("out-hdr-backdrop")?.addEventListener("click", () => {
       pendingScanQuery = null;
       closeSheet(hdrSheet);
@@ -1680,100 +1995,72 @@
   function wireScan() {
     const queryEl = document.getElementById("out-query");
     const camBtn = document.getElementById("out-cam");
-    const camClose = document.getElementById("out-cam-close");
-    const photoEl = document.getElementById("out-photo");
-    const camPanel = document.getElementById("out-cam-panel");
-    const readerEl = document.getElementById("out-reader");
     if (!scanForm || !queryEl) return;
 
-    let scanner = null;
-    let scanSession = 0;
-
+    // Typing narrows the lists; Enter looks the text up as a code.
+    queryEl.addEventListener("input", () => {
+      setStatus("");
+      renderLists();
+    });
     scanForm.addEventListener("submit", (ev) => {
       ev.preventDefault();
-      void addLot(queryEl.value);
+      const text = queryEl.value.trim();
+      if (!text) return;
+      const query = text.toLowerCase();
+      const isCode = !!window.ShopFloorScan.parse(text);
+      if (!isCode) {
+        const hits =
+          listTab === "posted"
+            ? filteredPosted().filter((p) => rowMatches(p, query))
+            : drafts.filter((d) => rowMatches(d, query));
+        if (hits.length === 1) {
+          if (listTab === "posted") void openPosted(hits[0].reportNo);
+          else void openDraft(Number(hits[0].id));
+          return;
+        }
+        if (hits.length > 1) {
+          setStatus("Pick one from the list.");
+          return;
+        }
+        const draftHits = drafts.filter((d) => rowMatches(d, query));
+        const postedHits = filteredPosted().filter((p) => rowMatches(p, query));
+        if (!draftHits.length && !postedHits.length) {
+          queryEl.value = "";
+          renderLists();
+          window.ShopFloorScan.globalSearch(text);
+          return;
+        }
+        setStatus("Nothing on this tab. Check the other list.");
+        return;
+      }
+      void addLot(text);
     });
 
-    async function stopScan() {
-      scanSession += 1;
-      if (camPanel) camPanel.hidden = true;
-      if (!scanner) return;
-      try {
-        if (scanner.isScanning) await scanner.stop();
-      } catch (err) {
-        console.warn(err);
-      }
-      try {
-        scanner.clear();
-      } catch (err) {
-        console.warn(err);
-      }
-    }
-
     async function startScan() {
-      if (window.ShopFloorScan?.hasNativeScanner()) {
-        try {
-          const text = await window.ShopFloorScan.scanNative();
-          if (text) void addLot(text);
-        } catch (err) {
-          setStatus(err.message || "Scan cancelled", true);
-        }
-        return;
-      }
-      if (!(window.isSecureContext && navigator.mediaDevices?.getUserMedia)) {
-        photoEl?.click();
-        return;
-      }
-      if (!camPanel || !readerEl || !window.Html5Qrcode) {
-        photoEl?.click();
-        return;
-      }
-      camPanel.hidden = false;
-      const session = ++scanSession;
-      if (!scanner) {
-        scanner = new window.Html5Qrcode("out-reader", {
-          formatsToSupport: [window.Html5QrcodeSupportedFormats.QR_CODE],
-          useBarCodeDetectorIfSupported: true,
-          verbose: false,
-        });
-      }
       try {
-        await scanner.start(
-          { facingMode: "environment" },
-          { fps: 8, qrbox: { width: 240, height: 240 } },
-          (decoded) => {
-            if (session !== scanSession) return;
-            void stopScan();
-            void addLot(decoded);
-          },
-          () => {}
-        );
+        const text = await window.ShopFloorScan.capture({ hint: "Hold a lot, bin or DC QR inside the frame" });
+        if (text) void addLot(text);
       } catch (err) {
-        console.warn(err);
-        await stopScan();
-        photoEl?.click();
+        setStatus(err.message || "Could not scan.", true);
       }
     }
 
     camBtn?.addEventListener("click", () => void startScan());
-    camClose?.addEventListener("click", () => void stopScan());
-    photoEl?.addEventListener("change", async () => {
-      const file = photoEl.files && photoEl.files[0];
-      photoEl.value = "";
-      if (!file) return;
-      try {
-        const text = window.ShopFloorScan
-          ? await window.ShopFloorScan.readPhoto(file)
-          : await ApiClient.readBinQr(file);
-        if (text) void addLot(text);
-        else setStatus("No QR found in that photo.", true);
-      } catch (err) {
-        setStatus(err.message || "Could not read photo", true);
-      }
-    });
-
     startScanFn = () => {
       void startScan();
+    };
+  }
+
+  const VIEW_KEY = "outward";
+
+  function readView() {
+    return {
+      tab: listTab,
+      range: pendingRange,
+      date: filterDateEl?.value || "",
+      stage: postedStageFilter,
+      query: document.getElementById("out-query")?.value || "",
+      scroll: draft || openReportNo ? listScroll : window.SFNav?.view.readScroll(listScrollEls()) || null,
     };
   }
 
@@ -1786,19 +2073,39 @@
     wireDetail();
     wireSheets();
     wireScan();
-    const openDc = readDcQuery();
-    setPendingRange("month");
-    // Returning from Full DC with ?dc= — never flash the list first.
-    if (openDc) {
-      setListTab("posted");
-      setPostedDcQuery(openDc);
-      showPostedPane();
-      if (postedDetailEl) {
-        postedDetailEl.innerHTML = `<p class="out-dc-loading">Loading DC…</p>`;
+
+    // Back and Forward walk between the list and the open draft / DC.
+    const openItem = (p) => {
+      if (p.dc) void openPosted(p.dc);
+      else if (p.draft) void openDraftFromUrl(Number(p.draft));
+    };
+    const start = window.SFNav
+      ? window.SFNav.item.init({ keys: ["dc", "draft"], open: openItem, close: backToList })
+      : null;
+    const openDc = start?.dc || null;
+    const openDraftId = !openDc && start?.draft ? Number(start.draft) : null;
+
+    // Tab, range, date, stage filter, search text and scroll survive leaving and coming back.
+    const saved = window.SFNav?.view.load(VIEW_KEY) || null;
+    setPendingRange(saved?.range || "month");
+    if (saved?.stage) postedStageFilter = saved.stage;
+    const queryEl = document.getElementById("out-query");
+    if (queryEl && saved?.query) queryEl.value = saved.query;
+    listScroll = saved?.scroll || null;
+    window.SFNav?.view.autosave(VIEW_KEY, readView);
+
+    // Opening straight onto a DC or draft: never flash the list first.
+    if (openDc || openDraftId) {
+      setListTab(openDc ? "posted" : "drafts");
+      if (openDc) {
+        showPostedPane();
+        if (postedDetailEl) postedDetailEl.innerHTML = window.SFUI.stateHtml("loading", "", "Loading DC…");
+      } else if (detailPlaceholderEl) {
+        detailPlaceholderEl.hidden = isPhone();
       }
     } else {
       showList();
-      setListTab("drafts");
+      setListTab(saved?.tab || "drafts");
     }
 
     try {
@@ -1807,20 +2114,32 @@
       fillSelect(supplierEl, options.suppliers, "-- select --");
       fillSelect(deliverEl, options.plants, "-- select --");
       if (filterDateEl) {
-        filterDateEl.value = todayIso();
+        filterDateEl.value = saved?.date || todayIso();
         dateFilter = filterDateEl.value;
       }
-      if (dateEl) {
-        dateEl.value = todayIso();
-        dateEl.max = todayIso();
-      }
+      if (dateEl) dateEl.value = todayIso();
       if (lineTargetEl) lineTargetEl.min = todayIso();
       await refreshLists();
       if (openDc) await openPosted(openDc);
+      else if (openDraftId) await openDraftFromUrl(openDraftId);
+      else restoreListScroll();
     } catch (err) {
       setStatus(err.message || "Could not load options", true);
     }
   }
+
+  // Returning with Back to a page the browser kept in memory: the lists may be out of date,
+  // and a draft that was just posted (the page left for its DC print) is gone.
+  window.addEventListener("pageshow", (ev) => {
+    if (!ev.persisted) return;
+    const postedId = submitting ? draft?.id : null;
+    void refreshLists().then(() => {
+      if (!postedId) return;
+      draft = null;
+      submitting = false;
+      return openDraftFromUrl(postedId);
+    });
+  });
 
   void init();
 })();

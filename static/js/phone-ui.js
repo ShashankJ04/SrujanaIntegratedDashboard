@@ -238,6 +238,10 @@ const PhoneUI = (() => {
     el.classList.remove('dpr-hidden', 'is-closing');
     el.classList.add('is-open');
     setSheetOpen(true);
+    // Shop-floor pages: the phone's Back button closes the sheet (opts.onBack = the sheet's own X).
+    if (window.SFNav && el.id) {
+      window.SFNav.overlay.open(el.id, opts.onBack || (() => closeSheetEl(el)));
+    }
     if (opts.haptic !== false && isPhone() && navigator.vibrate && !reducedMotion()) {
       navigator.vibrate(8);
     }
@@ -251,6 +255,7 @@ const PhoneUI = (() => {
 
   function closeSheetEl(el) {
     if (!el) return;
+    if (window.SFNav && el.id) window.SFNav.overlay.close(el.id);
     const finish = () => {
       el.hidden = true;
       el.classList.add('dpr-hidden');
@@ -276,6 +281,70 @@ const PhoneUI = (() => {
     } else {
       end();
     }
+  }
+
+  // ── Confirm sheet: replaces window.confirm on Android WebView ──
+  let confirmEl = null;
+  let confirmPending = null;
+
+  /** Promise-based confirm. opts: string | { title?, message, okLabel?, cancelLabel?, danger? } */
+  function confirm(opts) {
+    const o = typeof opts === 'string' ? { message: opts } : opts || {};
+    const title = o.title || 'Confirm';
+    const message = o.message || '';
+    const okLabel = o.okLabel || 'OK';
+    const cancelLabel = o.cancelLabel || 'Cancel';
+    const danger = !!o.danger;
+
+    return new Promise((resolve) => {
+      if (confirmPending) {
+        const prev = confirmPending;
+        confirmPending = null;
+        prev(false);
+      }
+      confirmPending = resolve;
+
+      if (!confirmEl) {
+        confirmEl = document.createElement('div');
+        confirmEl.id = 'm-confirm-sheet';
+        confirmEl.className = 'm-sheet dpr-hidden';
+        confirmEl.hidden = true;
+        document.body.appendChild(confirmEl);
+      }
+
+      const okCls = 'm-sheet-btn' + (danger ? ' m-sheet-btn--danger' : ' m-sheet-cta');
+      confirmEl.innerHTML =
+        '<button type="button" class="m-sheet__backdrop" data-m-confirm-cancel aria-label="Cancel"></button>' +
+        '<div class="m-sheet__panel m-sheet__panel--compact" role="dialog" aria-modal="true" aria-labelledby="m-confirm-title" aria-describedby="m-confirm-msg">' +
+        '<div class="m-sheet__grab" aria-hidden="true"></div>' +
+        '<h3 id="m-confirm-title" class="m-sheet__head-solo">' + escHtml(title) + '</h3>' +
+        (message
+          ? '<p id="m-confirm-msg" class="m-sheet__copy">' + escHtml(message) + '</p>'
+          : '<p id="m-confirm-msg" class="m-sheet__copy" hidden></p>') +
+        '<div class="m-sheet__foot m-sheet__foot--split">' +
+        '<button type="button" class="m-sheet-btn" data-m-confirm-cancel>' + escHtml(cancelLabel) + '</button>' +
+        '<button type="button" class="' + okCls + '" data-m-confirm-ok>' + escHtml(okLabel) + '</button>' +
+        '</div></div>';
+
+      const settle = (ok) => {
+        if (!confirmPending) {
+          closeSheetEl(confirmEl);
+          return;
+        }
+        const pending = confirmPending;
+        confirmPending = null;
+        closeSheetEl(confirmEl);
+        pending(!!ok);
+      };
+
+      confirmEl.querySelectorAll('[data-m-confirm-cancel]').forEach((btn) => {
+        btn.addEventListener('click', () => settle(false));
+      });
+      confirmEl.querySelector('[data-m-confirm-ok]')?.addEventListener('click', () => settle(true));
+
+      openSheetEl(confirmEl, { onBack: () => settle(false) });
+      window.setTimeout(() => confirmEl.querySelector('[data-m-confirm-ok]')?.focus({ preventScroll: true }), 60);
+    });
   }
 
   // ── Bottom-sheet dialogs: x close in every .ti-modal header ──
@@ -331,10 +400,13 @@ const PhoneUI = (() => {
     function close() {
       document.removeEventListener('keydown', onKey);
       overlay.classList.remove('open');
+      if (window.SFNav) window.SFNav.overlay.close('m-pick-sheet');
       if (!anySheetOpen()) setSheetOpen(false);
       setTimeout(() => overlay.remove(), 300);
     }
     overlay._mClose = close;
+    // Shop-floor pages: the phone's Back button closes the picker.
+    if (window.SFNav) window.SFNav.overlay.open('m-pick-sheet', close);
     // Ignore the opening gesture's leftover click on the backdrop (common when
     // callers open from pointerdown). Option picks still work immediately.
     const openedAt = performance.now();
@@ -971,6 +1043,273 @@ const PhoneUI = (() => {
     });
   }
 
+  // WebView-safe <datalist> replacement (Android WebView never paints native suggestions).
+  let textSuggestEl = null;
+  let textSuggestCloser = null;
+  let textSuggestReposition = null;
+  let textSuggestBlurTimer = null;
+  let textSuggestAnchor = null;
+  let textSuggestDrag = { x: 0, y: 0, moved: false };
+  const textSuggestBindings = new WeakMap();
+
+  function closeTextSuggest() {
+    if (textSuggestBlurTimer) {
+      clearTimeout(textSuggestBlurTimer);
+      textSuggestBlurTimer = null;
+    }
+    if (textSuggestCloser) {
+      document.removeEventListener('pointerdown', textSuggestCloser, true);
+      textSuggestCloser = null;
+    }
+    if (textSuggestReposition) {
+      window.removeEventListener('resize', textSuggestReposition);
+      window.removeEventListener('scroll', textSuggestReposition, true);
+      if (window.visualViewport) {
+        window.visualViewport.removeEventListener('resize', textSuggestReposition);
+        window.visualViewport.removeEventListener('scroll', textSuggestReposition);
+      }
+      textSuggestReposition = null;
+    }
+    if (textSuggestEl) {
+      textSuggestEl.remove();
+      textSuggestEl = null;
+    }
+    textSuggestAnchor = null;
+  }
+
+  function normalizeSuggestItems(raw) {
+    const list = Array.isArray(raw) ? raw : [];
+    const out = [];
+    for (let i = 0; i < list.length; i++) {
+      const it = list[i];
+      if (it == null) continue;
+      if (typeof it === 'string' || typeof it === 'number') {
+        const value = String(it).trim();
+        if (value) out.push({ value, label: '' });
+        continue;
+      }
+      const value = String(it.value ?? it.part_no ?? it.partNo ?? it.id ?? '').trim();
+      if (!value) continue;
+      const label = String(it.label ?? it.part_name ?? it.partName ?? it.name ?? '').trim();
+      out.push({ value, label, raw: it });
+    }
+    return out;
+  }
+
+  function filterSuggestItems(items, query, limit) {
+    const q = String(query || '').trim().toLowerCase();
+    if (!q) return [];
+    const out = [];
+    for (let i = 0; i < items.length; i++) {
+      const it = items[i];
+      const value = String(it.value || '').toLowerCase();
+      const label = String(it.label || '').toLowerCase();
+      if (value.includes(q) || label.includes(q)) {
+        out.push(it);
+        if (out.length >= limit) break;
+      }
+    }
+    return out;
+  }
+
+  function positionTextSuggest(anchor) {
+    const el = anchor || textSuggestAnchor;
+    if (!textSuggestEl || !el) return;
+    const rect = el.getBoundingClientRect();
+    const vv = window.visualViewport;
+    const viewTop = vv ? vv.offsetTop : 0;
+    const viewBottom = vv ? vv.offsetTop + vv.height : window.innerHeight;
+    const width = Math.max(rect.width, 180);
+    const left = Math.max(8, Math.min(rect.left, window.innerWidth - width - 8));
+    textSuggestEl.style.width = width + 'px';
+    textSuggestEl.style.left = left + 'px';
+    const spaceBelow = viewBottom - rect.bottom;
+    const spaceAbove = rect.top - viewTop;
+    if (spaceBelow < 140 && spaceAbove > spaceBelow) {
+      textSuggestEl.style.top = 'auto';
+      textSuggestEl.style.bottom = Math.max(8, window.innerHeight - rect.top + 4) + 'px';
+      textSuggestEl.style.maxHeight = Math.min(280, Math.max(96, spaceAbove - 12)) + 'px';
+    } else {
+      textSuggestEl.style.top = Math.max(viewTop + 8, rect.bottom + 4) + 'px';
+      textSuggestEl.style.bottom = 'auto';
+      textSuggestEl.style.maxHeight = Math.min(280, Math.max(96, spaceBelow - 12)) + 'px';
+    }
+  }
+
+  function pickTextSuggest(input, item, onPick) {
+    if (!input || !item) return;
+    input.value = String(item.value || '').trim();
+    closeTextSuggest();
+    if (typeof onPick === 'function') onPick(item.value, item);
+    else {
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+  }
+
+  function renderTextSuggest(input, getItems, opts) {
+    if (!input) {
+      closeTextSuggest();
+      return;
+    }
+    const limit = Number(opts.limit) > 0 ? Number(opts.limit) : 12;
+    const minChars = opts.minChars == null ? 1 : Number(opts.minChars);
+    const query = String(input.value || '');
+    if (String(query).trim().length < minChars) {
+      closeTextSuggest();
+      return;
+    }
+    const items = filterSuggestItems(
+      normalizeSuggestItems(typeof getItems === 'function' ? getItems() : getItems),
+      query,
+      limit
+    );
+    if (!items.length) {
+      closeTextSuggest();
+      return;
+    }
+    textSuggestAnchor = input;
+    if (!textSuggestEl) {
+      textSuggestEl = document.createElement('div');
+      textSuggestEl.className = 'm-anchored-menu m-text-suggest';
+      textSuggestEl.setAttribute('role', 'listbox');
+      textSuggestEl.setAttribute('aria-label', opts.ariaLabel || 'Suggestions');
+      // Track drag vs tap so scrolling the list does not select a row.
+      textSuggestEl.addEventListener('pointerdown', (e) => {
+        textSuggestDrag = { x: e.clientX, y: e.clientY, moved: false };
+        e.stopPropagation(); // keep outside-closer from firing; do not preventDefault (blocks scroll)
+      });
+      textSuggestEl.addEventListener(
+        'pointermove',
+        (e) => {
+          if (
+            Math.abs(e.clientX - textSuggestDrag.x) > 10 ||
+            Math.abs(e.clientY - textSuggestDrag.y) > 10
+          ) {
+            textSuggestDrag.moved = true;
+          }
+        },
+        { passive: true }
+      );
+      document.body.appendChild(textSuggestEl);
+      const closer = (e) => {
+        if (e && e.target && (textSuggestEl?.contains(e.target) || input.contains(e.target))) return;
+        closeTextSuggest();
+      };
+      textSuggestCloser = closer;
+      textSuggestReposition = (e) => {
+        // Ignore scrolls inside the suggest panel itself (repositioning fights pan-y).
+        if (e && textSuggestEl && (e.target === textSuggestEl || textSuggestEl.contains(e.target))) {
+          return;
+        }
+        positionTextSuggest(textSuggestAnchor);
+      };
+      setTimeout(() => {
+        document.addEventListener('pointerdown', closer, true);
+        window.addEventListener('resize', textSuggestReposition);
+        window.addEventListener('scroll', textSuggestReposition, true);
+        if (window.visualViewport) {
+          window.visualViewport.addEventListener('resize', textSuggestReposition);
+          window.visualViewport.addEventListener('scroll', textSuggestReposition);
+        }
+      }, 0);
+    }
+    textSuggestEl.innerHTML = '';
+    const current = String(input.value || '').trim().toLowerCase();
+    items.forEach((item) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className =
+        'm-anchored-menu__opt m-text-suggest__opt' +
+        (String(item.value).toLowerCase() === current ? ' is-on' : '');
+      btn.setAttribute('role', 'option');
+      btn.setAttribute(
+        'aria-selected',
+        String(item.value).toLowerCase() === current ? 'true' : 'false'
+      );
+      const code = document.createElement('span');
+      code.className = 'm-text-suggest__code';
+      code.textContent = item.value;
+      btn.appendChild(code);
+      if (item.label) {
+        const nameEl = document.createElement('span');
+        nameEl.className = 'm-text-suggest__name';
+        nameEl.textContent = item.label;
+        btn.appendChild(nameEl);
+      }
+      btn.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (textSuggestDrag.moved) return;
+        pickTextSuggest(input, item, opts.onPick);
+      });
+      textSuggestEl.appendChild(btn);
+    });
+    if (!textSuggestEl.childElementCount) {
+      closeTextSuggest();
+      return;
+    }
+    positionTextSuggest(input);
+  }
+
+  /**
+   * Bind a text input to a fixed suggest panel (works in Android WebView).
+   * getItems: () => [{ value, label? }] or [{ part_no, part_name }]
+   */
+  function bindTextSuggest(input, getItems, options) {
+    if (!input || input.dataset.mTextSuggest === '1') return;
+    if (typeof getItems !== 'function' && !Array.isArray(getItems)) return;
+    input.dataset.mTextSuggest = '1';
+    input.removeAttribute('list');
+    input.setAttribute('autocomplete', 'off');
+    const opts = options && typeof options === 'object' ? options : {};
+    textSuggestBindings.set(input, { getItems, opts });
+    const refresh = () => {
+      if (document.activeElement !== input) return;
+      renderTextSuggest(input, getItems, opts);
+    };
+    input.addEventListener('focus', () => {
+      scrollFieldAboveKeyboard(input);
+      refresh();
+    });
+    input.addEventListener('input', refresh);
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        closeTextSuggest();
+        return;
+      }
+      if (e.key !== 'Enter' || !textSuggestEl) return;
+      const first = textSuggestEl.querySelector('.m-text-suggest__opt');
+      if (!first) return;
+      e.preventDefault();
+      const code = first.querySelector('.m-text-suggest__code');
+      const value = code ? code.textContent : '';
+      const items = filterSuggestItems(
+        normalizeSuggestItems(typeof getItems === 'function' ? getItems() : getItems),
+        input.value,
+        Number(opts.limit) > 0 ? Number(opts.limit) : 12
+      );
+      const hit = items.find((it) => it.value === value) || items[0];
+      if (hit) pickTextSuggest(input, hit, opts.onPick);
+    });
+    input.addEventListener('blur', () => {
+      // Longer delay so a tap on a row can fire click after input blur.
+      textSuggestBlurTimer = setTimeout(() => {
+        if (document.activeElement === input) return;
+        if (textSuggestEl?.contains(document.activeElement)) return;
+        if (textSuggestAnchor === input) closeTextSuggest();
+      }, 220);
+    });
+  }
+
+  /** Re-render suggestions after async item loads (stock search, etc.). */
+  function refreshTextSuggest(input) {
+    if (!input || document.activeElement !== input) return;
+    const binding = textSuggestBindings.get(input);
+    if (!binding) return;
+    renderTextSuggest(input, binding.getItems, binding.opts);
+  }
+
   function pinDock() {
     const bar = document.querySelector('.m-tabbar');
     if (!bar || !isPhone()) return;
@@ -1015,8 +1354,12 @@ const PhoneUI = (() => {
     errorHtml,
     sortSheet,
     sheet,
+    confirm,
     bindSelectMenu,
     closeAnchoredMenu,
+    bindTextSuggest,
+    closeTextSuggest,
+    refreshTextSuggest,
     actions,
     dangerHtml,
     detailsBtnHtml,

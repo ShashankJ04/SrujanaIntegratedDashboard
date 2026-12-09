@@ -1,5 +1,5 @@
-/** Shop-floor presentational helpers shared by Machine DPR, Weighing, Outward, Inward, DC hub and lot trail.
- *  Markup only — no API calls except what the Track sheet's QR photo fallback already uses (ShopFloorScan.readPhoto). */
+/** Shop-floor presentational helpers shared by Machine DPR, Weighing, Outward, Inward and the tracking page.
+ *  Markup, sheets and printing only — no API calls. */
 (function (global) {
   function esc(value) {
     return String(value ?? "").replace(/[&<>"']/g, (ch) =>
@@ -15,7 +15,7 @@
   const DC_STAGES = [
     { key: "eway", label: "Pending E-WayBill", short: "E-Way", icon: "receipt_long" },
     { key: "security", label: "Security Dispatch", short: "Gate", icon: "shield_person" },
-    { key: "dispatched", label: "Dispatched", short: "Out", icon: "local_shipping" },
+    { key: "dispatched", label: "At supplier", short: "Supplier", icon: "local_shipping" },
     { key: "received", label: "Inwarded", short: "In", icon: "move_to_inbox" },
   ];
   const DISPATCH_STAGES = DC_STAGES.slice(0, 3);
@@ -32,9 +32,11 @@
     }
     const key = String(report?.dispatchStage || "").toLowerCase();
     const hit = DISPATCH_STAGES.find((s) => s.key === key) || DISPATCH_STAGES[0];
+    const label =
+      hit.key === "dispatched" ? hit.label : report?.dispatchStageLabel || hit.label;
     return {
       key: hit.key,
-      label: report?.dispatchStageLabel || hit.label,
+      label,
       icon: hit.icon,
       short: hit.short,
       index: DC_STAGES.findIndex((s) => s.key === hit.key),
@@ -156,224 +158,344 @@
     </details>`;
   }
 
+  /** Up to four key facts, read at a glance. items: [{ label, value, mono?, html? }] */
+  function facts(items) {
+    const html = (items || [])
+      .filter((it) => it && (it.html || (it.value != null && it.value !== "")))
+      .slice(0, 4)
+      .map(
+        (it) =>
+          `<div class="sf-fact"><dt>${esc(it.label)}</dt><dd${it.mono ? ' class="sf-mono"' : ""}>${it.html || esc(it.value)}</dd></div>`,
+      )
+      .join("");
+    return html ? `<dl class="sf-facts">${html}</dl>` : "";
+  }
+
+  /** Label / value rows for "More details". Empty values are skipped. */
+  function kv(items) {
+    const html = (items || [])
+      .filter((it) => it && (it.html || (it.value != null && String(it.value).trim() !== "")))
+      .map(
+        (it) =>
+          `<div class="sf-kv__row"><dt>${esc(it.label)}</dt><dd${it.mono ? ' class="sf-mono"' : ""}>${it.html || esc(it.value)}</dd></div>`,
+      )
+      .join("");
+    return html ? `<dl class="sf-kv">${html}</dl>` : "";
+  }
+
+  /** The one way into tracking from a module screen. o: { href, label, sub?, icon? } */
+  function trackLink(o) {
+    if (!o || !o.href) return "";
+    return `<a class="sf-track-link" href="${esc(o.href)}">
+      <span class="material-symbols-outlined" aria-hidden="true">${esc(o.icon || "travel_explore")}</span>
+      <span class="sf-track-link__txt"><b>${esc(o.label)}</b>${o.sub ? `<small>${esc(o.sub)}</small>` : ""}</span>
+      <span class="material-symbols-outlined sf-track-link__chev" aria-hidden="true">chevron_right</span>
+    </a>`;
+  }
+
   function stateHtml(kind, title, text) {
     const icon = kind === "error" ? "error" : kind === "loading" ? "progress_activity" : "inbox";
-    return `<div class="sf-state sf-state--${esc(kind)}" ${kind === "error" ? 'role="alert"' : ""}>
+    return `<div class="sf-state sf-state--${esc(kind)} sf-desk-empty" ${kind === "error" ? 'role="alert"' : ""}>
       <span class="material-symbols-outlined" aria-hidden="true">${icon}</span>
       ${title ? `<strong>${esc(title)}</strong>` : ""}${text ? `<span>${esc(text)}</span>` : ""}
     </div>`;
   }
 
-  // —— Track: read-only destination for any shop-floor code ————————————————
+  // —— Navigation ————————————————————————————————————————————————————————
+  function go(url) {
+    if (!url) return;
+    if (global.SFNav) global.SFNav.go(url);
+    else global.location.assign(url);
+  }
+
+  /** Where a parsed code is tracked (same rule as every scanner). */
   function trackDestination(parsed) {
-    if (!parsed) return null;
-    const p = perms();
-    if (parsed.kind === "bin") return p.weighing ? paths.binWeigh(parsed.token) : paths.binTag(parsed.token);
     return global.ShopFloorScan ? global.ShopFloorScan.destinationFor(parsed) : null;
   }
 
-  function codeLabel(parsed) {
-    if (!parsed) return "";
-    if (parsed.kind === "dc") return `DC ${parsed.reportNo}`;
-    if (parsed.kind === "lot") return `lot ${parsed.lotNo}`;
-    if (parsed.kind === "return") return `return QR ${parsed.qdId}`;
-    if (parsed.kind === "bin") return "a bin card";
-    if (parsed.kind === "machine") return "a machine QR";
-    return "a shop-floor code";
-  }
-
-  // —— Scan handoff chip (foreign code scanned in a module) ———————————————
-  function handoffActions(parsed) {
-    const p = perms();
-    const acts = [];
-    if (parsed.kind === "dc") {
-      if (p.inward) acts.push({ href: paths.inwardReceive(parsed.reportNo), label: "Receive in Inward", icon: "move_to_inbox", primary: true });
-      if (p.outward) acts.push({ href: paths.outwardPosted(parsed.reportNo), label: "Open in Outward", icon: "local_shipping" });
-      if (p.track) acts.push({ href: paths.dc(parsed.reportNo), label: "Track DC", icon: "travel_explore" });
-    } else if (parsed.kind === "lot") {
-      if (p.track) acts.push({ href: paths.lot(parsed.lotNo), label: "Track lot", icon: "travel_explore", primary: true });
-    } else if (parsed.kind === "bin") {
-      if (p.weighing) acts.push({ href: paths.binWeigh(parsed.token), label: "Open in Weighing", icon: "scale", primary: true });
-      acts.push({ href: paths.binTag(parsed.token), label: "View tag", icon: "label" });
-    } else if (parsed.kind === "machine") {
-      acts.push({ href: `/machine/${encodeURIComponent(parsed.token)}`, label: "Open Machine DPR", icon: "precision_manufacturing", primary: true });
-    } else if (parsed.kind === "return") {
-      if (p.track) acts.push({ href: paths.ret(parsed.qdId), label: "Track return QR", icon: "travel_explore", primary: true });
-    }
-    return acts;
-  }
-
-  let handoffEl = null;
-  function hideHandoff() {
-    if (handoffEl) handoffEl.hidden = true;
-  }
-
-  /** Show "This is DC …" with links to where it belongs. Returns true when shown. */
-  function handoff(parsed, opts) {
-    if (!parsed) return false;
-    const where = (opts && opts.where) || "this screen";
-    const acts = handoffActions(parsed);
-    if (!handoffEl) {
-      handoffEl = document.createElement("div");
-      handoffEl.className = "sf-handoff";
-      handoffEl.setAttribute("role", "status");
-      const top = document.querySelector(".sf-shop-top");
-      if (top && top.parentNode) top.parentNode.insertBefore(handoffEl, top.nextSibling);
-      else document.body.prepend(handoffEl);
-      handoffEl.addEventListener("click", (e) => {
-        if (e.target.closest(".sf-handoff__x")) hideHandoff();
-      });
-    }
-    const links = acts.length
-      ? crossLinks(acts, "Open where this belongs").replace('class="sf-xlinks"', 'class="sf-xlinks" style="margin:0"')
-      : `<span>You don't have access to where this belongs.</span>`;
-    handoffEl.innerHTML = `<span class="sf-handoff__msg">This is <b>${esc(codeLabel(parsed))}</b> — not used on ${esc(where)}.</span>
-      ${links}
-      <button type="button" class="sf-handoff__x" aria-label="Dismiss"><span class="material-symbols-outlined" aria-hidden="true">close</span></button>`;
-    handoffEl.hidden = false;
-    return true;
-  }
-
-  // —— Track sheet ————————————————————————————————————————————————————————
-  let trackSheet = null;
-  let trackReader = null;
-
-  function stopTrackCamera() {
-    if (trackReader) {
-      const r = trackReader;
-      trackReader = null;
-      r.stop().catch(() => {}).finally(() => {
-        try { r.clear(); } catch (_) { /* ignore */ }
-      });
-    }
-  }
-
-  function closeTrack() {
-    stopTrackCamera();
-    if (trackSheet) trackSheet.hidden = true;
-    document.body.classList.remove("m-sheet-open");
-  }
-
-  function goTrack(raw) {
-    const errEl = trackSheet.querySelector(".sf-track-err");
-    const text = String(raw || "").trim();
-    if (!text) return;
-    const scan = global.ShopFloorScan;
-    const parsed = scan ? scan.parse(text) : null;
-    const dest = trackDestination(parsed);
-    if (!dest) {
-      errEl.textContent = "Not a bin, lot, DC, return or machine code.";
+  /** Back link: the previous shop-floor page when there is one, else the logical parent. */
+  function wireBack(el, fallback) {
+    if (!el) return;
+    if (global.SFNav) {
+      global.SFNav.wireBack(el, fallback);
       return;
     }
-    errEl.textContent = "";
-    closeTrack();
-    global.location.assign(dest);
+    el.addEventListener("click", (e) => {
+      e.preventDefault();
+      if (global.history.length > 1) global.history.back();
+      else global.location.assign((typeof fallback === "function" ? fallback() : fallback) || "/app");
+    });
   }
 
-  function startTrackCamera() {
-    const scan = global.ShopFloorScan;
-    const errEl = trackSheet.querySelector(".sf-track-err");
-    errEl.textContent = "";
-    if (scan && scan.hasNativeScanner()) {
-      scan.scanNative().then(goTrack).catch(() => {});
-      return;
-    }
-    if (global.Html5Qrcode && global.isSecureContext) {
-      const host = trackSheet.querySelector(".sf-track-reader");
-      host.id = host.id || "sf-track-reader";
-      trackReader = new global.Html5Qrcode(host.id);
-      trackReader
-        .start({ facingMode: "environment" }, { fps: 10, qrbox: 240 }, (text) => {
-          stopTrackCamera();
-          goTrack(text);
-        })
-        .catch(() => {
-          trackReader = null;
-          trackSheet.querySelector(".sf-track-photo").click();
-        });
-      return;
-    }
-    trackSheet.querySelector(".sf-track-photo").click();
+  // —— Sheets: one bottom sheet, closed by X, backdrop, Escape or the phone's Back ————
+  function sheetShow(el) {
+    el.hidden = false;
+    document.body.classList.add("m-sheet-open");
+    if (global.SFNav && el.id) global.SFNav.overlay.open(el.id, () => sheetHide(el));
   }
 
-  function buildTrackSheet() {
+  function sheetHide(el) {
+    if (!el || el.hidden) return;
+    el.hidden = true;
+    if (global.SFNav && el.id) global.SFNav.overlay.close(el.id);
+    if (!document.querySelector(".sf-sheet:not([hidden]), .m-sheet.is-open, .mdpr-sheet:not([hidden])")) {
+      document.body.classList.remove("m-sheet-open");
+    }
+  }
+
+  function sheetCreate(id) {
     const el = document.createElement("div");
     el.className = "sf-sheet";
+    el.id = id;
     el.hidden = true;
-    el.innerHTML = `<button type="button" class="sf-sheet__backdrop" aria-label="Close Track"></button>
-      <div class="sf-sheet__panel" role="dialog" aria-modal="true" aria-labelledby="sf-track-title">
-        <div class="sf-sheet__grab" aria-hidden="true"></div>
-        <div class="sf-sheet__head">
-          <span class="material-symbols-outlined" aria-hidden="true" style="color:var(--sf-primary)">travel_explore</span>
-          <div>
-            <h3 id="sf-track-title">Track</h3>
-            <p>Scan or type any bin, lot, DC or return code. Opens read-only.</p>
-          </div>
-          <button type="button" class="sf-handoff__x" data-sf-track-close aria-label="Close"><span class="material-symbols-outlined" aria-hidden="true">close</span></button>
-        </div>
-        <form class="sf-track-form" autocomplete="off">
-          <span class="sf-track-input-wrap">
-            <span class="material-symbols-outlined sf-track-search-ico" aria-hidden="true">search</span>
-            <input type="search" enterkeyhint="go" placeholder="LN/… · DC/… · QR text" aria-label="Code to track" />
-          </span>
-          <button type="button" class="sf-btn sf-btn--scan" data-sf-track-cam aria-label="Scan with camera"><span class="material-symbols-outlined" aria-hidden="true">qr_code_scanner</span></button>
-          <button type="submit" class="sf-btn">Go</button>
-        </form>
-        <input class="sf-track-photo" type="file" accept="image/*" capture="environment" hidden />
-        <div class="sf-track-reader"></div>
-        <p class="sf-track-err" role="alert"></p>
-        <p class="sf-track-hint">Bin → ${perms().weighing ? "Weighing card" : "bin tag"} · Lot → lot trail · DC → DC status · Return → return QR</p>
-      </div>`;
     document.body.appendChild(el);
-    el.querySelector(".sf-sheet__backdrop").addEventListener("click", closeTrack);
-    el.querySelector("[data-sf-track-close]").addEventListener("click", closeTrack);
-    el.querySelector("form").addEventListener("submit", (e) => {
-      e.preventDefault();
-      goTrack(el.querySelector("input[type=search]").value);
-    });
-    el.querySelector("[data-sf-track-cam]").addEventListener("click", startTrackCamera);
-    el.querySelector(".sf-track-photo").addEventListener("change", async (e) => {
-      const file = e.target.files && e.target.files[0];
-      e.target.value = "";
-      if (!file || !global.ShopFloorScan) return;
-      try {
-        goTrack(await global.ShopFloorScan.readPhoto(file));
-      } catch (err) {
-        el.querySelector(".sf-track-err").textContent = err.message || "Could not read that photo.";
-      }
+    el.addEventListener("click", (e) => {
+      if (e.target.closest(".sf-sheet__backdrop, [data-sf-sheet-close]")) sheetHide(el);
     });
     document.addEventListener("keydown", (e) => {
-      if (e.key === "Escape" && !el.hidden) closeTrack();
+      if (e.key === "Escape" && !el.hidden) sheetHide(el);
     });
     return el;
   }
 
-  function openTrack() {
-    if (!trackSheet) trackSheet = buildTrackSheet();
-    trackSheet.hidden = false;
-    trackSheet.querySelector(".sf-track-err").textContent = "";
-    document.body.classList.add("m-sheet-open");
-    const input = trackSheet.querySelector("input[type=search]");
-    input.value = "";
-    setTimeout(() => input.focus(), 60);
+  function sheetHeadHtml(titleId, title, sub) {
+    return `<div class="sf-sheet__grab" aria-hidden="true"></div>
+        <div class="sf-sheet__head">
+          <div>
+            <h3 id="${titleId}">${esc(title)}</h3>
+            ${sub ? `<p>${esc(sub)}</p>` : ""}
+          </div>
+          <button type="button" class="sf-sheet__x" data-sf-sheet-close aria-label="Close"><span class="material-symbols-outlined" aria-hidden="true">close</span></button>
+        </div>`;
   }
 
-  /** Back link: same-origin referrer when there is one, else the fallback (Home). */
-  function wireBack(el, fallback) {
-    if (!el) return;
-    let ref = null;
-    try {
-      ref = document.referrer ? new URL(document.referrer) : null;
-    } catch (_) {
-      ref = null;
+  // —— Print: one way to print a tag, DC or QA QR without leaving the page ——————————
+  function printUrl(url) {
+    if (!url) return;
+    const abs = new URL(url, global.location.href);
+    if (global.OpsHubAndroid && typeof global.OpsHubAndroid.printUrl === "function") {
+      global.OpsHubAndroid.printUrl(abs.href);
+      return;
     }
-    const usable = ref && ref.origin === global.location.origin && ref.href !== global.location.href;
-    el.setAttribute("href", usable ? ref.pathname + ref.search : fallback || "/app");
-    if (!usable) return;
-    el.addEventListener("click", (e) => {
-      if (global.history.length <= 1) return;
-      e.preventDefault();
-      global.history.back();
+    // A fresh frame each time: re-pointing a frame adds a history entry and breaks Back.
+    document.getElementById("sf-print-frame")?.remove();
+    const frame = document.createElement("iframe");
+    frame.id = "sf-print-frame";
+    frame.setAttribute("aria-hidden", "true");
+    frame.style.cssText = "position:fixed;left:-10000px;top:0;width:480px;height:1200px;border:0;";
+    frame.onload = () => {
+      const win = frame.contentWindow;
+      const doc = frame.contentDocument;
+      if (!win || !doc) return;
+      const pending = [...doc.images].filter((img) => !img.complete);
+      const run = () => {
+        win.focus();
+        win.print();
+      };
+      if (!pending.length) {
+        run();
+        return;
+      }
+      let left = pending.length;
+      pending.forEach((img) => {
+        const done = () => {
+          left -= 1;
+          if (left === 0) run();
+        };
+        img.addEventListener("load", done, { once: true });
+        img.addEventListener("error", done, { once: true });
+      });
+    };
+    abs.searchParams.delete("print");
+    abs.searchParams.set("t", String(Date.now()));
+    frame.src = abs.pathname + abs.search;
+    document.body.appendChild(frame);
+  }
+
+  // —— QR: every QR in the app is shown the same way ————————————————————————
+  function qrData(o) {
+    return ["img", "code", "caption", "printHref", "pageHref", "trackHref", "title", "sub"]
+      .filter((k) => o[k])
+      .map((k) => ` data-qr-${k.toLowerCase()}="${esc(o[k])}"`)
+      .join("");
+  }
+
+  /** Compact "QR" button for a row that already has its own content. Same options as qrRow. */
+  function qrButton(o) {
+    if (!o || !o.img) return "";
+    return `<button type="button" class="sf-qr-btn"${qrData(o)} data-sf-qr aria-label="Show QR${o.title ? ` for ${esc(o.title)}` : ""}">
+      <span class="material-symbols-outlined" aria-hidden="true">qr_code_2</span><span>QR</span>
+    </button>`;
+  }
+
+  /** Posted outward DC: QR, view challan, print, and global track hub. */
+  function dcActionGrid(o) {
+    if (!o || !o.img) return "";
+    const rn = String(o.reportNo || o.title || "").trim();
+    const viewHref = o.viewHref || paths.dcPrint(rn);
+    const printHref = o.printHref || viewHref;
+    const trackHref = o.trackHref || paths.dc(rn);
+    const qrOpts = {
+      img: o.img,
+      title: o.title || rn,
+      sub: o.sub || "",
+      code: o.code || rn,
+      printHref,
+      pageHref: viewHref,
+      trackHref: perms().track ? trackHref : "",
+    };
+    const tiles = [
+      `<button type="button" class="sf-dc-act"${qrData(qrOpts)} data-sf-qr>
+        <span class="material-symbols-outlined" aria-hidden="true">qr_code_2</span><span>QR</span>
+      </button>`,
+      `<a class="sf-dc-act" href="${esc(viewHref)}">
+        <span class="material-symbols-outlined" aria-hidden="true">visibility</span><span>View</span>
+      </a>`,
+      `<button type="button" class="sf-dc-act" data-sf-dc-print="${esc(printHref)}">
+        <span class="material-symbols-outlined" aria-hidden="true">print</span><span>Print</span>
+      </button>`,
+    ];
+    if (perms().track) {
+      tiles.push(`<a class="sf-dc-act sf-dc-act--track" href="${esc(trackHref)}">
+        <span class="material-symbols-outlined" aria-hidden="true">travel_explore</span>
+        <span class="sf-dc-act__stack"><b>Track</b><small>Lots sent, receipts &amp; QA</small></span>
+      </a>`);
+    }
+    return `<nav class="sf-dc-acts" aria-label="DC actions">${tiles.join("")}</nav>`;
+  }
+
+  /** A row that opens the QR sheet.
+   *  o: { label, rowSub?, chip?, title, sub?, img, code?, printHref?, pageHref?, trackHref? } */
+  function qrRow(o) {
+    if (!o || !o.img) return "";
+    const data = qrData(o);
+    return `<button type="button" class="sf-qr-row"${data} data-sf-qr>
+      <span class="sf-qr-row__ico material-symbols-outlined" aria-hidden="true">qr_code_2</span>
+      <span class="sf-qr-row__txt"><b>${esc(o.label || o.title || "QR code")}</b>${o.rowSub ? `<small>${esc(o.rowSub)}</small>` : ""}</span>
+      ${o.chip || ""}
+      <span class="sf-qr-row__chev material-symbols-outlined" aria-hidden="true">chevron_right</span>
+    </button>`;
+  }
+
+  let qrSheetEl = null;
+
+  /** o: { title, sub?, img, code?, printHref?, pageHref?, trackHref? } */
+  function qrSheet(o) {
+    if (!o || !o.img) return;
+    if (!qrSheetEl) {
+      qrSheetEl = sheetCreate("sf-qr-sheet");
+      qrSheetEl.addEventListener("click", (e) => {
+        const print = e.target.closest("[data-sf-qr-print]");
+        if (print) {
+          printUrl(print.getAttribute("data-sf-qr-print"));
+          return;
+        }
+        const page = e.target.closest("[data-sf-qr-go]");
+        if (page) {
+          e.preventDefault();
+          const href = page.getAttribute("href");
+          sheetHide(qrSheetEl);
+          go(href);
+        }
+      });
+    }
+    const qrAct = (href, icon, label, primary, print) => {
+      const cls = `sf-qr__act${primary ? " sf-qr__act--go" : ""}`;
+      const ico = `<span class="material-symbols-outlined" aria-hidden="true">${icon}</span><span>${label}</span>`;
+      return print
+        ? `<button type="button" class="${cls}" data-sf-qr-print="${esc(href)}">${ico}</button>`
+        : `<a class="${cls}" data-sf-qr-go href="${esc(href)}">${ico}</a>`;
+    };
+    const qrActs = [
+      o.printHref ? qrAct(o.printHref, "print", "Print", false, true) : "",
+      o.pageHref ? qrAct(o.pageHref, "visibility", "View", false, false) : "",
+      o.trackHref && perms().track ? qrAct(o.trackHref, "travel_explore", "Track", true, false) : "",
+    ]
+      .filter(Boolean)
+      .join("");
+    const under = o.caption
+      ? `<p class="sf-qr__cap">${esc(o.caption)}</p>`
+      : o.code
+        ? `<p class="sf-qr__code">${esc(o.code)}</p>`
+        : "";
+    qrSheetEl.innerHTML = `<button type="button" class="sf-sheet__backdrop" aria-label="Close"></button>
+      <div class="sf-sheet__panel sf-qr" role="dialog" aria-modal="true" aria-labelledby="sf-qr-title">
+        <div class="sf-qr__head">
+          <span class="sf-qr__mark" aria-hidden="true"><span class="material-symbols-outlined">qr_code_2</span></span>
+          <div>
+            <h3 id="sf-qr-title">${esc(o.title || "QR code")}</h3>
+            ${o.sub ? `<p>${esc(o.sub)}</p>` : ""}
+          </div>
+          <button type="button" class="sf-qr__x" data-sf-sheet-close aria-label="Close"><span class="material-symbols-outlined" aria-hidden="true">close</span></button>
+        </div>
+        <div class="sf-qr__frame">
+          <img src="${esc(o.img)}" alt="QR code for ${esc(o.title || "this item")}" width="148" height="148" />
+          ${under}
+        </div>
+        ${qrActs ? `<div class="sf-qr__acts">${qrActs}</div>` : ""}
+      </div>`;
+    sheetShow(qrSheetEl);
+  }
+
+  // —— Confirm sheet: replaces window.confirm on Android WebView ——————————
+  let confirmSheetEl = null;
+  let confirmPending = null;
+
+  /** Promise-based confirm. opts: string | { title?, message, okLabel?, cancelLabel?, danger? } */
+  function confirm(opts) {
+    const o = typeof opts === "string" ? { message: opts } : opts || {};
+    const title = o.title || "Confirm";
+    const message = o.message || "";
+    const okLabel = o.okLabel || "OK";
+    const cancelLabel = o.cancelLabel || "Cancel";
+    const danger = !!o.danger;
+
+    return new Promise((resolve) => {
+      if (confirmPending) {
+        const prev = confirmPending;
+        confirmPending = null;
+        prev(false);
+      }
+      confirmPending = resolve;
+
+      if (!confirmSheetEl) {
+        confirmSheetEl = sheetCreate("sf-confirm-sheet");
+        confirmSheetEl.classList.add("sf-sheet--confirm");
+        new MutationObserver(() => {
+          if (confirmSheetEl.hidden && confirmPending) {
+            const pending = confirmPending;
+            confirmPending = null;
+            pending(false);
+          }
+        }).observe(confirmSheetEl, { attributes: true, attributeFilter: ["hidden"] });
+      }
+
+      const okCls = danger ? "sf-btn sf-btn--danger" : "sf-btn sf-btn--primary";
+      confirmSheetEl.innerHTML = `<button type="button" class="sf-sheet__backdrop" aria-label="Close"></button>
+        <div class="sf-sheet__panel" role="dialog" aria-modal="true" aria-labelledby="sf-confirm-title" aria-describedby="sf-confirm-msg">
+          <div class="sf-sheet__grab" aria-hidden="true"></div>
+          <div class="sf-confirm__head">
+            <h3 id="sf-confirm-title">${esc(title)}</h3>
+            ${message ? `<p id="sf-confirm-msg" class="sf-confirm__copy">${esc(message)}</p>` : `<p id="sf-confirm-msg" class="sf-confirm__copy" hidden></p>`}
+          </div>
+          <div class="sf-confirm__acts">
+            <button type="button" class="sf-btn sf-btn--ghost" data-sf-confirm-cancel>${esc(cancelLabel)}</button>
+            <button type="button" class="${okCls}" data-sf-confirm-ok>${esc(okLabel)}</button>
+          </div>
+        </div>`;
+
+      confirmSheetEl.querySelector("[data-sf-confirm-cancel]")?.addEventListener("click", () => {
+        sheetHide(confirmSheetEl);
+      });
+      confirmSheetEl.querySelector("[data-sf-confirm-ok]")?.addEventListener("click", () => {
+        const pending = confirmPending;
+        confirmPending = null;
+        sheetHide(confirmSheetEl);
+        if (pending) pending(true);
+      });
+
+      sheetShow(confirmSheetEl);
+      setTimeout(() => confirmSheetEl.querySelector("[data-sf-confirm-ok]")?.focus(), 60);
     });
   }
 
@@ -381,38 +503,18 @@
   let actionSheet = null;
 
   function closeActions() {
-    if (!actionSheet) return;
-    actionSheet.hidden = true;
-    if (!trackSheet || trackSheet.hidden) document.body.classList.remove("m-sheet-open");
+    if (actionSheet) sheetHide(actionSheet);
   }
 
   /** actions: [{ label, sub?, icon, onClick?, href? }] — falsy items are skipped. */
   function actions(title, items, opts) {
     const list = (items || []).filter(Boolean);
     if (!list.length) return;
-    if (!actionSheet) {
-      actionSheet = document.createElement("div");
-      actionSheet.className = "sf-sheet";
-      actionSheet.hidden = true;
-      document.body.appendChild(actionSheet);
-      actionSheet.addEventListener("click", (e) => {
-        if (e.target.closest(".sf-sheet__backdrop, [data-sf-actions-close]")) closeActions();
-      });
-      document.addEventListener("keydown", (e) => {
-        if (e.key === "Escape" && !actionSheet.hidden) closeActions();
-      });
-    }
+    if (!actionSheet) actionSheet = sheetCreate("sf-action-sheet");
     const sub = opts && opts.sub;
     actionSheet.innerHTML = `<button type="button" class="sf-sheet__backdrop" aria-label="Close"></button>
       <div class="sf-sheet__panel" role="dialog" aria-modal="true" aria-labelledby="sf-actions-title">
-        <div class="sf-sheet__grab" aria-hidden="true"></div>
-        <div class="sf-sheet__head">
-          <div>
-            <h3 id="sf-actions-title">${esc(title)}</h3>
-            ${sub ? `<p>${esc(sub)}</p>` : ""}
-          </div>
-          <button type="button" class="sf-handoff__x" data-sf-actions-close aria-label="Close"><span class="material-symbols-outlined" aria-hidden="true">close</span></button>
-        </div>
+        ${sheetHeadHtml("sf-actions-title", title, sub)}
         <div class="sf-action-list"></div>
       </div>`;
     const host = actionSheet.querySelector(".sf-action-list");
@@ -423,28 +525,55 @@
       else el.type = "button";
       el.innerHTML = `<span class="material-symbols-outlined" aria-hidden="true">${esc(it.icon || "chevron_right")}</span>
         <span><b>${esc(it.label)}</b>${it.sub ? `<small>${esc(it.sub)}</small>` : ""}</span>`;
-      if (it.onClick) {
-        el.addEventListener("click", (e) => {
-          if (!it.href) e.preventDefault();
-          closeActions();
-          it.onClick();
-        });
-      }
+      el.addEventListener("click", (e) => {
+        // Close first, then act: the sheet's history entry must be gone before the page changes.
+        e.preventDefault();
+        closeActions();
+        if (it.onClick) it.onClick();
+        if (it.href) go(it.href);
+      });
       host.appendChild(el);
     });
-    actionSheet.hidden = false;
-    document.body.classList.add("m-sheet-open");
+    sheetShow(actionSheet);
     setTimeout(() => host.querySelector(".sf-action")?.focus(), 60);
   }
 
   function init() {
     document.addEventListener("click", (e) => {
-      const btn = e.target.closest("[data-sf-track]");
-      if (!btn) return;
-      e.preventDefault();
-      openTrack();
-    });
-    document.addEventListener("click", (e) => {
+      const lotsBtn = e.target.closest("[data-sf-rec-lots]");
+      if (lotsBtn) {
+        e.preventDefault();
+        const panel = document.getElementById(lotsBtn.getAttribute("aria-controls") || "");
+        const chev = lotsBtn.querySelector(".sf-rec__chev");
+        if (panel) {
+          const open = panel.hidden;
+          panel.hidden = !open;
+          lotsBtn.setAttribute("aria-expanded", open ? "true" : "false");
+          if (chev) chev.textContent = open ? "expand_less" : "expand_more";
+        }
+        return;
+      }
+      const printDc = e.target.closest("[data-sf-dc-print]");
+      if (printDc) {
+        e.preventDefault();
+        printUrl(printDc.getAttribute("data-sf-dc-print"));
+        return;
+      }
+      const qr = e.target.closest("[data-sf-qr]");
+      if (qr) {
+        e.preventDefault();
+        qrSheet({
+          title: qr.getAttribute("data-qr-title") || qr.querySelector("b")?.textContent || "QR code",
+          sub: qr.getAttribute("data-qr-sub") || "",
+          img: qr.getAttribute("data-qr-img"),
+          code: qr.getAttribute("data-qr-code") || "",
+          caption: qr.getAttribute("data-qr-caption") || "",
+          printHref: qr.getAttribute("data-qr-printhref") || "",
+          pageHref: qr.getAttribute("data-qr-pagehref") || "",
+          trackHref: qr.getAttribute("data-qr-trackhref") || "",
+        });
+        return;
+      }
       const tab = e.target.closest("#sf-tab-dpr[aria-disabled='true']");
       if (tab) e.preventDefault();
     });
@@ -488,15 +617,26 @@
     statusChip,
     crossLinks,
     more,
+    facts,
+    kv,
+    trackLink,
     stateHtml,
     paths,
-    handoff,
-    hideHandoff,
-    openTrack,
     trackDestination,
     actions,
     closeActions,
+    confirm,
     wireBack,
+    go,
+    printUrl,
+    qrRow,
+    qrButton,
+    qrSheet,
+    sheetCreate,
+    sheetShow,
+    sheetHide,
+    sheetHeadHtml,
+    dcActionGrid,
     waveEnter,
   };
 })(window);

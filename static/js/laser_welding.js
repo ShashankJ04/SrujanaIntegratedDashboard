@@ -1182,7 +1182,7 @@ window.LaserWeldingPage = (() => {
     tr.innerHTML = `
       <td class="lw-col-part lw-edit-cell">
         <input type="text" class="lw-cell-input lw-new-part"
-               list="lw-parts-datalist" placeholder="Select part…" autocomplete="off" />
+               placeholder="Select part…" autocomplete="off" />
       </td>
       <td class="lw-col-name lw-new-part-name"></td>
       <td class="lw-col-operator lw-edit-cell">
@@ -1201,6 +1201,7 @@ window.LaserWeldingPage = (() => {
     const operatorSel = tr.querySelector('.lw-new-operator');
     const tryCommit = () => tryCommitNewRow(partInput, operatorSel);
 
+    bindLwPartSuggest(partInput);
     partInput?.addEventListener('input', () => {
       const nameEl = tr.querySelector('.lw-new-part-name');
       if (nameEl) nameEl.textContent = partNameFor(partInput.value) || '';
@@ -1221,7 +1222,7 @@ window.LaserWeldingPage = (() => {
     tr.innerHTML = `
       <td class="lw-col-part lw-edit-cell">
         <input type="text" class="lw-cell-input lw-new-bom"
-               list="lw-parts-datalist" placeholder="Select BOM…" autocomplete="off" />
+               placeholder="Select BOM…" autocomplete="off" />
       </td>
       <td class="lw-col-name lw-new-bom-name"></td>
       <td class="lw-col-operator lw-edit-cell">
@@ -1240,6 +1241,7 @@ window.LaserWeldingPage = (() => {
     const operatorSel = tr.querySelector('.lw-new-operator');
     const tryCommit = () => tryCommitCleaningNewRow(bomInput, operatorSel);
 
+    bindLwPartSuggest(bomInput);
     bomInput?.addEventListener('input', () => {
       const nameEl = tr.querySelector('.lw-new-bom-name');
       if (nameEl) nameEl.textContent = partNameFor(bomInput.value) || '';
@@ -3653,18 +3655,13 @@ window.LaserWeldingPage = (() => {
       parts = data.parts || [];
     }
     _parts = parts;
-    const dl = $('#lw-parts-datalist');
-    if (dl) {
-      dl.innerHTML = '';
-      _parts.forEach(p => {
-        const partNo = String(p.part_no || p.partNo || '').trim();
-        if (!partNo) return;
-        const opt = document.createElement('option');
-        opt.value = partNo;
-        opt.label = String(p.part_name || p.partName || '').trim();
-        dl.appendChild(opt);
-      });
-    }
+    // Native <datalist> unused — Android WebView never shows it.
+    document.getElementById('lw-parts-datalist')?.remove();
+  }
+
+  function bindLwPartSuggest(inp) {
+    if (!inp || !window.PhoneUI?.bindTextSuggest) return;
+    PhoneUI.bindTextSuggest(inp, () => _parts || [], { ariaLabel: 'Part suggestions' });
   }
 
   async function loadOperators() {
@@ -7849,19 +7846,21 @@ window.LaserWeldingPage = (() => {
     if (isCleaningTab()) {
       body.innerHTML = wrapForm(`
         <label class="m-sheet__label" for="lwPhoneAddPart">BOM</label>
-        <input id="lwPhoneAddPart" class="ti-input" list="lw-parts-datalist" placeholder="Select BOM…" autocomplete="off" />
+        <input id="lwPhoneAddPart" class="ti-input" placeholder="Select BOM…" autocomplete="off" />
         <label class="m-sheet__label" for="lwPhoneAddOp">Operator</label>
         <select id="lwPhoneAddOp" class="ti-input">${operatorSelectHtml()}</select>`);
+      bindLwPartSuggest(body.querySelector('#lwPhoneAddPart'));
       body.querySelector('#lwPhoneAddSave')?.addEventListener('click', () => {
         void tryCommitCleaningNewRow($('#lwPhoneAddPart'), $('#lwPhoneAddOp'));
       });
     } else if (isGridTab()) {
       body.innerHTML = wrapForm(`
         <label class="m-sheet__label" for="lwPhoneAddPart">Part</label>
-        <input id="lwPhoneAddPart" class="ti-input" list="lw-parts-datalist" placeholder="Select part…" autocomplete="off" />
+        <input id="lwPhoneAddPart" class="ti-input" placeholder="Select part…" autocomplete="off" />
         <p class="m-sheet__hint" id="lwPhoneAddName" hidden></p>
         <label class="m-sheet__label" for="lwPhoneAddOp">Operator</label>
         <select id="lwPhoneAddOp" class="ti-input">${operatorSelectHtml()}</select>`);
+      bindLwPartSuggest(body.querySelector('#lwPhoneAddPart'));
       body.querySelector('#lwPhoneAddPart')?.addEventListener('input', (e) => {
         const name = $('#lwPhoneAddName');
         if (!name) return;

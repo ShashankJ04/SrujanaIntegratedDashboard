@@ -73,19 +73,9 @@
           Scan QR
         </button>
         <p id="login-scan-status" class="login-scan-status" aria-live="polite"></p>
-        <input id="login-scan-photo" type="file" accept="image/*" capture="environment" hidden />
         {% endif %}
       </div>
     </div>
-    {% if scan_available %}
-    <div id="login-cam-panel" class="login-cam" hidden>
-      <div class="login-cam-card" role="dialog" aria-modal="true" aria-label="Scan QR">
-        <div id="login-reader"></div>
-        <p>Hold the machine or bin QR in the frame</p>
-        <button type="button" id="login-cam-close">Close camera</button>
-      </div>
-    </div>
-    {% endif %}
     {% if error %}
     <script>
       (function () {
@@ -103,8 +93,8 @@
     {% endif %}
     {% if scan_available %}
     <script src="{{ url_for('static', filename='js/html5-qrcode.min.js', v='1') }}"></script>
-    <script src="{{ url_for('static', filename='js/shop-floor-scan.js', v='9') }}"></script>
-    <script src="{{ url_for('static', filename='js/login-scan.js', v='7') }}"></script>
+    <script src="{{ url_for('static', filename='js/shop-floor-scan.js', v='16') }}"></script>
+    <script src="{{ url_for('static', filename='js/login-scan.js', v='8') }}"></script>
     {% endif %}
     <script>
       (function () {

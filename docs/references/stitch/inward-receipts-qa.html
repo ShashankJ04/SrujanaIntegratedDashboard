@@ -1,0 +1,491 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Inward DC - Receipts &amp; QA</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" data-stitch-original-src="31ec54c136f9a42f===../../tailwind.config.js">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#1D4ED8',
+        'primary-container': '#EFF6FF',
+        'on-primary': '#FFFFFF',
+        'on-primary-container': '#1E40AF',
+        'accent': '#2563EB',
+        'danger': '#DC2626',
+        'danger-container': '#FEF2F2',
+        'on-danger': '#FFFFFF',
+        'warning': '#D97706',
+        'warning-container': '#FFFBEB',
+        'success': '#16A34A',
+        'success-container': '#F0FDF4',
+        'neutral-bg': '#F8FAFC',
+        'surface': '#FFFFFF',
+        'surface-subtle': '#F1F5F9',
+        'border': '#E2E8F0',
+        'border-focus': '#3B82F6',
+        'text-primary': '#0F172A',
+        'text-secondary': '#475569',
+        'text-muted': '#94A3B8',
+        'light-primary': '#1D4ED8',
+        'light-on-primary': '#FFFFFF',
+        'light-surface': '#FFFFFF',
+        'light-on-surface': '#0F172A',
+        'dark-primary': '#60A5FA',
+        'dark-on-primary': '#0F172A',
+        'dark-surface': '#0F172A',
+        'dark-on-surface': '#F8FAFC',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '12px',
+        'md': '14px',
+        'lg': '18px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '20px',
+        'gutter-xl': '24px',
+        'section': '32px',
+        'page-margin': '16px',
+      },
+      fontFamily: {
+        'display': ['"Titillium Web"', 'sans-serif'],
+        'headline': ['"Titillium Web"', 'sans-serif'],
+        'body': ['"PT Sans"', 'sans-serif'],
+        'label': ['"Titillium Web"', 'sans-serif'],
+        'mono': ['"Spline Sans Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['32px', { lineHeight: '38px', fontWeight: '700' }],
+        'display-lg-mobile': ['24px', { lineHeight: '30px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '30px', fontWeight: '600' }],
+        'headline-lg-mobile': ['20px', { lineHeight: '26px', fontWeight: '600' }],
+        'headline-sm': ['16px', { lineHeight: '22px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '16px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '18px', letterSpacing: '0.5px', fontWeight: '600' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.8px', fontWeight: '700' }],
+        'mono-num': ['20px', { lineHeight: '24px', fontWeight: '600' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'surface-enter': '220ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.16, 1, 0.3, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=PT+Sans:ital,wght@0,400;0,700;1,400&amp;family=Spline+Sans+Mono:wght@500;600;700&amp;family=Titillium+Web:wght@400;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+    .tap-active:active {
+      transform: scale(0.97);
+    }
+    .ios-spring {
+      transition: transform 0.38s cubic-bezier(0.32, 0.72, 0, 1), opacity 0.28s cubic-bezier(0.32, 0.72, 0, 1);
+    }
+    .qr-backdrop-closed {
+      opacity: 0;
+      pointer-events: none;
+    }
+    .qr-backdrop-open {
+      opacity: 1;
+      pointer-events: auto;
+    }
+    .qr-card-closed {
+      opacity: 0;
+      transform: scale(0.72) translateY(24px);
+    }
+    .qr-card-open {
+      opacity: 1;
+      transform: scale(1) translateY(0);
+    }
+  </style>
+</head>
+<body class="bg-neutral-bg text-text-primary antialiased font-body selection:bg-primary/20">
+
+  <div class="min-h-screen flex flex-col max-w-md mx-auto bg-neutral-bg">
+
+    <!-- Compact Contextual Header -->
+    <header class="sticky top-0 z-30 bg-surface border-b border-border px-3.5 py-2">
+      <div class="flex items-center justify-between gap-2">
+        <a href="InwardDCListMobile.html" class="inline-flex items-center gap-1 text-primary hover:bg-primary-container px-2 py-1 -ml-1.5 rounded-sm transition-colors tap-active focus-visible:ring-2 focus-visible:ring-primary">
+          <span class="material-symbols-outlined text-lg">arrow_back</span>
+          <span data-design-text-token="label-lg" class="font-label text-label-lg">Back to list</span>
+        </a>
+
+        <div class="flex items-center gap-1 shrink-0">
+          <button type="button" aria-label="Global track" title="Global track" class="w-8 h-8 rounded bg-surface-subtle border border-border text-text-secondary hover:text-text-primary flex items-center justify-center transition-colors tap-active focus-visible:ring-2 focus-visible:ring-primary">
+            <span class="material-symbols-outlined text-lg">travel_explore</span>
+          </button>
+          <a href="../production-lines/ProductionLinesRedesigned.html" aria-label="Home" title="Home" class="w-8 h-8 rounded bg-surface-subtle border border-border text-text-secondary hover:text-text-primary flex items-center justify-center transition-colors tap-active focus-visible:ring-2 focus-visible:ring-primary">
+            <span class="material-symbols-outlined text-lg">home</span>
+          </a>
+          <button type="button" aria-label="Log out" title="Log out" class="w-8 h-8 rounded bg-surface-subtle border border-border text-text-secondary hover:text-text-primary flex items-center justify-center transition-colors tap-active focus-visible:ring-2 focus-visible:ring-primary">
+            <span class="material-symbols-outlined text-lg">logout</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Compact Content -->
+    <main class="flex-1 px-3.5 py-2.5 space-y-2.5">
+
+      <!-- Hero Receipt Summary Card -->
+      <section class="bg-surface border border-border rounded-md p-3 shadow-sm space-y-2.5">
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-1.5 min-w-0">
+            <span class="material-symbols-outlined text-lg text-primary shrink-0">move_to_inbox</span>
+            <h1 data-design-text-token="headline-sm" class="font-headline text-headline-sm text-text-primary tabular-nums whitespace-nowrap">DC/2/26-27/3546</h1>
+          </div>
+
+          <div class="flex items-center gap-1.5 shrink-0">
+            <a href="InwardDCReceiveMobile.html" class="h-8 px-2.5 rounded-lg bg-primary text-on-primary hover:bg-accent shadow-sm inline-flex items-center gap-1 font-label text-label-sm font-bold tap-active transition-colors focus-visible:ring-2 focus-visible:ring-primary">
+              <span class="material-symbols-outlined text-sm">move_to_inbox</span>
+              <span>Receive</span>
+            </a>
+            <button type="button" onclick="openQR(&#39;DC/2/26-27/3546&#39;, &#39;Manjunatha Metal Finishers&#39;, &#39;Open: 613,932 nos · 605.16 kg&#39;)" aria-label="Show DC QR code" title="Show DC QR code" class="w-8 h-8 rounded-lg bg-primary-container text-primary border border-primary/25 hover:bg-primary hover:text-on-primary flex items-center justify-center transition-colors tap-active focus-visible:ring-2 focus-visible:ring-primary">
+              <span class="material-symbols-outlined text-lg">qr_code_2</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="flex items-center justify-between gap-2">
+          <p class="inline-flex items-center gap-1 font-body text-body-md font-bold text-text-primary min-w-0 truncate">
+            <span class="material-symbols-outlined text-sm text-primary shrink-0">storefront</span>
+            <span class="truncate">Manjunatha Metal Finishers</span>
+          </p>
+          <span class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-warning-container border border-warning/30 font-label text-label-sm uppercase text-text-primary shrink-0">
+            Partial
+          </span>
+        </div>
+
+        <div class="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded bg-surface-subtle border border-border">
+          <span class="font-label text-label-sm uppercase tracking-wider text-text-secondary">Open balance</span>
+          <span class="font-mono text-body-sm font-bold text-text-primary tabular-nums">613,932 nos · 605.16 kg</span>
+        </div>
+
+        <!-- Interactive QA Status Filter Pills -->
+        <div class="pt-0.5 grid grid-cols-4 gap-1.5" role="tablist" aria-label="Filter inwarded QRs by QA status">
+          <button type="button" onclick="filterQRs(&#39;all&#39;, this)" class="qa-filter-btn px-1.5 py-1.5 rounded-md bg-primary text-on-primary font-label text-label-sm font-bold text-center tap-active focus-visible:ring-2 focus-visible:ring-primary">
+            All · 21
+          </button>
+          <button type="button" onclick="filterQRs(&#39;qa&#39;, this)" class="qa-filter-btn px-1.5 py-1.5 rounded-md bg-warning-container/70 border border-warning/30 text-text-primary hover:bg-warning-container font-label text-label-sm font-bold text-center tap-active focus-visible:ring-2 focus-visible:ring-primary">
+            QA · 13
+          </button>
+          <button type="button" onclick="filterQRs(&#39;accept&#39;, this)" class="qa-filter-btn px-1.5 py-1.5 rounded-md bg-success-container/70 border border-success/30 text-text-primary hover:bg-success-container font-label text-label-sm font-bold text-center tap-active focus-visible:ring-2 focus-visible:ring-primary">
+            Accept · 5
+          </button>
+          <button type="button" onclick="filterQRs(&#39;disposition&#39;, this)" class="qa-filter-btn px-1.5 py-1.5 rounded-md bg-danger-container/70 border border-danger/25 text-text-primary hover:bg-danger-container font-label text-label-sm font-bold text-center tap-active focus-visible:ring-2 focus-visible:ring-primary">
+            Disp · 3
+          </button>
+        </div>
+      </section>
+
+      <!-- Date Group: Compact QR List -->
+      <section class="bg-surface border border-border rounded-md shadow-sm overflow-hidden">
+        <div class="px-3 py-2 bg-surface-subtle/60 border-b border-border flex items-center justify-between gap-2">
+          <button type="button" onclick="toggleGroup()" class="flex items-center gap-1.5 text-left focus-visible:ring-2 focus-visible:ring-primary rounded">
+            <span id="group-chevron" class="material-symbols-outlined text-base text-text-secondary">expand_less</span>
+            <span class="material-symbols-outlined text-sm text-primary">calendar_today</span>
+            <span class="font-mono text-body-md font-bold text-text-primary tabular-nums">07-12-2026</span>
+            <span class="font-mono text-label-sm text-text-secondary tabular-nums">· 12 QRs · 12 nos</span>
+          </button>
+
+          <div class="flex items-center gap-1 shrink-0">
+            <button type="button" aria-label="View batch" title="View batch" class="w-7 h-7 rounded bg-surface border border-border text-text-secondary hover:text-primary flex items-center justify-center tap-active focus-visible:ring-2 focus-visible:ring-primary">
+              <span class="material-symbols-outlined text-base">visibility</span>
+            </button>
+            <button type="button" aria-label="Print labels" title="Print labels" class="w-7 h-7 rounded bg-surface border border-border text-text-secondary hover:text-primary flex items-center justify-center tap-active focus-visible:ring-2 focus-visible:ring-primary">
+              <span class="material-symbols-outlined text-base">print</span>
+            </button>
+          </div>
+        </div>
+
+        <div id="qr-list" class="divide-y divide-border">
+
+          <!-- Row 1: Pending QA -->
+          <div data-status="qa" class="qr-row px-3 py-2.5 space-y-1.5">
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-1.5 min-w-0">
+                <span class="font-mono text-body-md font-bold text-text-primary tabular-nums">QR 37485</span>
+                <span class="font-mono text-label-sm text-text-secondary truncate">LN/2/26-27/15038</span>
+              </div>
+              <div class="flex items-center gap-1.5 shrink-0">
+                <span class="font-mono text-label-sm font-semibold text-text-secondary tabular-nums">1 nos</span>
+                <button type="button" onclick="openQR(&#39;QR 37485&#39;, &#39;LN/2/26-27/15038&#39;, &#39;2CDS204507-P0006&#39;)" aria-label="Show QR 37485" class="w-7 h-7 rounded bg-primary-container text-primary hover:bg-primary hover:text-on-primary flex items-center justify-center transition-colors tap-active focus-visible:ring-2 focus-visible:ring-primary">
+                  <span class="material-symbols-outlined text-base">qr_code_2</span>
+                </button>
+              </div>
+            </div>
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-mono text-label-sm text-text-secondary truncate">2CDS204507-P0006</span>
+              <div class="flex items-center gap-1.5 shrink-0">
+                <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-sm bg-warning-container border border-warning/30 font-label text-label-sm text-text-primary">
+                  Pending QA
+                </span>
+                <button type="button" class="px-2.5 py-1 rounded bg-primary text-on-primary hover:bg-accent font-label text-label-sm font-bold tap-active focus-visible:ring-2 focus-visible:ring-primary">
+                  Complete QA
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Row 2: Accept -->
+          <div data-status="accept" class="qr-row px-3 py-2.5 space-y-1.5">
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-1.5 min-w-0">
+                <span class="font-mono text-body-md font-bold text-text-primary tabular-nums">QR 37486</span>
+                <span class="font-mono text-label-sm text-text-secondary truncate">LN/2/26-27/15037</span>
+              </div>
+              <div class="flex items-center gap-1.5 shrink-0">
+                <span class="font-mono text-label-sm font-semibold text-text-secondary tabular-nums">1 nos</span>
+                <button type="button" onclick="openQR(&#39;QR 37486&#39;, &#39;LN/2/26-27/15037&#39;, &#39;2CDS204507-P0006&#39;)" aria-label="Show QR 37486" class="w-7 h-7 rounded bg-primary-container text-primary hover:bg-primary hover:text-on-primary flex items-center justify-center transition-colors tap-active focus-visible:ring-2 focus-visible:ring-primary">
+                  <span class="material-symbols-outlined text-base">qr_code_2</span>
+                </button>
+              </div>
+            </div>
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-mono text-label-sm text-text-secondary truncate">2CDS204507-P0006</span>
+              <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-success-container border border-success/30 font-label text-label-sm text-text-primary shrink-0">
+                <span class="material-symbols-outlined text-xs text-success">check_circle</span>
+                Accept · Brazing
+              </span>
+            </div>
+          </div>
+
+          <!-- Row 3: Disposition -->
+          <div data-status="disposition" class="qr-row px-3 py-2.5 space-y-1.5">
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-1.5 min-w-0">
+                <span class="font-mono text-body-md font-bold text-text-primary tabular-nums">QR 37487</span>
+                <span class="font-mono text-label-sm text-text-secondary truncate">LN/2/26-27/15025</span>
+              </div>
+              <div class="flex items-center gap-1.5 shrink-0">
+                <span class="font-mono text-label-sm font-semibold text-text-secondary tabular-nums">1 nos</span>
+                <button type="button" onclick="openQR(&#39;QR 37487&#39;, &#39;LN/2/26-27/15025&#39;, &#39;2CDS204507-P0006&#39;)" aria-label="Show QR 37487" class="w-7 h-7 rounded bg-primary-container text-primary hover:bg-primary hover:text-on-primary flex items-center justify-center transition-colors tap-active focus-visible:ring-2 focus-visible:ring-primary">
+                  <span class="material-symbols-outlined text-base">qr_code_2</span>
+                </button>
+              </div>
+            </div>
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-mono text-label-sm text-text-secondary truncate">2CDS204507-P0006</span>
+              <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-danger-container border border-danger/25 font-label text-label-sm text-text-primary shrink-0">
+                <span class="material-symbols-outlined text-xs text-danger">error</span>
+                Disposition
+              </span>
+            </div>
+          </div>
+
+          <!-- Row 4: Pending QA -->
+          <div data-status="qa" class="qr-row px-3 py-2.5 space-y-1.5">
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-1.5 min-w-0">
+                <span class="font-mono text-body-md font-bold text-text-primary tabular-nums">QR 37488</span>
+                <span class="font-mono text-label-sm text-text-secondary truncate">LN/2/26-27/14437</span>
+              </div>
+              <div class="flex items-center gap-1.5 shrink-0">
+                <span class="font-mono text-label-sm font-semibold text-text-secondary tabular-nums">1 nos</span>
+                <button type="button" onclick="openQR(&#39;QR 37488&#39;, &#39;LN/2/26-27/14437&#39;, &#39;2CDS204558-P0028&#39;)" aria-label="Show QR 37488" class="w-7 h-7 rounded bg-primary-container text-primary hover:bg-primary hover:text-on-primary flex items-center justify-center transition-colors tap-active focus-visible:ring-2 focus-visible:ring-primary">
+                  <span class="material-symbols-outlined text-base">qr_code_2</span>
+                </button>
+              </div>
+            </div>
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-mono text-label-sm text-text-secondary truncate">2CDS204558-P0028</span>
+              <div class="flex items-center gap-1.5 shrink-0">
+                <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-sm bg-warning-container border border-warning/30 font-label text-label-sm text-text-primary">
+                  Pending QA
+                </span>
+                <button type="button" class="px-2.5 py-1 rounded bg-primary text-on-primary hover:bg-accent font-label text-label-sm font-bold tap-active focus-visible:ring-2 focus-visible:ring-primary">
+                  Complete QA
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Row 5: Pending QA -->
+          <div data-status="qa" class="qr-row px-3 py-2.5 space-y-1.5">
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-1.5 min-w-0">
+                <span class="font-mono text-body-md font-bold text-text-primary tabular-nums">QR 37489</span>
+                <span class="font-mono text-label-sm text-text-secondary truncate">LN/2/26-27/14469</span>
+              </div>
+              <div class="flex items-center gap-1.5 shrink-0">
+                <span class="font-mono text-label-sm font-semibold text-text-secondary tabular-nums">1 nos</span>
+                <button type="button" onclick="openQR(&#39;QR 37489&#39;, &#39;LN/2/26-27/14469&#39;, &#39;2CDS204558-P0028&#39;)" aria-label="Show QR 37489" class="w-7 h-7 rounded bg-primary-container text-primary hover:bg-primary hover:text-on-primary flex items-center justify-center transition-colors tap-active focus-visible:ring-2 focus-visible:ring-primary">
+                  <span class="material-symbols-outlined text-base">qr_code_2</span>
+                </button>
+              </div>
+            </div>
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-mono text-label-sm text-text-secondary truncate">2CDS204558-P0028</span>
+              <div class="flex items-center gap-1.5 shrink-0">
+                <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-sm bg-warning-container border border-warning/30 font-label text-label-sm text-text-primary">
+                  Pending QA
+                </span>
+                <button type="button" class="px-2.5 py-1 rounded bg-primary text-on-primary hover:bg-accent font-label text-label-sm font-bold tap-active focus-visible:ring-2 focus-visible:ring-primary">
+                  Complete QA
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Row 6: Accept -->
+          <div data-status="accept" class="qr-row px-3 py-2.5 space-y-1.5">
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-1.5 min-w-0">
+                <span class="font-mono text-body-md font-bold text-text-primary tabular-nums">QR 37491</span>
+                <span class="font-mono text-label-sm text-text-secondary truncate">LN/2/26-27/14488</span>
+              </div>
+              <div class="flex items-center gap-1.5 shrink-0">
+                <span class="font-mono text-label-sm font-semibold text-text-secondary tabular-nums">1 nos</span>
+                <button type="button" onclick="openQR(&#39;QR 37491&#39;, &#39;LN/2/26-27/14488&#39;, &#39;2CDS204558-P0028&#39;)" aria-label="Show QR 37491" class="w-7 h-7 rounded bg-primary-container text-primary hover:bg-primary hover:text-on-primary flex items-center justify-center transition-colors tap-active focus-visible:ring-2 focus-visible:ring-primary">
+                  <span class="material-symbols-outlined text-base">qr_code_2</span>
+                </button>
+              </div>
+            </div>
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-mono text-label-sm text-text-secondary truncate">2CDS204558-P0028</span>
+              <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-success-container border border-success/30 font-label text-label-sm text-text-primary shrink-0">
+                <span class="material-symbols-outlined text-xs text-success">check_circle</span>
+                Accept · Arcor Coating
+              </span>
+            </div>
+          </div>
+
+        </div>
+      </section>
+
+    </main>
+
+    <!-- iOS-Style Expanding Card QR Pop-up -->
+    <div id="qr-modal" onclick="if (event.target === this) closeQR();" class="qr-backdrop-closed ios-spring fixed inset-0 z-40 bg-text-primary/45 backdrop-blur-sm flex items-center justify-center p-5 max-w-md mx-auto">
+      <div id="qr-card" class="qr-card-closed ios-spring w-full max-w-xs bg-surface rounded-2xl border border-border shadow-2xl p-4 space-y-3">
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <div class="w-8 h-8 rounded-lg bg-primary-container text-primary flex items-center justify-center">
+              <span class="material-symbols-outlined text-lg">qr_code_2</span>
+            </div>
+            <div>
+              <h3 id="qr-title" class="font-headline text-headline-sm text-text-primary leading-tight">QR 37485</h3>
+              <p id="qr-lot" class="font-mono text-label-sm text-text-secondary">LN/2/26-27/15038</p>
+            </div>
+          </div>
+          <button type="button" onclick="closeQR()" aria-label="Close QR" class="w-8 h-8 rounded-full bg-surface-subtle text-text-secondary hover:text-text-primary flex items-center justify-center tap-active focus-visible:ring-2 focus-visible:ring-primary">
+            <span class="material-symbols-outlined text-lg">close</span>
+          </button>
+        </div>
+
+        <div class="bg-surface-subtle border border-border rounded-xl p-4 flex flex-col items-center gap-2">
+          <svg width="148" height="148" viewBox="0 0 136 136" class="text-text-primary" aria-label="Inwarded QR code">
+            <rect width="136" height="136" fill="white" rx="8"></rect>
+            <rect x="12" y="12" width="36" height="36" fill="none" stroke="currentColor" stroke-width="6"></rect>
+            <rect x="22" y="22" width="16" height="16" fill="currentColor"></rect>
+            <rect x="88" y="12" width="36" height="36" fill="none" stroke="currentColor" stroke-width="6"></rect>
+            <rect x="98" y="22" width="16" height="16" fill="currentColor"></rect>
+            <rect x="12" y="88" width="36" height="36" fill="none" stroke="currentColor" stroke-width="6"></rect>
+            <rect x="22" y="98" width="16" height="16" fill="currentColor"></rect>
+            <path d="M58 14h10v10H58zm12 12h10v10H70zM58 38h10v10H58zm0 20h20v10H58zm26 0h12v12H84zm-72 16h14v10H12zm22 0h14v10H34zm24 14h12v12H58zm18 0h16v10H76zm26 0h22v10h-22zm-44 20h14v16H58zm20 4h14v12H78zm22-4h24v16h-24z" fill="currentColor"></path>
+          </svg>
+          <span id="qr-part" class="font-mono text-label-sm text-text-secondary text-center">2CDS204507-P0006</span>
+        </div>
+
+        <div class="grid grid-cols-3 gap-2">
+          <button type="button" class="h-10 rounded-xl bg-surface-subtle border border-border hover:bg-primary-container/50 text-text-primary font-label text-label-sm font-bold flex items-center justify-center gap-1.5 tap-active focus-visible:ring-2 focus-visible:ring-primary">
+            <span class="material-symbols-outlined text-base text-primary">print</span>
+            <span>Print</span>
+          </button>
+          <button type="button" class="h-10 rounded-xl bg-surface-subtle border border-border hover:bg-primary-container/50 text-text-primary font-label text-label-sm font-bold flex items-center justify-center gap-1.5 tap-active focus-visible:ring-2 focus-visible:ring-primary">
+            <span class="material-symbols-outlined text-base text-primary">visibility</span>
+            <span>View</span>
+          </button>
+          <button type="button" class="h-10 rounded-xl bg-primary text-on-primary hover:bg-accent font-label text-label-sm font-bold flex items-center justify-center gap-1.5 shadow-sm tap-active focus-visible:ring-2 focus-visible:ring-primary">
+            <span class="material-symbols-outlined text-base">travel_explore</span>
+            <span>Track</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <script>
+    function filterQRs(status, btn) {
+      const rows = document.querySelectorAll('.qr-row');
+      rows.forEach((row) => {
+        const match = status === 'all' || row.dataset.status === status;
+        row.classList.toggle('hidden', !match);
+      });
+
+      document.querySelectorAll('.qa-filter-btn').forEach((b) => {
+        b.classList.remove('ring-2', 'ring-primary', 'ring-offset-1');
+      });
+      if (btn) {
+        btn.classList.add('ring-2', 'ring-primary', 'ring-offset-1');
+      }
+    }
+
+    function toggleGroup() {
+      const list = document.getElementById('qr-list');
+      const chevron = document.getElementById('group-chevron');
+      const isHidden = list.classList.contains('hidden');
+      list.classList.toggle('hidden', !isHidden);
+      chevron.textContent = isHidden ? 'expand_less' : 'expand_more';
+    }
+
+    function openQR(qrId, lotNo, partNo) {
+      document.getElementById('qr-title').textContent = qrId;
+      document.getElementById('qr-lot').textContent = lotNo;
+      document.getElementById('qr-part').textContent = partNo;
+      const modal = document.getElementById('qr-modal');
+      const card = document.getElementById('qr-card');
+      modal.classList.remove('qr-backdrop-closed');
+      modal.classList.add('qr-backdrop-open');
+      card.classList.remove('qr-card-closed');
+      card.classList.add('qr-card-open');
+    }
+
+    function closeQR() {
+      const modal = document.getElementById('qr-modal');
+      const card = document.getElementById('qr-card');
+      modal.classList.remove('qr-backdrop-open');
+      modal.classList.add('qr-backdrop-closed');
+      card.classList.remove('qr-card-open');
+      card.classList.add('qr-card-closed');
+    }
+  </script>
+
+
+</body></html>

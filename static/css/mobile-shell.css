@@ -10654,6 +10654,109 @@ html[data-theme="dark"] .ti-dpr-shift-qty-pop .dpr-input-num {
   /* Reduced motion rules consolidated in the main motion block at end of file */
 }
 
+/* Confirm sheet — usable on desktop hub too (m-sheet chrome is phone-only above). */
+#m-confirm-sheet {
+  position: fixed;
+  inset: 0;
+  z-index: 10030;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+#m-confirm-sheet[hidden],
+#m-confirm-sheet.dpr-hidden {
+  display: none !important;
+}
+#m-confirm-sheet .m-sheet__backdrop {
+  position: absolute;
+  inset: 0;
+  border: 0;
+  background: rgba(15, 23, 42, 0.45);
+  cursor: pointer;
+}
+#m-confirm-sheet .m-sheet__panel {
+  position: relative;
+  width: min(400px, 100%);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 18px 16px 16px;
+  border-radius: 16px;
+  background: var(--ti-surface, #fff);
+  color: var(--ti-text, #0f172a);
+  box-shadow: 0 16px 40px rgba(15, 23, 42, 0.18);
+  border: 1px solid var(--ti-border, #e2e8f0);
+}
+#m-confirm-sheet .m-sheet__grab {
+  display: none;
+}
+#m-confirm-sheet .m-sheet__head-solo {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+}
+#m-confirm-sheet .m-sheet__copy {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.4;
+  color: var(--ti-muted, #64748b);
+}
+#m-confirm-sheet .m-sheet__foot {
+  display: flex;
+  gap: 8px;
+  padding-top: 4px;
+}
+#m-confirm-sheet .m-sheet__foot--split {
+  flex-direction: row;
+}
+#m-confirm-sheet .m-sheet-btn,
+#m-confirm-sheet .m-sheet-cta {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 14px;
+  border-radius: 12px;
+  border: 1px solid var(--ti-border, #e2e8f0);
+  background: var(--ti-surface-2, #f8fafc);
+  color: var(--ti-text, #0f172a);
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+#m-confirm-sheet .m-sheet-cta {
+  background: var(--ti-accent, #2563eb);
+  border-color: var(--ti-accent, #2563eb);
+  color: #fff;
+}
+#m-confirm-sheet .m-sheet-btn--danger {
+  background: #b5473a;
+  border-color: #b5473a;
+  color: #fff;
+}
+@media (max-width: 768px) {
+  #m-confirm-sheet {
+    align-items: flex-end;
+    padding: 0;
+  }
+  #m-confirm-sheet .m-sheet__panel {
+    width: 100%;
+    border-radius: 20px 20px 0 0;
+    box-shadow: none;
+  }
+  #m-confirm-sheet .m-sheet__grab {
+    display: block;
+    width: 40px;
+    height: 4px;
+    margin: 0 auto 4px;
+    border-radius: 999px;
+    background: var(--m-line, #cbd5e1);
+  }
+}
+
 /* Phone control fill for plain .ti-btn */
 @media (max-width: 768px) {
   /* Plain .ti-btn has no background, so phones fall back to the UA ButtonFace grey. */
@@ -12259,6 +12362,11 @@ html[data-theme="dark"] .ti-dpr-shift-qty-pop .dpr-input-num {
     display: none;
   }
 
+  body.machine-dpr-body .mdpr-status-remarks {
+    grid-template-columns: 1fr;
+    margin-bottom: 8px;
+  }
+
   body.machine-dpr-body .mdpr-badge-row {
     align-items: flex-end;
     gap: 6px;
@@ -12917,6 +13025,53 @@ html[data-phone] body.dpr-fullscreen-mode .m-tabbar {
   background: color-mix(in srgb, var(--m-accent, #1d4ed8) 12%, transparent);
   color: var(--m-accent, #1d4ed8);
   outline: none;
+}
+
+/* Text suggest panel (WebView-safe <datalist> replacement). */
+.m-text-suggest {
+  touch-action: pan-y;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+}
+
+.m-text-suggest__opt,
+.mdpr-part-suggest__opt {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-height: 48px;
+  padding-top: 8px;
+  padding-bottom: 8px;
+  touch-action: pan-y;
+}
+
+.m-text-suggest__code,
+.mdpr-part-suggest__code {
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.m-text-suggest__name,
+.mdpr-part-suggest__name {
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.25;
+  color: var(--m-muted, #64748b);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+
+.m-text-suggest__opt.is-on .m-text-suggest__name,
+.m-text-suggest__opt:hover .m-text-suggest__name,
+.m-text-suggest__opt:focus-visible .m-text-suggest__name,
+.mdpr-part-suggest__opt.is-on .mdpr-part-suggest__name,
+.mdpr-part-suggest__opt:hover .mdpr-part-suggest__name,
+.mdpr-part-suggest__opt:focus-visible .mdpr-part-suggest__name {
+  color: inherit;
+  opacity: 0.85;
 }
 
 /* Phone DPR list: sticky filters, glanceable today, line cards. Desktop is untouched.

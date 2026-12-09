@@ -12,30 +12,16 @@
         font-family: Arial, Helvetica, sans-serif;
         color-scheme: light;
       }
-      .print-bar {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 8px;
-        margin-bottom: 12px;
-      }
-      .print-bar button {
-        min-height: 44px;
-        padding: 0 16px;
-        font: inherit;
-        font-weight: 700;
-        cursor: pointer;
-      }
-      .print-bar .tag-back {
-        background: #fff;
-        border: 1px solid #ccc;
+      .tag-slot {
+        margin-bottom: 16px;
       }
       .tag {
         width: 420px;
-        margin-bottom: 16px;
         padding: 8px 10px 10px;
         border: 1px solid #111;
         page-break-after: always;
         box-sizing: border-box;
+        background: #fff;
       }
       .tag-doc {
         text-align: right;
@@ -50,9 +36,11 @@
         margin-bottom: 2px;
       }
       .qr {
-        width: 104px;
-        height: 104px;
+        width: 132px;
+        height: 132px;
         display: block;
+        image-rendering: pixelated;
+        image-rendering: crisp-edges;
       }
       .tag table {
         width: 100%;
@@ -66,214 +54,263 @@
       .tag td.k { padding-right: 6px; }
       .tag td.c { padding-right: 4px; }
       .tag td.v { overflow-wrap: anywhere; padding-right: 8px; }
-      .tag td.qr-cell { width: 112px; text-align: right; }
+      .tag td.qr-cell { width: 140px; text-align: right; }
       .tag .aside {
         text-align: right;
         font-weight: 700;
-      }
-      .print-bar .m-ico { display: none; }
-      @media print {
-        .print-bar { display: none; }
-        body { margin: 0 2%; }
-        .tag { width: 420px; }
       }
       @media screen and (max-width: 768px) {
         html { --canvas: #ebe6dc; --ink: #1c1914; --accent: #c4511a; --on-accent: #fff; }
         html[data-m-skin="light"] { --canvas: #f4f4f5; --ink: #171717; --accent: #2563eb; --on-accent: #fff; }
         html, body { margin: 0; background: var(--canvas); color: var(--ink); }
         body { padding: 0 16px 24px; font-family: "IBM Plex Sans", "Segoe UI", sans-serif; }
-        .print-bar {
-          position: sticky;
-          top: 0;
-          z-index: 2;
-          margin: 0 -16px 12px;
-          padding: max(12px, env(safe-area-inset-top)) 16px 12px;
-          background: var(--canvas);
-        }
-        .print-bar {
-          display: grid;
-          grid-template-columns: 1fr 1fr;
-          gap: 8px;
-        }
-        .print-bar button {
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          gap: 8px;
-          width: 100%;
-          min-height: 48px;
-          border: 0;
-          border-radius: 12px;
-          background: var(--accent);
-          color: var(--on-accent);
-          font-size: 16px;
-        }
-        .print-bar .tag-back {
-          background: transparent;
-          border: 1px solid color-mix(in srgb, var(--ink) 22%, transparent);
-          color: var(--ink);
-        }
-        .print-bar .m-ico {
-          display: inline-block;
-          width: 20px;
-          height: 20px;
-          fill: none;
-          stroke: currentColor;
-          stroke-width: 1.75;
-          stroke-linecap: round;
-          stroke-linejoin: round;
-        }
         .tag {
           background: #fff;
           color: #111;
           font-family: Arial, Helvetica, sans-serif;
         }
       }
+      /* Thermal roll (RollCast): same tag, rotated 90° so the short side fills 80 mm → larger QR. */
+      html.thermal-landscape {
+        background: #fff;
+      }
+      html.thermal-landscape body {
+        margin: 0;
+        padding: 0;
+        background: #fff;
+      }
+      html.thermal-landscape .sf-printbar {
+        display: none !important;
+      }
+      html.thermal-landscape .tag-slot {
+        position: relative;
+        width: 80mm;
+        margin: 0;
+        overflow: hidden;
+        page-break-after: always;
+        break-after: page;
+      }
+      html.thermal-landscape .tag-slot:last-child {
+        page-break-after: auto;
+        break-after: auto;
+      }
+      html.thermal-landscape .tag {
+        position: absolute;
+        top: 0;
+        left: 0;
+        margin: 0;
+        page-break-after: auto;
+        transform-origin: top left;
+      }
+      @page {
+        size: 80mm auto;
+        margin: 0;
+      }
+      @media print {
+        body { margin: 0; }
+        .sf-printbar { display: none !important; }
+      }
     </style>
     {% include '_phone_skin.html' %}
   </head>
   <body>
     {% include '_phone_icons.html' %}
-    <div class="print-bar">
-      <button type="button" id="tag-back" class="tag-back"><svg class="m-ico" aria-hidden="true"><use href="#i-chevron-left"></use></svg>Back</button>
-      <button type="button" onclick="window.print()"><svg class="m-ico" aria-hidden="true"><use href="#i-printer"></use></svg>Print</button>
-    </div>
+    {# Back: the page this tag was opened from; else where this bin is worked on or tracked. #}
+    {% set tag_tok = card.qrToken|urlencode %}
+    {% if sf_perms and sf_perms.weighing %}
+      {% set sf_print_fallback = '/weighing?card=' ~ tag_tok %}
+    {% elif sf_perms and sf_perms.track and posted and card.lotNo %}
+      {% set sf_print_fallback = '/lot/' ~ card.lotNo %}
+    {% elif sf_perms and sf_perms.track %}
+      {% set sf_print_fallback = '/bin/' ~ tag_tok %}
+    {% else %}
+      {% set sf_print_fallback = '' %}
+    {% endif %}
+    {% include '_sf_print_bar.html' %}
     {% for copy in copies %}
-    {% set qty = card.producedQty if posted else card.machineQty %}
-    <div class="tag">
-      <table>
-        <tr>
-          <td colspan="3">
-            <div class="tag-doc">STR-F-03<br />Rev.00 DT 01/01/2022</div>
-            <div class="tag-title">SRUJANA ENTERPRISES, Bengaluru<br /><u>IN PROCESS IDENTIFICATION TAG</u></div>
-          </td>
-          <td class="qr-cell" rowspan="6">
-            <img class="qr" src="{{ qr_src }}" alt="QR for this bin" />
-          </td>
-        </tr>
-        <tr>
-          <td class="k">Part Name</td>
-          <td class="c">:</td>
-          <td class="v">{{ card.partName }}</td>
-        </tr>
-        <tr>
-          <td class="k">Part No</td>
-          <td class="c">:</td>
-          <td class="v">{{ card.partNo }}</td>
-        </tr>
-        <tr>
-          <td class="k">Quantity</td>
-          <td class="c">:</td>
-          <td class="v">{% if qty is not none %}{{ '%g'|format(qty|float) }}{% endif %}</td>
-        </tr>
-        <tr>
-          <td class="k">Weight</td>
-          <td class="c">:</td>
-          <td class="v">{% if posted and card.weightKg is not none %}{{ '%g'|format(card.weightKg|float) }}{% endif %}</td>
-        </tr>
-        <tr>
-          <td class="k">Unit</td>
-          <td class="c">:</td>
-          <td class="v">{{ card.unitLabel or "" }}</td>
-        </tr>
-        <tr>
-          <td class="k">Machine No</td>
-          <td class="c">:</td>
-          <td class="v" colspan="2">{{ card.machineLabel }}</td>
-        </tr>
-        <tr>
-          <td class="k">R/M Batch No</td>
-          <td class="c">:</td>
-          <td class="v" colspan="2">{% if posted %}{{ card.heatNo or "" }}{% endif %}</td>
-        </tr>
-        <tr>
-          <td class="k">Lot No</td>
-          <td class="c">:</td>
-          <td class="v" colspan="2">{% if posted %}{{ card.lotNo or "" }}{% endif %}</td>
-        </tr>
-        <tr>
-          <td class="k">Date</td>
-          <td class="c">:</td>
-          <td class="v" colspan="2">{{ card.productionDate[8:10] }}-{{ card.productionDate[5:7] }}-{{ card.productionDate[2:4] }}</td>
-        </tr>
-        <tr>
-          <td class="k">Operator</td>
-          <td class="c">:</td>
-          <td class="v" colspan="2">{{ card.operatorLabel }}</td>
-        </tr>
-        <tr>
-          <td class="v" colspan="4">
-            <div class="aside">
-              {% if posted %}{{ copy.index }} / {{ copy.total }}{% endif %}<br />
-              Bin
-            </div>
-          </td>
-        </tr>
-      </table>
+    <div class="tag-slot">
+      <div class="tag">
+        <table>
+          <tr>
+            <td colspan="3">
+              <div class="tag-doc">STR-F-03<br />Rev.00 DT 01/01/2022</div>
+              <div class="tag-title">SRUJANA ENTERPRISES, Bengaluru<br /><u>IN PROCESS IDENTIFICATION TAG</u></div>
+            </td>
+            <td class="qr-cell" rowspan="6">
+              <img class="qr" src="{{ qr_src }}" alt="QR for this bin" width="264" height="264" />
+            </td>
+          </tr>
+          <tr>
+            <td class="k">Part Name</td>
+            <td class="c">:</td>
+            <td class="v">{{ card.partName }}</td>
+          </tr>
+          <tr>
+            <td class="k">Part No</td>
+            <td class="c">:</td>
+            <td class="v">{{ card.partNo }}</td>
+          </tr>
+          <tr>
+            <td class="k">Quantity</td>
+            <td class="c">:</td>
+            {# Qty only after production entry; add-to-bin tags leave this blank. #}
+            <td class="v">{% if posted and card.producedQty is not none %}{{ '%g'|format(card.producedQty|float) }}{% endif %}</td>
+          </tr>
+          <tr>
+            <td class="k">Weight</td>
+            <td class="c">:</td>
+            <td class="v">{% if posted and card.weightKg is not none %}{{ '%g'|format(card.weightKg|float) }}{% endif %}</td>
+          </tr>
+          <tr>
+            <td class="k">Unit</td>
+            <td class="c">:</td>
+            <td class="v">{{ card.unitLabel or "" }}</td>
+          </tr>
+          <tr>
+            <td class="k">Machine No</td>
+            <td class="c">:</td>
+            <td class="v" colspan="2">{{ card.machineLabel }}</td>
+          </tr>
+          <tr>
+            <td class="k">R/M Batch No</td>
+            <td class="c">:</td>
+            <td class="v" colspan="2">{% if posted %}{{ card.heatNo or "" }}{% endif %}</td>
+          </tr>
+          <tr>
+            <td class="k">Lot No</td>
+            <td class="c">:</td>
+            <td class="v" colspan="2">{% if posted %}{{ card.lotNo or "" }}{% endif %}</td>
+          </tr>
+          <tr>
+            <td class="k">Date</td>
+            <td class="c">:</td>
+            <td class="v" colspan="2">{{ card.productionDate[8:10] }}-{{ card.productionDate[5:7] }}-{{ card.productionDate[2:4] }}</td>
+          </tr>
+          <tr>
+            <td class="k">Shift</td>
+            <td class="c">:</td>
+            <td class="v" colspan="2">{{ card.shiftLabel or card.shiftCode or "" }}</td>
+          </tr>
+          <tr>
+            <td class="k">OT</td>
+            <td class="c">:</td>
+            <td class="v" colspan="2">
+              {%- if card.otWindowLabel -%}
+                {{ card.otWindowLabel }}
+              {%- elif card.otFlag == "Y" and card.otFrom and card.otTo -%}
+                {{ card.otFrom[:5] }} – {{ card.otTo[:5] }}
+              {%- endif -%}
+            </td>
+          </tr>
+          <tr>
+            <td class="k">Operator</td>
+            <td class="c">:</td>
+            <td class="v" colspan="2">{{ card.operatorLabel }}</td>
+          </tr>
+          <tr>
+            <td class="v" colspan="4">
+              <div class="aside">
+                {% if posted %}{{ copy.index }} / {{ copy.total }}{% endif %}<br />
+                Bin
+              </div>
+            </td>
+          </tr>
+        </table>
+      </div>
     </div>
     {% endfor %}
     <script>
       (function () {
-        var back = document.getElementById("tag-back");
-        function cookiePath(name) {
-          var parts = ("; " + document.cookie).split("; " + name + "=");
-          if (parts.length < 2) return "";
-          return decodeURIComponent(parts.pop().split(";").shift() || "");
-        }
-        function shopFloorFallback() {
-          try {
-            var stored = sessionStorage.getItem("sfMachineDprPath") || "";
-            if (stored && stored.indexOf("/machine/") === 0) return stored;
-          } catch (err) { /* ignore */ }
-          var cookie = cookiePath("sf_machine_path");
-          if (cookie && cookie.indexOf("/machine/") === 0) return cookie;
-          return "/weighing";
-        }
-        function sameOriginShopReferrer() {
-          try {
-            if (!document.referrer) return false;
-            var ref = new URL(document.referrer);
-            if (ref.origin !== window.location.origin) return false;
-            var path = ref.pathname || "";
-            if (path === "/app" || path.indexOf("/app/") === 0) return false;
-            return path.indexOf("/machine/") === 0 || path.indexOf("/weighing") === 0 || path.indexOf("/login") === 0;
-          } catch (err) {
-            return false;
-          }
-        }
-        if (back) {
-          back.addEventListener("click", function () {
-            if (sameOriginShopReferrer() && window.history.length > 1) {
-              window.history.back();
-              return;
-            }
-            window.location.assign(shopFloorFallback());
+        var PAPER_MM = 80;
+        var PX_PER_MM = 96 / 25.4;
+        var landscape = false;
+
+        function clearLandscape() {
+          landscape = false;
+          document.documentElement.classList.remove("thermal-landscape");
+          document.querySelectorAll(".tag-slot").forEach(function (slot) {
+            slot.style.width = "";
+            slot.style.height = "";
+            var tag = slot.querySelector(".tag");
+            if (!tag) return;
+            tag.style.transform = "";
+            tag.style.position = "";
+            tag.style.left = "";
+            tag.style.top = "";
+            tag.style.zoom = "";
           });
         }
-        var mq = window.matchMedia("screen and (max-width: 768px)");
-        function fit() {
+
+        function applyLandscape() {
+          clearLandscape();
+          document.documentElement.classList.add("thermal-landscape");
+          landscape = true;
+          document.querySelectorAll(".tag-slot").forEach(function (slot) {
+            var tag = slot.querySelector(".tag");
+            if (!tag) return;
+            tag.style.zoom = "";
+            var w = tag.offsetWidth;
+            var h = tag.offsetHeight;
+            if (!w || !h) return;
+            var scale = PAPER_MM / (h / PX_PER_MM);
+            var feedMm = (w / PX_PER_MM) * scale;
+            slot.style.width = PAPER_MM + "mm";
+            slot.style.height = feedMm + "mm";
+            tag.style.position = "absolute";
+            tag.style.top = "0";
+            tag.style.left = "0";
+            // scale → rotate 90° CW → shift into the 80 mm slot
+            tag.style.transform =
+              "translateX(" + PAPER_MM + "mm) rotate(90deg) scale(" + scale + ")";
+            tag.style.transformOrigin = "top left";
+          });
+        }
+
+        function fitPhone() {
+          if (landscape) return;
+          var mq = window.matchMedia("screen and (max-width: 768px)");
           var scale = mq.matches ? Math.min(1, (document.documentElement.clientWidth - 32) / 420) : 1;
           document.querySelectorAll(".tag").forEach(function (tag) {
             tag.style.zoom = scale === 1 ? "" : String(scale);
           });
         }
-        fit();
-        window.addEventListener("resize", fit);
-        window.addEventListener("beforeprint", function () {
-          document.querySelectorAll(".tag").forEach(function (tag) { tag.style.zoom = ""; });
+
+        var params = new URLSearchParams(window.location.search);
+        var forceThermal =
+          params.get("opsprint") === "1" ||
+          params.get("print") === "1" ||
+          {{ "true" if opsprint else "false" }};
+
+        function preparePrint() {
+          applyLandscape();
+        }
+
+        window.addEventListener("beforeprint", preparePrint);
+        window.addEventListener("afterprint", function () {
+          clearLandscape();
+          fitPhone();
         });
-        window.addEventListener("afterprint", fit);
+        window.addEventListener("resize", fitPhone);
+
+        if (forceThermal) {
+          // Android system print / RollCast loads with opsprint=1.
+          document.documentElement.setAttribute("data-await-thermal", "1");
+          var go = function () {
+            applyLandscape();
+            document.documentElement.setAttribute("data-thermal-ready", "1");
+            if ({{ "true" if autoprint else "false" }} && !window.OpsHubAndroid) {
+              window.print();
+            }
+          };
+          if (document.readyState === "complete") go();
+          else window.addEventListener("load", go);
+        } else {
+          fitPhone();
+          if ({{ "true" if autoprint else "false" }}) {
+            window.addEventListener("load", function () { window.print(); });
+          }
+        }
       })();
-    </script>
-    {% if autoprint %}
-    <script>
-      window.addEventListener("load", function () { window.print(); });
-    </script>
-    {% endif %}
-    <script>
-      if (window.OpsHubAndroid && typeof window.OpsHubAndroid.printUrl === "function") {
-        window.print = function () { window.OpsHubAndroid.printUrl(String(location.href)); };
-      }
     </script>
   </body>
 </html>

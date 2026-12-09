@@ -11,7 +11,8 @@
         "rm_variance",
         "rept",
         "scdl",
-        "lw"
+        "lw",
+        "sf_track"
       ],
       "plusAccess": [
         "preventive_maintenance",
@@ -19,9 +20,12 @@
         "edit_buffer",
         "rept_plus",
         "rm_correction_plus",
-        "lw_plus"
+        "lw_plus",
+        "weighing_plus",
+        "outward_plus",
+        "inward_plus"
       ],
-      "updatedAt": "2026-11-30T20:13:36.261818+00:00"
+      "updatedAt": "2026-12-09T19:59:29.359812+00:00"
     },
     {
       "userId": 2,
@@ -63,9 +67,10 @@
       ],
       "plusAccess": [
         "edit_dpr",
-        "rm_correction_plus"
+        "rm_correction_plus",
+        "outward_plus"
       ],
-      "updatedAt": "2026-05-12T04:40:57.372986+00:00"
+      "updatedAt": "2026-12-09T20:07:32.766072+00:00"
     },
     {
       "userId": 4,
@@ -178,8 +183,10 @@
       "access": [
         "rept"
       ],
-      "plusAccess": [],
-      "updatedAt": "2026-05-17T15:54:55.549314+00:00"
+      "plusAccess": [
+        "inward_plus"
+      ],
+      "updatedAt": "2026-12-09T20:10:06.200757+00:00"
     },
     {
       "userId": 208,
@@ -241,7 +248,19 @@
       ],
       "plusAccess": [],
       "updatedAt": "2026-05-18T09:30:40.066978+00:00"
+    },
+    {
+      "userId": 288,
+      "login": "anjalika",
+      "access": [
+        "sf_track"
+      ],
+      "plusAccess": [
+        "weighing_plus",
+        "outward_plus"
+      ],
+      "updatedAt": "2026-12-09T20:38:02.676503+00:00"
     }
   ],
-  "updatedAt": "2026-11-30T20:13:36.261818+00:00"
+  "updatedAt": "2026-12-09T20:38:02.676503+00:00"
 }

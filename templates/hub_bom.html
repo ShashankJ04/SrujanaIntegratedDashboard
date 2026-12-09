@@ -34,9 +34,8 @@
         <div class="ti-rmc-input-strip" role="group" aria-label="Calculator inputs">
           <div class="ti-rmc-input-cell ti-rmc-input-cell--part">
             <label class="ti-rmc-input-label" for="rmcPartNo">Part No</label>
-            <input type="text" id="rmcPartNo" class="ti-rmc-input" list="rmc-parts-datalist"
+            <input type="text" id="rmcPartNo" class="ti-rmc-input"
               placeholder="Search or type part no" autocomplete="off" />
-            <datalist id="rmc-parts-datalist"></datalist>
           </div>
           <div class="ti-rmc-input-cell ti-rmc-input-cell--qty">
             <label class="ti-rmc-input-label" for="rmcQuantity" id="rmcInputLabel">Quantity</label>
@@ -1657,18 +1656,15 @@
     }
 
     function ensurePartDatalist() {
-      const dl = document.getElementById('rmc-parts-datalist');
-      if (!dl) return;
-      dl.innerHTML = '';
-      _parts.forEach((p) => {
-        const partNo = String(p.part_no || p.partNo || '').trim();
-        const partName = String(p.part_name || p.partName || '').trim();
-        if (!partNo) return;
-        const opt = document.createElement('option');
-        opt.value = partNo;
-        opt.textContent = partName && partName !== partNo ? (partNo + ' - ' + partName) : partNo;
-        dl.appendChild(opt);
-      });
+      // Native <datalist> unused — Android WebView never shows it.
+      document.getElementById('rmc-parts-datalist')?.remove();
+      const partInput = document.getElementById('rmcPartNo');
+      if (partInput && window.PhoneUI?.bindTextSuggest) {
+        PhoneUI.bindTextSuggest(partInput, () => _parts || [], {
+          ariaLabel: 'Part suggestions',
+          limit: 20,
+        });
+      }
     }
 
     function resolvePartNo(raw) {
@@ -3292,6 +3288,15 @@
       },
       async confirmDiscard() {
         if (!this.linesDirty) return true;
+        if (window.PhoneUI?.confirm) {
+          return window.PhoneUI.confirm({
+            title: 'Discard changes?',
+            message: 'Component lines have unsaved changes. Discard them?',
+            okLabel: 'Discard',
+            cancelLabel: 'Keep editing',
+            danger: true,
+          });
+        }
         return window.confirm('Component lines have unsaved changes. Discard them?');
       },
       async openSet(setId) {
@@ -3487,7 +3492,16 @@
           return;
         }
         const name = this.getNameText() || 'this set';
-        if (!window.confirm('Delete ' + name + '?')) return;
+        const ok = window.PhoneUI?.confirm
+          ? await window.PhoneUI.confirm({
+              title: 'Delete BOM set?',
+              message: 'Delete ' + name + '? This can’t be undone.',
+              okLabel: 'Delete',
+              cancelLabel: 'Keep',
+              danger: true,
+            })
+          : window.confirm('Delete ' + name + '?');
+        if (!ok) return;
         this.showError('');
         try {
           await Hub.api.del('/api/rm-calculator/bom-sets/' + encodeURIComponent(this.selectedId));
@@ -3511,18 +3525,29 @@
     document.getElementById('bomSetBack')?.addEventListener('click', () => {
       setsApi.closePhoneEditor().catch((e) => setsApi.showError(e.message || 'Failed to close'));
     });
-    document.getElementById('bomSetCustomer').addEventListener('change', () => {
+    document.getElementById('bomSetCustomer').addEventListener('change', async () => {
       const custId = document.getElementById('bomSetCustomer').value;
       if (setsApi.selectedId == null) {
         setsApi.setNameText(custId ? setsApi.previewName(custId) : '');
         return;
       }
-      if (setsApi.linesDirty && !window.confirm('Changing customer drops unsaved component edits. Continue?')) {
-        const current = setsApi.sets.find((s) => Number(s.setId) === Number(setsApi.selectedId));
-        if (current && current.custId != null) {
-          document.getElementById('bomSetCustomer').value = String(current.custId);
+      if (setsApi.linesDirty) {
+        const ok = window.PhoneUI?.confirm
+          ? await window.PhoneUI.confirm({
+              title: 'Change customer?',
+              message: 'Changing customer drops unsaved component edits. Continue?',
+              okLabel: 'Continue',
+              cancelLabel: 'Cancel',
+              danger: true,
+            })
+          : window.confirm('Changing customer drops unsaved component edits. Continue?');
+        if (!ok) {
+          const current = setsApi.sets.find((s) => Number(s.setId) === Number(setsApi.selectedId));
+          if (current && current.custId != null) {
+            document.getElementById('bomSetCustomer').value = String(current.custId);
+          }
+          return;
         }
-        return;
       }
       setsApi.saveHeader({ preventDefault() {} });
     });

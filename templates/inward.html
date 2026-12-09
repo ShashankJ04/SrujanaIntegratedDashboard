@@ -8,11 +8,11 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=PT+Sans:ital,wght@0,400;0,700;1,400&family=Spline+Sans+Mono:wght@500;600;700&family=Titillium+Web:wght@400;600;700&display=swap" rel="stylesheet" />
-    <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0&display=block" rel="stylesheet" />
+    {% include '_shop_floor_fonts.html' %}
     <link rel="stylesheet" href="{{ url_for('static', filename='css/m-toolbar.css', v='1') }}" />
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/shop-floor-tabs.css', v='12') }}" />
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/inward.css', v='30') }}" />
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/shop-floor.css', v='8') }}" />
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/shop-floor-tabs.css', v='14') }}" />
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/inward.css', v='47') }}" />
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/shop-floor.css', v='23') }}" />
     {% include '_phone_skin.html' %}
   </head>
   <body class="inward-body">
@@ -36,23 +36,14 @@
           </span>
           <span class="m-search-input-wrap">
             <span class="material-symbols-outlined in-search-ico sf-search-ico" aria-hidden="true">search</span>
-            <input id="in-query" name="query" type="search" enterkeyhint="search" autocomplete="off" placeholder="Find a DC (QR / code)" aria-label="Search inward DC" />
+            <input id="in-query" name="query" type="search" enterkeyhint="search" autocomplete="off" placeholder="Scan or type a code" aria-label="Search DCs, or type any shop-floor code" />
           </span>
         </label>
-        <button type="button" id="in-cam" class="m-icon-btn m-icon-btn--accent" aria-label="Scan DC with camera">
+        <button type="button" id="in-cam" class="m-icon-btn m-icon-btn--accent" aria-label="Scan a QR code">
           <span class="material-symbols-outlined" aria-hidden="true">qr_code_scanner</span>
         </button>
-        <input id="in-photo" type="file" accept="image/*" capture="environment" hidden />
       </form>
     </header>
-
-    <div id="in-cam-panel" class="in-cam" hidden>
-      <div class="in-cam-card" role="dialog" aria-modal="true" aria-label="Scan DC QR">
-        <div id="in-reader"></div>
-        <p>Hold a DC QR in the frame</p>
-        <button type="button" id="in-cam-close">Close camera</button>
-      </div>
-    </div>
 
     <p id="in-status" class="in-status" aria-live="polite"></p>
 
@@ -127,78 +118,15 @@
       </aside>
 
       <main id="in-detail" class="in-detail" aria-live="polite">
-        <p class="in-detail-placeholder">Scan a DC report QR or pick a pending DC.</p>
+        <div class="in-detail-placeholder sf-desk-empty">
+          <span class="material-symbols-outlined" aria-hidden="true">move_to_inbox</span>
+          <strong>No DC selected</strong>
+          <span>Scan a DC report QR or pick a pending DC.</span>
+        </div>
       </main>
     </div>
 
-    <!-- Stitch: Inward DC — Complete QA Sheet (posted pending receipts) -->
-    <div id="in-qa-sheet" class="in-sheet in-sheet--qa" hidden>
-      <button type="button" class="in-sheet__backdrop" id="in-qa-sheet-backdrop" aria-label="Close Complete QA"></button>
-      <div class="in-sheet__panel" role="dialog" aria-modal="true" aria-labelledby="in-qa-sheet-part">
-        <div class="in-sheet__grab" aria-hidden="true"></div>
-        <header class="in-sheet__head">
-          <div class="in-sheet__lead">
-            <span class="in-sheet__badge in-sheet__badge--qa" aria-hidden="true">
-              <span class="material-symbols-outlined">fact_check</span>
-            </span>
-            <div class="in-sheet__copy">
-              <div class="in-sheet__title-row">
-                <h3 id="in-qa-sheet-part">—</h3>
-                <span id="in-qa-sheet-offered" class="in-sheet__open-chip">Offered 0 / 0 kg</span>
-              </div>
-              <p id="in-qa-sheet-meta" class="in-sheet__hint in-mono"></p>
-            </div>
-          </div>
-          <button type="button" class="in-sheet__x" id="in-qa-sheet-close" aria-label="Close">
-            <span class="material-symbols-outlined" aria-hidden="true">close</span>
-          </button>
-        </header>
-        <div class="in-sheet__body">
-          <div class="in-sheet__qa in-sheet__qa--required">
-            <div class="in-sheet__qa-head">
-              <span class="in-sheet__sec in-sheet__sec--qa">
-                <span class="material-symbols-outlined" aria-hidden="true">fact_check</span>
-                <span>QA decision</span>
-              </span>
-              <span class="in-sheet__qa-note">Required</span>
-            </div>
-            <p class="in-sheet__qa-hint">Finish item QA for this return QR — does not change DC Partial/Done.</p>
-            <div class="in-sheet__qa-pills" role="radiogroup" aria-label="QA status">
-              <button type="button" class="in-qa-pill" data-qa="A" aria-pressed="false">
-                <span class="material-symbols-outlined" aria-hidden="true">check_circle</span>
-                <span>Accept</span>
-              </button>
-              <button type="button" class="in-qa-pill" data-qa="R" aria-pressed="false">
-                <span class="material-symbols-outlined" aria-hidden="true">assignment_late</span>
-                <span>Disposition</span>
-              </button>
-            </div>
-            <label class="in-sheet__field in-sheet__field--full" id="in-qa-sheet-stage-wrap" hidden>
-              <span class="in-sheet__label">
-                <span class="material-symbols-outlined" aria-hidden="true">account_tree</span>
-                <span>Next Stage</span>
-              </span>
-              <select id="in-qa-sheet-next-stage"></select>
-            </label>
-            <label class="in-sheet__field in-sheet__field--full" id="in-qa-sheet-remarks-wrap" hidden>
-              <span class="in-sheet__label">
-                <span class="material-symbols-outlined" aria-hidden="true">edit_note</span>
-                <span>QA remarks</span>
-              </span>
-              <input id="in-qa-sheet-remarks" type="text" placeholder="Required — e.g. Visual &amp; dimension OK" />
-            </label>
-          </div>
-        </div>
-        <footer class="in-sheet__foot">
-          <p id="in-qa-sheet-status" class="in-sheet__status" role="alert" aria-live="assertive"></p>
-          <button type="button" class="in-sheet__cancel" id="in-qa-sheet-cancel">Cancel</button>
-          <button type="button" class="in-sheet__cta" id="in-qa-sheet-save">
-            <span class="material-symbols-outlined" aria-hidden="true">fact_check</span>
-            <span>Save QA</span>
-          </button>
-        </footer>
-      </div>
-    </div>
+    {% include '_complete_qa_sheet.html' %}
 
     <!-- Stitch: Inward DC — Part Receive & QA Sheet -->
     <div id="in-part-sheet" class="in-sheet" hidden>
@@ -213,7 +141,6 @@
             <div class="in-sheet__copy">
               <div class="in-sheet__title-row">
                 <h3 id="in-sheet-part">—</h3>
-                <span id="in-sheet-open" class="in-sheet__open-chip">Open 0 / 0 kg</span>
               </div>
               <p id="in-sheet-lot" class="in-sheet__hint in-mono"></p>
             </div>
@@ -223,62 +150,71 @@
           </button>
         </header>
         <div class="in-sheet__body">
+          <div class="in-sheet__balance" aria-label="Open balance">
+            <span class="in-sheet__balance-label">Balance</span>
+            <span id="in-sheet-open" class="in-sheet__balance-qty">0 nos · 0 kg</span>
+          </div>
           <p id="in-sheet-process" class="in-sheet__process"></p>
 
           <div class="in-sheet__sec-head">
-            <span class="in-sheet__sec">
-              <span class="material-symbols-outlined" aria-hidden="true">inventory_2</span>
-              <span>Receive</span>
-            </span>
-            <button type="button" id="in-sheet-fill" class="in-sheet__fill">
-              <span class="material-symbols-outlined" aria-hidden="true">bolt</span>
-              <span id="in-sheet-fill-label">Fill open</span>
-            </button>
+            <span class="in-sheet__sec">Receive</span>
           </div>
           <div class="in-sheet__grid">
             <label class="in-sheet__field">
-              <span class="in-sheet__label">
-                <span class="material-symbols-outlined" aria-hidden="true">tag</span>
-                <span>Receive nos</span>
-              </span>
-              <input id="in-sheet-recv-nos" type="number" min="0" step="1" inputmode="numeric" value="0" />
+              <span class="in-sheet__label">Receive nos</span>
+              <input id="in-sheet-recv-nos" type="number" min="0" step="1" inputmode="numeric" placeholder="0" />
             </label>
             <label class="in-sheet__field">
-              <span class="in-sheet__label">
-                <span class="material-symbols-outlined" aria-hidden="true">scale</span>
-                <span>Receive kg</span>
-              </span>
-              <input id="in-sheet-recv-kg" type="number" min="0" step="any" inputmode="decimal" value="0" />
+              <span class="in-sheet__label">Receive kg</span>
+              <input id="in-sheet-recv-kg" type="number" min="0" step="any" inputmode="decimal" placeholder="0" />
             </label>
             <label class="in-sheet__field">
-              <span class="in-sheet__label">
-                <span class="material-symbols-outlined" aria-hidden="true">delete_sweep</span>
-                <span>Scrap nos</span>
-              </span>
-              <input id="in-sheet-scrap-nos" type="number" min="0" step="1" inputmode="numeric" value="0" />
+              <span class="in-sheet__label">Scrap nos</span>
+              <input id="in-sheet-scrap-nos" type="number" min="0" step="1" inputmode="numeric" placeholder="0" />
             </label>
             <label class="in-sheet__field">
-              <span class="in-sheet__label">
-                <span class="material-symbols-outlined" aria-hidden="true">delete_sweep</span>
-                <span>Scrap kg</span>
-              </span>
-              <input id="in-sheet-scrap-kg" type="number" min="0" step="any" inputmode="decimal" value="0" />
+              <span class="in-sheet__label">Scrap kg</span>
+              <input id="in-sheet-scrap-kg" type="number" min="0" step="any" inputmode="decimal" placeholder="0" />
+            </label>
+            <label class="in-sheet__field">
+              <span class="in-sheet__label">Bins</span>
+              <input id="in-sheet-bins" type="number" min="1" step="1" inputmode="numeric" required placeholder="Enter bins" />
             </label>
             <label class="in-sheet__field in-sheet__field--full">
-              <span class="in-sheet__label">
-                <span class="material-symbols-outlined" aria-hidden="true">notes</span>
-                <span>Remarks</span>
-              </span>
+              <span class="in-sheet__label">Remarks</span>
               <input id="in-sheet-remarks" type="text" placeholder="Optional" />
             </label>
+            <div class="in-sheet__field in-sheet__field--full" id="in-sheet-report-wrap">
+              <span class="in-sheet__label">
+                <span>Supplier report</span>
+                <span id="in-sheet-report-req" class="in-sheet__mandatory is-optional">Optional</span>
+              </span>
+              <div class="in-file-actions">
+                <label class="in-file-pick in-file-pick--sheet" for="in-sheet-supplier-report">
+                  <span class="in-file-pick__cta">
+                    <span class="material-symbols-outlined" aria-hidden="true">attach_file</span>
+                    <span>Choose file</span>
+                  </span>
+                  <input id="in-sheet-supplier-report" type="file"
+                    accept=".pdf,.jpg,.jpeg,.png,.doc,.docx,.xls,.xlsx,image/jpeg,image/png,image/*,application/pdf" />
+                </label>
+                <label class="in-file-pick in-file-pick--sheet in-file-pick--camera" for="in-sheet-supplier-camera">
+                  <span class="in-file-pick__cta">
+                    <span class="material-symbols-outlined" aria-hidden="true">photo_camera</span>
+                    <span>Take photo</span>
+                  </span>
+                  <input id="in-sheet-supplier-camera" type="file"
+                    accept="image/*,.jpg,.jpeg,.png,image/jpeg,image/png"
+                    capture="environment" />
+                </label>
+              </div>
+              <span id="in-sheet-supplier-report-name" class="in-file-pick__name">No file chosen</span>
+            </div>
           </div>
 
           <div class="in-sheet__qa">
             <div class="in-sheet__qa-head">
-              <span class="in-sheet__sec in-sheet__sec--qa">
-                <span class="material-symbols-outlined" aria-hidden="true">fact_check</span>
-                <span>QA on receipt</span>
-              </span>
+              <span class="in-sheet__sec in-sheet__sec--qa">QA on receipt</span>
               <span class="in-sheet__qa-note">Optional</span>
             </div>
             <p class="in-sheet__qa-hint">Leave blank to receive only — QA can be done later.</p>
@@ -293,16 +229,13 @@
               </button>
             </div>
             <label class="in-sheet__field in-sheet__field--full" id="in-sheet-stage-wrap" hidden>
-              <span class="in-sheet__label">
-                <span class="material-symbols-outlined" aria-hidden="true">account_tree</span>
-                <span>Next Stage</span>
-              </span>
+              <span class="in-sheet__label">Next Stage</span>
               <select id="in-sheet-next-stage"></select>
             </label>
             <label class="in-sheet__field in-sheet__field--full" id="in-sheet-qa-remarks-wrap" hidden>
               <span class="in-sheet__label">
-                <span class="material-symbols-outlined" aria-hidden="true">edit_note</span>
                 <span>QA remarks</span>
+                <span id="in-sheet-qa-remarks-req" class="in-sheet__mandatory">Required</span>
               </span>
               <input id="in-sheet-qa-remarks" type="text" placeholder="Required — e.g. Visual &amp; dimension OK" />
             </label>
@@ -322,9 +255,11 @@
     <script>
       window.SF_MACHINE_DPR_PATH = {{ (machine_dpr_path or '')|tojson }};
     </script>
-    <script src="{{ url_for('static', filename='js/api.js', v='43') }}"></script>
-    <script src="{{ url_for('static', filename='js/shop-floor-scan.js', v='11') }}"></script>
-    <script src="{{ url_for('static', filename='js/sf-ui.js', v='4') }}"></script>
-    <script src="{{ url_for('static', filename='js/inward.js', v='33') }}"></script>
+    <script src="{{ url_for('static', filename='js/html5-qrcode.min.js', v='1') }}"></script>
+    <script src="{{ url_for('static', filename='js/sf-nav.js', v='1') }}"></script>
+    <script src="{{ url_for('static', filename='js/api.js', v='44') }}"></script>
+    <script src="{{ url_for('static', filename='js/shop-floor-scan.js', v='16') }}"></script>
+    <script src="{{ url_for('static', filename='js/sf-ui.js', v='10') }}"></script>
+    <script src="{{ url_for('static', filename='js/inward.js', v='63') }}"></script>
   </body>
 </html>

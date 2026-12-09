@@ -399,6 +399,23 @@ const ApiClient = (() => {
     return handleResponse(res);
   }
 
+  // Tracking (read-only): one item with its upstream and downstream links.
+  async function getTrackLot(lotNo) {
+    const lot = String(lotNo || "").replace(/^\/+/, "");
+    const res = await fetch(`${BASE}/track/lot/${lot}`);
+    return handleResponse(res);
+  }
+
+  async function getTrackQa(qdId) {
+    const res = await fetch(`${BASE}/track/qa/${encodeURIComponent(qdId)}`);
+    return handleResponse(res);
+  }
+
+  async function searchTrack(query) {
+    const res = await fetch(`${BASE}/track/search?q=${encodeURIComponent(query || "")}`);
+    return handleResponse(res);
+  }
+
   return {
     getDashboardRows,
     updateBufferConfig,
@@ -449,5 +466,8 @@ const ApiClient = (() => {
     getInwardReturn,
     completeInwardQa,
     getLotTrail,
+    getTrackLot,
+    getTrackQa,
+    searchTrack,
   };
 })();

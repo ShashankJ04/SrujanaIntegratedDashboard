@@ -14,8 +14,8 @@ android {
         applicationId = "com.srujana.operationshub"
         minSdk = 24
         targetSdk = 34
-        versionCode = 9
-        versionName = "1.8"
+        versionCode = 14
+        versionName = "1.8.5"
     }
 
     buildTypes {

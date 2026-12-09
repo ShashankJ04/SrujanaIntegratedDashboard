@@ -42,16 +42,11 @@
     showError('');
   }
 
-  function populatePartsDatalist(parts) {
-    const dl = document.getElementById('cs-parts-datalist');
-    if (!dl) return;
-    dl.innerHTML = '';
-    parts.forEach((p) => {
-      const opt = document.createElement('option');
-      opt.value = p.partNo || '';
-      opt.label = p.partName ? `${p.partNo} — ${p.partName}` : p.partNo;
-      dl.appendChild(opt);
-    });
+  function partsSuggestItems() {
+    return (partsCache || []).map((p) => ({
+      value: String(p.partNo || '').trim(),
+      label: String(p.partName || '').trim(),
+    })).filter((p) => p.value);
   }
 
   async function loadParts(query) {
@@ -61,7 +56,9 @@
         `/api/component-stock/parts?q=${encodeURIComponent(q)}&limit=50`
       );
       partsCache = Array.isArray(res.parts) ? res.parts : [];
-      populatePartsDatalist(partsCache);
+      document.getElementById('cs-parts-datalist')?.remove();
+      const partEl = document.getElementById('cs-partno');
+      if (partEl && window.PhoneUI?.refreshTextSuggest) PhoneUI.refreshTextSuggest(partEl);
     } catch (e) {
       console.warn('Part search failed:', e);
     }
@@ -234,6 +231,12 @@
 
     if (plantEl) plantEl.addEventListener('change', () => scheduleLoad());
     if (partEl) {
+      if (window.PhoneUI?.bindTextSuggest) {
+        PhoneUI.bindTextSuggest(partEl, partsSuggestItems, {
+          ariaLabel: 'Part suggestions',
+          limit: 50,
+        });
+      }
       partEl.addEventListener('focus', () => loadParts(String(partEl.value || '').trim()));
       partEl.addEventListener('input', () => {
         const v = String(partEl.value || '').trim();

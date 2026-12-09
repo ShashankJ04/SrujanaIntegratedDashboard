@@ -15,11 +15,13 @@ from pymysql.err import IntegrityError
 from .db import execute, execute_insert, fetch_all, fetch_one, get_cursor
 from .models import (
     current_shift_context,
+    format_ot_clock_12h,
     get_dpr_operator_options,
     get_dpr_part_options,
     normalize_dpr_ot_flag,
     normalize_dpr_ot_time,
     normalize_shift_code,
+    shift_label,
     _dpr_format_ot_time,
 )
 
@@ -141,6 +143,19 @@ def _num(value: Any) -> Optional[float]:
 
 
 def _card_row(row: Dict[str, Any]) -> Dict[str, Any]:
+    ot_flag = normalize_dpr_ot_flag(row.get("ot_flag"))
+    ot_from = _dpr_format_ot_time(row.get("ot_from"))
+    ot_to = _dpr_format_ot_time(row.get("ot_to"))
+    # Tag / floor UI: if this bin sits on an OT DPR line but the card itself
+    # never stored a window, inherit the review times for display.
+    review_ot = normalize_dpr_ot_flag(row.get("review_ot_flag"))
+    if (not ot_from or not ot_to) and review_ot == "Y":
+        ot_flag = "Y"
+        ot_from = ot_from or _dpr_format_ot_time(row.get("review_ot_from"))
+        ot_to = ot_to or _dpr_format_ot_time(row.get("review_ot_to"))
+    ot_window = ""
+    if ot_flag == "Y" and ot_from and ot_to:
+        ot_window = f"{format_ot_clock_12h(ot_from)} – {format_ot_clock_12h(ot_to)}"
     return {
         "id": int(row["id"]),
         "productionDate": _iso_date(row.get("production_date")),
@@ -154,9 +169,11 @@ def _card_row(row: Dict[str, Any]) -> Dict[str, Any]:
         "operatorLabel": str(row.get("operator_name") or ""),
         "partNo": str(row.get("part_no") or ""),
         "shiftCode": normalize_shift_code(row.get("shift_code")),
-        "otFlag": normalize_dpr_ot_flag(row.get("ot_flag")),
-        "otFrom": _dpr_format_ot_time(row.get("ot_from")),
-        "otTo": _dpr_format_ot_time(row.get("ot_to")),
+        "shiftLabel": shift_label(normalize_shift_code(row.get("shift_code"))),
+        "otFlag": ot_flag,
+        "otFrom": ot_from,
+        "otTo": ot_to,
+        "otWindowLabel": ot_window,
         "ecsId": normalize_prod_ecs_id(row.get("ecs_id"), part_no=row.get("part_no")),
         "category": prod_category_label(
             normalize_prod_ecs_id(row.get("ecs_id"), part_no=row.get("part_no"))
@@ -303,11 +320,15 @@ _CARD_SELECT = """
         COALESCE(pn.part_name, '') AS part_name,
         COALESCE(m.MCM_Name, '') AS machine_name,
         m.MCM_PLANTID AS plant_id,
-        COALESCE(ct.CT_TOOLNO, '') AS tool_no
+        COALESCE(ct.CT_TOOLNO, '') AS tool_no,
+        r.ot_flag AS review_ot_flag,
+        r.ot_from AS review_ot_from,
+        r.ot_to AS review_ot_to
     FROM dpr_bin_cards b
     LEFT JOIN operators o ON o.OP_ID = b.op_id
     LEFT JOIN machinemaster m ON m.MCM_Id = b.machine_id
     LEFT JOIN components_tool ct ON ct.CT_ID = b.tool_id
+    LEFT JOIN dpr_daily_review r ON r.id = b.review_id
     LEFT JOIN (
         SELECT TRIM(co_partNo) AS part_no, MIN(CO_PARTNAME) AS part_name
         FROM components
@@ -427,6 +448,24 @@ def get_bin_card_by_token(qr_token: str) -> Optional[Dict[str, Any]]:
     if not row:
         return None
     return _card_row(row)
+
+
+def bin_qr_href(qr_token: str) -> Optional[str]:
+    """Open target for a bin tag QR: weighing card while pending, lot page once posted."""
+    from urllib.parse import quote
+
+    card = get_bin_card_by_token(qr_token)
+    if not card:
+        return None
+    tok = quote(str(card.get("qrToken") or qr_token).strip(), safe="")
+    status = str(card.get("status") or "").strip().lower()
+    if status == "posted":
+        lot_no = str(card.get("lotNo") or "").strip()
+        if lot_no:
+            return f"/lot/{lot_no}"
+    if status == "pending":
+        return f"/weighing?card={tok}"
+    return None
 
 
 def _component_id_for_part(part_no: str) -> int:
@@ -774,6 +813,35 @@ def create_bin_card(
     if ot == "Y":
         ot_from_val = normalize_dpr_ot_time(ot_from)
         ot_to_val = normalize_dpr_ot_time(ot_to)
+    # If this bin is tied to an OT DPR line, inherit that window when the
+    # payload did not send one (keeps the printed tag in sync with Machine DPR).
+    hint_review = None
+    if review_id not in (None, ""):
+        try:
+            hint_id = int(review_id)
+        except (TypeError, ValueError):
+            hint_id = 0
+        if hint_id > 0:
+            hint_review = fetch_one(
+                """
+                SELECT id, ot_flag, ot_from, ot_to
+                FROM dpr_daily_review
+                WHERE id = %s
+                LIMIT 1
+                """,
+                (hint_id,),
+            )
+    if hint_review and normalize_dpr_ot_flag(hint_review.get("ot_flag")) == "Y":
+        ot = "Y"
+        if not ot_from_val:
+            ot_from_val = normalize_dpr_ot_time(
+                _dpr_format_ot_time(hint_review.get("ot_from"))
+            )
+        if not ot_to_val:
+            ot_to_val = normalize_dpr_ot_time(
+                _dpr_format_ot_time(hint_review.get("ot_to"))
+            )
+    if ot == "Y":
         if not ot_from_val or not ot_to_val:
             raise ValueError("Enter overtime From and To")
         if ot_from_val >= ot_to_val:
@@ -1147,6 +1215,8 @@ def get_bin_card_form(card_id: int) -> Dict[str, Any]:
                     }
                 )
     card = _attach_draft_reasons([card])[0]
+    from .production_qa import list_production_qa_stages
+
     return {
         "card": card,
         "tools": tools,
@@ -1154,6 +1224,7 @@ def get_bin_card_form(card_id: int) -> Dict[str, Any]:
         "availability": availability,
         "rejectionTypes": _rejection_types(),
         "reasons": card.get("reasons") or [],
+        "stages": list_production_qa_stages(blanking=True),
         "scheduleError": schedule_error,
         "prodTolerancePct": prod_tolerance_pct(),
     }
@@ -1304,6 +1375,11 @@ def post_bin_card(
     if produced <= 0:
         raise ValueError("Qty must be greater than 0")
     weight = _require_nonneg(payload, "weightKg", "weight (kg)")
+    from .production_qa import parse_weigh_qa_payload
+
+    weigh_qa = parse_weigh_qa_payload(
+        payload, offered_qty=produced, default_kg=weight
+    )
     losses = _parse_losses_payload(payload, default_zero=False)
     sf_kg = losses["sfRejectKg"]
     waste_nos = losses["wastageNos"]
@@ -1563,6 +1639,9 @@ def post_bin_card(
                 raise RuntimeError("Production entry was not saved")
 
             # Weighed qty is good pieces only; SF/wastage are separate extras.
+            # Pending QA insert + optional Accept/Returned stay on this cursor —
+            # same txn as dpr_bin_cards / RM batch / lot-number FOR UPDATE locks.
+            # If apply_production_qa fails, the whole post rolls back.
             offered = produced
             cursor.execute(
                 """
@@ -1574,6 +1653,27 @@ def post_bin_card(
                 """,
                 (on, offered, pd_id, int(user_id)),
             )
+            qd_id = int(cursor.lastrowid or 0)
+            if not qd_id:
+                raise RuntimeError("Production QA row was not saved")
+            if weigh_qa.get("qaStatus") != "P":
+                from .production_qa import apply_production_qa
+
+                apply_production_qa(
+                    cursor,
+                    qd_id=qd_id,
+                    pd_id=pd_id,
+                    qa=weigh_qa,
+                    offered_qty=offered,
+                    plant_id=plant_id,
+                    comp_id=comp_id,
+                    lot_no=lot_number,
+                    op_no=1,
+                    sf_reject=sf_nos,
+                    prod_qty=erp_prod_qty,
+                    user_id=int(user_id),
+                    on=on,
+                )
 
             if sf_nos > 0:
                 cursor.execute(

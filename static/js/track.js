@@ -1,0 +1,1249 @@
+/** Tracking: one page for a lot, a DC and a QA QR, plus the /track search page.
+ *
+ *  A lot is a birds-eye stock view through supplier inward QA:
+ *    identity · produced · at supplier / in house · DC + return trail
+ *  A DC mirrors that for one challan:
+ *    identity · sent · at supplier / back · activity (lots, receipts)
+ *  A QA QR mirrors that for one inward receipt:
+ *    identity · received · offered / accepted · activity (DC, lot, next)
+ *
+ *  Mostly read-only: numbers come from the tracking API as they are. Lot / DC buttons
+ *  link into Weighing, Outward and Inward. QA QR can complete Accept / Disposition here. */
+(function () {
+  const sf = window.SFUI;
+  const nav = window.SFNav;
+  const scan = window.ShopFloorScan;
+  const esc = sf.esc;
+  const perms = window.SF_PERMS || {};
+  const KIND = (window.SF_TRACK && window.SF_TRACK.kind) || "search";
+  const CODE = (window.SF_TRACK && window.SF_TRACK.code) || "";
+  const PATH = location.pathname;
+
+  const root = document.getElementById("track");
+  const bar = document.getElementById("track-bar");
+  const statusEl = document.getElementById("track-status");
+
+  const RECENT_KEY = "sfTrackRecent";
+  const RECENT_MAX = 8;
+  const CACHE_PREFIX = "sfTrack:";
+  const KIND_META = {
+    machine: { label: "Machine", plural: "Machines", icon: "precision_manufacturing" },
+    bin: { label: "Bin", plural: "Bins", icon: "inventory_2" },
+    lot: { label: "Lot", plural: "Lots", icon: "tag" },
+    dc: { label: "DC", plural: "DCs", icon: "local_shipping" },
+    inward: { label: "Inward", plural: "Inward", icon: "move_to_inbox" },
+    qa: { label: "QA", plural: "QA QRs", icon: "fact_check" },
+  };
+  // —— Small formatters ———————————————————————————————————————————————————
+  function num(v) {
+    const n = Number(v);
+    return Number.isFinite(n) ? n : 0;
+  }
+
+  function has(v) {
+    return v !== null && v !== undefined && v !== "";
+  }
+
+  function fmtNum(v) {
+    return num(v).toLocaleString("en-IN", { maximumFractionDigits: 3 });
+  }
+
+  function nos(v) {
+    return has(v) ? `${fmtNum(v)} nos` : "";
+  }
+
+  function kg(v) {
+    return has(v) ? `${fmtNum(v)} kg` : "";
+  }
+
+  /** "2026-12-06" or "06-12-2026" → "06 Dec" (with the year when it is not this year). */
+  function fmtDate(v) {
+    const s = String(v || "").trim();
+    if (!s) return "";
+    let d = null;
+    let m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (m) d = new Date(+m[1], +m[2] - 1, +m[3]);
+    else {
+      m = s.match(/^(\d{2})-(\d{2})-(\d{4})/);
+      if (m) d = new Date(+m[3], +m[2] - 1, +m[1]);
+    }
+    if (!d || Number.isNaN(d.getTime())) return s;
+    const opts = { day: "2-digit", month: "short" };
+    if (d.getFullYear() !== new Date().getFullYear()) opts.year = "numeric";
+    return d.toLocaleDateString("en-GB", opts);
+  }
+
+  function shiftLabel(code) {
+    const c = String(code || "").trim().toUpperCase();
+    if (!c) return "";
+    return c === "G" ? "General shift" : `Shift ${c}`;
+  }
+
+  function join(parts, sep) {
+    return parts.filter((p) => has(p) && String(p).trim() !== "").join(sep || " · ");
+  }
+
+  function plural(n, one, many) {
+    return `${n} ${n === 1 ? one : many || `${one}s`}`;
+  }
+
+  function setStatus(msg, isError) {
+    if (!statusEl) return;
+    statusEl.textContent = msg || "";
+    statusEl.classList.toggle("is-error", !!isError);
+  }
+
+  // —— QA and DC vocabulary ————————————————————————————————————————————————
+  function qaOpen(status) {
+    const s = String(status || "").trim().toUpperCase();
+    return s !== "A" && s !== "R";
+  }
+
+  function qaChip(status) {
+    const s = String(status || "").trim().toUpperCase();
+    if (s === "A") return sf.statusChip("done", "QA accepted");
+    if (s === "R") return sf.statusChip("danger", "Disposition");
+    return sf.statusChip("needsqa", "Needs QA");
+  }
+
+  const DC_CHIP = {
+    eway: ["pending", "E-Way pending"],
+    security: ["pending", "At the gate"],
+    dispatched: ["transit", "At supplier"],
+    partial: ["partial", "Partly back"],
+    received: ["done", "All back"],
+  };
+
+  function dcChip(key) {
+    const hit = DC_CHIP[key] || DC_CHIP.eway;
+    return sf.statusChip(hit[0], hit[1]);
+  }
+
+  /** One DC line of a lot trail → the same stage keys a DC report uses. */
+  function eventStage(e) {
+    const got = eventReceived(e);
+    const open = eventOpen(e);
+    if (got > 0) return open > 0 ? "partial" : "received";
+    const key = String(e.dispatchStage || "").toLowerCase();
+    return DC_CHIP[key] ? key : "eway";
+  }
+
+  function eventReceived(e) {
+    if (has(e.receivedQty)) return num(e.receivedQty);
+    return (e.receipts || []).reduce((n, r) => n + num(r.qty), 0);
+  }
+
+  function eventOpen(e) {
+    if (has(e.openQty)) return num(e.openQty);
+    return Math.max(0, num(e.qty) - eventReceived(e));
+  }
+
+  /** Where a lot's material is now, from its trail: lot → dc → inward → qa → end. */
+  function progress(trail) {
+    const events = (trail && trail.events) || [];
+    const receipts = events.flatMap((e) => e.receipts || []);
+    const sent = events.reduce((n, e) => n + num(e.qty), 0);
+    const got = events.reduce((n, e) => n + eventReceived(e), 0);
+    const open = events.reduce((n, e) => n + eventOpen(e), 0);
+    const qaRows = receipts.filter((r) => num(r.qdId) > 0);
+    const needsQa = qaRows.filter((r) => qaOpen(r.qaStatus)).length;
+    let at = "lot";
+    if (events.length) at = got <= 0 ? "dc" : open > 0 ? "inward" : needsQa ? "qa" : "end";
+    return { events, receipts, qaRows, sent, got, open, needsQa, at };
+  }
+
+  // —— Building blocks (the shared anatomy) ————————————————————————————————
+  /** 1. Identity: what this is, its full number, one status, the part, optional action + QR.
+   *  o.action: { href?, onClick?, label, icon?, short? } — compact button placed just before the QR.
+   *  o.route: small "Unit A → Unit B" tucked into the name row (no extra line). */
+  function identity(o) {
+    let act = "";
+    if (o.action && o.action.onClick) {
+      act = `<button type="button" class="sf-id__act" data-id-action aria-label="${esc(o.action.label)}">
+           <span class="material-symbols-outlined" aria-hidden="true">${esc(o.action.icon || "chevron_right")}</span>
+           <span>${esc(o.action.short || o.action.label)}</span>
+         </button>`;
+    } else if (o.action && o.action.href) {
+      act = `<a class="sf-id__act" href="${esc(o.action.href)}" aria-label="${esc(o.action.label)}">
+           <span class="material-symbols-outlined" aria-hidden="true">${esc(o.action.icon || "chevron_right")}</span>
+           <span>${esc(o.action.short || o.action.label)}</span>
+         </a>`;
+    }
+    const tools = act || o.qr ? `<div class="sf-id__tools">${act}${o.qr ? sf.qrButton(o.qr) : ""}</div>` : "";
+    const route = o.route ? `<span class="sf-plant-route">${esc(o.route)}</span>` : "";
+    return `<header class="sf-id">
+      <div class="sf-id__top"><span class="sf-kicker">${esc(o.kicker)}</span>${o.chip || ""}</div>
+      <div class="sf-id__row">
+        <h1 class="sf-id__code sf-mono">${esc(o.code)}</h1>
+        ${tools}
+      </div>
+      ${
+        o.part || o.name || route
+          ? `<p class="sf-id__part">${o.part ? `<b class="sf-mono">${esc(o.part)}</b>` : ""}${
+              o.name ? `<span>${esc(o.name)}</span>` : ""
+            }${route}</p>`
+          : ""
+      }
+    </header>`;
+  }
+
+  function plantRouteLabel(report) {
+    const from = String((report && report.fromPlantName) || "").trim();
+    const to = String((report && report.returnPlantName) || "").trim();
+    if (!from && !to) return "";
+    return `${from || "—"} → ${to || "—"}`;
+  }
+
+  /** A tappable upstream or downstream item.
+   *  o: { href?, icon, title, mono?, sub?, val?, chip?, qr?, child? } */
+  function row(o) {
+    const tag = o.href ? "a" : "div";
+    const main = `<${tag} class="sf-row__main"${o.href ? ` href="${esc(o.href)}"` : ""}>
+        <span class="sf-row__ico material-symbols-outlined" aria-hidden="true">${esc(o.icon || "chevron_right")}</span>
+        <span class="sf-row__body">
+          <span class="sf-row__txt">
+            <b${o.mono ? ' class="sf-mono"' : ""}>${esc(o.title)}</b>
+            ${o.sub ? `<small>${esc(o.sub)}</small>` : ""}
+          </span>
+          ${
+            o.val || o.chip
+              ? `<span class="sf-row__end">${o.val ? `<span class="sf-row__val">${esc(o.val)}</span>` : ""}${o.chip || ""}</span>`
+              : ""
+          }
+        </span>
+        ${o.href ? '<span class="sf-row__chev material-symbols-outlined" aria-hidden="true">chevron_right</span>' : ""}
+      </${tag}>`;
+    return `<div class="sf-row${o.child ? " sf-row--child" : ""}${o.qr ? " sf-row--split" : ""}${o.href ? "" : " sf-row--static"}">${main}${
+      o.qr ? sf.qrButton(o.qr) : ""
+    }</div>`;
+  }
+
+  /** Rows with everything past the first three behind "Show all (n)". `groups` are html strings. */
+  function rowList(groups, limit) {
+    const max = limit || 3;
+    if (!groups.length) return "";
+    const head = groups.slice(0, max).join("");
+    const rest = groups.slice(max);
+    return `<div class="sf-rows">${head}${
+      rest.length
+        ? `<div class="sf-rows__rest" hidden>${rest.join("")}</div>
+           <button type="button" class="sf-show-all" data-show-all>
+             <span class="material-symbols-outlined" aria-hidden="true">unfold_more</span>Show all (${groups.length})
+           </button>`
+        : ""
+    }</div>`;
+  }
+
+  function section(id, title, body, count) {
+    return `<section class="sf-sec" id="${esc(id)}">
+      <h2 class="sf-sec__title">${esc(title)}${count ? `<span class="sf-sec__n">${esc(count)}</span>` : ""}</h2>
+      ${body}
+    </section>`;
+  }
+
+  function emptyLine(text) {
+    return `<p class="sf-sec__empty">${esc(text)}</p>`;
+  }
+
+  /** 7. Action bar: one primary action, everything else behind "More". */
+  let overflow = [];
+  let primaryAction = null;
+  function actionBar(primary, more, title) {
+    overflow = (more || []).filter(Boolean);
+    primaryAction = primary || null;
+    if (!bar) return;
+    if (!primary && !overflow.length) {
+      bar.hidden = true;
+      bar.innerHTML = "";
+      document.body.classList.remove("has-actionbar");
+      return;
+    }
+    bar.dataset.title = title || "Actions";
+    const primaryHtml = !primary
+      ? ""
+      : primary.onClick
+        ? `<button type="button" class="sf-btn sf-btn--primary sf-btn--block" data-track-primary>
+             <span class="material-symbols-outlined" aria-hidden="true">${esc(primary.icon)}</span>${esc(primary.label)}
+           </button>`
+        : `<a class="sf-btn sf-btn--primary sf-btn--block" href="${esc(primary.href)}">
+             <span class="material-symbols-outlined" aria-hidden="true">${esc(primary.icon)}</span>${esc(primary.label)}
+           </a>`;
+    bar.innerHTML = `${primaryHtml}${
+      overflow.length
+        ? `<button type="button" class="sf-btn sf-btn--ghost${primary ? " sf-btn--icon" : " sf-btn--block"}" data-track-more aria-label="More actions">
+             <span class="material-symbols-outlined" aria-hidden="true">more_horiz</span>${primary ? "" : "Actions"}
+           </button>`
+        : ""
+    }`;
+    bar.hidden = false;
+    document.body.classList.add("has-actionbar");
+  }
+
+  function paint(html) {
+    root.innerHTML = html;
+    root.classList.add("is-ready");
+  }
+
+  // —— Lot ————————————————————————————————————————————————————————————————
+  function receiptRow(r, extra) {
+    const id = num(r.qdId);
+    if (!id) {
+      return row({
+        icon: KIND_META.inward.icon,
+        title: `Received ${nos(r.qty)}`,
+        sub: fmtDate(r.date),
+        child: !!(extra && extra.child),
+      });
+    }
+    const part = (extra && extra.partNo) || r.partNo || "";
+    return row({
+      href: r.returnPath || sf.paths.ret(id),
+      icon: KIND_META.qa.icon,
+      title: `QA QR ${id}`,
+      sub: join([extra && extra.showPart ? part : "", nos(r.qty), fmtDate(r.date)]),
+      chip: qaChip(r.qaStatus),
+      child: !!(extra && extra.child),
+      qr: {
+        title: `QA QR ${id}`,
+        sub: join([part, nos(r.qty)]),
+        img: `/api/inward/return/${id}/qr.png`,
+        code: (extra && extra.lotNo) || r.lotNo || "",
+        printHref: r.printPath || `${sf.paths.ret(id)}/print`,
+      },
+    });
+  }
+
+  let lotSheet = null;
+
+  function openLotSheet(title, sub, bodyHtml, icon) {
+    if (!sf.sheetCreate) return;
+    if (!lotSheet) lotSheet = sf.sheetCreate("sf-lot-sheet");
+    lotSheet.className = "sf-sheet sf-sheet--lot";
+    lotSheet.innerHTML = `<button type="button" class="sf-sheet__backdrop" aria-label="Close"></button>
+      <div class="sf-sheet__panel sf-lot-pop" role="dialog" aria-modal="true" aria-labelledby="sf-lot-sheet-title">
+        <div class="sf-lot-pop__head">
+          <span class="sf-lot-pop__mark" aria-hidden="true"><span class="material-symbols-outlined">${esc(icon || "inventory_2")}</span></span>
+          <div>
+            <h3 id="sf-lot-sheet-title">${esc(title)}</h3>
+            ${sub ? `<p>${esc(sub)}</p>` : ""}
+          </div>
+          <button type="button" class="sf-lot-pop__x" data-sf-sheet-close aria-label="Close"><span class="material-symbols-outlined" aria-hidden="true">close</span></button>
+        </div>
+        <div class="sf-lot-sheet__body">${bodyHtml || emptyLine("Nothing here.")}</div>
+      </div>`;
+    sf.sheetShow(lotSheet);
+    const body = lotSheet.querySelector(".sf-lot-sheet__body");
+    if (body && sf.waveEnter) sf.waveEnter(body, ".sf-row, .sf-lot-sup");
+  }
+
+  function stockChip(atSupplier, inHouse, hadActivity) {
+    if (inHouse > 0 && atSupplier <= 0) return sf.statusChip("posted", "In the plant");
+    if (atSupplier > 0 && inHouse <= 0) return sf.statusChip("transit", "At supplier");
+    if (atSupplier > 0 && inHouse > 0) return sf.statusChip("partial", "Partly out");
+    if (hadActivity) return sf.statusChip("pending", "None left");
+    return sf.statusChip("pending", "No quantity");
+  }
+
+  function houseIcon(key) {
+    if (key === "produced") return "precision_manufacturing";
+    if (key === "needsQa") return "fact_check";
+    return "account_tree";
+  }
+
+  function supplierSheetBody(suppliers) {
+    if (!(suppliers || []).length) return emptyLine("Nothing at a supplier.");
+    return `<div class="sf-lot-sheet__list">${suppliers
+      .map((s) => {
+        const dcs = (s.dcs || [])
+          .map((dc) =>
+            row({
+              href: dc.path || (dc.reportNo ? sf.paths.dc(dc.reportNo) : ""),
+              icon: KIND_META.dc.icon,
+              title: dc.reportNo || "DC",
+              mono: true,
+              sub: join([dc.process, num(dc.openNos) ? `${fmtNum(dc.openNos)} open` : "", `${fmtNum(dc.receivedNos)} of ${fmtNum(dc.sentNos)} back`]),
+              val: nos(dc.openNos),
+              child: true,
+            }),
+          )
+          .join("");
+        return `<div class="sf-lot-sup">
+          <div class="sf-lot-sup__head">
+            <b>${esc(s.name || "Supplier")}</b>
+            <span>${esc(nos(s.openNos))}</span>
+          </div>
+          ${dcs || emptyLine("No DC on record.")}
+        </div>`;
+      })
+      .join("")}</div>`;
+  }
+
+  function houseSheetBody(rows) {
+    if (!(rows || []).length) return emptyLine("Nothing in the plant.");
+    return rowList(
+      rows.map((p) =>
+        row({
+          href: p.href || "",
+          icon: houseIcon(p.key),
+          title: p.name || "Stage",
+          sub: p.note || "",
+          val: join([nos(p.nos), num(p.kg) ? kg(p.kg) : ""]),
+        }),
+      ),
+      rows.length,
+    );
+  }
+
+  function weighSheetBody(origin) {
+    return rowList(
+      (origin || []).map((b) =>
+        row({
+          href: b.paths && b.paths.weigh,
+          icon: "scale",
+          title: (b.machine && b.machine.label) || "Bin card",
+          sub: join([fmtDate(b.productionDate), shiftLabel(b.shiftCode), b.operatorLabel]),
+          val: nos(b.producedQty),
+        }),
+      ),
+      origin.length,
+    );
+  }
+
+  function renderLot(d) {
+    const lotNo = d.lotNo || CODE;
+    const part = d.part || {};
+    const origin = d.origin || [];
+    const trail = d.trail || {};
+    const stock = d.stock || {};
+    const one = origin.length === 1 ? origin[0] : null;
+    const producedNos = num(stock.producedNos != null ? stock.producedNos : d.producedQty);
+    const producedKg = num(stock.producedKg != null ? stock.producedKg : d.weightKg);
+    const events = trail.events || [];
+    const atSupplier = num(stock.atSupplierNos);
+    const inHouse = num(stock.inHouseNos != null ? stock.inHouseNos : d.inHouseNos);
+    const sentOut = num(stock.sentNos != null ? stock.sentNos : events.reduce((n, e) => n + num(e.qty), 0));
+    const available = num(stock.availableNos != null ? stock.availableNos : Math.max(0, producedNos - sentOut));
+    const inwarded = num(stock.inwardedNos != null ? stock.inwardedNos : events.reduce((n, e) => n + eventReceived(e), 0));
+    const qaPending = !!stock.productionQaPending || (stock.inHouse || []).some((p) => p.key === "produced");
+    const suppliers = stock.suppliers || [];
+    const houseRows = stock.inHouse || d.phases || [];
+    const made = fmtDate(stock.madeOn || (origin[0] && origin[0].productionDate));
+    const shift = origin.length === 1 ? shiftLabel(origin[0].shiftCode) : "";
+    const producedSub = join([made, shift, origin.length ? plural(origin.length, "bin card") : ""]);
+    const chip = stockChip(atSupplier, inHouse, events.length > 0 || origin.length > 0);
+
+    const dcGroups = events.map((e) => {
+      const head = row({
+        href: e.path || sf.paths.dc(e.reportNo),
+        icon: KIND_META.dc.icon,
+        title: e.reportNo,
+        mono: true,
+        sub: join([e.supplierName, e.process, `${fmtNum(eventReceived(e))} of ${fmtNum(e.qty)} back`]),
+        chip: dcChip(eventStage(e)),
+        val: num(e.openQty) > 0 ? `${fmtNum(e.openQty)} open` : "",
+      });
+      const kids = (e.receipts || []).map((r) => receiptRow(r, { child: true, lotNo, partNo: part.partNo })).join("");
+      return `<div class="sf-row-group">${head}${kids}</div>`;
+    });
+
+    paint(`
+      ${identity({
+        kicker: "Lot",
+        code: lotNo,
+        chip,
+        part: part.partNo,
+        name: part.partName,
+        qr: one && one.paths && one.paths.qr
+          ? { title: "Bin tag", sub: join([part.partNo, lotNo]), img: one.paths.qr, code: lotNo, printHref: one.paths.tag, pageHref: one.paths.tag }
+          : null,
+      })}
+      <section class="sf-qty" id="sec-produced">
+        <div class="sf-qty__top">
+          <h2 class="sf-sec__title">Produced</h2>
+          ${
+            origin.length
+              ? `<button type="button" class="sf-qty__more" data-lot-weigh>
+                   More info<span class="material-symbols-outlined" aria-hidden="true">chevron_right</span>
+                 </button>`
+              : ""
+          }
+        </div>
+        <div class="sf-qty__pair">
+          <p><b>${esc(fmtNum(producedNos))}</b><span>nos</span></p>
+          <p><b>${esc(fmtNum(producedKg))}</b><span>kg</span></p>
+        </div>
+        ${producedSub ? `<p class="sf-qty__sub">${esc(producedSub)}</p>` : ""}
+      </section>
+      <section class="sf-where" id="sec-where" aria-label="Where the quantity is">
+        <div class="sf-where__card sf-where__card--static${qaPending ? " has-tag" : ""}">
+          ${qaPending ? `<span class="sf-where__tag">${esc("QA pending")}</span>` : ""}
+          <span class="sf-where__label">Available</span>
+          <b class="sf-where__val">${esc(fmtNum(available))}</b>
+          <span class="sf-where__unit">nos</span>
+          <span class="sf-where__hint">Left for outward</span>
+        </div>
+        <button type="button" class="sf-where__card" data-lot-supplier>
+          <span class="sf-where__label">At supplier</span>
+          <b class="sf-where__val">${esc(fmtNum(atSupplier))}</b>
+          <span class="sf-where__unit">nos</span>
+        </button>
+        <div class="sf-where__card sf-where__card--static">
+          <span class="sf-where__label">Inward</span>
+          <b class="sf-where__val">${esc(fmtNum(inwarded))}</b>
+          <span class="sf-where__unit">nos</span>
+          <span class="sf-where__hint">Received back</span>
+        </div>
+        <button type="button" class="sf-where__card" data-lot-house>
+          <span class="sf-where__label">In house</span>
+          <b class="sf-where__val">${esc(fmtNum(inHouse))}</b>
+          <span class="sf-where__unit">nos</span>
+        </button>
+      </section>
+      ${section(
+        "sec-activity",
+        "Activity",
+        dcGroups.length ? rowList(dcGroups) : emptyLine("Not sent out yet."),
+        dcGroups.length > 1 ? dcGroups.length : "",
+      )}
+    `);
+
+    root.querySelector("[data-lot-weigh]")?.addEventListener("click", () => {
+      if (one && one.paths && one.paths.weigh) {
+        nav.go(one.paths.weigh);
+        return;
+      }
+      openLotSheet("Weighing cards", plural(origin.length, "bin card"), weighSheetBody(origin), "scale");
+    });
+    root.querySelector("[data-lot-supplier]")?.addEventListener("click", () => {
+      openLotSheet("At supplier", nos(atSupplier), supplierSheetBody(suppliers), "local_shipping");
+    });
+    root.querySelector("[data-lot-house]")?.addEventListener("click", () => {
+      openLotSheet("In the plant", nos(inHouse), houseSheetBody(houseRows), "warehouse");
+    });
+
+    actionBar(null, []);
+    return { title: lotNo, sub: join([part.partNo, producedNos ? nos(producedNos) : ""]) };
+  }
+
+  // —— DC —————————————————————————————————————————————————————————————————
+  function dcDetailsBody(report, stage, lines) {
+    const eway =
+      report.eWayBillNo && report.eWayBillNo !== "NA"
+        ? join([report.eWayBillNo, report.eWayDate && report.eWayDate !== "NA" ? fmtDate(report.eWayDate) : ""])
+        : "";
+    const lineList = lines
+      .map(
+        (ln) => `<li><b class="sf-mono">${esc(ln.partNo)}</b>${ln.lotNo ? ` <span>${esc(ln.lotNo)}</span>` : ""}
+          <small>${esc(join([ln.process, nos(ln.qty), kg(ln.kgQty), ln.remarks]))}</small></li>`,
+      )
+      .join("");
+    const details =
+      sf.kv([
+        { label: "From", value: report.fromPlantName },
+        { label: "Return to", value: report.returnPlantName },
+        { label: "Supplier", value: report.supplierName },
+        { label: "E-Way bill", value: eway, mono: true },
+        { label: "Value", value: num(report.totalValue) ? `Rs ${fmtNum(report.totalValue)}` : "" },
+        { label: "Stage", value: stage.label },
+      ]) + (lineList ? `<ul class="sf-linelist" aria-label="Lines">${lineList}</ul>` : "");
+    return details || emptyLine("No extra details.");
+  }
+
+  function renderDc(d) {
+    const report = d.report;
+    const receipts = d.receipts || [];
+    const lines = report.lines || [];
+    const no = report.reportNo || CODE;
+    const stage = sf.dcStage(report, { withInward: true });
+    const needsQa = receipts.filter((r) => qaOpen(r.qaStatus)).length;
+    const sent = lines.reduce((n, ln) => n + num(ln.qty), 0);
+    const got = lines.reduce((n, ln) => n + num(ln.receivedQty), 0);
+    const openNos = lines.reduce((n, ln) => n + num(ln.openQty), 0);
+    const hasOpen = lines.some((ln) => num(ln.openQty) > 0);
+    const out = String(report.dispatchStage || "").toLowerCase() === "dispatched";
+    const printPath = report.printPath || sf.paths.dcPrint(no);
+    const weight = has(report.totalWt) && num(report.totalWt) ? num(report.totalWt) : lines.reduce((n, ln) => n + num(ln.kgQty), 0);
+    const sentSub = join([fmtDate(report.date), report.supplierName]);
+
+    const lots = [];
+    lines.forEach((ln) => {
+      const lot = String(ln.lotNo || "").trim();
+      const key = lot || `part:${ln.partNo}`;
+      let hit = lots.find((x) => x.key === key);
+      if (!hit) {
+        hit = { key, lot, partNo: ln.partNo, process: ln.process, qty: 0, received: 0, open: 0 };
+        lots.push(hit);
+      }
+      hit.qty += num(ln.qty);
+      hit.received += num(ln.receivedQty);
+      hit.open += num(ln.openQty);
+      if (!hit.process && ln.process) hit.process = ln.process;
+    });
+
+    const usedReceipts = new Set();
+    const lotGroups = lots.map((x) => {
+      const kids = [];
+      receipts.forEach((r) => {
+        const rLot = String(r.lotNo || "").trim();
+        const match = x.lot ? rLot === x.lot : !rLot && String(r.partNo || "") === String(x.partNo || "");
+        if (!match) return;
+        usedReceipts.add(r);
+        kids.push(receiptRow(r, { child: true, showPart: !x.lot, lotNo: x.lot, partNo: x.partNo }));
+      });
+      if (out && x.open > 0) {
+        kids.push(
+          row({
+            icon: "hourglass_top",
+            title: "Still at supplier",
+            sub: join([x.partNo, x.process]),
+            val: nos(x.open),
+            child: true,
+          }),
+        );
+      }
+      const stageKey = x.received <= 0 ? (out || x.open > 0 ? "dispatched" : "eway") : x.open > 0 ? "partial" : "received";
+      const head = row({
+        href: x.lot ? sf.paths.lot(x.lot) : "",
+        icon: KIND_META.lot.icon,
+        title: x.lot || x.partNo,
+        mono: true,
+        sub: join([x.lot ? x.partNo : "", x.process, x.received > 0 ? `${fmtNum(x.received)} of ${fmtNum(x.qty)} back` : ""]),
+        chip: dcChip(stageKey),
+        val: x.open > 0 ? `${fmtNum(x.open)} open` : nos(x.qty),
+      });
+      return `<div class="sf-row-group">${head}${kids.join("")}</div>`;
+    });
+    const orphanReceipts = receipts.filter((r) => !usedReceipts.has(r)).map((r) => receiptRow(r, { showPart: true }));
+    const activity = lotGroups.concat(orphanReceipts);
+    const activityEmpty = {
+      eway: "Waiting for the E-Way bill. Nothing has left yet.",
+      security: "Waiting at the gate. Nothing has left yet.",
+      dispatched: "At the supplier. Nothing received yet.",
+    }[stage.key];
+
+    const canReceive = !!perms.inward && hasOpen && out;
+    paint(`
+      ${identity({
+        kicker: "DC",
+        code: no,
+        chip: dcChip(stage.key),
+        name: report.supplierName,
+        route: plantRouteLabel(report),
+        action: canReceive
+          ? { href: sf.paths.inwardReceive(no), label: "Receive inward", short: "Receive", icon: "move_to_inbox" }
+          : null,
+        qr: {
+          title: no,
+          sub: report.supplierName,
+          img: `/api/outward/dc/${no}/qr.png`,
+          code: no,
+          printHref: printPath,
+          pageHref: printPath,
+        },
+      })}
+      <section class="sf-qty" id="sec-sent">
+        <div class="sf-qty__top">
+          <h2 class="sf-sec__title">Sent</h2>
+          <button type="button" class="sf-qty__more" data-dc-more>
+            More info<span class="material-symbols-outlined" aria-hidden="true">chevron_right</span>
+          </button>
+        </div>
+        <div class="sf-qty__pair">
+          <p><b>${esc(fmtNum(sent))}</b><span>nos</span></p>
+          <p><b>${esc(fmtNum(weight))}</b><span>kg</span></p>
+        </div>
+        ${sentSub ? `<p class="sf-qty__sub">${esc(sentSub)}</p>` : ""}
+      </section>
+      <section class="sf-where" id="sec-where" aria-label="Where the quantity is">
+        <div class="sf-where__card sf-where__card--static${out && openNos > 0 ? " has-tag" : ""}">
+          ${out && openNos > 0 ? `<span class="sf-where__tag">${esc("At supplier")}</span>` : ""}
+          <span class="sf-where__label">Open</span>
+          <b class="sf-where__val">${esc(fmtNum(openNos))}</b>
+          <span class="sf-where__unit">nos</span>
+          <span class="sf-where__hint">Still out</span>
+        </div>
+        <div class="sf-where__card sf-where__card--static${needsQa ? " has-tag" : ""}">
+          ${needsQa ? `<span class="sf-where__tag">${esc("Needs QA")}</span>` : ""}
+          <span class="sf-where__label">Back</span>
+          <b class="sf-where__val">${esc(fmtNum(got))}</b>
+          <span class="sf-where__unit">nos</span>
+          <span class="sf-where__hint">${esc(`of ${fmtNum(sent)} sent`)}</span>
+        </div>
+      </section>
+      ${section(
+        "sec-activity",
+        "Activity",
+        activity.length ? rowList(activity) : emptyLine(activityEmpty || "No lots or receipts yet."),
+        lotGroups.length > 1 ? lotGroups.length : "",
+      )}
+    `);
+
+    root.querySelector("[data-dc-more]")?.addEventListener("click", () => {
+      openLotSheet(no, join([report.supplierName, fmtDate(report.date)]), dcDetailsBody(report, stage, lines), "local_shipping");
+    });
+
+    actionBar(null, [], no);
+    return { title: no, sub: join([report.supplierName, fmtDate(report.date)]) };
+  }
+
+  // —— Complete QA sheet (same markup/CSS as Inward; stays on this page) ————
+  const qaSheetEl = document.getElementById("in-qa-sheet");
+  let qaWired = false;
+  let qaBusy = false;
+  let qaChoice = "";
+  let qaReceipt = null;
+  let qaStages = [];
+  let qaReload = null;
+  const QA_PILL = {
+    A: "in-qa-pill--accepted",
+    R: "in-qa-pill--disposition",
+  };
+
+  function qaStageOptionsHtml() {
+    const opts = [`<option value="">--select--</option>`].concat(
+      (qaStages || []).map((st) => {
+        const id = Number(st.id) || 0;
+        return `<option value="${esc(id)}">${esc(st.name || id)}</option>`;
+      }),
+    );
+    return opts.join("");
+  }
+
+  function setQaStatus(msg, focusEl) {
+    const el = document.getElementById("in-qa-sheet-status");
+    if (el) el.textContent = msg || "";
+    qaSheetEl?.querySelectorAll(".in-sheet__field.is-invalid").forEach((f) => f.classList.remove("is-invalid"));
+    if (!msg || !focusEl) return;
+    const field = focusEl.closest?.(".in-sheet__field");
+    if (field) field.classList.add("is-invalid");
+    try {
+      focusEl.focus({ preventScroll: false });
+    } catch (_) {
+      focusEl.focus?.();
+    }
+  }
+
+  function setQaChoice(status) {
+    qaChoice = status === "A" || status === "R" ? status : "";
+    qaSheetEl?.querySelectorAll(".in-qa-pill").forEach((pill) => {
+      const key = pill.getAttribute("data-qa");
+      const on = key === qaChoice;
+      pill.classList.toggle("is-on", on);
+      pill.setAttribute("aria-pressed", on ? "true" : "false");
+      pill.classList.toggle(QA_PILL.A, on && key === "A");
+      pill.classList.toggle(QA_PILL.R, on && key === "R");
+    });
+    const stageWrap = document.getElementById("in-qa-sheet-stage-wrap");
+    const remarksWrap = document.getElementById("in-qa-sheet-remarks-wrap");
+    const stageEl = document.getElementById("in-qa-sheet-next-stage");
+    const showStage = qaChoice === "A";
+    const showFields = qaChoice === "A" || qaChoice === "R";
+    if (stageWrap) stageWrap.hidden = !showStage;
+    if (remarksWrap) remarksWrap.hidden = !showFields;
+    if (stageEl) {
+      stageEl.disabled = !showStage;
+      if (!showStage) stageEl.value = "";
+    }
+    setQaStatus("");
+  }
+
+  function closeCompleteQa() {
+    if (!qaSheetEl || qaSheetEl.hidden) {
+      qaReceipt = null;
+      qaChoice = "";
+      return;
+    }
+    window.SFNav?.overlay.close("in-qa-sheet");
+    qaSheetEl.classList.add("is-closing");
+    window.setTimeout(() => {
+      qaSheetEl.hidden = true;
+      qaSheetEl.classList.remove("is-closing");
+      document.body.classList.remove("m-sheet-open");
+      qaReceipt = null;
+      qaChoice = "";
+      setQaStatus("");
+    }, 160);
+  }
+
+  function wireCompleteQa() {
+    if (!qaSheetEl || qaWired) return;
+    qaWired = true;
+    document.getElementById("in-qa-sheet-backdrop")?.addEventListener("click", () => closeCompleteQa());
+    document.getElementById("in-qa-sheet-close")?.addEventListener("click", () => closeCompleteQa());
+    document.getElementById("in-qa-sheet-cancel")?.addEventListener("click", () => closeCompleteQa());
+    document.getElementById("in-qa-sheet-save")?.addEventListener("click", () => {
+      void saveCompleteQa();
+    });
+    qaSheetEl.querySelectorAll(".in-qa-pill").forEach((pill) => {
+      pill.addEventListener("click", () => setQaChoice(pill.getAttribute("data-qa") || ""));
+    });
+    qaSheetEl.addEventListener("input", () => {
+      if (document.getElementById("in-qa-sheet-status")?.textContent) setQaStatus("");
+    });
+    qaSheetEl.addEventListener("change", () => {
+      if (document.getElementById("in-qa-sheet-status")?.textContent) setQaStatus("");
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && qaSheetEl && !qaSheetEl.hidden) closeCompleteQa();
+    });
+  }
+
+  async function openCompleteQa(receipt) {
+    if (!qaSheetEl || !receipt) return;
+    wireCompleteQa();
+    qaReceipt = receipt;
+    const rn = String(receipt.reportNo || "").trim();
+    qaStages = [];
+    if (rn) {
+      try {
+        const dc = await ApiClient.getInwardDc(rn);
+        qaStages = Array.isArray(dc?.stages) ? dc.stages : [];
+      } catch (_) {
+        qaStages = [];
+      }
+    }
+    const partEl = document.getElementById("in-qa-sheet-part");
+    const offeredEl = document.getElementById("in-qa-sheet-offered");
+    const metaEl = document.getElementById("in-qa-sheet-meta");
+    const stageEl = document.getElementById("in-qa-sheet-next-stage");
+    const remarksEl = document.getElementById("in-qa-sheet-remarks");
+    const qty = num(receipt.offeredQty || receipt.qty);
+    const kgQty = num(receipt.kgQty);
+    if (partEl) partEl.textContent = receipt.partNo || "—";
+    if (offeredEl) offeredEl.textContent = `Offered ${qty} / ${kgQty} kg`;
+    if (metaEl) {
+      const bits = [`QR ${receipt.qdId}`];
+      if (receipt.lotNo) bits.push(`Lot ${receipt.lotNo}`);
+      metaEl.textContent = bits.join(" · ");
+    }
+    if (stageEl) stageEl.innerHTML = qaStageOptionsHtml();
+    if (remarksEl) remarksEl.value = "";
+    setQaChoice("");
+    qaSheetEl.hidden = false;
+    document.body.classList.add("m-sheet-open");
+    window.SFNav?.overlay.open("in-qa-sheet", () => closeCompleteQa());
+  }
+
+  async function saveCompleteQa() {
+    if (!qaReceipt || qaBusy) return;
+    const qdId = num(qaReceipt.qdId);
+    if (!qdId) {
+      setQaStatus("Missing QR id");
+      return;
+    }
+    if (qaChoice !== "A" && qaChoice !== "R") {
+      setQaStatus("Select Accept or Disposition");
+      return;
+    }
+    const stageEl = document.getElementById("in-qa-sheet-next-stage");
+    const remarksEl = document.getElementById("in-qa-sheet-remarks");
+    const nextStage = Number(stageEl?.value) || 0;
+    const qaRemarks = String(remarksEl?.value || "").trim();
+    if (qaChoice === "A" && nextStage <= 0) {
+      setQaStatus("Next Stage is required when Accept", stageEl);
+      return;
+    }
+    if (!qaRemarks) {
+      setQaStatus("QA remarks are required", remarksEl);
+      return;
+    }
+    qaBusy = true;
+    setQaStatus("Saving QA…");
+    const savedChoice = qaChoice;
+    try {
+      await ApiClient.completeInwardQa(qdId, {
+        qaStatus: savedChoice,
+        nextStage: savedChoice === "A" ? nextStage : 0,
+        qaRemarks,
+      });
+      closeCompleteQa();
+      if (typeof qaReload === "function") await qaReload();
+      setStatus(savedChoice === "A" ? `QR ${qdId} accepted` : `QR ${qdId} sent to disposition`);
+    } catch (err) {
+      setQaStatus(err.message || "Could not save QA");
+    } finally {
+      qaBusy = false;
+    }
+  }
+
+  // —— QA QR ——————————————————————————————————————————————————————————————
+  function qaDetailsBody(r, d, open) {
+    return (
+      sf.kv([
+        { label: "Process", value: r.process },
+        { label: "Offered to QA", value: num(r.offeredQty) ? nos(r.offeredQty) : "" },
+        { label: "Accepted", value: !open && has(r.receivedQty) ? nos(r.receivedQty) : "" },
+        { label: "QA date", value: open ? "" : fmtDate(d.qaDate) },
+        { label: "QA remarks", value: d.qaRemarks },
+        { label: "Receipt remarks", value: r.remarks },
+      ]) || emptyLine("No extra details.")
+    );
+  }
+
+  function renderQa(d) {
+    const r = d.receipt || {};
+    const p = d.paths || {};
+    const id = r.qdId || CODE;
+    const status = String(r.qaStatus || "").trim().toUpperCase();
+    const open = qaOpen(status);
+    const offered = num(r.offeredQty) || num(r.qty);
+    const acceptedVal = open ? "—" : status === "A" ? fmtNum(r.receivedQty) : fmtNum(has(r.receivedQty) ? r.receivedQty : 0);
+    const acceptedHint = open ? "Waiting on QA" : status === "R" ? "Disposition" : "Passed QA";
+    const receivedSub = join([fmtDate(r.date), r.supplierName, r.process]);
+    const stageName = d.nextStageName || r.nextStageName || (num(r.nextStage) ? `Stage ${r.nextStage}` : "");
+
+    const activity = [];
+    if (r.reportNo) {
+      activity.push(
+        row({ href: p.dc, icon: KIND_META.dc.icon, title: r.reportNo, mono: true, sub: join([r.supplierName, r.process]) }),
+      );
+    }
+    if (r.lotNo) {
+      activity.push(row({ href: p.lot, icon: KIND_META.lot.icon, title: r.lotNo, mono: true, sub: "Parent lot" }));
+    }
+    if (open) {
+      activity.push(row({ icon: "hourglass_top", title: "QA not done yet", sub: "Next stage is chosen at QA" }));
+    } else if (status === "A") {
+      activity.push(
+        row({
+          href: p.lot,
+          icon: "account_tree",
+          title: stageName ? `Next stage: ${stageName}` : "Accepted",
+          sub: "Follow the lot to see where it goes next",
+        }),
+      );
+    } else {
+      activity.push(
+        row({ href: p.lot, icon: "assignment_late", title: "Sent for disposition", sub: d.qaRemarks || "Follow the lot" }),
+      );
+    }
+
+    paint(`
+      ${identity({
+        kicker: "QA QR",
+        code: String(id),
+        chip: qaChip(status),
+        part: r.partNo,
+        name: r.partName,
+        action:
+          perms.inward && open
+            ? { label: "Complete QA", short: "QA", icon: "fact_check", onClick: true }
+            : null,
+        qr: { title: `QA QR ${id}`, sub: join([r.partNo, nos(r.qty)]), img: p.qr, code: r.lotNo, printHref: p.print, pageHref: p.print },
+      })}
+      <section class="sf-qty" id="sec-received">
+        <div class="sf-qty__top">
+          <h2 class="sf-sec__title">Received</h2>
+          <button type="button" class="sf-qty__more" data-qa-more>
+            More info<span class="material-symbols-outlined" aria-hidden="true">chevron_right</span>
+          </button>
+        </div>
+        <div class="sf-qty__pair">
+          <p><b>${esc(fmtNum(r.qty))}</b><span>nos</span></p>
+          <p><b>${esc(fmtNum(r.kgQty))}</b><span>kg</span></p>
+        </div>
+        ${receivedSub ? `<p class="sf-qty__sub">${esc(receivedSub)}</p>` : ""}
+      </section>
+      <section class="sf-where" id="sec-outcome" aria-label="QA outcome">
+        <div class="sf-where__card sf-where__card--static${open ? " has-tag" : ""}">
+          ${open ? `<span class="sf-where__tag">${esc("Needs QA")}</span>` : ""}
+          <span class="sf-where__label">Offered</span>
+          <b class="sf-where__val">${esc(fmtNum(offered))}</b>
+          <span class="sf-where__unit">nos</span>
+          <span class="sf-where__hint">Sent to QA</span>
+        </div>
+        <div class="sf-where__card sf-where__card--static">
+          <span class="sf-where__label">Accepted</span>
+          <b class="sf-where__val">${esc(acceptedVal)}</b>
+          <span class="sf-where__unit">nos</span>
+          <span class="sf-where__hint">${esc(acceptedHint)}</span>
+        </div>
+      </section>
+      ${section(
+        "sec-activity",
+        "Activity",
+        activity.length ? rowList(activity) : emptyLine("No DC or lot on record."),
+        activity.length > 1 ? activity.length : "",
+      )}
+    `);
+
+    root.querySelector("[data-qa-more]")?.addEventListener("click", () => {
+      openLotSheet(`QA QR ${id}`, join([r.partNo, nos(r.qty)]), qaDetailsBody(r, d, open), "fact_check");
+    });
+    root.querySelector("[data-id-action]")?.addEventListener("click", () => {
+      void openCompleteQa(r);
+    });
+
+    actionBar(null, []);
+    return { title: `QA QR ${id}`, sub: join([r.partNo, r.reportNo]) };
+  }
+
+  // —— Item page: load, paint, remember ————————————————————————————————————
+  const LOADERS = {
+    lot: () => ApiClient.getTrackLot(CODE),
+    qa: () => ApiClient.getTrackQa(CODE),
+    dc: async () => {
+      const [report, receipts] = await Promise.all([
+        ApiClient.getOutwardDc(CODE),
+        ApiClient.getInwardDcReceipts(CODE).catch(() => []),
+      ]);
+      return { report, receipts: Array.isArray(receipts) ? receipts : [] };
+    },
+  };
+  const RENDERERS = { lot: renderLot, dc: renderDc, qa: renderQa };
+
+  function readStore(store, key) {
+    try {
+      return JSON.parse(store.getItem(key) || "null");
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function writeStore(store, key, value) {
+    try {
+      store.setItem(key, JSON.stringify(value));
+    } catch (_) {
+      /* private mode / quota */
+    }
+  }
+
+  function remember(info) {
+    if (!info || !info.title) return;
+    const list = (readStore(localStorage, RECENT_KEY) || []).filter((x) => x && x.path && x.path !== PATH);
+    list.unshift({ kind: KIND, title: info.title, sub: info.sub || "", path: PATH, at: Date.now() });
+    writeStore(localStorage, RECENT_KEY, list.slice(0, RECENT_MAX));
+  }
+
+  function navType() {
+    const entry = performance.getEntriesByType && performance.getEntriesByType("navigation")[0];
+    return entry ? entry.type : "navigate";
+  }
+
+  function notFound(message) {
+    actionBar(null, []);
+    paint(`${sf.stateHtml("error", "Could not open this", message || "Not found.")}
+      <p class="sf-state-act"><a class="sf-btn sf-btn--ghost" href="/track">
+        <span class="material-symbols-outlined" aria-hidden="true">travel_explore</span>Search instead</a></p>`);
+  }
+
+  async function bootItem() {
+    nav.wireBack(document.getElementById("track-back"), "/track");
+    const render = RENDERERS[KIND];
+    const load = LOADERS[KIND];
+    if (!render || !load || !CODE) {
+      notFound("Nothing to show.");
+      return;
+    }
+    const viewKey = `track:${PATH}`;
+    const saved = nav.view.load(viewKey);
+    const returning = navType() === "back_forward" || navType() === "reload";
+    nav.view.autosave(viewKey, () => ({ scroll: nav.view.readScroll([]) }));
+
+    // Coming back: paint what was on screen at once, then refresh quietly.
+    let shown = "";
+    const cached = returning ? readStore(sessionStorage, CACHE_PREFIX + PATH) : null;
+    if (cached) {
+      try {
+        render(cached);
+        shown = JSON.stringify(cached);
+        if (saved && saved.scroll) nav.view.applyScroll(saved.scroll, []);
+      } catch (err) {
+        console.warn(err);
+      }
+    }
+
+    const refresh = async (quiet) => {
+      try {
+        const data = await load();
+        const json = JSON.stringify(data);
+        if (json !== shown) {
+          const y = window.scrollY;
+          const info = render(data);
+          if (shown) window.scrollTo(0, y);
+          else if (returning && saved && saved.scroll) nav.view.applyScroll(saved.scroll, []);
+          shown = json;
+          writeStore(sessionStorage, CACHE_PREFIX + PATH, data);
+          remember(info);
+        }
+        setStatus("");
+      } catch (err) {
+        if (shown) setStatus(quiet ? "" : "Showing the last loaded view. Could not refresh.", !quiet);
+        else notFound(err && err.message);
+      }
+    };
+    qaReload = () => refresh(false);
+    await refresh(false);
+    window.addEventListener("pageshow", (ev) => {
+      if (ev.persisted) refresh(true);
+    });
+  }
+
+  // —— Search page ————————————————————————————————————————————————————————
+  function bootSearch() {
+    const form = document.getElementById("track-scan");
+    const input = document.getElementById("track-query");
+    const cam = document.getElementById("track-cam");
+    let seq = 0;
+    let timer = 0;
+    let results = [];
+
+    function resultRow(r) {
+      const meta = KIND_META[r.kind] || KIND_META.lot;
+      const chip = r.kind === "qa" ? qaChip(r.status) : r.status === "pending" ? sf.statusChip("waiting", "Waiting") : "";
+      return row({ href: r.path, icon: meta.icon, title: r.title, mono: r.kind !== "bin", sub: r.sub, chip });
+    }
+
+    function showHome() {
+      const recent = (readStore(localStorage, RECENT_KEY) || []).filter((x) => x && x.path && x.title);
+      const rows = recent.map((x) =>
+        row({ href: x.path, icon: (KIND_META[x.kind] || KIND_META.lot).icon, title: x.title, mono: x.kind !== "bin", sub: x.sub }),
+      );
+      paint(`
+        ${
+          rows.length
+            ? `<section class="sf-sec" id="sec-recent">
+                <h2 class="sf-sec__title">Recently viewed
+                  <button type="button" class="sf-sec__act" data-clear-recent>Clear</button>
+                </h2>
+                ${rowList(rows, RECENT_MAX)}
+              </section>`
+            : ""
+        }
+        <div class="sf-state sf-state--hint sf-desk-empty">
+          <span class="material-symbols-outlined" aria-hidden="true">qr_code_scanner</span>
+          <strong>Scan any tag, or type a number</strong>
+          <span>Bin tag, lot (LN/…), DC (DC/…), QA QR number or part number. A few characters are enough.</span>
+        </div>`);
+    }
+
+    function showResults(q) {
+      if (!results.length) {
+        paint(sf.stateHtml("empty", `Nothing found for “${q}”`, "Try part of a lot, DC or part number."));
+        return;
+      }
+      const html = ["bin", "lot", "dc", "qa"]
+        .map((kind) => {
+          const hits = results.filter((r) => r.kind === kind);
+          if (!hits.length) return "";
+          return section(`sec-${kind}`, KIND_META[kind].plural, rowList(hits.map(resultRow), 5), hits.length);
+        })
+        .join("");
+      paint(html);
+    }
+
+    async function run(q) {
+      const mine = ++seq;
+      const text = String(q || "").trim();
+      nav.replaceUrl(text ? `/track?q=${encodeURIComponent(text)}` : "/track");
+      if (text.length < 2) {
+        results = [];
+        setStatus("");
+        showHome();
+        return;
+      }
+      setStatus("Searching…");
+      try {
+        const res = await ApiClient.searchTrack(text);
+        if (mine !== seq) return;
+        results = (res && res.results) || [];
+        setStatus("");
+        showResults(text);
+      } catch (err) {
+        if (mine !== seq) return;
+        results = [];
+        setStatus("");
+        paint(sf.stateHtml("error", "Search did not work", (err && err.message) || "Try again."));
+      }
+    }
+
+    function open(text) {
+      const hit = scan.route(text, "track");
+      if (hit.action === "go" && hit.dest) {
+        nav.go(hit.dest);
+        return true;
+      }
+      return false;
+    }
+
+    input.addEventListener("input", () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => run(input.value), 220);
+    });
+
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      clearTimeout(timer);
+      const text = input.value.trim();
+      if (!text) return;
+      if (open(text)) return;
+      await run(text);
+      if (results.length === 1) nav.go(results[0].path);
+      else input.blur();
+    });
+
+    cam.addEventListener("click", async () => {
+      const text = await scan.capture({ hint: "Point at a bin tag, DC, lot or QA QR" });
+      if (!text) return;
+      if (open(text)) return;
+      input.value = text;
+      run(text);
+    });
+
+    root.addEventListener("click", (e) => {
+      if (!e.target.closest("[data-clear-recent]")) return;
+      try {
+        localStorage.removeItem(RECENT_KEY);
+      } catch (_) {
+        /* ignore */
+      }
+      showHome();
+    });
+
+    window.addEventListener("pageshow", (ev) => {
+      if (ev.persisted && input.value.trim().length < 2) showHome();
+    });
+
+    const q0 = (new URLSearchParams(location.search).get("q") || "").trim();
+    input.value = q0;
+    run(q0);
+  }
+
+  // —— Shared wiring ——————————————————————————————————————————————————————
+  root.addEventListener("click", (e) => {
+    const all = e.target.closest("[data-show-all]");
+    if (all) {
+      const rest = all.parentElement.querySelector(".sf-rows__rest");
+      if (rest) rest.hidden = false;
+      all.remove();
+      return;
+    }
+    // Journey steps that point at a section of this page: scroll there, no history entry.
+    const jump = e.target.closest('a[href^="#sec-"]');
+    if (jump) {
+      e.preventDefault();
+      const target = document.getElementById(jump.getAttribute("href").slice(1));
+      if (!target) return;
+      const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      target.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
+      target.classList.remove("is-flash");
+      void target.offsetWidth;
+      target.classList.add("is-flash");
+    }
+  });
+
+  if (bar) {
+    bar.addEventListener("click", (e) => {
+      if (e.target.closest("[data-track-primary]")) {
+        e.preventDefault();
+        primaryAction?.onClick?.();
+        return;
+      }
+      if (!e.target.closest("[data-track-more]")) return;
+      sf.actions(bar.dataset.title || "Actions", overflow);
+    });
+  }
+
+  if (KIND === "search") bootSearch();
+  else bootItem();
+})();

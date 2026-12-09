@@ -57,7 +57,7 @@
   justify-content: center;
   flex: 1 1 0;
   min-width: 0;
-  min-height: 28px;
+  min-height: 36px;
   padding: 4px 4px;
   border: 0;
   border-bottom: 0;
@@ -65,7 +65,7 @@
   background: transparent;
   color: var(--sf-muted);
   font-family: "Titillium Web", "PT Sans", sans-serif;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
   letter-spacing: 0;
   line-height: 1.2;
@@ -113,10 +113,10 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 32px;
-  height: 32px;
-  min-width: 32px;
-  min-height: 32px;
+  width: 40px;
+  height: 40px;
+  min-width: 40px;
+  min-height: 40px;
   padding: 0;
   gap: 0;
   border: 1px solid var(--sf-line);
@@ -199,15 +199,15 @@
   min-width: 0;
   width: 100%;
   box-sizing: border-box;
-  min-height: 36px;
-  height: 36px;
+  min-height: 44px;
+  height: 44px;
   padding: 0 12px 0 36px;
   border: 1px solid var(--sf-line);
   border-radius: var(--sf-radius);
   background: #fff;
   color: var(--sf-ink);
   font-family: "PT Sans", system-ui, sans-serif;
-  font-size: 14px;
+  font-size: 16px;
   font-weight: 400;
   box-shadow: none;
 }
@@ -216,11 +216,11 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  flex: 0 0 36px;
-  width: 36px;
-  height: 36px;
-  min-width: 36px;
-  min-height: 36px;
+  flex: 0 0 44px;
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
   padding: 0;
   border: 0;
   border-radius: var(--sf-radius);
@@ -236,7 +236,7 @@
 
 .sf-shop-top .sf-shop-scan .m-icon-btn .material-symbols-outlined {
   display: inline-flex !important;
-  font-size: 18px;
+  font-size: 22px !important;
   color: #fff;
 }
 
@@ -249,66 +249,6 @@
 .sf-shop-top.sf-shop-top--noscan > .sf-topbar {
   display: flex;
   width: 100%;
-}
-
-/* Camera overlay (Machine DPR; Weighing / Outward keep page-local cam rules). */
-.sf-shop-cam[hidden] {
-  display: none;
-}
-
-.sf-shop-cam {
-  position: fixed;
-  inset: 0;
-  z-index: 40;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 18px;
-  background: rgba(14, 32, 57, 0.55);
-}
-
-.sf-shop-cam-card {
-  width: min(420px, 100%);
-  padding: 12px;
-  background: #fff;
-  border-radius: 14px;
-  box-shadow: 0 8px 28px rgba(8, 20, 40, 0.18);
-}
-
-.sf-shop-cam-card #mdpr-reader {
-  width: 100%;
-  overflow: hidden;
-  border-radius: 10px;
-  background: #0e2039;
-}
-
-.sf-shop-cam-card #mdpr-reader video {
-  display: block;
-  width: 100%;
-  height: auto;
-  border-radius: 10px;
-}
-
-.sf-shop-cam-card #mdpr-reader__dashboard {
-  display: none;
-}
-
-.sf-shop-cam-card p {
-  margin: 10px 0;
-  text-align: center;
-  color: #64748b;
-}
-
-.sf-shop-cam-card button {
-  width: 100%;
-  min-height: 44px;
-  border: 1px solid #dbe3ee;
-  border-radius: 8px;
-  background: #fff;
-  color: #0f172a;
-  font: inherit;
-  font-weight: 650;
-  cursor: pointer;
 }
 
 /* Desktop keeps the same stacked chrome (match Outward). */
@@ -336,7 +276,12 @@
 @media (max-width: 420px) {
   .sf-shop-top .sf-tab,
   .sf-tab {
-    font-size: 11px;
-    padding: 4px 4px;
+    font-size: 12px;
+    padding: 4px 2px;
+  }
+
+  /* "Machine DPR" reads "DPR" where four tabs share a narrow bar. */
+  .sf-tab__long {
+    display: none;
   }
 }

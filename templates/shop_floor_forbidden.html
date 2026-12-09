@@ -6,10 +6,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     {% include '_pwa_head.html' %}
     <link href="https://fonts.googleapis.com/css2?family=PT+Sans:wght@400;700&family=Spline+Sans+Mono:wght@500;600&family=Titillium+Web:wght@600;700&display=swap" rel="stylesheet" />
-    <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0&display=block" rel="stylesheet" />
+    {% include '_shop_floor_fonts.html' %}
     <link rel="stylesheet" href="{{ url_for('static', filename='css/m-toolbar.css', v='1') }}" />
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/shop-floor-tabs.css', v='11') }}" />
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/shop-floor.css', v='7') }}" />
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/shop-floor-tabs.css', v='14') }}" />
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/shop-floor.css', v='11') }}" />
     {% include '_phone_skin.html' %}
     <style>body { margin: 0; min-height: 100dvh; background: var(--sf-canvas); }</style>
   </head>
@@ -38,15 +38,16 @@
             <span class="material-symbols-outlined" aria-hidden="true">home</span>Home
           </a>
           {% if sf_perms.track and need != 'track' %}
-          <button type="button" class="sf-xlink" data-sf-track>
-            <span class="material-symbols-outlined" aria-hidden="true">travel_explore</span>Track a QR
-          </button>
+          <a class="sf-xlink" href="/track">
+            <span class="material-symbols-outlined" aria-hidden="true">travel_explore</span>Track a code
+          </a>
           {% endif %}
         </div>
       </section>
     </main>
     <script>window.SF_MACHINE_DPR_PATH = {{ (machine_dpr_path or '')|tojson }};</script>
-    <script src="{{ url_for('static', filename='js/shop-floor-scan.js', v='11') }}"></script>
-    <script src="{{ url_for('static', filename='js/sf-ui.js', v='3') }}"></script>
+    <script src="{{ url_for('static', filename='js/sf-nav.js', v='1') }}"></script>
+    <script src="{{ url_for('static', filename='js/shop-floor-scan.js', v='16') }}"></script>
+    <script src="{{ url_for('static', filename='js/sf-ui.js', v='6') }}"></script>
   </body>
 </html>
