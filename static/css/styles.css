@@ -2464,7 +2464,7 @@ body.machine-dpr-body {
 
 .mdpr-primary-metrics {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: 1fr 1fr 1fr;
   gap: 7px;
   margin-bottom: 7px;
 }
@@ -2487,6 +2487,11 @@ body.machine-dpr-body {
 .mdpr-stat-card--produced {
   background: linear-gradient(180deg, #eff6ff 0%, #eef2ff 100%);
   border-color: #bfdbfe;
+}
+
+.mdpr-stat-card--entry {
+  background: linear-gradient(180deg, #f8fafc 0%, #f1f5f9 100%);
+  border-color: #cbd5e1;
 }
 
 .mdpr-stat-label {

@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+
+<html lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" name="viewport"/>
+<title>Schedule Dispatch — Queue &amp; Search</title>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=PT+Sans:wght@400;700&amp;family=Spline+Sans+Mono:wght@400;500;600;700&amp;family=Titillium+Web:wght@400;600;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "on-surface": "#131b2e",
+            "on-primary-container": "#cad3ff",
+            "secondary": "#904d00",
+            "on-error": "#ffffff",
+            "on-secondary-container": "#663500",
+            "primary-fixed": "#dce1ff",
+            "surface-container": "#eaedff",
+            "on-tertiary-fixed": "#002109",
+            "surface-container-highest": "#dae2fd",
+            "on-primary-fixed-variant": "#0039b5",
+            "error": "#ba1a1a",
+            "tertiary-container": "#006b2c",
+            "surface-bright": "#faf8ff",
+            "on-background": "#131b2e",
+            "inverse-surface": "#283044",
+            "tertiary-fixed": "#7ffc97",
+            "background": "#faf8ff",
+            "tertiary": "#00501f",
+            "surface-tint": "#2151da",
+            "tertiary-fixed-dim": "#62df7d",
+            "secondary-fixed": "#ffdcc3",
+            "primary-container": "#1d4ed8",
+            "surface-dim": "#d2d9f4",
+            "on-surface-variant": "#434655",
+            "outline-variant": "#c4c5d7",
+            "surface-container-low": "#f2f3ff",
+            "on-tertiary-fixed-variant": "#005320",
+            "inverse-primary": "#b7c4ff",
+            "secondary-fixed-dim": "#ffb77d",
+            "on-tertiary": "#ffffff",
+            "on-secondary-fixed-variant": "#6e3900",
+            "surface-variant": "#dae2fd",
+            "surface-container-high": "#e2e7ff",
+            "surface-container-lowest": "#ffffff",
+            "error-container": "#ffdad6",
+            "on-primary": "#ffffff",
+            "outline": "#747686",
+            "on-error-container": "#93000a",
+            "on-secondary": "#ffffff",
+            "inverse-on-surface": "#eef0ff",
+            "surface": "#faf8ff",
+            "secondary-container": "#fe932c",
+            "primary": "#0037b0",
+            "primary-fixed-dim": "#b7c4ff",
+            "on-primary-fixed": "#001551",
+            "on-secondary-fixed": "#2f1500",
+            "on-tertiary-container": "#71ee8a"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.25rem",
+            "lg": "0.5rem",
+            "xl": "0.75rem",
+            "full": "9999px"
+          },
+          "spacing": {
+            "space-sm": "0.5rem",
+            "margin": "1rem",
+            "gutter": "0.75rem",
+            "space-md": "0.75rem",
+            "space-xl": "1.5rem",
+            "space-xs": "0.25rem",
+            "space-lg": "1rem"
+          },
+          "fontFamily": {
+            "body-md": ["PT Sans"],
+            "body-sm": ["PT Sans"],
+            "headline-lg": ["Titillium Web"],
+            "code-md": ["Spline Sans Mono"],
+            "headline-md": ["Titillium Web"],
+            "label-sm": ["Titillium Web"],
+            "label-lg": ["Titillium Web"],
+            "headline-sm": ["Titillium Web"],
+            "code-sm": ["Spline Sans Mono"],
+            "body-lg": ["PT Sans"],
+            "code-lg": ["Spline Sans Mono"],
+            "label-md": ["Titillium Web"]
+          },
+          "fontSize": {
+            "body-md": ["14px", { "lineHeight": "20px", "fontWeight": "400" }],
+            "body-sm": ["12px", { "lineHeight": "16px", "fontWeight": "400" }],
+            "headline-lg": ["28px", { "lineHeight": "34px", "letterSpacing": "-0.02em", "fontWeight": "700" }],
+            "code-md": ["14px", { "lineHeight": "20px", "fontWeight": "500" }],
+            "headline-md": ["22px", { "lineHeight": "28px", "letterSpacing": "-0.01em", "fontWeight": "600" }],
+            "label-sm": ["11px", { "lineHeight": "14px", "letterSpacing": "0.04em", "fontWeight": "600" }],
+            "label-lg": ["14px", { "lineHeight": "18px", "letterSpacing": "0.02em", "fontWeight": "600" }],
+            "headline-sm": ["18px", { "lineHeight": "24px", "fontWeight": "600" }],
+            "code-sm": ["12px", { "lineHeight": "16px", "fontWeight": "400" }],
+            "body-lg": ["16px", { "lineHeight": "22px", "fontWeight": "400" }],
+            "code-lg": ["18px", { "lineHeight": "24px", "letterSpacing": "0.01em", "fontWeight": "600" }],
+            "label-md": ["12px", { "lineHeight": "16px", "letterSpacing": "0.03em", "fontWeight": "600" }]
+          }
+        }
+      }
+    }
+  </script>
+<style>
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+  </style>
+<style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+  </head>
+<body class="bg-surface text-on-surface font-body-md text-body-md antialiased selection:bg-primary-fixed selection:text-on-primary-fixed">
+<div class="mx-auto w-full max-w-[390px] h-[844px] flex flex-col bg-surface overflow-hidden border-x border-outline-variant">
+<!-- STICKY HEADER CHROME -->
+<header class="sticky top-0 z-40 bg-surface-container-lowest border-b border-outline-variant shrink-0">
+<!-- 1) TOP BAR (compact, one row) -->
+<div class="flex items-center justify-between gap-1.5 px-3 py-2 border-b border-outline-variant/60">
+<nav aria-label="Module Switcher" class="flex items-center gap-1 overflow-x-auto no-scrollbar pr-1">
+<button class="shrink-0 px-2 py-1 rounded text-label-sm font-label-sm text-on-surface-variant hover:bg-surface-container-low whitespace-nowrap" type="button">Machine DPR</button>
+<button class="shrink-0 px-2 py-1 rounded text-label-sm font-label-sm text-on-surface-variant hover:bg-surface-container-low whitespace-nowrap" type="button">Weighing</button>
+<button class="shrink-0 px-2 py-1 rounded text-label-sm font-label-sm text-on-surface-variant hover:bg-surface-container-low whitespace-nowrap" type="button">Outward</button>
+<button class="shrink-0 px-2 py-1 rounded text-label-sm font-label-sm text-on-surface-variant hover:bg-surface-container-low whitespace-nowrap" type="button">Inward</button>
+<button class="shrink-0 px-2 py-1 rounded text-label-sm font-label-sm font-bold text-primary-container border border-primary-container bg-primary-fixed/40 whitespace-nowrap" type="button">Dispatch</button>
+</nav>
+<div class="flex items-center gap-0.5 shrink-0">
+<button aria-label="Language" class="w-8 h-8 flex items-center justify-center rounded text-on-surface-variant hover:bg-surface-container-low active:scale-95 transition-transform" type="button">
+<span class="material-symbols-outlined text-[18px]">language</span>
+</button>
+<button aria-label="Home" class="w-8 h-8 flex items-center justify-center rounded text-on-surface-variant hover:bg-surface-container-low active:scale-95 transition-transform" type="button">
+<span class="material-symbols-outlined text-[18px]">home</span>
+</button>
+<button aria-label="Logout" class="w-8 h-8 flex items-center justify-center rounded text-on-surface-variant hover:bg-surface-container-low active:scale-95 transition-transform" type="button">
+<span class="material-symbols-outlined text-[18px]">logout</span>
+</button>
+</div>
+</div>
+<!-- 2) SEARCH ROW (no field label above) -->
+<div class="px-3 pt-2.5 pb-2 flex items-center gap-2">
+<div class="relative flex-1">
+<span class="material-symbols-outlined text-[18px] text-outline absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none">search</span>
+<input class="w-full h-10 pl-9 pr-3 bg-surface-container-lowest border border-outline-variant rounded-lg text-body-md font-body-md text-on-surface placeholder:text-outline focus:outline-none focus:border-primary-container focus:ring-1 focus:ring-primary-container" id="searchInput" placeholder="Scan or type a code" type="text"/>
+</div>
+<button aria-label="Scan QR Code" class="w-10 h-10 shrink-0 bg-primary-container text-on-primary rounded-lg flex items-center justify-center active:scale-95 transition-transform" type="button">
+<span class="material-symbols-outlined text-[20px]">qr_code_scanner</span>
+</button>
+</div>
+<!-- 3) PENDING / POSTED segmented control (one row) -->
+<div class="px-3 pb-2">
+<div class="grid grid-cols-2 gap-1 p-1 bg-surface-container-low rounded-lg border border-outline-variant/60">
+<button class="h-8 px-2 rounded flex items-center justify-center gap-1.5 bg-surface-container-lowest text-on-surface shadow-sm font-label-md text-label-md transition-all" id="tabPending" onclick="switchStatusTab('pending')" type="button">
+<span>Pending</span>
+<span class="px-1.5 py-0.5 rounded bg-secondary-fixed text-secondary font-code-sm text-code-sm font-semibold">387</span>
+</button>
+<button class="h-8 px-2 rounded flex items-center justify-center gap-1.5 text-on-surface-variant font-label-md text-label-md transition-all" id="tabPosted" onclick="switchStatusTab('posted')" type="button">
+<span class="material-symbols-outlined text-[16px] text-tertiary">check_circle</span>
+<span>Posted</span>
+<span class="px-1.5 py-0.5 rounded bg-tertiary-fixed text-tertiary font-code-sm text-code-sm font-semibold">296</span>
+</button>
+</div>
+</div>
+<!-- 4) SINGLE FILTER STRIP (one row) -->
+<div class="px-3 pb-2.5 flex items-center justify-between gap-1.5">
+<!-- Day | Month segmented toggle -->
+<div class="flex items-center p-0.5 bg-surface-container-low rounded border border-outline-variant/60 shrink-0">
+<button class="period-btn px-2 py-1 rounded text-label-sm font-label-sm text-on-surface-variant" data-period="day" onclick="setPeriod('day')" type="button">Day</button>
+<button class="period-btn px-2 py-1 rounded text-label-sm font-label-sm bg-surface-container-lowest text-primary-container font-bold shadow-sm" data-period="month" onclick="setPeriod('month')" type="button">Month</button>
+</div>
+<!-- Date field -->
+<button class="flex items-center justify-between gap-1 px-2 py-1 h-7 bg-surface-container-lowest border border-outline-variant rounded text-code-sm font-code-sm text-on-surface min-w-0 shrink" type="button">
+<span class="material-symbols-outlined text-[14px] text-on-surface-variant shrink-0">calendar_today</span>
+<span class="truncate">11-12-2026</span>
+<span class="material-symbols-outlined text-[15px] text-on-surface-variant shrink-0">expand_more</span>
+</button>
+<!-- Unit 1 | Unit 2 segmented pills -->
+<div class="flex items-center p-0.5 bg-surface-container-low rounded border border-outline-variant/60 shrink-0">
+<button class="unit-btn px-2 py-1 rounded text-label-sm font-label-sm text-on-surface-variant whitespace-nowrap" data-unit="1" onclick="setUnit('1')" type="button">Unit 1</button>
+<button class="unit-btn px-2 py-1 rounded text-label-sm font-label-sm bg-surface-container-lowest text-primary-container font-bold shadow-sm whitespace-nowrap" data-unit="2" onclick="setUnit('2')" type="button">Unit 2</button>
+</div>
+</div>
+</header>
+<!-- 5) SCROLLABLE SCHEDULE CARDS (main content — majority of viewport) -->
+<main class="flex-1 overflow-y-auto px-3 py-2.5 space-y-2.5 bg-surface" id="scheduleList">
+<!-- Card 1: Delay Warning -->
+<article class="schedule-card w-full bg-surface-container-lowest border border-outline-variant border-l-4 border-l-secondary rounded-lg p-3 flex items-center justify-between gap-2.5 shadow-sm active:scale-[0.99] transition-transform cursor-pointer">
+<div class="min-w-0 flex-1 space-y-1.5">
+<!-- Top row -->
+<div class="flex items-center justify-between gap-2">
+<h2 class="font-headline-sm text-[14px] leading-[18px] font-bold text-on-surface truncate">DHOOT AUTOMOTIVE SYSTEMS PVT LTD</h2>
+<span class="font-code-sm text-code-sm text-on-surface-variant shrink-0">01-12-2026</span>
+</div>
+<!-- Middle row -->
+<p class="truncate text-body-sm font-body-sm text-on-surface-variant">
+<span class="font-code-sm text-code-sm font-bold text-on-surface">A101010024</span>
+<span class="mx-1 text-outline">·</span>
+<span>OUTPUT TERMINAL HONDA</span>
+</p>
+<!-- Metrics: 3-column KPI strip -->
+<div class="grid grid-cols-3 gap-2 pt-0.5">
+<div>
+<div class="font-label-sm text-label-sm text-outline">Req</div>
+<div class="font-code-md text-code-md font-semibold text-on-surface tabular-nums">25,000</div>
+</div>
+<div>
+<div class="font-label-sm text-label-sm text-outline">FG</div>
+<div class="font-code-md text-code-md font-semibold text-on-surface tabular-nums">0</div>
+</div>
+<div>
+<div class="font-label-sm text-label-sm text-outline">Left</div>
+<div class="font-code-md text-code-md font-semibold text-primary-container tabular-nums">7,000</div>
+</div>
+</div>
+<!-- Warning text -->
+<div class="flex items-center gap-1 pt-0.5 text-secondary font-body-sm text-body-sm font-semibold">
+<span class="material-symbols-outlined text-[15px] shrink-0">warning</span>
+<span class="truncate">Production Delay, Forming Delay</span>
+</div>
+</div>
+<!-- Right chevron affordance -->
+<div class="w-8 h-8 rounded-full bg-primary-fixed/60 text-primary-container flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined text-[20px]">chevron_right</span>
+</div>
+</article>
+<!-- Card 2: Normal Pending -->
+<article class="schedule-card w-full bg-surface-container-lowest border border-outline-variant border-l-4 border-l-primary-container rounded-lg p-3 flex items-center justify-between gap-2.5 shadow-sm active:scale-[0.99] transition-transform cursor-pointer">
+<div class="min-w-0 flex-1 space-y-1.5">
+<!-- Top row -->
+<div class="flex items-center justify-between gap-2">
+<h2 class="font-headline-sm text-[14px] leading-[18px] font-bold text-on-surface truncate">ROYAL ENFIELD TECH CENTER</h2>
+<span class="font-code-sm text-code-sm text-on-surface-variant shrink-0">01-12-2026</span>
+</div>
+<!-- Middle row -->
+<p class="truncate text-body-sm font-body-sm text-on-surface-variant">
+<span class="font-code-sm text-code-sm font-bold text-on-surface">A101010054</span>
+<span class="mx-1 text-outline">·</span>
+<span>BUSBAR, CU, MAIN</span>
+</p>
+<!-- Metrics: 3-column KPI strip -->
+<div class="grid grid-cols-3 gap-2 pt-0.5">
+<div>
+<div class="font-label-sm text-label-sm text-outline">Req</div>
+<div class="font-code-md text-code-md font-semibold text-on-surface tabular-nums">5</div>
+</div>
+<div>
+<div class="font-label-sm text-label-sm text-outline">FG</div>
+<div class="font-code-md text-code-md font-semibold text-on-surface tabular-nums">0</div>
+</div>
+<div>
+<div class="font-label-sm text-label-sm text-outline">Left</div>
+<div class="font-code-md text-code-md font-semibold text-primary-container tabular-nums">5</div>
+</div>
+</div>
+</div>
+<!-- Right chevron affordance -->
+<div class="w-8 h-8 rounded-full bg-primary-fixed/60 text-primary-container flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined text-[20px]">chevron_right</span>
+</div>
+</article>
+<!-- Card 3: Normal Pending -->
+<article class="schedule-card w-full bg-surface-container-lowest border border-outline-variant border-l-4 border-l-primary-container rounded-lg p-3 flex items-center justify-between gap-2.5 shadow-sm active:scale-[0.99] transition-transform cursor-pointer">
+<div class="min-w-0 flex-1 space-y-1.5">
+<!-- Top row -->
+<div class="flex items-center justify-between gap-2">
+<h2 class="font-headline-sm text-[14px] leading-[18px] font-bold text-on-surface truncate">ROYAL ENFIELD TECH CENTER</h2>
+<span class="font-code-sm text-code-sm text-on-surface-variant shrink-0">01-12-2026</span>
+</div>
+<!-- Middle row -->
+<p class="truncate text-body-sm font-body-sm text-on-surface-variant">
+<span class="font-code-sm text-code-sm font-bold text-on-surface">A101010055</span>
+<span class="mx-1 text-outline">·</span>
+<span>BUSBAR, NI, LH, NEG</span>
+</p>
+<!-- Metrics: 3-column KPI strip -->
+<div class="grid grid-cols-3 gap-2 pt-0.5">
+<div>
+<div class="font-label-sm text-label-sm text-outline">Req</div>
+<div class="font-code-md text-code-md font-semibold text-on-surface tabular-nums">5</div>
+</div>
+<div>
+<div class="font-label-sm text-label-sm text-outline">FG</div>
+<div class="font-code-md text-code-md font-semibold text-on-surface tabular-nums">0</div>
+</div>
+<div>
+<div class="font-label-sm text-label-sm text-outline">Left</div>
+<div class="font-code-md text-code-md font-semibold text-primary-container tabular-nums">5</div>
+</div>
+</div>
+</div>
+<!-- Right chevron affordance -->
+<div class="w-8 h-8 rounded-full bg-primary-fixed/60 text-primary-container flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined text-[20px]">chevron_right</span>
+</div>
+</article>
+</main>
+</div>
+<script>
+    function switchStatusTab(tab) {
+      const pendingBtn = document.getElementById('tabPending');
+      const postedBtn = document.getElementById('tabPosted');
+      if (tab === 'pending') {
+        pendingBtn.className = 'h-8 px-2 rounded flex items-center justify-center gap-1.5 bg-surface-container-lowest text-on-surface shadow-sm font-label-md text-label-md transition-all';
+        postedBtn.className = 'h-8 px-2 rounded flex items-center justify-center gap-1.5 text-on-surface-variant font-label-md text-label-md transition-all';
+      } else {
+        postedBtn.className = 'h-8 px-2 rounded flex items-center justify-center gap-1.5 bg-surface-container-lowest text-on-surface shadow-sm font-label-md text-label-md transition-all';
+        pendingBtn.className = 'h-8 px-2 rounded flex items-center justify-center gap-1.5 text-on-surface-variant font-label-md text-label-md transition-all';
+      }
+    }
+
+    function setPeriod(period) {
+      document.querySelectorAll('.period-btn').forEach(btn => {
+        if (btn.dataset.period === period) {
+          btn.className = 'period-btn px-2 py-1 rounded text-label-sm font-label-sm bg-surface-container-lowest text-primary-container font-bold shadow-sm';
+        } else {
+          btn.className = 'period-btn px-2 py-1 rounded text-label-sm font-label-sm text-on-surface-variant';
+        }
+      });
+    }
+
+    function setUnit(unit) {
+      document.querySelectorAll('.unit-btn').forEach(btn => {
+        if (btn.dataset.unit === unit) {
+          btn.className = 'unit-btn px-2 py-1 rounded text-label-sm font-label-sm bg-surface-container-lowest text-primary-container font-bold shadow-sm whitespace-nowrap';
+        } else {
+          btn.className = 'unit-btn px-2 py-1 rounded text-label-sm font-label-sm text-on-surface-variant whitespace-nowrap';
+        }
+      });
+    }
+
+    document.getElementById('searchInput').addEventListener('input', function (e) {
+      const query = e.target.value.trim().toLowerCase();
+      document.querySelectorAll('.schedule-card').forEach(card => {
+        const text = card.textContent.toLowerCase();
+        card.style.display = text.includes(query) ? 'flex' : 'none';
+      });
+    });
+  </script>
+</body></html>

@@ -92,7 +92,8 @@ body.sf-body {
 @media (max-width: 860px) {
   .out-layout.is-card > .out-detail,
   .in-layout.is-card > .in-detail,
-  .weigh-layout.is-card > #weigh-detail {
+  .weigh-layout.is-card > #weigh-detail,
+  .dsp-layout.is-card > .dsp-detail {
     animation: sf-detail-in var(--sf-dur) var(--sf-ease);
   }
 }
@@ -1067,6 +1068,21 @@ a.sf-row__main:active,
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.sf-where__card--ok {
+  border-color: color-mix(in srgb, var(--sf-ok) 35%, var(--sf-line));
+  background: color-mix(in srgb, var(--sf-ok-soft) 55%, var(--sf-surface));
+}
+.sf-where__card--ok .sf-where__val { color: var(--sf-ok); }
+.sf-where__card--warn {
+  border-color: color-mix(in srgb, var(--sf-warn) 35%, var(--sf-line));
+  background: color-mix(in srgb, var(--sf-warn-soft) 55%, var(--sf-surface));
+}
+.sf-where__card--warn .sf-where__val { color: var(--sf-warn); }
+.sf-where__card--danger {
+  border-color: color-mix(in srgb, var(--sf-danger) 35%, var(--sf-line));
+  background: color-mix(in srgb, var(--sf-danger-soft) 55%, var(--sf-surface));
+}
+.sf-where__card--danger .sf-where__val { color: var(--sf-danger); }
 .sf-where__label {
   color: var(--sf-muted);
   font: 700 12px/1.2 var(--sf-font-title);
@@ -1078,6 +1094,11 @@ a.sf-row__main:active,
   font: 700 26px/1.1 var(--sf-font-title);
   font-variant-numeric: tabular-nums;
 }
+.sf-where__val--text {
+  font-size: 22px;
+  letter-spacing: -0.01em;
+  font-variant-numeric: normal;
+}
 .sf-where__unit {
   color: var(--sf-muted);
   font: 700 12px/1.2 var(--sf-font-title);
@@ -1088,6 +1109,19 @@ a.sf-row__main:active,
   margin-top: 4px;
   color: var(--sf-faint);
   font: 400 12px/1.3 var(--sf-font);
+}
+/* QA QR page: Received and QA side by side; the QA line readable at a glance. */
+.sf-qa-top {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: 8px;
+  margin: 16px 0 0;
+}
+.sf-qa-top > .sf-qty { margin: 0; }
+.sf-where--qa { grid-template-columns: 1fr; grid-template-rows: 1fr; margin: 0; }
+.sf-where--qa .sf-where__hint { color: var(--sf-muted); font-size: 14px; }
+@media (max-width: 359px) {
+  .sf-qa-top { grid-template-columns: 1fr; }
 }
 
 /* Lot stock popups: same centered pop as the QR sheet. */
@@ -2401,13 +2435,15 @@ body.inward-body .sf-inr__filter.is-on {
   }
 
   .out-detail-placeholder.sf-desk-empty,
-  .in-detail-placeholder.sf-desk-empty {
+  .in-detail-placeholder.sf-desk-empty,
+  .dsp-detail-placeholder.sf-desk-empty {
     display: none;
     max-width: 22rem;
     font-size: 14px;
   }
   .out-detail:not(.is-open) .out-detail-placeholder.sf-desk-empty,
-  .in-detail:not(.is-open) .in-detail-placeholder.sf-desk-empty {
+  .in-detail:not(.is-open) .in-detail-placeholder.sf-desk-empty,
+  .dsp-detail:not(.is-open) .dsp-detail-placeholder.sf-desk-empty {
     display: flex;
   }
 
@@ -2419,7 +2455,8 @@ body.inward-body .sf-inr__filter.is-on {
   /* —— Pick card selection parity —— */
   .out-pick.is-on,
   .out-pick--posted.is-on,
-  .in-pick.is-on {
+  .in-pick.is-on,
+  .dsp-pick.is-on {
     border-color: var(--sf-primary);
     background: var(--sf-primary-soft);
     box-shadow: 0 0 0 1px color-mix(in srgb, var(--sf-primary) 35%, transparent);
@@ -2481,3 +2518,10 @@ body.inward-body .sf-inr__filter.is-on {
     margin-top: 18px;
   }
 }
+
+/* Track: laser welding on a QA tag */
+.sf-lw-head { display: grid; gap: 8px; padding: 12px 14px; border: 1px solid var(--sf-line); border-radius: var(--sf-radius); background: var(--sf-surface); margin-bottom: 8px; }
+.sf-lw-head__nums { margin: 0; color: var(--sf-muted); font-size: 15px; }
+.sf-lw-head__nums b { color: var(--sf-ink); font: 700 22px/1 var(--sf-font-mono); }
+.sf-lw-bar { display: block; height: 6px; border-radius: 3px; background: var(--sf-subtle); overflow: hidden; }
+.sf-lw-bar span { display: block; height: 100%; background: var(--sf-primary); border-radius: 3px; }

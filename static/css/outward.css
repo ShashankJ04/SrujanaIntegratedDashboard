@@ -2828,6 +2828,84 @@ body.out-dc-card .out-main {
 .out-browse-avail .out-mono {
   font-family: "Spline Sans Mono", ui-monospace, monospace;
 }
+
+/* Filterable Stage/Part/Lot picker (PhoneUI anchored menu; outward has no mobile-shell). */
+.outward-body .m-anchored-menu {
+  position: fixed;
+  z-index: 14000;
+  max-height: min(280px, 52vh);
+  overflow: auto;
+  padding: 6px;
+  border-radius: 14px;
+  border: 1px solid var(--out-line, #e2e8f0);
+  background: #fff;
+  color: var(--out-ink, #0f172a);
+  box-shadow: 0 16px 40px rgba(15, 23, 42, 0.22);
+}
+.outward-body .m-anchored-menu__opt {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 650;
+  text-align: left;
+  cursor: pointer;
+}
+.outward-body .m-anchored-menu__opt.is-on,
+.outward-body .m-anchored-menu__opt:hover,
+.outward-body .m-anchored-menu__opt:focus-visible {
+  background: color-mix(in srgb, var(--out-accent, #1d4ed8) 12%, transparent);
+  color: var(--out-accent, #1d4ed8);
+  outline: none;
+}
+.outward-body .m-anchored-menu--filter {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 0;
+  /* max-height set in JS to remaining viewport space */
+  max-height: min(360px, 60vh);
+}
+.outward-body .m-anchored-menu__filter {
+  flex: 0 0 auto;
+  width: 100%;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 10px 12px;
+  border: 0;
+  border-bottom: 1px solid var(--out-line, #e2e8f0);
+  border-radius: 14px 14px 0 0;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  outline: none;
+}
+.outward-body .m-anchored-menu__filter:focus {
+  background: color-mix(in srgb, var(--out-accent, #1d4ed8) 6%, #fff);
+}
+.outward-body .m-anchored-menu__list {
+  flex: 1 1 auto;
+  overflow: auto;
+  padding: 6px;
+  -webkit-overflow-scrolling: touch;
+}
+.outward-body .m-anchored-menu__empty {
+  margin: 0;
+  padding: 14px 12px;
+  color: var(--out-muted, #64748b);
+  font-size: 13px;
+  font-weight: 600;
+  text-align: center;
+}
 .out-sheet.is-closing .out-sheet__panel {
   animation: out-sheet-down 180ms ease-in forwards;
 }

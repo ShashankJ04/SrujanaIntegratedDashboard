@@ -39,6 +39,7 @@ DASHBOARD_KEYS: List[str] = [
     "weighing_plus",
     "outward_plus",
     "inward_plus",
+    "dispatch_plus",
 ]
 
 # ── Store path ──────────────────────────────────────────────────────────

@@ -190,7 +190,7 @@ window.MachineDprPage = (() => {
   let sheetShiftCodes = ["1"];
   /** Shift the sheet was opened on — used when saving a move. */
   let sheetOpenedShift = "1";
-  /** @type {Record<string, { plannedQty: number|null, producedQty: number|null }>} */
+  /** @type {Record<string, { plannedQty: number|null, producedQty: number|null, productionEntryQty: number|null }>} */
   let sheetQtyDraft = {};
   let mdprStaggerOnce = true;
   let mdprPollReloadQueued = false;
@@ -327,7 +327,7 @@ window.MachineDprPage = (() => {
   }
 
   function emptyShiftQty() {
-    return { plannedQty: null, producedQty: null };
+    return { plannedQty: null, producedQty: null, productionEntryQty: null };
   }
 
   function ensureQtyByShift(row) {
@@ -349,8 +349,10 @@ window.MachineDprPage = (() => {
     const codes = rowShiftCodes(row);
     let plannedSum = 0;
     let producedSum = 0;
+    let entrySum = 0;
     let plannedAny = false;
     let producedAny = false;
+    let entryAny = false;
     codes.forEach((code) => {
       const q = getShiftQty(row, code);
       if (q.plannedQty !== null && q.plannedQty !== undefined && q.plannedQty !== "") {
@@ -367,9 +369,21 @@ window.MachineDprPage = (() => {
           producedAny = true;
         }
       }
+      if (
+        q.productionEntryQty !== null &&
+        q.productionEntryQty !== undefined &&
+        q.productionEntryQty !== ""
+      ) {
+        const n = Number(q.productionEntryQty);
+        if (Number.isFinite(n)) {
+          entrySum += n;
+          entryAny = true;
+        }
+      }
     });
     row.plannedQty = plannedAny ? plannedSum : null;
     row.producedQty = producedAny ? producedSum : null;
+    row.productionEntryQty = entryAny ? entrySum : null;
     return row;
   }
 
@@ -483,12 +497,14 @@ window.MachineDprPage = (() => {
         qtyByShift[normalizeShiftCode(code)] = {
           plannedQty: q.plannedQty ?? null,
           producedQty: q.producedQty ?? null,
+          productionEntryQty: q.productionEntryQty ?? null,
         };
       });
       if (!qtyByShift[origCode]) {
         qtyByShift[origCode] = {
           plannedQty: raw.plannedQty ?? null,
           producedQty: raw.producedQty ?? null,
+          productionEntryQty: raw.productionEntryQty ?? null,
         };
       }
       const row = normalizeRowShifts({
@@ -524,6 +540,7 @@ window.MachineDprPage = (() => {
         base.qtyByShift[normalizeShiftCode(code)] = {
           plannedQty: q.plannedQty ?? null,
           producedQty: q.producedQty ?? null,
+          productionEntryQty: q.productionEntryQty ?? null,
         };
       });
       if (!base.operatorId && row.operatorId) {
@@ -580,6 +597,7 @@ window.MachineDprPage = (() => {
     sheetQtyDraft[next] = {
       plannedQty: carried.plannedQty ?? null,
       producedQty: carried.producedQty ?? null,
+      productionEntryQty: carried.productionEntryQty ?? null,
     };
     sheetShiftCodes = [next];
   }
@@ -1183,6 +1201,7 @@ window.MachineDprPage = (() => {
         sheetQtyDraft[normalizeShiftCode(code)] = {
           plannedQty: q?.plannedQty ?? null,
           producedQty: q?.producedQty ?? null,
+          productionEntryQty: q?.productionEntryQty ?? null,
         };
       });
       sheetShiftCodes.forEach((c) => {
@@ -1618,7 +1637,7 @@ window.MachineDprPage = (() => {
             activeShift ||
             liveShiftCode
         ),
-        machineQty: row.producedQty,
+        machineQty: row.plannedQty,
         ...losses,
         ...(otPayload || {}),
       });
@@ -1834,11 +1853,32 @@ window.MachineDprPage = (() => {
           ? codes
               .map((c) => `${shiftShortLabel(c)} ${formatNum(getShiftQty(row, c).producedQty)}`)
               .join(" · ")
-          : "From posted bin cards";
+          : "Manual DPR entry";
       producedBox.appendChild(note);
+
+      const entryBox = document.createElement("div");
+      entryBox.className = "mdpr-stat-card mdpr-stat-card--entry";
+      const entryCap = document.createElement("span");
+      entryCap.className = "mdpr-stat-label";
+      entryCap.textContent = "Production Entry";
+      entryBox.appendChild(entryCap);
+      const entryNum = document.createElement("span");
+      entryNum.className = "mdpr-stat-value";
+      entryNum.textContent = formatNum(row.productionEntryQty);
+      entryBox.appendChild(entryNum);
+      const entryNote = document.createElement("span");
+      entryNote.className = "mdpr-stat-note";
+      entryNote.textContent =
+        codes.length > 1
+          ? codes
+              .map((c) => `${shiftShortLabel(c)} ${formatNum(getShiftQty(row, c).productionEntryQty)}`)
+              .join(" · ")
+          : "From posted bin cards";
+      entryBox.appendChild(entryNote);
 
       primaryMetrics.appendChild(plannedBox);
       primaryMetrics.appendChild(producedBox);
+      primaryMetrics.appendChild(entryBox);
 
       const auxMetrics = document.createElement("div");
       auxMetrics.className = "mdpr-detail-grid";

@@ -273,14 +273,43 @@
   }
 }
 
-@media (max-width: 420px) {
-  .sf-shop-top .sf-tab,
-  .sf-tab {
-    font-size: 12px;
-    padding: 4px 2px;
+/* Phones: tabs keep their full labels and the strip scrolls sideways instead of
+   squeezing every label into an unreadable slice. The active tab is scrolled into view
+   by _shop_floor_tabs.html. */
+@media (max-width: 600px) {
+  .sf-shop-top .sf-tabs,
+  .sf-tabs {
+    overflow-x: auto;
+    overflow-y: hidden;
+    scroll-snap-type: x proximity;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-x: contain;
+    mask-image: linear-gradient(to right, #000 calc(100% - 18px), transparent);
+    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 18px), transparent);
   }
 
-  /* "Machine DPR" reads "DPR" where four tabs share a narrow bar. */
+  .sf-tabs::-webkit-scrollbar {
+    display: none;
+  }
+
+  .sf-tabs.is-scrolled-end {
+    mask-image: none;
+    -webkit-mask-image: none;
+  }
+
+  .sf-shop-top .sf-tab,
+  .sf-tab {
+    flex: 0 0 auto;
+    min-height: 40px;
+    padding: 4px 12px;
+    font-size: 14px;
+    overflow: visible;
+    text-overflow: clip;
+    scroll-snap-align: start;
+  }
+
+  /* "Machine DPR" reads "DPR" on phones. */
   .sf-tab__long {
     display: none;
   }

@@ -178,6 +178,22 @@ window.WeighingPage = (() => {
     };
   }
 
+  /** Badge only when Accept/Disposition was stamped on weigh post (`qaViaWeigh`). */
+  function weighQaListBadge(card) {
+    const s = String(card?.qaViaWeigh || "").trim().toUpperCase();
+    if (s === "A") {
+      return window.SFUI
+        ? window.SFUI.statusChip("done", "QA Accept")
+        : `<span class="weigh-pick-qa weigh-pick-qa--accept">QA Accept</span>`;
+    }
+    if (s === "R") {
+      return window.SFUI
+        ? window.SFUI.statusChip("danger", "Disposition")
+        : `<span class="weigh-pick-qa weigh-pick-qa--disp">Disposition</span>`;
+    }
+    return "";
+  }
+
   function formatProdDate(raw) {
     const text = String(raw || "").trim();
     if (!text) return "";
@@ -195,6 +211,7 @@ window.WeighingPage = (() => {
     const tagDisplay = String(card?.lotNo || "").trim() ? cardTagDisplay(card) : "";
     const operator = card.operatorLabel || "";
     const prodDate = formatProdDate(card.productionDate);
+    const qaBadge = posted ? weighQaListBadge(card) : "";
     btn.innerHTML = `
       <span class="weigh-pick-body">
         <span class="weigh-pick-top">
@@ -203,8 +220,12 @@ window.WeighingPage = (() => {
             <span class="weigh-pick-partno">${esc(partNo)}</span>
           </strong>
           ${
-            prodDate
-              ? `<span class="weigh-pick-date" title="Production date">${esc(prodDate)}</span>`
+            qaBadge || prodDate
+              ? `<span class="weigh-pick-top-end">${qaBadge}${
+                  prodDate
+                    ? `<span class="weigh-pick-date" title="Production date">${esc(prodDate)}</span>`
+                    : ""
+                }</span>`
               : ""
           }
         </span>
@@ -222,7 +243,7 @@ window.WeighingPage = (() => {
           }
           ${
             qty != null && qty !== ""
-              ? `<span class="weigh-pick-qty"><span class="material-symbols-outlined" aria-hidden="true">inventory_2</span>${esc(fmt(qty))} nos${posted ? "" : " est."}</span>`
+              ? `<span class="weigh-pick-qty"><span class="material-symbols-outlined" aria-hidden="true">inventory_2</span>${esc(fmt(qty))}${posted ? " nos" : " est nos."}</span>`
               : ""
           }
         </span>
@@ -734,7 +755,7 @@ window.WeighingPage = (() => {
       ["Overtime", otBit],
       ["Tool", card.toolNo],
       ["RM batch", card.heatNo],
-      ...(card.machineQty != null ? [["Machine qty (nos)", card.machineQty]] : []),
+      ...(card.machineQty != null ? [["Planned qty (nos)", card.machineQty]] : []),
       ["SF rejection (nos)", card.sfRejectNos],
       ["SF rejection (kg)", card.sfRejectKg],
       ["Setup wastage (nos)", card.wastageNos],
@@ -824,7 +845,7 @@ window.WeighingPage = (() => {
         ${card.operatorLabel ? `<span class="weigh-meta-op"><span class="material-symbols-outlined" aria-hidden="true">person</span>${esc(card.operatorLabel)}</span>` : ""}
         <span class="weigh-meta-shift"><span class="material-symbols-outlined" aria-hidden="true">schedule</span>${esc(shiftLabel(card.shiftCode))}</span>
         ${otChip}
-        <span class="weigh-meta-est"><span class="material-symbols-outlined" aria-hidden="true">inventory_2</span>estimate ${esc(fmt(card.machineQty))} nos</span>
+        <span class="weigh-meta-est"><span class="material-symbols-outlined" aria-hidden="true">inventory_2</span>${esc(fmt(card.machineQty))} est nos.</span>
       </p>`;
     top.append(backButton(), copy);
     main.appendChild(top);

@@ -1936,6 +1936,20 @@
       void addLot(text);
     });
 
+    if (window.PhoneUI?.bindSelectMenu) {
+      PhoneUI.bindSelectMenu(browseStageSel, "Stage", {
+        filterable: true,
+        filterPlaceholder: "Type to filter stage…",
+      });
+      PhoneUI.bindSelectMenu(browsePartSel, "Part", {
+        filterable: true,
+        filterPlaceholder: "Type to filter part…",
+      });
+      PhoneUI.bindSelectMenu(browseLotSel, "Lot", {
+        filterable: true,
+        filterPlaceholder: "Type to filter lot…",
+      });
+    }
     browseStageSel?.addEventListener("change", () => {
       void loadBrowseParts();
     });

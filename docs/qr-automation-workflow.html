@@ -435,7 +435,13 @@
 
     <section id="later">
       <h2>Later: laser welding</h2>
-      <p>A separate process, held out of this pass. A lot enters it only after QA disposition has accepted it into finished goods or the next stage. Lots still on the machine, at the supplier, or rejected do not. It does not continue the supplier or dispatch line above. The notes below stay so the badge design is not lost.</p>
+      <p>A separate process. A lot enters it only after QA disposition has accepted it into finished goods or the next stage. Lots still on the machine, at the supplier, or rejected do not. It does not continue the supplier or dispatch line above.</p>
+      <div class="call">
+        <strong>First slice built: <span class="mono">/lw</span></strong>
+        Operator badges (<span class="mono">/badge/&lt;OP_ID&gt;</span>, printed from <span class="mono">/lw/badges</span>). The tablet stays signed in with one LW login, and the badge only names the operator. Start and Finish work from a child-lot QR (an <span class="mono">LN</span> lot or <span class="mono">/return/&lt;QD_ID&gt;</span>) for three tasks: <strong>Inspection</strong>, <strong>QA Disposition</strong> and <strong>Packing</strong>. Each Start writes one <span class="mono">lw_activity</span> row and reuses or creates the task screen’s pending row. When one operator starts two lots of the same part on one day, both activities share that pending row, and the second Finish creates it again. Finish calls the same submit as the hub screen.<br />
+        <strong style="margin-top:8px">Not built yet</strong>
+        Sub-Assembly and Laser Welding: the BOM choice at Start is still open. SA Inspection, SA Re-Work, LW Cleaning, LW Inspection and LW Re-Work need printed SA and LW lot labels first.
+      </div>
     <section id="badge">
       <h2>Laser welding badge <span class="pill design">Designed</span></h2>
       <p>The laser welding screens, their quantities, and their stock writes stay as they are. The badge is how an operator opens them. Badge, lot, start, and end are not used on the machine, the supplier, or dispatch.</p>

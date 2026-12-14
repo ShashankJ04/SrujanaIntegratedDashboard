@@ -12027,6 +12027,7 @@ html[data-theme="dark"] .ti-dpr-shift-qty-pop .dpr-input-num {
   body.machine-dpr-body .mdpr-stat-card,
   body.machine-dpr-body .mdpr-stat-card--planned,
   body.machine-dpr-body .mdpr-stat-card--produced,
+  body.machine-dpr-body .mdpr-stat-card--entry,
   body.machine-dpr-body .mdpr-detail-card,
   body.machine-dpr-body .mdpr-remarks-box,
   body.machine-dpr-body .mdpr-bin-card,
@@ -12459,6 +12460,17 @@ html[data-theme="dark"] .ti-dpr-shift-qty-pop .dpr-input-num {
     font-family: "PT Sans", var(--ti-font), sans-serif;
     font-size: 16px;
     color: var(--m-faint);
+  }
+
+  body.machine-dpr-body .mdpr-stat-card--entry {
+    background: color-mix(in srgb, var(--m-accent-soft) 35%, var(--m-board));
+    border-color: color-mix(in srgb, var(--m-accent) 16%, var(--m-line));
+  }
+
+  body.machine-dpr-body .mdpr-stat-card--entry .mdpr-stat-value {
+    font-family: var(--nl-mono);
+    font-size: 16px;
+    color: var(--m-ink);
   }
 
   body.machine-dpr-body .mdpr-stat-note {
@@ -13025,6 +13037,48 @@ html[data-phone] body.dpr-fullscreen-mode .m-tabbar {
   background: color-mix(in srgb, var(--m-accent, #1d4ed8) 12%, transparent);
   color: var(--m-accent, #1d4ed8);
   outline: none;
+}
+
+.m-anchored-menu--filter {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 0;
+  /* max-height set in JS to remaining viewport space */
+  max-height: min(360px, 60vh);
+}
+.m-anchored-menu__filter {
+  flex: 0 0 auto;
+  width: 100%;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 10px 12px;
+  border: 0;
+  border-bottom: 1px solid var(--m-line, #e2e8f0);
+  border-radius: 14px 14px 0 0;
+  background: var(--m-board, #fff);
+  color: inherit;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  outline: none;
+}
+.m-anchored-menu__filter:focus {
+  background: color-mix(in srgb, var(--m-accent, #1d4ed8) 6%, #fff);
+}
+.m-anchored-menu__list {
+  flex: 1 1 auto;
+  overflow: auto;
+  padding: 6px;
+  -webkit-overflow-scrolling: touch;
+}
+.m-anchored-menu__empty {
+  margin: 0;
+  padding: 14px 12px;
+  color: var(--m-muted, #64748b);
+  font-size: 13px;
+  font-weight: 600;
+  text-align: center;
 }
 
 /* Text suggest panel (WebView-safe <datalist> replacement). */

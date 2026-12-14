@@ -3254,7 +3254,8 @@ def _dpr_resolve_stored_tool_no(part_no: str, stored_tool_no: Optional[str]) -> 
 def list_dpr_rows(review_date: str, shift_code: Optional[str] = None) -> List[Dict[str, Any]]:
     """Load DPR rows for a date; tool/strokes/RM derived from part + planned qty."""
     sql = """
-        SELECT id, review_date, machine_id, op_id, part_no, shift_code, tool_no, planned_qty, produced_qty, remarks,
+        SELECT id, review_date, machine_id, op_id, part_no, shift_code, tool_no, planned_qty, produced_qty,
+               production_entry_qty, remarks,
                machine_status, ot_flag, ot_from, ot_to,
                created_by, updated_by, created_at, updated_at
         FROM dpr_daily_review
@@ -3303,6 +3304,8 @@ def list_dpr_rows(review_date: str, shift_code: Optional[str] = None) -> List[Di
         )
         produced_raw = r.get("produced_qty")
         produced_val = None if produced_raw is None else float(produced_raw)
+        pe_raw = r.get("production_entry_qty")
+        production_entry_val = None if pe_raw is None else float(pe_raw)
         pct = _dpr_produced_percent(pq, produced_val)
         created_raw = r.get("created_at")
         enriched.append(
@@ -3319,6 +3322,7 @@ def list_dpr_rows(review_date: str, shift_code: Optional[str] = None) -> List[Di
                 "partName": names.get(pno, ""),
                 "plannedQty": pq,
                 "producedQty": produced_val,
+                "productionEntryQty": production_entry_val,
                 "producedPct": pct,
                 "rmIssued": derived.get("rmIssued"),
                 "rmAvailable": derived.get("rmAvailable"),

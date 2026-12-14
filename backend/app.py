@@ -207,6 +207,17 @@ def create_app() -> Flask:
             "Outward drafts table bootstrap failed: %s", exc
         )
 
+    try:
+        from .lw_floor import ensure_lw_activity_table
+
+        ensure_lw_activity_table()
+    except Exception as exc:
+        import logging
+
+        logging.getLogger(__name__).warning(
+            "LW activity table bootstrap failed: %s", exc
+        )
+
     from .api import api_bp
 
     app.register_blueprint(api_bp, url_prefix="/api")
@@ -227,6 +238,7 @@ def create_app() -> Flask:
     from .rm_calculator_api import rm_calculator_bp
     from .machine_planning_api import machine_planning_bp
     from .laser_welding_api import laser_welding_bp
+    from .lw_floor_api import lw_floor_bp
     from .scheduler.api import scheduler_bp
 
     app.register_blueprint(pm_bp)
@@ -243,6 +255,7 @@ def create_app() -> Flask:
     app.register_blueprint(rm_calculator_bp)
     app.register_blueprint(machine_planning_bp)
     app.register_blueprint(laser_welding_bp)
+    app.register_blueprint(lw_floor_bp)
     app.register_blueprint(scheduler_bp)
 
     # Warm shop-floor DC modules before the first request. /inward fires
@@ -252,6 +265,7 @@ def create_app() -> Flask:
         from . import dc_consumed as _dc_consumed  # noqa: F401
         from . import inward_dc as _inward_dc  # noqa: F401
         from . import outward_dc as _outward_dc  # noqa: F401
+        from . import schedule_dispatch as _schedule_dispatch  # noqa: F401
     except Exception:
         import logging
 
@@ -668,6 +682,98 @@ def create_app() -> Flask:
             machine_dpr_path=_read_machine_dpr_path_cookie(),
         )
 
+    @app.route("/dispatch")
+    def schedule_dispatch() -> Any:
+        """Shop-floor schedule dispatch: create pre-dispatch from FG lots (→ PDIR)."""
+        from .auth import get_current_user, is_dispatch_editor
+
+        user = get_current_user()
+        if not user:
+            nxt = request.full_path if request.query_string else "/dispatch"
+            return redirect(url_for("login", next=nxt))
+        if not is_dispatch_editor(user):
+            return _shop_floor_forbidden("dispatch", user)
+        return render_template(
+            "dispatch.html",
+            user=user,
+            machine_dpr_path=_read_machine_dpr_path_cookie(),
+        )
+
+    @app.route("/lw")
+    def lw_floor_page() -> Any:
+        """Shop-floor laser welding: badge + lot QR to start a task, badge again to finish."""
+        from .auth import get_current_user, is_lw_floor_editor
+
+        user = get_current_user()
+        if not user:
+            nxt = request.full_path if request.query_string else "/lw"
+            return redirect(url_for("login", next=nxt))
+        if not is_lw_floor_editor(user):
+            return _shop_floor_forbidden("lw", user)
+        return render_template(
+            "lw_floor.html",
+            user=user,
+            machine_dpr_path=_read_machine_dpr_path_cookie(),
+        )
+
+    @app.route("/lw/badges")
+    def lw_badges_print() -> Any:
+        """Printable operator badges (one QR per active laser welding operator)."""
+        from .auth import get_current_user, is_lw_floor_editor
+        from .lw_floor import list_badge_operators
+
+        user = get_current_user()
+        if not user:
+            return redirect(url_for("login", next="/lw/badges"))
+        if not is_lw_floor_editor(user):
+            return _shop_floor_forbidden("lw", user)
+        ids = {
+            int(x) for x in (request.args.get("ids") or "").split(",") if x.strip().isdigit()
+        }
+        ops = [o for o in list_badge_operators() if not ids or int(o["id"]) in ids]
+        return render_template("lw_badges_print.html", operators=ops)
+
+    @app.route("/lw/bins")
+    def lw_bins_print() -> Any:
+        """Printable output-bin labels: ?activity=<id> (all bins of that step) or ?codes=a,b."""
+        from .auth import get_current_user, is_lw_floor_editor
+        from . import lw_floor
+
+        user = get_current_user()
+        if not user:
+            return redirect(url_for("login", next=request.full_path))
+        if not is_lw_floor_editor(user):
+            return _shop_floor_forbidden("lw", user)
+        bins: list = []
+        error = ""
+        try:
+            act = request.args.get("activity", "")
+            if act.isdigit():
+                bins = lw_floor.activity_bins(int(act))
+            for code in [c for c in (request.args.get("codes") or "").split(",") if c.strip()]:
+                bins.append(lw_floor.get_bin_for_print(code.strip()))
+        except ValueError as exc:
+            error = str(exc)
+        return render_template(
+            "lw_bins_print.html",
+            bins=bins,
+            error=error,
+            autoprint=(request.args.get("print") or "").strip() == "1",
+            opsprint=(request.args.get("opsprint") or "").strip() == "1",
+        )
+
+    @app.route("/lwbin/<string:code>")
+    def lw_bin_scan(code: str) -> Any:
+        """A laser welding bin QR: its tracking card (the next step is started from /lw)."""
+        return _track_page("lwbin", code, f"/lwbin/{code}")
+
+    @app.route("/badge/<string:code>")
+    def lw_badge_scan(code: str) -> Any:
+        """A badge scanned with a phone camera opens /lw with that badge (checked there)."""
+        from urllib.parse import quote
+
+        return redirect(f"/lw?badge={quote(code, safe='-')}")
+
     def _return_print_ids() -> list[int]:
         raw = (request.args.get("ids") or "").strip()
         ids: list[int] = []
@@ -731,6 +837,7 @@ def create_app() -> Flask:
     def outward_dc_print(report_no: str) -> Any:
         """Printable JOB ORDER CUM DELIVERY CHALLAN (3 copies) with scan QR."""
         from .auth import get_current_user
+        from .db import fetch_one
         from .outward_dc import get_dc_report, normalize_dc_report_no
 
         user = get_current_user()
@@ -744,9 +851,16 @@ def create_app() -> Flask:
             report = get_dc_report(rn)
         except ValueError as exc:
             return str(exc), 404
+        # Global HSN for supplier DCs — erp_properties.EP_ID = 8.
+        hsn_row = fetch_one(
+            "SELECT EP_VALUE AS hsn FROM erp_properties WHERE EP_ID = %s LIMIT 1",
+            (8,),
+        )
+        hsn_code = str((hsn_row or {}).get("hsn") or "").strip()
         return render_template(
             "outward_dc_print.html",
             report=report,
+            hsn_code=hsn_code,
             qr_src=f"/api/outward/dc/{rn}/qr.png",
             copies=("ORIGINAL", "DUPLICATE", "EXTRA COPY"),
             autoprint=(request.args.get("print") or "").strip() == "1",

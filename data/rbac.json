@@ -23,16 +23,22 @@
         "lw_plus",
         "weighing_plus",
         "outward_plus",
-        "inward_plus"
+        "inward_plus",
+        "dispatch_plus"
       ],
-      "updatedAt": "2026-12-09T19:59:29.359812+00:00"
+      "updatedAt": "2026-12-10T19:47:54.910492+00:00"
     },
     {
       "userId": 2,
       "login": "mr",
-      "access": [],
-      "plusAccess": [],
-      "updatedAt": "2026-03-28T07:26:11.824Z"
+      "access": [
+        "sf_track"
+      ],
+      "plusAccess": [
+        "weighing_plus",
+        "dispatch_plus"
+      ],
+      "updatedAt": "2026-12-10T20:21:19.699175+00:00"
     },
     {
       "userId": 270,
@@ -262,5 +268,5 @@
       "updatedAt": "2026-12-09T20:38:02.676503+00:00"
     }
   ],
-  "updatedAt": "2026-12-09T20:38:02.676503+00:00"
+  "updatedAt": "2026-12-10T20:21:19.699175+00:00"
 }

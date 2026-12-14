@@ -124,6 +124,8 @@ def _shop_floor_need(path: str, method: str) -> Optional[str]:
         ):
             return "track"
         return "inward"
+    if path.startswith("/api/dispatch/"):
+        return "dispatch"
     return None
 
 
@@ -139,6 +141,7 @@ def _shop_floor_api_gate(path: str, method: str):
         "track": "Shop-floor tracking",
         "outward": "Outward (outward_plus)",
         "inward": "Inward (inward_plus)",
+        "dispatch": "Dispatch (dispatch_plus)",
     }
     return jsonify({"error": f"You don't have access to {labels[need]}."}), 403
 
@@ -1957,4 +1960,159 @@ def api_nr_dc_stock() -> Any:
     except ValueError as e:
         return jsonify({"message": str(e)}), 400
     return jsonify(payload)
+
+
+# ── Schedule Dispatch (shop floor) ──────────────────────────────────
+
+
+def _dispatch_user_id() -> int:
+    from .auth import get_current_user
+
+    user = getattr(g, "current_user", None) or get_current_user() or {}
+    try:
+        return int(user.get("userId") or 0)
+    except (TypeError, ValueError):
+        return 0
+
+
+@api_bp.get("/dispatch/options")
+def api_dispatch_options() -> Any:
+    from .schedule_dispatch import list_dispatch_options
+
+    try:
+        return jsonify(list_dispatch_options())
+    except Exception:
+        current_app.logger.exception("dispatch options failed")
+        return jsonify({"error": "Could not load dispatch options"}), 500
+
+
+@api_bp.get("/dispatch/queue")
+def api_dispatch_queue() -> Any:
+    from .schedule_dispatch import list_pre_dispatch
+
+    try:
+        return jsonify(
+            list_pre_dispatch(
+                request.args.get("plant"),
+                on_date=request.args.get("date"),
+                range_kind=request.args.get("range") or "month",
+            )
+        )
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
+    except Exception:
+        current_app.logger.exception("dispatch queue failed")
+        return jsonify({"error": "Could not load schedule dispatch list"}), 500
+
+
+@api_bp.get("/dispatch/posted")
+def api_dispatch_posted() -> Any:
+    from .schedule_dispatch import list_posted_dispatches
+
+    try:
+        return jsonify(
+            list_posted_dispatches(
+                request.args.get("plant"),
+                on_date=request.args.get("date"),
+                range_kind=request.args.get("range") or "month",
+            )
+        )
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
+    except Exception:
+        current_app.logger.exception("dispatch posted failed")
+        return jsonify({"error": "Could not load posted dispatches"}), 500
+
+
+@api_bp.get("/dispatch/posted/<int:sd_id>")
+def api_dispatch_posted_one(sd_id: int) -> Any:
+    from .schedule_dispatch import get_posted_dispatch
+
+    try:
+        return jsonify(get_posted_dispatch(sd_id))
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
+    except Exception:
+        current_app.logger.exception("dispatch posted detail failed")
+        return jsonify({"error": "Could not load dispatch"}), 500
+
+
+@api_bp.get("/dispatch/fg-lots")
+def api_dispatch_fg_lots() -> Any:
+    from .schedule_dispatch import list_fg_lots
+
+    try:
+        return jsonify(
+            list_fg_lots(
+                request.args.get("compId"),
+                request.args.get("plantId"),
+            )
+        )
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
+    except Exception:
+        current_app.logger.exception("dispatch FG lots failed")
+        return jsonify({"error": "Could not load FG lots"}), 500
+
+
+@api_bp.post("/dispatch/resolve-lot")
+def api_dispatch_resolve_lot() -> Any:
+    from .schedule_dispatch import resolve_dispatch_lot
+
+    payload = request.get_json(silent=True) or {}
+    try:
+        return jsonify(
+            resolve_dispatch_lot(
+                payload.get("scan"),
+                plant_id=payload.get("plantId"),
+                cs_id=payload.get("csId"),
+            )
+        )
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
+    except Exception:
+        current_app.logger.exception("dispatch resolve-lot failed")
+        return jsonify({"error": "Could not resolve that lot"}), 500
+
+
+@api_bp.post("/dispatch/submit")
+def api_dispatch_submit() -> Any:
+    from .schedule_dispatch import submit_dispatch
+
+    payload = request.get_json(silent=True) or {}
+    try:
+        result = submit_dispatch(
+            cs_id=payload.get("csId"),
+            no_cards=payload.get("noCards"),
+            control_no=payload.get("controlNo"),
+            unit_wt=payload.get("unitWt"),
+            short_supply_id=payload.get("shortSupplyId"),
+            lots=payload.get("lots") or [],
+            user_id=_dispatch_user_id(),
+        )
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
+    except Exception:
+        current_app.logger.exception("dispatch submit failed")
+        return jsonify({"error": "Could not submit dispatch"}), 500
+    return jsonify(result), 201
+
+
+@api_bp.post("/dispatch/short-supply")
+def api_dispatch_short_supply() -> Any:
+    from .schedule_dispatch import submit_short_supply
+
+    payload = request.get_json(silent=True) or {}
+    try:
+        result = submit_short_supply(
+            cs_id=payload.get("csId"),
+            short_supply_id=payload.get("shortSupplyId"),
+            user_id=_dispatch_user_id(),
+        )
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
+    except Exception:
+        current_app.logger.exception("dispatch short supply failed")
+        return jsonify({"error": "Could not record short supply"}), 500
+    return jsonify(result), 201
 

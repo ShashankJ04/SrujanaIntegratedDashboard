@@ -26,7 +26,7 @@ from datetime import date, datetime, timedelta
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from .db import execute, fetch_all, fetch_one, get_cursor
-from .dc_consumed import consumed_by_outward_ids
+from .dc_consumed import consumed_by_outward_ids, open_outward_line_sql
 from .dpr_qr_util import get_app_port_for_qr, get_machine_ip_for_qr
 
 # Keep outward_dc imports local (inside helpers) so this module never pulls
@@ -326,7 +326,17 @@ def list_pending_inward_lines(
     rn = _normalize_dc_report_no(report_no) if report_no else ""
     params: List[Any] = []
     # ERP getAllPendingOutwardComponentList: CM_EWAYBILLSTATUS = 'SS'
-    sql = _LINE_SELECT + " AND om.CM_EWAYBILLSTATUS = 'SS'"
+    # Open-qty filter runs in SQL before LIMIT so month lists are not
+    # dominated by fully-received recent DCs (hiding older open ones).
+    # Month windows often exceed 200 open lines (~300 in Dec 2026), so
+    # raise the cap or early DCs in the month disappear from Pending.
+    fetch_limit = max(int(limit), 2000 if month_scope else int(limit))
+    sql = (
+        _LINE_SELECT
+        + " AND om.CM_EWAYBILLSTATUS = 'SS'"
+        + " AND "
+        + open_outward_line_sql("d")
+    )
     if rn:
         sql += " AND om.CM_REPORTNO = %s"
         params.append(rn)
@@ -336,7 +346,7 @@ def list_pending_inward_lines(
         sql += " AND om.CM_DATE >= %s AND om.CM_DATE < %s"
         params.extend([start.isoformat(), end.isoformat()])
     sql += " ORDER BY om.CM_DATE DESC, om.CM_ID DESC, d.CD_ID ASC LIMIT %s"
-    params.append(int(limit))
+    params.append(fetch_limit)
 
     rows = fetch_all(sql, tuple(params)) or []
     ids = [_as_int(r.get("cd_id")) for r in rows]

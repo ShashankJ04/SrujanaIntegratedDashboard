@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+
+<html lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" name="viewport"/>
+<title>Schedule Dispatch — Detail / Lot Scan</title>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=PT+Sans:wght@400;700&amp;family=Spline+Sans+Mono:wght@400;500;600;700&amp;family=Titillium+Web:wght@400;600;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "surface-container-lowest": "#ffffff",
+            "inverse-on-surface": "#eef0ff",
+            "error": "#ba1a1a",
+            "inverse-primary": "#b7c4ff",
+            "on-primary-container": "#cad3ff",
+            "secondary-fixed-dim": "#ffb77d",
+            "surface-bright": "#faf8ff",
+            "tertiary-container": "#006b2c",
+            "on-primary-fixed-variant": "#0039b5",
+            "surface-variant": "#dae2fd",
+            "on-surface": "#131b2e",
+            "on-surface-variant": "#434655",
+            "on-primary": "#ffffff",
+            "on-primary-fixed": "#001551",
+            "on-tertiary": "#ffffff",
+            "on-secondary-fixed-variant": "#6e3900",
+            "surface-container": "#eaedff",
+            "outline": "#747686",
+            "surface-container-low": "#f2f3ff",
+            "secondary-container": "#fe932c",
+            "primary-fixed": "#dce1ff",
+            "background": "#faf8ff",
+            "inverse-surface": "#283044",
+            "on-error-container": "#93000a",
+            "surface": "#faf8ff",
+            "surface-container-highest": "#dae2fd",
+            "on-background": "#131b2e",
+            "surface-tint": "#2151da",
+            "error-container": "#ffdad6",
+            "tertiary": "#00501f",
+            "primary-fixed-dim": "#b7c4ff",
+            "primary": "#0037b0",
+            "secondary-fixed": "#ffdcc3",
+            "secondary": "#904d00",
+            "on-error": "#ffffff",
+            "on-secondary-fixed": "#2f1500",
+            "tertiary-fixed-dim": "#62df7d",
+            "surface-container-high": "#e2e7ff",
+            "on-tertiary-fixed-variant": "#005320",
+            "primary-container": "#1d4ed8",
+            "on-secondary": "#ffffff",
+            "on-tertiary-fixed": "#002109",
+            "on-secondary-container": "#663500",
+            "outline-variant": "#c4c5d7",
+            "surface-dim": "#d2d9f4",
+            "on-tertiary-container": "#71ee8a",
+            "tertiary-fixed": "#7ffc97"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.25rem",
+            "lg": "0.5rem",
+            "xl": "0.75rem",
+            "full": "9999px"
+          },
+          "spacing": {
+            "gutter": "0.75rem",
+            "space-xs": "0.25rem",
+            "space-md": "0.75rem",
+            "space-lg": "1rem",
+            "space-sm": "0.5rem",
+            "space-xl": "1.5rem",
+            "margin": "1rem"
+          },
+          "fontFamily": {
+            "body-sm": ["PT Sans"],
+            "code-md": ["Spline Sans Mono"],
+            "label-sm": ["Titillium Web"],
+            "code-sm": ["Spline Sans Mono"],
+            "label-lg": ["Titillium Web"],
+            "headline-lg": ["Titillium Web"],
+            "headline-md": ["Titillium Web"],
+            "body-md": ["PT Sans"],
+            "code-lg": ["Spline Sans Mono"],
+            "label-md": ["Titillium Web"],
+            "body-lg": ["PT Sans"],
+            "headline-sm": ["Titillium Web"]
+          },
+          "fontSize": {
+            "body-sm": ["12px", { "lineHeight": "16px", "fontWeight": "400" }],
+            "code-md": ["14px", { "lineHeight": "20px", "fontWeight": "500" }],
+            "label-sm": ["11px", { "lineHeight": "14px", "letterSpacing": "0.04em", "fontWeight": "600" }],
+            "code-sm": ["12px", { "lineHeight": "16px", "fontWeight": "400" }],
+            "label-lg": ["14px", { "lineHeight": "18px", "letterSpacing": "0.02em", "fontWeight": "600" }],
+            "headline-lg": ["28px", { "lineHeight": "34px", "letterSpacing": "-0.02em", "fontWeight": "700" }],
+            "headline-md": ["22px", { "lineHeight": "28px", "letterSpacing": "-0.01em", "fontWeight": "600" }],
+            "body-md": ["14px", { "lineHeight": "20px", "fontWeight": "400" }],
+            "code-lg": ["18px", { "lineHeight": "24px", "letterSpacing": "0.01em", "fontWeight": "600" }],
+            "label-md": ["12px", { "lineHeight": "16px", "letterSpacing": "0.03em", "fontWeight": "600" }],
+            "body-lg": ["16px", { "lineHeight": "22px", "fontWeight": "400" }],
+            "headline-sm": ["18px", { "lineHeight": "24px", "fontWeight": "600" }]
+          }
+        }
+      }
+    }
+  </script>
+<style>
+    .material-symbols-outlined {
+      font-variation-settings: 'FILL' 0, 'wght' 500, 'GRAD' 0, 'opsz' 20;
+      user-select: none;
+    }
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+  </style>
+<style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+  </head>
+<body class="bg-surface text-on-surface font-body-md text-body-md min-h-screen flex flex-col max-w-[390px] mx-auto relative">
+<!-- STICKY TOP (compact) -->
+<header class="sticky top-0 z-40 bg-surface-container-lowest shadow-sm">
+<!-- 1) Module switcher row -->
+<div class="flex items-center justify-between px-2 py-1.5 bg-surface-container-low">
+<nav aria-label="Shop-floor modules" class="flex items-center gap-1 overflow-x-auto no-scrollbar pr-2">
+<button class="px-2.5 py-1.5 rounded text-label-sm font-label-sm text-on-surface-variant hover:bg-surface-container whitespace-nowrap min-h-[36px] flex items-center" type="button">Machine DPR</button>
+<button class="px-2.5 py-1.5 rounded text-label-sm font-label-sm text-on-surface-variant hover:bg-surface-container whitespace-nowrap min-h-[36px] flex items-center" type="button">Weighing</button>
+<button class="px-2.5 py-1.5 rounded text-label-sm font-label-sm text-on-surface-variant hover:bg-surface-container whitespace-nowrap min-h-[36px] flex items-center" type="button">Outward</button>
+<button class="px-2.5 py-1.5 rounded text-label-sm font-label-sm text-on-surface-variant hover:bg-surface-container whitespace-nowrap min-h-[36px] flex items-center" type="button">Inward</button>
+<button class="px-2.5 py-1.5 rounded text-label-sm font-label-sm bg-primary-container text-on-primary whitespace-nowrap min-h-[36px] flex items-center" type="button">Dispatch</button>
+</nav>
+<div class="flex items-center gap-0.5 shrink-0">
+<button aria-label="Home" class="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg text-on-surface-variant hover:bg-surface-container active:scale-95 transition-transform" type="button">
+<span class="material-symbols-outlined text-[20px]">home</span>
+</button>
+<button aria-label="Logout" class="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg text-on-surface-variant hover:bg-surface-container active:scale-95 transition-transform" type="button">
+<span class="material-symbols-outlined text-[20px]">logout</span>
+</button>
+</div>
+</div>
+<!-- 2) Search row only (NO field label) -->
+<div class="px-3 py-2 flex items-center gap-2 bg-surface-container-lowest">
+<div class="relative flex-1">
+<input class="w-full h-[44px] pl-3 pr-9 bg-surface-container-lowest border border-outline-variant rounded-lg text-body-md font-body-md text-on-surface placeholder:text-on-surface-variant focus:outline-none focus:border-primary-container focus:ring-1 focus:ring-primary-container" id="lot-search-input" placeholder="Scan or type a code" type="text"/>
+<span class="material-symbols-outlined text-[18px] text-on-surface-variant absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none">search</span>
+</div>
+<button aria-label="Scan QR" class="h-[44px] w-[44px] shrink-0 bg-primary-container text-on-primary rounded-lg flex items-center justify-center active:scale-95 transition-transform shadow-sm" id="top-qr-btn" type="button">
+<span class="material-symbols-outlined text-[22px]">qr_code_scanner</span>
+</button>
+</div>
+<!-- 3) Compact back row -->
+<div class="px-3 py-1 bg-surface-container-lowest border-t border-outline-variant/50 flex items-center">
+<button class="inline-flex items-center gap-1.5 text-label-lg font-label-lg text-primary-container hover:text-primary py-1.5 pr-3 min-h-[36px] active:scale-95 transition-transform" type="button">
+<span class="material-symbols-outlined text-[18px]">arrow_back</span>
+<span>Back to list</span>
+</button>
+</div>
+</header>
+<!-- MAIN WORKSPACE -->
+<main class="flex-1 flex flex-col px-3 pt-2.5 pb-24 gap-3">
+<!-- IDENTITY BLOCK (One compact surface + flush 3-col KPI strip) -->
+<section class="bg-surface-container-lowest border border-outline-variant rounded-lg overflow-hidden shadow-sm">
+<div class="p-3">
+<div class="flex items-start justify-between gap-2">
+<h1 class="font-headline-sm text-headline-sm font-bold text-on-surface truncate">DHOOT AUTOMOTIVE SYSTEMS PVT LTD (M)</h1>
+<span class="shrink-0 px-2 py-0.5 rounded bg-secondary-fixed text-on-secondary-fixed font-label-sm text-label-sm">Pending</span>
+</div>
+<div class="mt-1 flex items-center gap-1.5 flex-wrap">
+<span class="font-code-md text-code-md font-bold text-on-surface">A101010024</span>
+<span class="text-on-surface-variant text-body-sm">·</span>
+<span class="font-body-sm text-body-sm text-on-surface-variant truncate">OUTPUT TERMINAL HONDA</span>
+</div>
+<div class="mt-0.5 font-body-sm text-body-sm text-on-surface-variant">
+          01-12-2026 · Unit 2
+        </div>
+</div>
+<!-- 3-column KPI strip flush under identity -->
+<div class="grid grid-cols-3 divide-x divide-outline-variant bg-surface-container-low border-t border-outline-variant">
+<div class="px-3 py-2">
+<div class="font-label-sm text-label-sm text-on-surface-variant">Req</div>
+<div class="font-code-md text-code-md font-semibold text-on-surface">25,000</div>
+</div>
+<div class="px-3 py-2">
+<div class="font-label-sm text-label-sm text-on-surface-variant">FG</div>
+<div class="font-code-md text-code-md font-semibold text-on-surface" id="fg-kpi-value">0</div>
+</div>
+<div class="px-3 py-2">
+<div class="font-label-sm text-label-sm text-on-surface-variant">Left</div>
+<div class="font-code-md text-code-md font-semibold text-primary-container">7,000</div>
+</div>
+</div>
+</section>
+<!-- DISPATCH FIELDS (dense 2-col, after KPIs) -->
+<section class="grid grid-cols-2 gap-2.5">
+<div>
+<label class="block font-label-md text-label-md text-on-surface-variant mb-1" for="lot-size">Lot size</label>
+<input class="w-full h-[44px] px-3 bg-surface-container-low border border-outline-variant rounded-lg font-code-md text-code-md text-on-surface focus:outline-none cursor-default" id="lot-size" readonly="" type="text" value="5,000"/>
+</div>
+<div>
+<label class="block font-label-md text-label-md text-on-surface-variant mb-1" for="no-cards">
+          No. cards <span class="text-error">*</span>
+</label>
+<input class="w-full h-[44px] px-3 bg-surface-container-lowest border border-outline-variant rounded-lg font-code-md text-code-md text-on-surface focus:outline-none focus:border-primary-container focus:ring-1 focus:ring-primary-container" id="no-cards" inputmode="numeric" placeholder="0" type="number"/>
+</div>
+<div>
+<label class="block font-label-md text-label-md text-on-surface-variant mb-1" for="control-no">Control no</label>
+<input class="w-full h-[44px] px-3 bg-surface-container-lowest border border-outline-variant rounded-lg font-body-md text-body-md text-on-surface focus:outline-none focus:border-primary-container focus:ring-1 focus:ring-primary-container" id="control-no" placeholder="Enter no." type="text"/>
+</div>
+<div>
+<label class="block font-label-md text-label-md text-on-surface-variant mb-1" for="unit-weight">Unit weight</label>
+<input class="w-full h-[44px] px-3 bg-surface-container-lowest border border-outline-variant rounded-lg font-code-md text-code-md text-on-surface focus:outline-none focus:border-primary-container focus:ring-1 focus:ring-primary-container" id="unit-weight" inputmode="decimal" placeholder="0.00 kg" step="0.01" type="number"/>
+</div>
+</section>
+<!-- FG LOTS SECTION (primary work area — majority of remaining viewport) -->
+<section class="flex-1 flex flex-col">
+<div class="flex items-center justify-between mb-2">
+<div class="flex items-center gap-1.5">
+<span class="material-symbols-outlined text-[20px] text-on-surface-variant">list_alt</span>
+<h2 class="font-headline-sm text-headline-sm text-on-surface">FG lots</h2>
+<span class="ml-1 px-2 py-0.5 rounded bg-surface-container-low text-on-surface-variant font-code-sm text-code-sm font-semibold" id="lots-count-badge">0</span>
+</div>
+</div>
+<!-- Empty state: single dashed panel + ONE primary full-width Scan QR CTA button -->
+<div class="flex-1 flex flex-col justify-center border border-dashed border-outline rounded-lg bg-surface-container-lowest p-4 text-center" id="lots-empty-state">
+<p class="font-headline-sm text-headline-sm text-on-surface">No lots yet</p>
+<p class="mt-1 font-body-sm text-body-sm text-on-surface-variant">
+          Scan a return tag or LN lot with the bar above.
+        </p>
+<button class="mt-4 w-full min-h-[44px] bg-primary-container text-on-primary rounded-lg font-label-lg text-label-lg flex items-center justify-center gap-2 active:scale-[0.98] transition-transform shadow-sm" id="main-scan-qr-btn" type="button">
+<span class="material-symbols-outlined text-[20px]">qr_code_scanner</span>
+<span>Scan QR</span>
+</button>
+</div>
+</section>
+</main>
+<!-- STICKY FOOTER -->
+<footer class="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[390px] z-40 bg-surface-container-lowest border-t border-outline-variant px-3 py-2.5 flex items-center gap-2.5 shadow-md">
+<button class="min-h-[44px] px-3.5 rounded-lg border border-error bg-surface-container-lowest text-error font-label-lg text-label-lg whitespace-nowrap active:scale-[0.98] transition-transform" type="button">
+      100% short supply
+    </button>
+<button class="flex-1 min-h-[44px] px-4 rounded-lg bg-primary-container text-on-primary font-label-lg text-label-lg flex items-center justify-center active:scale-[0.98] transition-transform shadow-sm" type="button">
+      Submit
+    </button>
+</footer>
+<script>
+    const searchInput = document.getElementById('lot-search-input');
+    const topQrBtn = document.getElementById('top-qr-btn');
+    const mainScanQrBtn = document.getElementById('main-scan-qr-btn');
+
+    function focusScanner() {
+      searchInput.focus();
+    }
+
+    topQrBtn.addEventListener('click', focusScanner);
+    mainScanQrBtn.addEventListener('click', focusScanner);
+  </script>
+</body></html>

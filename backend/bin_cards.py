@@ -156,6 +156,7 @@ def _card_row(row: Dict[str, Any]) -> Dict[str, Any]:
     ot_window = ""
     if ot_flag == "Y" and ot_from and ot_to:
         ot_window = f"{format_ot_clock_12h(ot_from)} – {format_ot_clock_12h(ot_to)}"
+    qa_via = str(row.get("qa_via_weigh") or "N").strip().upper()
     return {
         "id": int(row["id"]),
         "productionDate": _iso_date(row.get("production_date")),
@@ -197,6 +198,8 @@ def _card_row(row: Dict[str, Any]) -> Dict[str, Any]:
         "scrapKg": _num(row.get("scrap_qty")),
         "lotNo": str(row.get("lot_no") or "") or None,
         "pdId": int(row["pd_id"]) if row.get("pd_id") else None,
+        # A/R = Accept/Disposition completed on weigh post; else not via our app.
+        "qaViaWeigh": qa_via if qa_via in ("A", "R") else None,
         "createdAt": _iso_dt(row.get("created_at")),
         "reasons": [],
     }
@@ -315,7 +318,7 @@ _CARD_SELECT = """
         b.bins_count, b.machine_qty, b.status, b.produced_qty, b.weight_kg, b.heat_no, b.rd_id,
         b.review_id,
         b.sf_reject_nos, b.sf_reject_kg, b.wastage_nos, b.wastage_kg, b.scrap_qty,
-        b.lot_no, b.pd_id, b.created_by, b.created_at,
+        b.lot_no, b.qa_via_weigh, b.pd_id, b.created_by, b.created_at,
         COALESCE(o.OP_NAME, '') AS operator_name,
         COALESCE(pn.part_name, '') AS part_name,
         COALESCE(m.MCM_Name, '') AS machine_name,
@@ -1288,7 +1291,7 @@ def _sync_dpr_produced(
             cursor.execute(
                 """
                 UPDATE dpr_daily_review
-                SET produced_qty = %s, updated_by = %s
+                SET production_entry_qty = %s, updated_by = %s
                 WHERE id = %s
                 """,
                 (produced, updated_by, rid),
@@ -1326,7 +1329,7 @@ def _sync_dpr_produced(
         cursor.execute(
             """
             UPDATE dpr_daily_review
-            SET produced_qty = %s, updated_by = %s
+            SET production_entry_qty = %s, updated_by = %s
             WHERE id = %s
             """,
             (produced, updated_by, existing["id"]),
@@ -1339,8 +1342,8 @@ def _sync_dpr_produced(
         """
         INSERT INTO dpr_daily_review
             (review_date, machine_id, op_id, part_no, shift_code, tool_no, planned_qty,
-             produced_qty, remarks, created_by, updated_by, ot_flag)
-        VALUES (%s, %s, %s, %s, %s, %s, 0, %s, '', %s, %s, 'N')
+             produced_qty, production_entry_qty, remarks, created_by, updated_by, ot_flag)
+        VALUES (%s, %s, %s, %s, %s, %s, 0, NULL, %s, '', %s, %s, 'N')
         """,
         (
             production_date,
@@ -1752,6 +1755,8 @@ def post_bin_card(
                     (int(card_id), reason["rejectionTypeId"], reason["quantity"]),
                 )
 
+            qa_via = str(weigh_qa.get("qaStatus") or "P").strip().upper()
+            qa_via_weigh = qa_via if qa_via in ("A", "R") else "N"
             cursor.execute(
                 """
                 UPDATE dpr_bin_cards
@@ -1770,6 +1775,7 @@ def post_bin_card(
                     pd_id = %s,
                     review_id = COALESCE(%s, review_id),
                     lot_no = %s,
+                    qa_via_weigh = %s,
                     shift_code = %s,
                     ot_flag = %s,
                     ot_from = %s,
@@ -1794,6 +1800,7 @@ def post_bin_card(
                     pd_id,
                     review_id,
                     lot_number,
+                    qa_via_weigh,
                     shift_code,
                     ot_flag,
                     ot_from_val,

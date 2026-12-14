@@ -320,6 +320,19 @@ def main() -> int:
         f.check(int(posted_card["sf_reject_nos"] or 0) == sf_nos, "card SF nos")
         f.check(int(posted_card["wastage_nos"] or 0) == waste_nos, "card wastage nos")
 
+        review_after = fetch_one(
+            """
+            SELECT produced_qty, production_entry_qty
+            FROM dpr_daily_review WHERE id=%s
+            """,
+            (review_id,),
+        )
+        f.check(float(review_after["produced_qty"]) == 8, "review produced_qty stays manual (8)")
+        f.check(
+            float(review_after["production_entry_qty"]) == expected_erp_qty,
+            f"review production_entry_qty={expected_erp_qty} (weighed+SF+wastage)",
+        )
+
         qa = fetch_one(
             """
             SELECT QD_ID, QD_STATUS, QD_OFFEREDQTY, QD_RECEIVEDQTY, QD_QTYKG, QD_NEXTSTAGE, QD_SOURCE

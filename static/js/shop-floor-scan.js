@@ -1,4 +1,4 @@
-/** Shared QR parse for login / Machine DPR / Weighing / Outward / Inward — bin, machine, DC, return, lot. */
+/** Shared QR parse for login / Machine DPR / Weighing / Outward / Inward / LW — bin, machine, DC, return, lot, badge, LW bin. */
 (function (global) {
   const DC_BARE = /^DC\/\d+\/\d{2}-\d{2}\/\d+$/i;
   const LN_BARE = /^LN\/\d+\/\d{2}-\d{2}\/\d+$/i;
@@ -57,6 +57,14 @@
       if (machine && machine[1]) {
         return { kind: "machine", token: decodeURIComponent(machine[1]) };
       }
+      const lwbin = path.match(/^\/lwbin\/((?:ok|qa|pk)-[0-9]+-[A-Za-z2-7]{10})\/?$/i);
+      if (lwbin && lwbin[1]) {
+        return { kind: "lwbin", code: lwbin[1] };
+      }
+      const badge = path.match(/^\/badge\/([0-9]+(?:-[A-Za-z2-7]{10})?)\/?$/i);
+      if (badge && badge[1]) {
+        return { kind: "badge", code: badge[1] };
+      }
       const bin = path.match(/^\/bin\/([^/]+)\/?$/i);
       if (bin && bin[1]) {
         return { kind: "bin", token: decodeURIComponent(bin[1]) };
@@ -91,6 +99,14 @@
         kind: pathOnly[1].toLowerCase() === "machine" ? "machine" : "bin",
         token: decodeURIComponent(pathOnly[2]),
       };
+    }
+    const lwbinPath = text.match(/^\/?(?:lwbin\/)?((?:ok|qa|pk)-[0-9]+-[A-Za-z2-7]{10})\/?$/i);
+    if (lwbinPath && lwbinPath[1]) {
+      return { kind: "lwbin", code: lwbinPath[1] };
+    }
+    const badgePath = text.match(/^\/?badge\/([0-9]+(?:-[A-Za-z2-7]{10})?)\/?$/i);
+    if (badgePath && badgePath[1]) {
+      return { kind: "badge", code: badgePath[1] };
     }
     const retPath = text.match(/^\/?return\/(\d+)\/?$/i);
     if (retPath && retPath[1]) {
@@ -138,6 +154,12 @@
     if (parsed.kind === "lot") {
       return `/lot/${parsed.lotNo}`;
     }
+    if (parsed.kind === "lwbin") {
+      return `/lwbin/${encodeURIComponent(parsed.code)}`;
+    }
+    if (parsed.kind === "badge") {
+      return `/lw?badge=${encodeURIComponent(parsed.code)}`;
+    }
     return null;
   }
 
@@ -147,6 +169,8 @@
     weighing: ["bin"],
     outward: ["lot", "bin", "dc"],
     inward: ["dc"],
+    dispatch: ["lot", "return"],
+    lw: ["badge", "lot", "return", "lwbin"],
   };
 
   /** One routing rule for every scanner and search box.

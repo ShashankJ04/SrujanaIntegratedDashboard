@@ -1,0 +1,310 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>{% if bins|length == 1 %}{{ bins[0].partNo or 'Bin tag' }}{% else %}Bin tags{% endif %}</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <style>
+      html, body {
+        margin: 16px;
+        background: #fff;
+        color: #111;
+        font-family: Arial, Helvetica, sans-serif;
+        color-scheme: light;
+      }
+      .tag-slot {
+        margin-bottom: 16px;
+      }
+      .tag {
+        width: 420px;
+        padding: 8px 10px 10px;
+        border: 1px solid #111;
+        page-break-after: always;
+        box-sizing: border-box;
+        background: #fff;
+      }
+      .tag-doc {
+        text-align: right;
+        font-size: 8px;
+        line-height: 1.2;
+      }
+      .tag-title {
+        text-align: center;
+        font-size: 13px;
+        font-weight: 700;
+        line-height: 1.25;
+        margin-bottom: 2px;
+      }
+      .qr {
+        width: 132px;
+        height: 132px;
+        display: block;
+        image-rendering: pixelated;
+        image-rendering: crisp-edges;
+      }
+      .tag table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 12px;
+        font-weight: 700;
+      }
+      .tag td { vertical-align: top; padding: 1px 0; }
+      .tag td.k,
+      .tag td.c { width: 1%; white-space: nowrap; }
+      .tag td.k { padding-right: 6px; }
+      .tag td.c { padding-right: 4px; }
+      .tag td.v { overflow-wrap: anywhere; padding-right: 8px; }
+      .tag td.qr-cell { width: 140px; text-align: right; }
+      .tag .aside {
+        text-align: right;
+        font-weight: 700;
+      }
+      @media screen and (max-width: 768px) {
+        html { --canvas: #ebe6dc; --ink: #1c1914; --accent: #c4511a; --on-accent: #fff; }
+        html[data-m-skin="light"] { --canvas: #f4f4f5; --ink: #171717; --accent: #2563eb; --on-accent: #fff; }
+        html, body { margin: 0; background: var(--canvas); color: var(--ink); }
+        body { padding: 0 16px 24px; font-family: "IBM Plex Sans", "Segoe UI", sans-serif; }
+        .tag {
+          background: #fff;
+          color: #111;
+          font-family: Arial, Helvetica, sans-serif;
+        }
+      }
+      .tag .kind {
+        display: inline-block;
+        padding: 0 5px;
+        border: 1.5px solid #111;
+        font-size: 13px;
+        letter-spacing: 0.04em;
+      }
+      .tag .kind--qa { background: #111; color: #fff; }
+      .tag .qr-code {
+        margin-top: 2px;
+        font-size: 8px;
+        font-weight: 400;
+        text-align: center;
+        word-break: break-all;
+      }
+      .tag-error {
+        max-width: 420px;
+        padding: 12px;
+        border: 1px solid #b42318;
+        color: #b42318;
+        font-weight: 700;
+      }
+      /* Thermal roll (RollCast): same tag, rotated 90° so the short side fills 80 mm → larger QR. */
+      html.thermal-landscape {
+        background: #fff;
+      }
+      html.thermal-landscape body {
+        margin: 0;
+        padding: 0;
+        background: #fff;
+      }
+      html.thermal-landscape .sf-printbar {
+        display: none !important;
+      }
+      html.thermal-landscape .tag-slot {
+        position: relative;
+        width: 80mm;
+        margin: 0;
+        overflow: hidden;
+        page-break-after: always;
+        break-after: page;
+      }
+      html.thermal-landscape .tag-slot:last-child {
+        page-break-after: auto;
+        break-after: auto;
+      }
+      html.thermal-landscape .tag {
+        position: absolute;
+        top: 0;
+        left: 0;
+        margin: 0;
+        page-break-after: auto;
+        transform-origin: top left;
+      }
+      @page {
+        size: 80mm auto;
+        margin: 0;
+      }
+      @media print {
+        body { margin: 0; }
+        .sf-printbar { display: none !important; }
+      }
+    </style>
+    {% include '_phone_skin.html' %}
+  </head>
+  <body>
+    {% include '_phone_icons.html' %}
+    {% set sf_print_fallback = '/lw' %}
+    {% include '_sf_print_bar.html' %}
+    {% if error %}<p class="tag-error">{{ error }}</p>{% endif %}
+    {% if not bins and not error %}<p class="tag-error">No bin tags to print for this step.</p>{% endif %}
+    {% for b in bins %}
+    {% set d = (b.workDate or '')[:10] %}
+    <div class="tag-slot">
+      <div class="tag">
+        <table>
+          <tr>
+            <td colspan="3">
+              <div class="tag-doc">STR-F-03<br />Rev.00 DT 01/01/2022</div>
+              <div class="tag-title">SRUJANA ENTERPRISES, Bengaluru<br /><u>IN PROCESS IDENTIFICATION TAG</u></div>
+            </td>
+            <td class="qr-cell" rowspan="6">
+              <img class="qr" src="/api/lw-floor/bin-qr/{{ b.code }}.png" alt="Bin QR {{ b.code }}" width="264" height="264" />
+              <div class="qr-code">{{ b.code }}</div>
+            </td>
+          </tr>
+          <tr>
+            <td class="k">Part Name</td>
+            <td class="c">:</td>
+            <td class="v">{{ b.partName or "" }}</td>
+          </tr>
+          <tr>
+            <td class="k">Part No</td>
+            <td class="c">:</td>
+            <td class="v">{{ b.partNo or "" }}</td>
+          </tr>
+          <tr>
+            <td class="k">Quantity</td>
+            <td class="c">:</td>
+            <td class="v">{{ b.qty }}</td>
+          </tr>
+          <tr>
+            <td class="k">Bin</td>
+            <td class="c">:</td>
+            <td class="v"><span class="kind kind--{{ b.kind }}">{{ b.kindLabel|upper }}</span></td>
+          </tr>
+          <tr>
+            <td class="k">Process</td>
+            <td class="c">:</td>
+            <td class="v">{{ b.process or "" }}</td>
+          </tr>
+          <tr>
+            <td class="k">Lot No</td>
+            <td class="c">:</td>
+            <td class="v" colspan="2">{{ b.lotNo or "" }}</td>
+          </tr>
+          {% if b.tagId %}
+          <tr>
+            <td class="k">QA Tag</td>
+            <td class="c">:</td>
+            <td class="v" colspan="2">#{{ b.tagId }}</td>
+          </tr>
+          {% endif %}
+          <tr>
+            <td class="k">Operator</td>
+            <td class="c">:</td>
+            <td class="v" colspan="2">{{ b.operators or "" }}</td>
+          </tr>
+          <tr>
+            <td class="k">Date</td>
+            <td class="c">:</td>
+            <td class="v" colspan="2">{% if d|length == 10 %}{{ d[8:10] }}-{{ d[5:7] }}-{{ d[0:4] }}{% endif %}</td>
+          </tr>
+          <tr>
+            <td class="v" colspan="4">
+              <div class="aside">
+                {{ loop.index }} / {{ loop.length }}<br />
+                Bin
+              </div>
+            </td>
+          </tr>
+        </table>
+      </div>
+    </div>
+    {% endfor %}
+    <script>
+      (function () {
+        var PAPER_MM = 80;
+        var PX_PER_MM = 96 / 25.4;
+        var landscape = false;
+
+        function clearLandscape() {
+          landscape = false;
+          document.documentElement.classList.remove("thermal-landscape");
+          document.querySelectorAll(".tag-slot").forEach(function (slot) {
+            slot.style.width = "";
+            slot.style.height = "";
+            var tag = slot.querySelector(".tag");
+            if (!tag) return;
+            tag.style.transform = "";
+            tag.style.position = "";
+            tag.style.left = "";
+            tag.style.top = "";
+            tag.style.zoom = "";
+          });
+        }
+
+        function applyLandscape() {
+          clearLandscape();
+          document.documentElement.classList.add("thermal-landscape");
+          landscape = true;
+          document.querySelectorAll(".tag-slot").forEach(function (slot) {
+            var tag = slot.querySelector(".tag");
+            if (!tag) return;
+            tag.style.zoom = "";
+            var w = tag.offsetWidth;
+            var h = tag.offsetHeight;
+            if (!w || !h) return;
+            var scale = PAPER_MM / (h / PX_PER_MM);
+            var feedMm = (w / PX_PER_MM) * scale;
+            slot.style.width = PAPER_MM + "mm";
+            slot.style.height = feedMm + "mm";
+            tag.style.position = "absolute";
+            tag.style.top = "0";
+            tag.style.left = "0";
+            tag.style.transform =
+              "translateX(" + PAPER_MM + "mm) rotate(90deg) scale(" + scale + ")";
+            tag.style.transformOrigin = "top left";
+          });
+        }
+
+        function fitPhone() {
+          if (landscape) return;
+          var mq = window.matchMedia("screen and (max-width: 768px)");
+          var scale = mq.matches ? Math.min(1, (document.documentElement.clientWidth - 32) / 420) : 1;
+          document.querySelectorAll(".tag").forEach(function (tag) {
+            tag.style.zoom = scale === 1 ? "" : String(scale);
+          });
+        }
+
+        var params = new URLSearchParams(window.location.search);
+        var forceThermal =
+          params.get("opsprint") === "1" ||
+          params.get("print") === "1" ||
+          {{ "true" if opsprint else "false" }};
+
+        function preparePrint() {
+          applyLandscape();
+        }
+
+        window.addEventListener("beforeprint", preparePrint);
+        window.addEventListener("afterprint", function () {
+          clearLandscape();
+          fitPhone();
+        });
+        window.addEventListener("resize", fitPhone);
+
+        if (forceThermal) {
+          document.documentElement.setAttribute("data-await-thermal", "1");
+          var go = function () {
+            applyLandscape();
+            document.documentElement.setAttribute("data-thermal-ready", "1");
+            if ({{ "true" if autoprint else "false" }} && !window.OpsHubAndroid) {
+              window.print();
+            }
+          };
+          if (document.readyState === "complete") go();
+          else window.addEventListener("load", go);
+        } else {
+          fitPhone();
+          if ({{ "true" if autoprint else "false" }}) {
+            window.addEventListener("load", function () { window.print(); });
+          }
+        }
+      })();
+    </script>
+  </body>
+</html>

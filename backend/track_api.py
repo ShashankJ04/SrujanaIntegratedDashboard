@@ -244,6 +244,251 @@ def _fold_stage(stage_id: Any) -> int:
     return sid
 
 
+def _pieces(value: float) -> Any:
+    """Whole piece counts stay ints; anything else keeps 3 decimal places."""
+    n = round(float(value or 0), 3)
+    if n < 0:
+        n = 0.0
+    if abs(n - round(n)) < 1e-6:
+        return int(round(n))
+    return n
+
+
+def _receipt_still_at_stage(
+    movements: List[Dict[str, Any]],
+    qd_id: int,
+    stage_id: int,
+) -> Optional[Dict[str, Any]]:
+    """Follow one accepted QA QR at the stage QA sent it to, only as far as it is exact.
+
+    Stock moves are stored on the lot, not on the QR: an out from a stage never
+    says whose pieces it took. An out is still exactly this QR's when
+      * nothing else was at the stage (all of it is this QR's), or
+      * this QR had nothing left there (none of it is), or
+      * the out emptied the stage (all of everyone's, this QR's included).
+    The first out that takes part of a mixed stage ends the QR's own trail
+    (``exact`` False): from there only the lot's moves from the stage are known,
+    and they are returned as ``lotOuts`` without any share for this QR.
+
+    Returns None when this QR has no inward onto the stage.
+    """
+    target = _fold_stage(stage_id)
+    qa_id = _int(qd_id)
+    if target <= 0 or qa_id <= 0:
+        return None
+    eps = 1e-6
+    mine = 0.0
+    other = 0.0
+    booked = 0.0
+    in_date = ""
+    cleared = ""
+    exact = True
+    mixed_date = ""
+    shared_with: List[int] = []
+    other_qas: List[int] = []
+    outs: List[Dict[str, Any]] = []
+    lot_outs: List[Dict[str, Any]] = []
+
+    def out_entry(row: Dict[str, Any], nos: float, qty: float, when: str) -> Dict[str, Any]:
+        return {
+            "lineId": _int(row.get("lineId")),
+            "ctId": _int(row.get("id")),
+            "date": when,
+            "nos": _pieces(nos),
+            # The whole out; this QR's part is nos (matches a dispatch by qty).
+            "outNos": _pieces(qty),
+        }
+
+    for row in movements:
+        if _fold_stage(row.get("nextStageId")) != target:
+            continue
+        mov = str(row.get("movement") or "").strip().upper()
+        qty = float(row.get("qty") or 0)
+        if qty <= 0:
+            continue
+        when = str(row.get("date") or "").strip()
+        if mov == "I":
+            tagged = _int(row.get("qaId"))
+            if tagged == qa_id:
+                booked += qty
+                mine += qty
+                in_date = in_date or when
+                cleared = ""
+            else:
+                other += qty
+                if tagged and tagged not in other_qas:
+                    other_qas.append(tagged)
+            continue
+        if mov != "O":
+            continue
+        if not exact:
+            lot_outs.append(out_entry(row, qty, qty, when))
+            continue
+        if mine <= eps:
+            other = max(0.0, other - qty)
+            continue
+        total = mine + other
+        if other <= eps or qty >= total - eps:
+            take = min(mine, qty)
+            mine -= take
+            other = max(0.0, other - (qty - take))
+            outs.append(out_entry(row, take, qty, when))
+            if mine <= eps:
+                cleared = when
+            continue
+        # Part of a mixed stage left: whose pieces is not recorded.
+        exact = False
+        mixed_date = when
+        shared_with = list(other_qas)
+        lot_outs.append(out_entry(row, qty, qty, when))
+    if booked <= 0:
+        return None
+    result: Dict[str, Any] = {
+        "traced": True,
+        "exact": exact,
+        "bookedNos": _pieces(booked),
+        "inDate": in_date,
+        "outs": outs,
+        "movedNos": _pieces(sum(float(o["nos"]) for o in outs)),
+    }
+    if exact:
+        result["stillNos"] = _pieces(mine)
+        result["clearedDate"] = cleared if mine <= eps else ""
+    else:
+        result["stillNos"] = None
+        result["mixedDate"] = mixed_date
+        result["sharedWith"] = shared_with
+        result["lotOuts"] = lot_outs
+        # What the whole lot has at the stage now (exact, not this QR's).
+        stage_now = 0.0
+        for row in movements:
+            if _fold_stage(row.get("nextStageId")) != target:
+                continue
+            mov = str(row.get("movement") or "").strip().upper()
+            q = float(row.get("qty") or 0)
+            stage_now += q if mov == "I" else -q if mov == "O" else 0.0
+        result["lotAtStageNos"] = _pieces(max(0.0, stage_now))
+    return result
+
+
+def _next_dcs(lot_no: str, outs: List[Dict[str, Any]], receipt: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """Give each out of a QR's pieces its outward DC and the QA QRs that came back.
+
+    An out with no DC line (lineId 0) moved within the plant and is kept as is.
+    A DC's receipts are the whole DC line, which may carry other QRs' pieces too.
+    """
+    if not any(_int(o.get("lineId")) for o in outs):
+        return outs
+    trail = _trail(
+        lot_no,
+        plant_id=receipt.get("plantId"),
+        comp_id=receipt.get("compId"),
+    )
+    by_line = {_int(e.get("lineId")): e for e in trail.get("events") or [] if _int(e.get("lineId"))}
+    out: List[Dict[str, Any]] = []
+    for o in outs:
+        line = by_line.get(_int(o.get("lineId")))
+        if not line:
+            out.append(o)
+            continue
+        report_no = str(line.get("reportNo") or "").strip()
+        out.append(
+            {
+                **o,
+                "reportNo": report_no,
+                "path": line.get("path") or (f"/dc/{report_no}" if report_no else ""),
+                "supplierName": str(line.get("supplierName") or "").strip(),
+                "process": str(line.get("process") or "").strip(),
+                "dcNos": _int(line.get("qty")),
+                "openNos": _int(line.get("openQty")) if "openQty" in line else None,
+                "returns": [
+                    {
+                        "qdId": _int(r.get("qdId")),
+                        "date": str(r.get("date") or "").strip(),
+                        "nos": _int(r.get("qty")),
+                        "qaStatus": str(r.get("qaStatus") or "").strip().upper(),
+                        "path": f"/return/{_int(r.get('qdId'))}",
+                    }
+                    for r in line.get("receipts") or []
+                    if _int(r.get("qdId"))
+                ],
+            }
+        )
+    return out
+
+
+def _dispatch_outs(lot_no: str, outs: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Name the customer invoice for outs that were dispatches.
+
+    Matched the way ERP's own invoice cancel does (DispatchDaoImpl.cancelInvoiceDetails):
+    same lot, same day, and the out's quantity equal to the dispatched lot quantity.
+    Each dispatch row is used once.
+    """
+    if not any(not _int(o.get("lineId")) for o in outs):
+        return outs
+    left = list(_customer_dispatches(lot_no))
+    result: List[Dict[str, Any]] = []
+    for o in outs:
+        if _int(o.get("lineId")):
+            result.append(o)
+            continue
+        hit = next(
+            (
+                d
+                for d in left
+                if d.get("date") == o.get("date") and abs(float(d.get("nos") or 0) - float(o.get("outNos") or 0)) < 1e-6
+            ),
+            None,
+        )
+        if not hit:
+            result.append(o)
+            continue
+        left.remove(hit)
+        result.append(
+            {
+                **o,
+                "kind": "dispatch",
+                "sdId": _int(hit.get("dispatchId")),
+                "invoiceNo": hit.get("invoiceNo") or "",
+                "customerName": hit.get("customerName") or "",
+                "pdirNo": hit.get("pdirNo") or "",
+            }
+        )
+    return result
+
+
+def _lot_first_fg(movements: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+    """When the lot first went into finished goods, and the total it has put there.
+
+    This is the whole lot, not one QR: the ledger does not say which QR's
+    pieces became finished goods.
+    """
+    fg_ids = set()
+    try:
+        ids = {_fold_stage(r.get("nextStageId")) for r in movements}
+        fg_ids = {sid for sid, name in _stage_names(list(ids)).items() if name.strip().upper() == "FG"}
+    except Exception:
+        current_app.logger.exception("track qa: FG stage lookup failed")
+        return None
+    if not fg_ids:
+        return None
+    first = ""
+    total = 0.0
+    for row in movements:
+        if str(row.get("movement") or "").strip().upper() != "I":
+            continue
+        if _fold_stage(row.get("nextStageId")) not in fg_ids:
+            continue
+        qty = float(row.get("qty") or 0)
+        if qty <= 0:
+            continue
+        first = first or str(row.get("date") or "").strip()
+        total += qty
+    if total <= 0:
+        return None
+    return {"date": first, "nos": _pieces(total)}
+
+
 def _stage_names(ids: List[int]) -> Dict[int, str]:
     clean = sorted({int(i) for i in ids if int(i) > 0})
     if not clean:
@@ -722,9 +967,60 @@ def _qa_open(status: Any) -> bool:
     return s not in ("A", "R")
 
 
-def _lot_stock(balance: Dict[str, Any], trail: Dict[str, Any]) -> Dict[str, Any]:
+def _customer_dispatches(lot_no: str) -> List[Dict[str, Any]]:
+    """Customer/FG dispatch lines for this lot — same source as ERP Lot Details.
+
+    ERP ``LotReportDaoImpl.getLotDispatchList`` uses ``SD_Status IN (6, 7)``
+    (6 = PDIR done, 7 = dispatched) and joins ``pdir_master`` for the PDIR no.
+    """
+    rows = _query(
+        "customer dispatch",
+        """
+        SELECT
+            scd.SD_ID AS dispatchId,
+            DATE_FORMAT(scd.SD_DISPATCHDATE, '%%Y-%%m-%%d') AS date,
+            TRIM(COALESCE(scd.SD_INVOICE, '')) AS invoiceNo,
+            TRIM(COALESCE(cu.CU_Name, '')) AS customerName,
+            TRIM(COALESCE(pm.PM_ReportNo, '')) AS pdirNo,
+            dl.DL_QTY AS nos
+        FROM scheduled_dispatchedlot dl
+        INNER JOIN scheduled_customerdispatch scd ON scd.SD_ID = dl.DL_SDID
+        INNER JOIN pdir_master pm ON pm.PM_SDId = scd.SD_ID
+        INNER JOIN scheduled_customer sc ON sc.CS_Id = scd.SD_CSID
+        INNER JOIN customer cu ON cu.CU_Id = sc.CS_CUSTID
+        WHERE TRIM(dl.DL_LotNo) = %s
+          AND scd.SD_Status IN (6, 7)
+        ORDER BY scd.SD_DISPATCHDATE ASC, scd.SD_ID ASC, pm.PM_Id ASC
+        """,
+        (lot_no,),
+    )
+    out: List[Dict[str, Any]] = []
+    for row in rows or []:
+        nos = _int(row.get("nos"))
+        if nos <= 0:
+            continue
+        out.append(
+            {
+                "dispatchId": _int(row.get("dispatchId")),
+                "date": str(row.get("date") or "").strip(),
+                "invoiceNo": str(row.get("invoiceNo") or "").strip(),
+                "customerName": str(row.get("customerName") or "").strip(),
+                "pdirNo": str(row.get("pdirNo") or "").strip(),
+                "nos": nos,
+            }
+        )
+    return out
+
+
+def _lot_stock(
+    balance: Dict[str, Any],
+    trail: Dict[str, Any],
+    *,
+    dispatches: Optional[List[Dict[str, Any]]] = None,
+) -> Dict[str, Any]:
     """Birds-eye stock: produced, at supplier (by supplier + DC), in house (QA + stages)."""
     events = trail.get("events") or []
+    dispatch_rows = list(dispatches or [])
     by_supplier: Dict[str, Dict[str, Any]] = {}
     at_supplier = 0
     sent_total = 0
@@ -819,6 +1115,7 @@ def _lot_stock(balance: Dict[str, Any], trail: Dict[str, Any]) -> Dict[str, Any]
         )
 
     in_house_nos = sum(float(r.get("nos") or 0) for r in in_house_rows)
+    dispatched_nos = sum(_int(r.get("nos")) for r in dispatch_rows)
     # Produced = gross. Available = weighed good pieces not yet sent
     # (SF rejection + setup wastage are not stock for DC outward or production QA).
     produced = float(balance.get("producedNos") or 0)
@@ -837,6 +1134,8 @@ def _lot_stock(balance: Dict[str, Any], trail: Dict[str, Any]) -> Dict[str, Any]
         "productionQaPending": production_qa_pending,
         "atSupplierNos": at_supplier,
         "inHouseNos": in_house_nos,
+        "dispatchedNos": dispatched_nos,
+        "dispatches": dispatch_rows,
         "suppliers": suppliers,
         "inHouse": in_house_rows,
     }
@@ -870,7 +1169,7 @@ def track_lot(lot_no: str) -> Any:
         produced_nos = sum(float(b.get("producedQty") or 0) for b in origin)
         produced_kg = round(sum(float(b.get("weightKg") or 0) for b in origin), 3)
         balance = _lot_balance(lot, produced_nos=produced_nos, produced_kg=produced_kg)
-        stock = _lot_stock(balance, trail)
+        stock = _lot_stock(balance, trail, dispatches=_customer_dispatches(lot))
         if not origin and not part and not trail.get("events") and not balance["records"]["production"] and not balance["records"]["documents"]:
             return jsonify({"error": f"Lot {lot} not found"}), 404
         return jsonify(
@@ -928,13 +1227,57 @@ def track_qa(qd_id: int) -> Any:
         current_app.logger.exception("track qa extras failed")
     report_no = str(receipt.get("reportNo") or "").strip()
     lot_no = str(receipt.get("lotNo") or "").strip()
+    stage_name = str(extra.get("next_stage_name") or receipt.get("nextStageName") or "").strip()
+    stage_stock = None
+    lot_fg = None
+    # Accepted stock is live only while it is still at the stage QA named.
+    # Later outs on the lot consume the oldest QR at that stage first.
+    if str(receipt.get("qaStatus") or "").strip().upper() == "A" and lot_no:
+        movements = _query(
+            "qa stage stock",
+            """
+            SELECT
+                CT_ID AS id,
+                DATE_FORMAT(CT_DATE, '%%Y-%%m-%%d') AS date,
+                TRIM(COALESCE(CT_MOVEMENT, '')) AS movement,
+                CT_QTY AS qty,
+                CT_NEXTSTAGE AS nextStageId,
+                CT_QAID AS qaId,
+                CT_CDID AS lineId
+            FROM comp_transaction
+            WHERE TRIM(CT_LOT_DC) = %s
+            ORDER BY CT_DATE, CT_ID
+            """,
+            (lot_no,),
+        )
+        allocated = _receipt_still_at_stage(movements, int(qd_id), _int(receipt.get("nextStage")))
+        if allocated:
+            stage_stock = {
+                **allocated,
+                "outs": _dispatch_outs(lot_no, _next_dcs(lot_no, allocated.get("outs") or [], receipt)),
+                "lotOuts": _dispatch_outs(lot_no, _next_dcs(lot_no, allocated.get("lotOuts") or [], receipt)),
+                "stageId": _fold_stage(receipt.get("nextStage")),
+                "stageName": stage_name,
+            }
+        lot_fg = _lot_first_fg(movements)
+    laser_welding = None
+    try:
+        from .lw_floor import tag_track
+
+        tag_qty = _int(receipt.get("receivedQty")) or _int(receipt.get("qty"))
+        laser_welding = tag_track(int(qd_id), tag_qty)
+    except Exception:
+        current_app.logger.exception("track qa laser welding failed")
     return jsonify(
         {
             "kind": "qa",
             "receipt": receipt,
             "qaRemarks": str(extra.get("qa_remarks") or ""),
             "qaDate": str(extra.get("qa_date") or ""),
-            "nextStageName": str(extra.get("next_stage_name") or ""),
+            "nextStageName": stage_name,
+            "stageStock": stage_stock,
+            "lotFg": lot_fg,
+            "laserWelding": laser_welding,
             "paths": {
                 "track": f"/return/{int(qd_id)}",
                 "print": f"/return/{int(qd_id)}/print",
@@ -945,6 +1288,20 @@ def track_qa(qd_id: int) -> Any:
             },
         }
     )
+
+
+@track_bp.get("/lwbin/<string:code>")
+def track_lwbin(code: str) -> Any:
+    """A laser welding bin QR: what is in it, where it came from, and every step after it."""
+    from .lw_floor import bin_track
+
+    try:
+        return jsonify(bin_track(code))
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 404
+    except Exception:
+        current_app.logger.exception("track lwbin failed")
+        return jsonify({"error": "Could not load this bin"}), 500
 
 
 @track_bp.get("/search")

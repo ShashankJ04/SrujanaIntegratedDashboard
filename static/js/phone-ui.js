@@ -956,40 +956,89 @@ const PhoneUI = (() => {
   }
 
   /** Option list on document.body so it paints above full-screen sheets. */
-  function openAnchoredMenu(anchor, title, items) {
+  function openAnchoredMenu(anchor, title, items, options) {
     closeAnchoredMenu();
     if (!anchor || !items || !items.length) return;
+    const opts = options && typeof options === 'object' ? options : {};
+    const filterable = !!opts.filterable;
     const menu = document.createElement('div');
-    menu.className = 'm-anchored-menu';
+    menu.className = 'm-anchored-menu' + (filterable ? ' m-anchored-menu--filter' : '');
     menu.setAttribute('role', 'listbox');
     menu.setAttribute('aria-label', title || 'Choose');
-    items.forEach((it) => {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'm-anchored-menu__opt' + (it.selected ? ' is-on' : '');
-      btn.setAttribute('role', 'option');
-      btn.setAttribute('aria-selected', it.selected ? 'true' : 'false');
-      btn.textContent = it.label;
-      btn.addEventListener('click', (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        closeAnchoredMenu();
-        if (it.onPick) it.onPick();
+    let listHost = menu;
+    let filterInput = null;
+    if (filterable) {
+      filterInput = document.createElement('input');
+      filterInput.type = 'search';
+      filterInput.className = 'm-anchored-menu__filter';
+      filterInput.placeholder = opts.filterPlaceholder || 'Type to filter…';
+      filterInput.setAttribute('autocomplete', 'off');
+      filterInput.setAttribute('aria-label', opts.filterPlaceholder || 'Type to filter');
+      filterInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          closeAnchoredMenu();
+          anchor.focus?.();
+        }
       });
-      menu.appendChild(btn);
-    });
+      menu.appendChild(filterInput);
+      listHost = document.createElement('div');
+      listHost.className = 'm-anchored-menu__list';
+      menu.appendChild(listHost);
+    }
+    const renderItems = () => {
+      const q = String(filterInput?.value || '').trim().toLowerCase();
+      listHost.innerHTML = '';
+      let shown = 0;
+      items.forEach((it) => {
+        const label = String(it.label || '').trim() || '—';
+        if (q && !label.toLowerCase().includes(q)) return;
+        shown += 1;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'm-anchored-menu__opt' + (it.selected ? ' is-on' : '');
+        btn.setAttribute('role', 'option');
+        btn.setAttribute('aria-selected', it.selected ? 'true' : 'false');
+        btn.textContent = label;
+        btn.addEventListener('click', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          closeAnchoredMenu();
+          if (it.onPick) it.onPick();
+        });
+        listHost.appendChild(btn);
+      });
+      if (!shown) {
+        const empty = document.createElement('p');
+        empty.className = 'm-anchored-menu__empty';
+        empty.textContent = 'No matches';
+        listHost.appendChild(empty);
+      }
+    };
+    if (filterInput) filterInput.addEventListener('input', renderItems);
+    renderItems();
     document.body.appendChild(menu);
     const rect = anchor.getBoundingClientRect();
-    const width = Math.max(rect.width, 160);
-    const left = Math.max(8, Math.min(rect.left, window.innerWidth - width - 8));
+    const pad = 8;
+    const width = Math.max(rect.width, filterable ? 220 : 160);
+    const left = Math.max(pad, Math.min(rect.left, window.innerWidth - width - pad));
     menu.style.width = width + 'px';
     menu.style.left = left + 'px';
-    const spaceBelow = window.innerHeight - rect.bottom;
-    if (spaceBelow < 160 && rect.top > spaceBelow) {
+    // Keep the menu inside the visible viewport (keyboard / mobile chrome via visualViewport).
+    const vv = window.visualViewport;
+    const viewTop = vv ? vv.offsetTop : 0;
+    const viewBottom = vv ? vv.offsetTop + vv.height : window.innerHeight;
+    const spaceBelow = Math.max(0, viewBottom - rect.bottom - pad);
+    const spaceAbove = Math.max(0, rect.top - viewTop - pad);
+    const preferUp = spaceBelow < 220 && spaceAbove > spaceBelow;
+    const avail = Math.max(120, preferUp ? spaceAbove : spaceBelow);
+    const maxH = Math.min(filterable ? 360 : 280, avail);
+    menu.style.maxHeight = maxH + 'px';
+    if (preferUp) {
       menu.style.top = 'auto';
-      menu.style.bottom = Math.max(8, window.innerHeight - rect.top + 4) + 'px';
+      menu.style.bottom = Math.max(pad, window.innerHeight - rect.top + 4) + 'px';
     } else {
-      menu.style.top = Math.max(8, rect.bottom + 4) + 'px';
+      menu.style.top = Math.min(viewBottom - maxH - pad, Math.max(viewTop + pad, rect.bottom + 4)) + 'px';
       menu.style.bottom = 'auto';
     }
     anchoredMenu = menu;
@@ -1002,13 +1051,15 @@ const PhoneUI = (() => {
       document.addEventListener('pointerdown', closer, true);
       window.addEventListener('scroll', closer, true);
       window.addEventListener('resize', closer);
+      filterInput?.focus({ preventScroll: true });
     }, 0);
   }
 
-  function bindSelectMenu(sel, title) {
+  function bindSelectMenu(sel, title, options) {
     if (!sel || sel.dataset.mAnchored === '1') return;
     if (sel.closest('#dprLineSheet')) return;
     sel.dataset.mAnchored = '1';
+    const menuOpts = options && typeof options === 'object' ? options : {};
     let lock = false;
     const open = (e) => {
       if (e.type === 'mousedown' && e.button !== 0) return;
@@ -1028,7 +1079,7 @@ const PhoneUI = (() => {
         },
       }));
       if (!items.length) return;
-      openAnchoredMenu(sel, title || 'Choose', items);
+      openAnchoredMenu(sel, title || 'Choose', items, menuOpts);
     };
     sel.addEventListener('pointerdown', open);
     sel.addEventListener('mousedown', open);

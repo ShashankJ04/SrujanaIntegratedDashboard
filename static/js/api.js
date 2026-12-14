@@ -237,6 +237,18 @@ const ApiClient = (() => {
     return handleResponse(res);
   }
 
+  async function resolveDispatchLot(scan, plantId, csId) {
+    const body = { scan };
+    if (plantId != null && plantId !== "") body.plantId = plantId;
+    if (csId != null && csId !== "") body.csId = csId;
+    const res = await fetch(`${BASE}/dispatch/resolve-lot`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    return handleResponse(res);
+  }
+
   async function getOutwardStockStages(plantId) {
     const qs = buildQuery({ plantId });
     const res = await fetch(`${BASE}/outward/stock/stages?${qs}`);
@@ -445,6 +457,7 @@ const ApiClient = (() => {
     postBinCard,
     getOutwardOptions,
     resolveOutwardLot,
+    resolveDispatchLot,
     getOutwardStockStages,
     getOutwardStockParts,
     getOutwardStockLots,

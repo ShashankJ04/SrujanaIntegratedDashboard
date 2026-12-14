@@ -38,10 +38,11 @@
       }
       .sheet:last-of-type { page-break-after: auto; }
 
-      /* Match ERP Jasper title band + QR beside DC NO */
+      /* Match ERP title band: logo | title | e-way | DC meta (+ QR).
+         Only the e-way column uses a fixed label/value grid so HSN / EWay / DATE line up. */
       .title-row {
         display: grid;
-        grid-template-columns: 50px minmax(0, 1fr) 118px 168px;
+        grid-template-columns: 50px minmax(0, 1fr) 136px 176px;
         border-bottom: 1px solid #000;
         min-height: 56px;
         min-width: 0;
@@ -70,45 +71,86 @@
         border-right: 1px solid #000;
         padding: 4px 6px;
         line-height: 1.2;
+        min-width: 0;
       }
       .eway, .dcmeta {
         display: grid;
-        grid-template-rows: 16px 1fr 16px;
-        font-size: 11px;
+        grid-template-rows: 18px 1fr 18px;
+        font-size: 10px;
+        min-width: 0;
+        overflow: hidden;
       }
       .eway { border-right: 1px solid #000; }
       .eway > div,
       .dcmeta > div {
         border-bottom: 1px solid #000;
-        padding: 1px 4px;
+        padding: 0 4px;
         display: flex;
         align-items: center;
         gap: 4px;
-        min-height: 16px;
+        min-width: 0;
+        overflow: hidden;
+        line-height: 1.1;
       }
       .eway > div:last-child,
       .dcmeta > div:last-child { border-bottom: 0; }
+      /* Fixed label column — HSN / EWay / DATE values share one vertical edge. */
+      .eway > div {
+        display: grid;
+        grid-template-columns: 62px minmax(0, 1fr);
+        column-gap: 2px;
+        align-items: center;
+      }
+      .eway .k {
+        font-weight: 700;
+        white-space: nowrap;
+      }
+      .eway .v {
+        min-width: 0;
+        overflow: hidden;
+        white-space: nowrap;
+        font-variant-numeric: tabular-nums;
+      }
       .copy-label {
         justify-content: center !important;
         font-weight: 700;
         font-size: 11px;
       }
       .dc-no-row {
-        align-items: flex-start !important;
-        gap: 6px;
+        align-items: center !important;
+        gap: 4px;
         padding-top: 2px !important;
         padding-bottom: 2px !important;
       }
-      .dc-no-text { flex: 1; min-width: 0; line-height: 1.25; word-break: break-word; }
+      .dc-no-text {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        gap: 1px;
+      }
+      .dc-no-lbl {
+        font-weight: 700;
+        line-height: 1.1;
+        white-space: nowrap;
+      }
+      .dc-no-val {
+        line-height: 1.15;
+        font-size: 9px;
+        font-variant-numeric: tabular-nums;
+        overflow-wrap: anywhere;
+        word-break: break-word;
+      }
       .qr-wrap {
         flex-shrink: 0;
-        width: 48px;
-        height: 48px;
+        width: 52px;
+        height: 52px;
         margin: 0;
       }
       .qr-wrap img {
-        width: 48px;
-        height: 48px;
+        width: 52px;
+        height: 52px;
         display: block;
       }
 
@@ -236,6 +278,7 @@
           padding: 0 !important;
           background: #fff !important;
           width: auto;
+          font-size: 13px;
         }
         .sheet {
           /* Slightly under page content width so the right border never clips */
@@ -256,6 +299,19 @@
           min-width: 0;
           max-width: 100%;
         }
+        .title { font-size: 16px; }
+        .eway, .dcmeta { font-size: 10px; }
+        .copy-label { font-size: 11px; }
+        .party h3 { font-size: 13px; }
+        .party p,
+        .return .lbl,
+        .return .val,
+        .totals-row,
+        .note,
+        .sign-left,
+        .sign-right { font-size: 12px; }
+        table.lines th,
+        table.lines td { font-size: 11px; }
       }
     </style>
     {% include '_phone_skin.html' %}
@@ -274,14 +330,17 @@
         </div>
         <div class="title">JOB ORDER CUM DELIVERY CHALLAN</div>
         <div class="eway">
-          <div></div>
-          <div><strong>EWay No:</strong>&nbsp;{{ report.eWayBillNo }}</div>
-          <div><strong>DATE :</strong>&nbsp;{{ report.eWayDate }}</div>
+          <div><span class="k">HSN Code:</span><span class="v">{{ hsn_code }}</span></div>
+          <div><span class="k">EWay No:</span><span class="v">{{ report.eWayBillNo }}</span></div>
+          <div><span class="k">DATE :</span><span class="v">{{ report.eWayDate }}</span></div>
         </div>
         <div class="dcmeta">
           <div class="copy-label">{{ copy_label }}</div>
           <div class="dc-no-row">
-            <div class="dc-no-text"><strong>DC NO :</strong>&nbsp;{{ report.reportNo }}</div>
+            <div class="dc-no-text">
+              <span class="dc-no-lbl">DC NO :</span>
+              <span class="dc-no-val">{{ report.reportNo }}</span>
+            </div>
             <span class="qr-wrap"><img src="{{ qr_src }}" alt="DC QR {{ report.reportNo }}" /></span>
           </div>
           <div><strong>DATE :</strong>&nbsp;{{ report.date }}</div>

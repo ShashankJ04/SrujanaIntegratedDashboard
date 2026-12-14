@@ -182,16 +182,30 @@ SHOP_FLOOR_ADMIN_ID = 43
 
 
 def shop_floor_perms(user: Optional[Dict[str, Any]] = None) -> Dict[str, bool]:
-    """Shop-floor permission flags: track (view), weighing/outward/inward (edit).
+    """Shop-floor permission flags: track (view), weighing/outward/inward/dispatch (edit).
 
     Admin bypasses every check. No user → all False.
     """
     if user is None or not isinstance(user, dict):
         user = get_current_user()
     if not user:
-        return {"track": False, "weighing": False, "outward": False, "inward": False}
+        return {
+            "track": False,
+            "weighing": False,
+            "outward": False,
+            "inward": False,
+            "dispatch": False,
+            "lw": False,
+        }
     if user.get("userId") == SHOP_FLOOR_ADMIN_ID:
-        return {"track": True, "weighing": True, "outward": True, "inward": True}
+        return {
+            "track": True,
+            "weighing": True,
+            "outward": True,
+            "inward": True,
+            "dispatch": True,
+            "lw": True,
+        }
     from . import rbac
     perms = rbac.get_effective_permissions(
         user.get("userId", 0), user.get("login", ""), False
@@ -201,11 +215,15 @@ def shop_floor_perms(user: Optional[Dict[str, Any]] = None) -> Dict[str, bool]:
     weighing = "weighing_plus" in plus
     outward = "outward_plus" in plus
     inward = "inward_plus" in plus
+    dispatch = "dispatch_plus" in plus
+    lw = "lw" in access and "lw_plus" in plus
     return {
-        "track": "sf_track" in access or weighing or outward or inward,
+        "track": "sf_track" in access or weighing or outward or inward or dispatch,
         "weighing": weighing,
         "outward": outward,
         "inward": inward,
+        "dispatch": dispatch,
+        "lw": lw,
     }
 
 
@@ -223,6 +241,15 @@ def is_outward_editor(user: Optional[Dict[str, Any]] = None) -> bool:
 
 def is_inward_editor(user: Optional[Dict[str, Any]] = None) -> bool:
     return shop_floor_perms(user)["inward"]
+
+
+def is_dispatch_editor(user: Optional[Dict[str, Any]] = None) -> bool:
+    return shop_floor_perms(user)["dispatch"]
+
+
+def is_lw_floor_editor(user: Optional[Dict[str, Any]] = None) -> bool:
+    """Laser welding badge screen (/lw): lw view + lw_plus edit."""
+    return shop_floor_perms(user)["lw"]
 
 
 def is_machine_qr_manager(user: Optional[Dict[str, Any]] = None) -> bool:

@@ -56,6 +56,11 @@ class Config:
     # JWT / Auth
     JWT_SECRET = os.environ.get("JWT_SECRET", "Shrujana")
     JWT_EXPIRES_IN = int(os.environ.get("JWT_EXPIRES_IN", "86400"))
+    # Laser welding badge QRs are signed with this (falls back to JWT_SECRET).
+    # Changing it invalidates every printed badge.
+    LW_BADGE_SECRET = os.environ.get("LW_BADGE_SECRET", "")
+    # Accept old /badge/<id> badges without a signature (changeover only).
+    LW_BADGE_ALLOW_LEGACY = os.environ.get("LW_BADGE_ALLOW_LEGACY", "0").strip().lower() in ("1", "true", "yes")
     DES_KEY = os.environ.get("DES_KEY", "tJykDLYx")
 
     # DPR (Daily Production Review)

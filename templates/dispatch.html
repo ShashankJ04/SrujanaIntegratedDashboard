@@ -1,0 +1,283 @@
+<!doctype html>
+<html lang="en" class="dispatch-html">
+  <head>
+    <meta charset="utf-8" />
+    <title>Schedule Dispatch</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    {% include '_pwa_head.html' %}
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=PT+Sans:ital,wght@0,400;0,700;1,400&family=Spline+Sans+Mono:wght@500;600;700&family=Titillium+Web:wght@400;600;700&display=swap" rel="stylesheet" />
+    {% include '_shop_floor_fonts.html' %}
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/m-toolbar.css', v='1') }}" />
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/shop-floor-tabs.css', v='16') }}" />
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/dispatch.css', v='14') }}" />
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/shop-floor.css', v='26') }}" />
+    {% include '_phone_skin.html' %}
+  </head>
+  <body class="dispatch-body">
+    {% include '_phone_icons.html' %}
+    <header class="dsp-top m-toolbar-stack sf-shop-top">
+      <div class="m-toolbar-head dsp-top-bar sf-topbar">
+        {% set active = 'dispatch' %}
+        {% include '_shop_floor_tabs.html' %}
+        <button type="button" id="dsp-back" class="dsp-back dsp-back--header" hidden>
+          <span class="material-symbols-outlined" aria-hidden="true">arrow_back</span>
+          <span>Back to list</span>
+        </button>
+        {% set sf_action_cls = 'dsp-logout' %}
+        {% include '_shop_floor_actions.html' %}
+      </div>
+      <form id="dsp-scan" class="dsp-scan sf-shop-scan m-search-row">
+        <label class="m-cap-field dsp-scan-field" for="dsp-query">
+          <span class="m-search-input-wrap">
+            <span class="material-symbols-outlined dsp-search-ico sf-search-ico" aria-hidden="true">search</span>
+            <input id="dsp-query" name="query" type="search" enterkeyhint="search" autocomplete="off" placeholder="Scan or type a code" aria-label="Scan a lot or search schedule list" />
+          </span>
+        </label>
+        <button type="button" id="dsp-cam" class="m-icon-btn m-icon-btn--accent" aria-label="Scan a QR code">
+          <span class="material-symbols-outlined" aria-hidden="true">qr_code_scanner</span>
+        </button>
+      </form>
+    </header>
+
+    <p id="dsp-status" class="dsp-status" aria-live="polite"></p>
+
+    <div id="dsp-layout" class="dsp-layout">
+      <aside id="dsp-rail" class="dsp-rail">
+        <div class="dsp-rail-chrome">
+          <div class="dsp-list-tabs" role="tablist" aria-label="Dispatch lists">
+            <button type="button" class="dsp-list-tab is-on" id="dsp-tab-pending" role="tab" data-list="pending" aria-selected="true" aria-controls="dsp-pending">
+              <span class="material-symbols-outlined dsp-section-ico dsp-section-ico--pending" aria-hidden="true">pending_actions</span>
+              <span>Pending</span>
+              <span id="dsp-pending-count" class="dsp-count dsp-count--pending">0</span>
+            </button>
+            <button type="button" class="dsp-list-tab" id="dsp-tab-posted" role="tab" data-list="posted" aria-selected="false" aria-controls="dsp-posted">
+              <span class="material-symbols-outlined dsp-section-ico dsp-section-ico--posted" aria-hidden="true">check_circle</span>
+              <span>Posted</span>
+              <span id="dsp-posted-count" class="dsp-count dsp-count--posted">0</span>
+            </button>
+          </div>
+          <div class="dsp-filter-strip" aria-label="Date and unit filters">
+            <div class="dsp-range-toggle" role="group" aria-label="Date range">
+              <button type="button" id="dsp-range-day" class="dsp-range-btn" data-range="day" aria-pressed="false">Day</button>
+              <button type="button" id="dsp-range-month" class="dsp-range-btn is-on" data-range="month" aria-pressed="true">Month</button>
+            </div>
+            <label class="m-cap-field dsp-date-field" for="dsp-filter-date">
+              <span class="m-cap-field__label dsp-date-cap" id="dsp-date-cap">Month of</span>
+              <span class="dsp-date-wrap">
+                <span class="material-symbols-outlined dsp-date-ico" aria-hidden="true">calendar_month</span>
+                <input id="dsp-filter-date" class="dsp-date-input" type="date" aria-label="Filter date" />
+                <span class="material-symbols-outlined dsp-date-chev" aria-hidden="true">expand_more</span>
+              </span>
+            </label>
+            <div class="dsp-unit-filter" aria-label="Unit">
+              <div class="dsp-unit-filter__track" id="dsp-units" role="tablist"></div>
+            </div>
+          </div>
+        </div>
+        <div id="dsp-pending" class="dsp-list-panel" role="tabpanel" aria-labelledby="dsp-tab-pending"></div>
+        <div id="dsp-posted" class="dsp-list-panel" role="tabpanel" aria-labelledby="dsp-tab-posted" hidden></div>
+      </aside>
+
+      <main id="dsp-detail" class="dsp-detail" aria-live="polite">
+        <div class="dsp-detail-placeholder sf-desk-empty">
+          <span class="material-symbols-outlined" aria-hidden="true">local_shipping</span>
+          <strong>No schedule selected</strong>
+          <span>Scan a return or LN QR, or pick a pending schedule line.</span>
+        </div>
+
+        <div id="dsp-posted-detail" class="dsp-posted-detail" hidden></div>
+
+        <div id="dsp-detail-body" class="dsp-detail-body" hidden>
+          <section class="dsp-identity" aria-label="Schedule">
+            <div class="dsp-identity__head">
+              <h1 id="dsp-cust" class="dsp-identity__cust"></h1>
+              <span class="dsp-badge dsp-badge--pending">
+                <span class="material-symbols-outlined" aria-hidden="true">pending_actions</span>
+                Pending
+              </span>
+            </div>
+            <p class="dsp-identity__part">
+              <b id="dsp-part" class="dsp-mono"></b>
+              <span class="dsp-identity__dot" aria-hidden="true">·</span>
+              <span id="dsp-pname"></span>
+            </p>
+            <p id="dsp-detail-sub" class="dsp-identity__meta"></p>
+            <div class="dsp-kpis" aria-label="Quantities">
+              <div class="dsp-kpi">
+                <span class="dsp-kpi__l">Req</span>
+                <span id="dsp-cqty" class="dsp-kpi__v dsp-mono"></span>
+              </div>
+              <div class="dsp-kpi">
+                <span class="dsp-kpi__l">FG</span>
+                <span id="dsp-fg" class="dsp-kpi__v dsp-mono"></span>
+              </div>
+              <div class="dsp-kpi">
+                <span class="dsp-kpi__l">Left</span>
+                <span id="dsp-aqty" class="dsp-kpi__v dsp-kpi__v--accent dsp-mono"></span>
+              </div>
+            </div>
+            <span id="dsp-sdate" class="dsp-sr-only"></span>
+            <span id="dsp-unit-label" class="dsp-sr-only"></span>
+          </section>
+
+          <div id="dsp-mode-dispatch" class="dsp-mode">
+            <div class="dsp-fields">
+              <label class="dsp-field" for="dsp-lotsize">
+                <span>Lot size</span>
+                <input id="dsp-lotsize" type="number" inputmode="numeric" readonly class="dsp-mono" />
+              </label>
+              <label class="dsp-field" for="dsp-cards">
+                <span>No. cards</span>
+                <input id="dsp-cards" type="text" maxlength="40" autocomplete="off" required />
+              </label>
+              <label class="dsp-field" for="dsp-control">
+                <span>Control no</span>
+                <input id="dsp-control" type="text" maxlength="45" autocomplete="off" />
+              </label>
+              <label class="dsp-field" for="dsp-unitwt">
+                <span>Unit weight</span>
+                <input id="dsp-unitwt" type="text" maxlength="40" autocomplete="off" />
+              </label>
+              <label class="dsp-field dsp-field--full" for="dsp-ss" id="dsp-ss-wrap" hidden>
+                <span>Short supply reason</span>
+                <select id="dsp-ss"></select>
+              </label>
+            </div>
+
+            <section class="dsp-lots-block" aria-labelledby="dsp-lots-title">
+              <div class="dsp-lots-head">
+                <h2 id="dsp-lots-title" class="dsp-h">
+                  <span class="material-symbols-outlined" aria-hidden="true">list_alt</span>
+                  <span>FG lots</span>
+                </h2>
+                <div class="dsp-lots-head__trail">
+                  <span id="dsp-lot-count" class="dsp-count">0</span>
+                  <button type="button" id="dsp-add-lot" class="dsp-add-lot" hidden>
+                    <span class="material-symbols-outlined" aria-hidden="true">add</span>
+                    <span>Add lot</span>
+                  </button>
+                </div>
+              </div>
+              <div id="dsp-lots-empty" class="dsp-empty">
+                <div class="dsp-empty__copy">
+                  <p class="dsp-empty__title">Add your first lot</p>
+                  <p class="dsp-empty__body">Scan a QR, or browse FG stock for this part.</p>
+                </div>
+                <div class="dsp-empty__paths">
+                  <button type="button" class="dsp-empty__path dsp-empty__path--primary" id="dsp-empty-scan">
+                    <span class="dsp-empty__path-ico" aria-hidden="true">
+                      <span class="material-symbols-outlined">qr_code_scanner</span>
+                    </span>
+                    <strong>Scan QR</strong>
+                    <span>Return tag or LN lot</span>
+                  </button>
+                  <button type="button" class="dsp-empty__path" id="dsp-empty-browse">
+                    <span class="dsp-empty__path-ico" aria-hidden="true">
+                      <span class="material-symbols-outlined">inventory_2</span>
+                    </span>
+                    <strong>Browse FG</strong>
+                    <span>Pick from available lots</span>
+                  </button>
+                </div>
+              </div>
+              <div id="dsp-lots" class="dsp-lots"></div>
+            </section>
+          </div>
+
+          <div id="dsp-mode-short" class="dsp-mode" hidden>
+            <p class="dsp-short-copy">Record 100% short supply for this schedule line (no FG lots).</p>
+            <label class="dsp-field dsp-field--full" for="dsp-ss-full">
+              <span>Short supply reason</span>
+              <select id="dsp-ss-full" required></select>
+            </label>
+          </div>
+        </div>
+
+        <footer id="dsp-foot" class="dsp-foot" hidden>
+          <button type="button" id="dsp-switch-short" class="dsp-btn dsp-btn--danger-ghost">100% short supply</button>
+          <button type="button" id="dsp-switch-dispatch" class="dsp-btn dsp-btn--ghost" hidden>Back to dispatch</button>
+          <button type="button" id="dsp-submit" class="dsp-btn dsp-btn--primary">Submit</button>
+        </footer>
+      </main>
+    </div>
+
+    <div id="dsp-add-sheet" class="dsp-sheet" hidden>
+      <button type="button" class="dsp-sheet__backdrop" id="dsp-add-backdrop" aria-label="Close"></button>
+      <div class="dsp-sheet__panel" role="dialog" aria-modal="true" aria-labelledby="dsp-add-sheet-title">
+        <header class="dsp-sheet__head">
+          <div class="dsp-sheet__lead">
+            <span class="dsp-sheet__badge" aria-hidden="true">
+              <span class="material-symbols-outlined">playlist_add</span>
+            </span>
+            <div class="dsp-sheet__copy">
+              <h3 id="dsp-add-sheet-title">Add FG lot</h3>
+              <p id="dsp-add-sheet-hint" class="dsp-sheet__hint">Scan a QR or pick from FG stock</p>
+            </div>
+          </div>
+          <button type="button" class="dsp-sheet__x" id="dsp-add-close" aria-label="Close">
+            <span class="material-symbols-outlined" aria-hidden="true">close</span>
+          </button>
+        </header>
+        <div class="dsp-add-modes" role="tablist" aria-label="How to add a lot">
+          <button type="button" class="dsp-add-mode is-on" id="dsp-add-mode-scan" role="tab" aria-selected="true" data-mode="scan">
+            <span class="material-symbols-outlined" aria-hidden="true">qr_code_scanner</span>
+            <span>Scan</span>
+          </button>
+          <button type="button" class="dsp-add-mode" id="dsp-add-mode-browse" role="tab" aria-selected="false" data-mode="browse">
+            <span class="material-symbols-outlined" aria-hidden="true">inventory_2</span>
+            <span>Browse FG</span>
+          </button>
+        </div>
+        <div class="dsp-sheet__body dsp-add-body">
+          <div id="dsp-add-scan-pane" class="dsp-add-pane" role="tabpanel">
+            <button type="button" id="dsp-add-scan-cta" class="dsp-add-scan-cta">
+              <span class="dsp-add-scan-cta__icon" aria-hidden="true">
+                <span class="material-symbols-outlined">qr_code_scanner</span>
+              </span>
+              <span class="dsp-add-scan-cta__copy">
+                <strong>Open camera</strong>
+                <span>Scan a return QR or LN lot</span>
+              </span>
+              <span class="material-symbols-outlined dsp-add-scan-cta__chev" aria-hidden="true">chevron_right</span>
+            </button>
+            <p class="dsp-add-or">or enter a lot code</p>
+            <label class="dsp-field dsp-field--full" for="dsp-add-query">
+              <span>Lot / return code</span>
+              <input id="dsp-add-query" type="search" enterkeyhint="search" autocomplete="off" placeholder="LN/… or paste QR text" aria-label="Lot or return code" />
+            </label>
+            <button type="button" id="dsp-add-query-go" class="dsp-sheet__cta">
+              <span class="material-symbols-outlined" aria-hidden="true">add_circle</span>
+              <span>Add this lot</span>
+            </button>
+          </div>
+          <div id="dsp-add-browse-pane" class="dsp-add-pane" role="tabpanel" hidden>
+            <label class="dsp-field dsp-field--full" for="dsp-browse-lot-sel">
+              <span>FG lot</span>
+              <select id="dsp-browse-lot-sel">
+                <option value="">— select lot —</option>
+              </select>
+            </label>
+            <p id="dsp-browse-avail" class="dsp-browse-avail" hidden></p>
+            <button type="button" id="dsp-browse-add" class="dsp-sheet__cta" disabled>
+              <span class="material-symbols-outlined" aria-hidden="true">add_circle</span>
+              <span>Add this lot</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      window.SF_MACHINE_DPR_PATH = {{ (machine_dpr_path or '')|tojson }};
+    </script>
+    <script src="{{ url_for('static', filename='js/html5-qrcode.min.js', v='1') }}"></script>
+    <script src="{{ url_for('static', filename='js/sf-nav.js', v='1') }}"></script>
+    <script src="{{ url_for('static', filename='js/shop-floor-scan.js', v='20') }}"></script>
+    <script src="{{ url_for('static', filename='js/api.js', v='45') }}"></script>
+    <script src="{{ url_for('static', filename='js/phone-ui.js', v='phone-ui-30') }}"></script>
+    <script src="{{ url_for('static', filename='js/sf-ui.js', v='18') }}"></script>
+    <script src="{{ url_for('static', filename='js/dispatch.js', v='11') }}"></script>
+  </body>
+</html>

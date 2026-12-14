@@ -30,6 +30,8 @@ CREATE TABLE IF NOT EXISTS dpr_bin_cards (
     tool_id INT NULL,
     pd_id INT NULL,
     lot_no VARCHAR(64) NULL,
+    -- N = not via weighing; A = Accept on weigh post; R = Disposition on weigh post
+    qa_via_weigh CHAR(1) NOT NULL DEFAULT 'N',
     created_by INT NULL,
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     posted_by INT NULL,

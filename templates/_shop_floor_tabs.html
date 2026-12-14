@@ -1,5 +1,5 @@
-{# Shop-floor module strip. Pass active='dpr'|'weighing'|'outward'|'inward', or '' on tracking pages.
-   Machine DPR is public via machine QR. Weighing / Outward / Inward show only with their
+{# Shop-floor module strip. Pass active='dpr'|'weighing'|'outward'|'inward'|'dispatch'|'lw', or '' on tracking pages.
+   Machine DPR is public via machine QR. Weighing / Outward / Inward / Dispatch show only with their
    shop-floor edit key (sf_perms from the app context processor).
    Off the DPR page, machine_dpr_path is `/machine/<token>` from the sf_machine_path cookie;
    without it the tab has no href until ShopFloorScan.wireMachineDprTab() finds one. #}
@@ -11,7 +11,7 @@
   {% else %}
   <a class="sf-tab sf-tab--dpr sf-tab--disabled" id="sf-tab-dpr" role="link" aria-disabled="true" title="Scan a machine QR to open Machine DPR"><span class="sf-tab__long">Machine </span>DPR</a>
   {% endif %}
-  {% for key, label in [('weighing', 'Weighing'), ('outward', 'Outward'), ('inward', 'Inward')] %}
+  {% for key, label in [('weighing', 'Weighing'), ('outward', 'Outward'), ('inward', 'Inward'), ('dispatch', 'Dispatch'), ('lw', 'Laser welding')] %}
   {% if sf_perms and sf_perms[key] %}
   {% if active == key %}
   <a class="sf-tab is-active" href="/{{ key }}" aria-current="page">{{ label }}</a>
@@ -21,3 +21,26 @@
   {% endif %}
   {% endfor %}
 </nav>
+<script>
+  (function () {
+    /* Phones: the strip scrolls sideways; bring the current tab into view and drop the fade at the end. */
+    var nav = document.currentScript && document.currentScript.previousElementSibling;
+    if (!nav || !nav.classList.contains("sf-tabs")) return;
+    var active = nav.querySelector(".sf-tab.is-active");
+    function edge() {
+      nav.classList.toggle("is-scrolled-end", nav.scrollLeft + nav.clientWidth >= nav.scrollWidth - 2);
+    }
+    function centre() {
+      if (active && nav.scrollWidth > nav.clientWidth) {
+        var a = active.getBoundingClientRect();
+        var n = nav.getBoundingClientRect();
+        nav.scrollLeft += (a.left - n.left) - (n.width - a.width) / 2;
+      }
+      edge();
+    }
+    nav.addEventListener("scroll", edge, { passive: true });
+    centre();
+    /* Web fonts change the tab widths: centre again once they are in. */
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(centre);
+  })();
+</script>

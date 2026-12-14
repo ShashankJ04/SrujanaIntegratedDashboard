@@ -5,7 +5,7 @@
  *  A DC mirrors that for one challan:
  *    identity · sent · at supplier / back · activity (lots, receipts)
  *  A QA QR mirrors that for one inward receipt:
- *    identity · received · offered / accepted · activity (DC, lot, next)
+ *    identity · received · QA · timeline · related (DC, lot); details behind More info
  *
  *  Mostly read-only: numbers come from the tracking API as they are. Lot / DC buttons
  *  link into Weighing, Outward and Inward. QA QR can complete Accept / Disposition here. */
@@ -33,6 +33,7 @@
     dc: { label: "DC", plural: "DCs", icon: "local_shipping" },
     inward: { label: "Inward", plural: "Inward", icon: "move_to_inbox" },
     qa: { label: "QA", plural: "QA QRs", icon: "fact_check" },
+    lwbin: { label: "LW bin", plural: "LW bins", icon: "inventory_2" },
   };
   // —— Small formatters ———————————————————————————————————————————————————
   function num(v) {
@@ -394,6 +395,22 @@
     );
   }
 
+  function dispatchSheetBody(rows) {
+    if (!(rows || []).length) return emptyLine("Nothing dispatched yet.");
+    return rowList(
+      rows.map((d) =>
+        row({
+          icon: "local_shipping",
+          title: d.invoiceNo || "Invoice",
+          mono: !!d.invoiceNo,
+          sub: join([d.customerName, fmtDate(d.date), d.pdirNo ? `PDIR ${d.pdirNo}` : ""]),
+          val: nos(d.nos),
+        }),
+      ),
+      rows.length,
+    );
+  }
+
   function weighSheetBody(origin) {
     return rowList(
       (origin || []).map((b) =>
@@ -421,12 +438,13 @@
     const events = trail.events || [];
     const atSupplier = num(stock.atSupplierNos);
     const inHouse = num(stock.inHouseNos != null ? stock.inHouseNos : d.inHouseNos);
+    const dispatched = num(stock.dispatchedNos);
     const sentOut = num(stock.sentNos != null ? stock.sentNos : events.reduce((n, e) => n + num(e.qty), 0));
     const available = num(stock.availableNos != null ? stock.availableNos : Math.max(0, producedNos - sentOut));
-    const inwarded = num(stock.inwardedNos != null ? stock.inwardedNos : events.reduce((n, e) => n + eventReceived(e), 0));
     const qaPending = !!stock.productionQaPending || (stock.inHouse || []).some((p) => p.key === "produced");
     const suppliers = stock.suppliers || [];
     const houseRows = stock.inHouse || d.phases || [];
+    const dispatchRows = stock.dispatches || [];
     const made = fmtDate(stock.madeOn || (origin[0] && origin[0].productionDate));
     const shift = origin.length === 1 ? shiftLabel(origin[0].shiftCode) : "";
     const producedSub = join([made, shift, origin.length ? plural(origin.length, "bin card") : ""]);
@@ -487,16 +505,16 @@
           <b class="sf-where__val">${esc(fmtNum(atSupplier))}</b>
           <span class="sf-where__unit">nos</span>
         </button>
-        <div class="sf-where__card sf-where__card--static">
-          <span class="sf-where__label">Inward</span>
-          <b class="sf-where__val">${esc(fmtNum(inwarded))}</b>
-          <span class="sf-where__unit">nos</span>
-          <span class="sf-where__hint">Received back</span>
-        </div>
         <button type="button" class="sf-where__card" data-lot-house>
           <span class="sf-where__label">In house</span>
           <b class="sf-where__val">${esc(fmtNum(inHouse))}</b>
           <span class="sf-where__unit">nos</span>
+        </button>
+        <button type="button" class="sf-where__card" data-lot-dispatch>
+          <span class="sf-where__label">Dispatched</span>
+          <b class="sf-where__val">${esc(fmtNum(dispatched))}</b>
+          <span class="sf-where__unit">nos</span>
+          <span class="sf-where__hint">To customer</span>
         </button>
       </section>
       ${section(
@@ -519,6 +537,9 @@
     });
     root.querySelector("[data-lot-house]")?.addEventListener("click", () => {
       openLotSheet("In the plant", nos(inHouse), houseSheetBody(houseRows), "warehouse");
+    });
+    root.querySelector("[data-lot-dispatch]")?.addEventListener("click", () => {
+      openLotSheet("Dispatched", nos(dispatched), dispatchSheetBody(dispatchRows), "local_shipping");
     });
 
     actionBar(null, []);
@@ -868,16 +889,295 @@
 
   // —— QA QR ——————————————————————————————————————————————————————————————
   function qaDetailsBody(r, d, open) {
+    const status = String(r.qaStatus || "").trim().toUpperCase();
+    const outcomeLabel = status === "R" ? "Disposition qty" : "Accepted";
     return (
       sf.kv([
+        { label: "Received on", value: fmtDate(r.date) },
+        { label: "Supplier", value: r.supplierName },
         { label: "Process", value: r.process },
+        { label: "DC", value: r.reportNo, mono: true },
         { label: "Offered to QA", value: num(r.offeredQty) ? nos(r.offeredQty) : "" },
-        { label: "Accepted", value: !open && has(r.receivedQty) ? nos(r.receivedQty) : "" },
+        { label: outcomeLabel, value: !open && has(r.receivedQty) ? nos(r.receivedQty) : "" },
         { label: "QA date", value: open ? "" : fmtDate(d.qaDate) },
         { label: "QA remarks", value: d.qaRemarks },
         { label: "Receipt remarks", value: r.remarks },
       ]) || emptyLine("No extra details.")
     );
+  }
+
+  /**
+   * What happened to this QR, oldest first: received → QA → into the stage →
+   * where it went. Only moves the records tie to this QR are shown as its own;
+   * once its pieces were mixed with other stock, the lot's moves are shown instead.
+   */
+  function qaTimeline(r, d, o) {
+    const p = d.paths || {};
+    const steps = [];
+    steps.push(
+      row({
+        icon: "move_to_inbox",
+        title: "Received",
+        sub: join([r.supplierName, r.process]),
+        val: fmtDate(r.date),
+      }),
+    );
+    if (o.open) {
+      steps.push(row({ icon: "hourglass_top", title: "Waiting for QA", sub: `${nos(o.offered)} offered` }));
+      return steps;
+    }
+    if (o.status === "R") {
+      steps.push(
+        row({
+          icon: "assignment_late",
+          title: "Sent for disposition",
+          sub: join([nos(o.qty), d.qaRemarks]),
+          val: fmtDate(d.qaDate),
+        }),
+      );
+      return steps;
+    }
+    steps.push(
+      row({
+        icon: "fact_check",
+        title: "QA accepted",
+        sub: o.stageName ? `Sent to ${o.stageName}` : "",
+        val: fmtDate(d.qaDate),
+      }),
+    );
+    const stage = o.stageName || "next stage";
+    const ss = d.stageStock && d.stageStock.traced ? d.stageStock : null;
+    steps.push(
+      row({
+        icon: "login",
+        title: `Into ${stage}`,
+        sub: nos(ss ? ss.bookedNos : o.qty),
+        val: ss ? fmtDate(ss.inDate) : "",
+      }),
+    );
+    const exact = !ss || ss.exact !== false;
+    const still = ss ? num(ss.stillNos) : num(o.qty);
+    const qaWord = (s) => (s === "A" ? "Accepted" : s === "R" ? "Disposition" : "QA pending");
+
+    /** Rows for one move out of the stage. lot: the whole lot's move, no share for this QR. */
+    function moveRows(out, lot) {
+      const rows = [];
+      if (out.kind === "dispatch") return rows;
+      if (!out.reportNo) return rows;
+      const share = lot
+        ? nos(out.dcNos || out.outNos)
+        : num(out.dcNos) > num(out.nos)
+          ? `${nos(out.nos)} of ${nos(out.dcNos)} on this DC`
+          : nos(out.nos);
+      rows.push(
+        row({
+          href: out.path,
+          icon: KIND_META.dc.icon,
+          title: `${lot ? "Lot sent" : "Sent"} on ${out.reportNo}`,
+          mono: true,
+          sub: join([share, out.supplierName, out.process]),
+          val: fmtDate(out.date),
+          child: lot,
+        }),
+      );
+      for (const back of out.returns || []) {
+        rows.push(
+          row({
+            href: back.path,
+            icon: KIND_META.qa.icon,
+            title: `Back as QA QR ${back.qdId}`,
+            sub: join([nos(back.nos), qaWord(back.qaStatus)]),
+            val: fmtDate(back.date),
+            child: true,
+          }),
+        );
+      }
+      if (out.openNos !== null && out.openNos !== undefined && num(out.openNos) > 0) {
+        const mixedDc = lot || num(out.dcNos) > num(out.nos);
+        rows.push(
+          row({
+            icon: "schedule",
+            title: "Not back yet",
+            sub: mixedDc
+              ? `${nos(out.openNos)} open on this DC (all QRs on it)`
+              : `${nos(out.openNos)} still at ${out.supplierName || "supplier"}`,
+            child: true,
+          }),
+        );
+      }
+      return rows;
+    }
+
+    /** One invoice row per dispatch, under a "Dispatched" step. Opens the posted dispatch card. */
+    function invoiceRows(list, lot) {
+      return list.map((out) => {
+        const share = lot
+          ? nos(out.outNos)
+          : num(out.outNos) > num(out.nos)
+            ? `${nos(out.nos)} of ${nos(out.outNos)} on this invoice`
+            : nos(out.nos);
+        return row({
+          href: perms.dispatch && num(out.sdId) ? `/dispatch?sd=${encodeURIComponent(out.sdId)}` : "",
+          icon: "receipt_long",
+          title: out.invoiceNo || "Invoice",
+          mono: true,
+          sub: join([share, out.customerName, out.pdirNo ? `PDIR ${out.pdirNo}` : ""]),
+          val: fmtDate(out.date),
+          child: true,
+        });
+      });
+    }
+    function dispatchedStep(list, sub) {
+      return row({ icon: "send", title: "Dispatched", sub, val: fmtDate(list[0].date) });
+    }
+    const invoiceCount = (n) => (n === 1 ? "1 invoice" : `${n} invoices`);
+
+    // This QR's own moves: each one is exactly this QR's pieces.
+    const outs = ss && Array.isArray(ss.outs) ? ss.outs : [];
+    for (const out of outs) steps.push(...moveRows(out, false));
+    const myDispatches = outs.filter((x) => x.kind === "dispatch");
+    if (myDispatches.length) {
+      const total = myDispatches.reduce((t, x) => t + num(x.nos), 0);
+      steps.push(dispatchedStep(myDispatches, `${nos(total)} on ${invoiceCount(myDispatches.length)}`));
+      steps.push(...invoiceRows(myDispatches, false));
+    }
+    const inPlant = outs.filter((x) => !x.reportNo && x.kind !== "dispatch");
+    const inPlantNos = inPlant.reduce((t, x) => t + num(x.nos), 0);
+    if (inPlantNos > 0) {
+      const last = inPlant[inPlant.length - 1].date;
+      steps.push(
+        row({
+          icon: "logout",
+          title: `Moved on from ${stage}`,
+          sub: `${nos(inPlantNos)} within the plant`,
+          val: last ? `by ${fmtDate(last)}` : "",
+        }),
+      );
+    }
+
+    if (exact) {
+      if (still > 0) {
+        steps.push(row({ icon: "pending", title: `Still at ${stage}`, sub: nos(still) }));
+      }
+      // The lot reaching FG only adds something when this QR went in elsewhere and
+      // the lot got to FG after it (otherwise it is either "Into FG" again or older news).
+      const intoFg = String(o.stageName || "").trim().toUpperCase() === "FG";
+      const fgAfter = !ss || !ss.inDate || !d.lotFg || String(d.lotFg.date || "") >= String(ss.inDate);
+      if (inPlantNos > 0 && !intoFg && fgAfter && d.lotFg && num(d.lotFg.nos) > 0) {
+        steps.push(
+          row({
+            href: p.lot,
+            icon: "inventory_2",
+            title: "Lot reached FG",
+            sub: `${nos(d.lotFg.nos)} · whole lot, all QRs`,
+            val: fmtDate(d.lotFg.date),
+          }),
+        );
+      }
+      return steps;
+    }
+
+    // Past here the records do not say whose pieces moved: show the lot's moves only.
+    const shared = (ss.sharedWith || []).map((id) => `QR ${id}`);
+    const sharedText = shared.length
+      ? `Shared with ${shared.slice(0, 3).join(", ")}${shared.length > 3 ? ` +${shared.length - 3}` : ""}`
+      : "Shared with other stock";
+    const lotOuts = Array.isArray(ss.lotOuts) ? ss.lotOuts : [];
+    const lotDispatches = lotOuts.filter((x) => x.kind === "dispatch");
+    if (lotDispatches.length && lotDispatches.length === lotOuts.length) {
+      // Everything that left the stage was dispatched: say so, for the whole lot.
+      const total = lotDispatches.reduce((t, x) => t + num(x.outNos), 0);
+      steps.push(
+        dispatchedStep(
+          lotDispatches,
+          `Whole lot · ${nos(total)} on ${invoiceCount(lotDispatches.length)} · ${sharedText.toLowerCase().replace(/qr /g, "QR ")}`,
+        ),
+      );
+      steps.push(...invoiceRows(lotDispatches, true));
+    } else {
+      steps.push(
+        row({
+          href: p.lot,
+          icon: "call_split",
+          title: `Mixed with other stock at ${stage}`,
+          sub: `${sharedText}. Moves below are for the whole lot.`,
+          val: fmtDate(ss.mixedDate),
+        }),
+      );
+      for (const out of lotOuts) steps.push(...moveRows(out, true));
+      steps.push(...invoiceRows(lotDispatches, true));
+    }
+    const lotInPlant = lotOuts.filter((x) => !x.reportNo && x.kind !== "dispatch");
+    const lotInPlantNos = lotInPlant.reduce((t, x) => t + num(x.outNos), 0);
+    if (lotInPlantNos > 0) {
+      const last = lotInPlant[lotInPlant.length - 1].date;
+      steps.push(
+        row({
+          icon: "logout",
+          title: `Lot moved on from ${stage}`,
+          sub: `${nos(lotInPlantNos)} within the plant`,
+          val: last ? `by ${fmtDate(last)}` : "",
+          child: true,
+        }),
+      );
+    }
+    if (num(ss.lotAtStageNos) > 0) {
+      steps.push(
+        row({
+          icon: "pending",
+          title: `Lot still at ${stage}`,
+          sub: `${nos(ss.lotAtStageNos)} · all QRs`,
+          child: true,
+        }),
+      );
+    }
+    return steps;
+  }
+
+  /** Laser welding on a QA tag: pieces inspected so far, each step, and the bins made. */
+  function lwSection(lw) {
+    if (!lw) return "";
+    const done = Math.max(0, num(lw.qty) - num(lw.remaining));
+    const pct = num(lw.qty) ? Math.min(100, Math.round((done / num(lw.qty)) * 100)) : 0;
+    const head = `
+      <div class="sf-lw-head">
+        <p class="sf-lw-head__nums"><b>${esc(fmtNum(lw.remaining))}</b> of ${esc(fmtNum(lw.qty))} left to inspect</p>
+        <span class="sf-lw-bar" aria-hidden="true"><span style="width:${pct}%"></span></span>
+      </div>`;
+    const steps = (lw.events || []).slice().reverse().map((e) => {
+      const bits = [];
+      if (e.status === "open") bits.push("running");
+      else {
+        if (e.in) bits.push(`${fmtNum(e.in)} in`);
+        if (e.ok) bits.push(`${fmtNum(e.ok)} ${e.task === "packing" ? "packed" : e.task === "qa_disposition" ? "passed" : "OK"}`);
+        if (e.qa) bits.push(`${fmtNum(e.qa)} QA`);
+        if (e.scrap) bits.push(`${fmtNum(e.scrap)} scrap`);
+        if (e.rework) bits.push(`${fmtNum(e.rework)} rework`);
+      }
+      const when = String(e.endedAt || e.startedAt || "").replace("T", " ").slice(0, 16);
+      return row({
+        icon: e.task === "packing" ? "package_2" : e.task === "qa_disposition" ? "rule" : "fact_check",
+        title: `${e.taskLabel}${e.fromBin ? " · from bin" : ""}`,
+        sub: join([e.operatorName, when, e.minutes ? `${e.minutes} min` : ""]),
+        val: bits.join(" · "),
+        chip: e.status === "open" ? sf.statusChip("waiting", "Running") : "",
+      });
+    });
+    const bins = (lw.bins || []).map((b) =>
+      row({
+        icon: "inventory_2",
+        title: `${b.kindLabel} bin`,
+        sub: join([`from ${b.fromTask}`, b.lotNo]),
+        val: `${fmtNum(b.remaining)} of ${fmtNum(b.qty)} left`,
+        href: b.path,
+        qr: perms.lw
+          ? { title: `${b.kindLabel} bin`, sub: join([b.partNo, `${fmtNum(b.qty)} nos`]), img: `/api/lw-floor/bin-qr/${b.code}.png`, code: b.lotNo, printHref: `/lw/bins?codes=${encodeURIComponent(b.code)}`, pageHref: `/lw/bins?codes=${encodeURIComponent(b.code)}` }
+          : null,
+      }),
+    );
+    return `
+      ${section("sec-lw", "Laser welding", `${head}${steps.length ? rowList(steps, 4) : emptyLine("No laser welding steps yet.")}`)}
+      ${bins.length ? section("sec-lw-bins", "Bin tags from this QA tag", rowList(bins, 4), bins.length) : ""}`;
   }
 
   function renderQa(d) {
@@ -887,36 +1187,27 @@
     const status = String(r.qaStatus || "").trim().toUpperCase();
     const open = qaOpen(status);
     const offered = num(r.offeredQty) || num(r.qty);
-    const acceptedVal = open ? "—" : status === "A" ? fmtNum(r.receivedQty) : fmtNum(has(r.receivedQty) ? r.receivedQty : 0);
-    const acceptedHint = open ? "Waiting on QA" : status === "R" ? "Disposition" : "Passed QA";
-    const receivedSub = join([fmtDate(r.date), r.supplierName, r.process]);
+    const qty = open ? offered : num(has(r.receivedQty) ? r.receivedQty : r.qty);
     const stageName = d.nextStageName || r.nextStageName || (num(r.nextStage) ? `Stage ${r.nextStage}` : "");
+    const receivedSub = join([fmtDate(r.date), r.supplierName, r.process]);
+    // QA card: status word big, then where it went and when, one line each.
+    const qa = open
+      ? { val: "Pending", lines: [`${nos(offered)} offered`], tone: "warn" }
+      : status === "R"
+        ? { val: "Disposition", lines: [join([nos(qty), d.qaRemarks]), fmtDate(d.qaDate)], tone: "danger" }
+        : { val: "Accepted", lines: [stageName ? `Sent to ${stageName}` : nos(qty), fmtDate(d.qaDate)], tone: "ok" };
 
-    const activity = [];
+    const related = [];
     if (r.reportNo) {
-      activity.push(
+      related.push(
         row({ href: p.dc, icon: KIND_META.dc.icon, title: r.reportNo, mono: true, sub: join([r.supplierName, r.process]) }),
       );
     }
     if (r.lotNo) {
-      activity.push(row({ href: p.lot, icon: KIND_META.lot.icon, title: r.lotNo, mono: true, sub: "Parent lot" }));
+      related.push(row({ href: p.lot, icon: KIND_META.lot.icon, title: r.lotNo, mono: true, sub: "Parent lot" }));
     }
-    if (open) {
-      activity.push(row({ icon: "hourglass_top", title: "QA not done yet", sub: "Next stage is chosen at QA" }));
-    } else if (status === "A") {
-      activity.push(
-        row({
-          href: p.lot,
-          icon: "account_tree",
-          title: stageName ? `Next stage: ${stageName}` : "Accepted",
-          sub: "Follow the lot to see where it goes next",
-        }),
-      );
-    } else {
-      activity.push(
-        row({ href: p.lot, icon: "assignment_late", title: "Sent for disposition", sub: d.qaRemarks || "Follow the lot" }),
-      );
-    }
+    const timeline = qaTimeline(r, d, { status, open, offered, qty, stageName });
+
 
     paint(`
       ${identity({
@@ -931,6 +1222,7 @@
             : null,
         qr: { title: `QA QR ${id}`, sub: join([r.partNo, nos(r.qty)]), img: p.qr, code: r.lotNo, printHref: p.print, pageHref: p.print },
       })}
+      <div class="sf-qa-top">
       <section class="sf-qty" id="sec-received">
         <div class="sf-qty__top">
           <h2 class="sf-sec__title">Received</h2>
@@ -944,27 +1236,17 @@
         </div>
         ${receivedSub ? `<p class="sf-qty__sub">${esc(receivedSub)}</p>` : ""}
       </section>
-      <section class="sf-where" id="sec-outcome" aria-label="QA outcome">
-        <div class="sf-where__card sf-where__card--static${open ? " has-tag" : ""}">
-          ${open ? `<span class="sf-where__tag">${esc("Needs QA")}</span>` : ""}
-          <span class="sf-where__label">Offered</span>
-          <b class="sf-where__val">${esc(fmtNum(offered))}</b>
-          <span class="sf-where__unit">nos</span>
-          <span class="sf-where__hint">Sent to QA</span>
-        </div>
-        <div class="sf-where__card sf-where__card--static">
-          <span class="sf-where__label">Accepted</span>
-          <b class="sf-where__val">${esc(acceptedVal)}</b>
-          <span class="sf-where__unit">nos</span>
-          <span class="sf-where__hint">${esc(acceptedHint)}</span>
+      <section class="sf-where sf-where--qa" id="sec-outcome" aria-label="QA status">
+        <div class="sf-where__card sf-where__card--static sf-where__card--${qa.tone}">
+          <span class="sf-where__label">QA</span>
+          <b class="sf-where__val sf-where__val--text">${esc(qa.val)}</b>
+          ${qa.lines.filter(Boolean).map((t) => `<span class="sf-where__hint">${esc(t)}</span>`).join("")}
         </div>
       </section>
-      ${section(
-        "sec-activity",
-        "Activity",
-        activity.length ? rowList(activity) : emptyLine("No DC or lot on record."),
-        activity.length > 1 ? activity.length : "",
-      )}
+      </div>
+      ${section("sec-timeline", "Timeline", rowList(timeline, timeline.length))}
+      ${lwSection(d.laserWelding)}
+      ${section("sec-related", "Related", related.length ? rowList(related) : emptyLine("No DC or lot on record."))}
     `);
 
     root.querySelector("[data-qa-more]")?.addEventListener("click", () => {
@@ -978,10 +1260,133 @@
     return { title: `QA QR ${id}`, sub: join([r.partNo, r.reportNo]) };
   }
 
+  // —— Laser welding bin QR ——————————————————————————————————————————————————
+  const LW_TASK_ICON = { inspection: "fact_check", qa_disposition: "rule", packing: "package_2" };
+
+  function lwQty(e) {
+    if (!e || e.status === "open") return "";
+    const bits = [];
+    if (e.in) bits.push(`${fmtNum(e.in)} in`);
+    if (e.ok) bits.push(`${fmtNum(e.ok)} ${e.task === "packing" ? "packed" : e.task === "qa_disposition" ? "passed" : "OK"}`);
+    if (e.qa) bits.push(`${fmtNum(e.qa)} QA`);
+    if (e.scrap) bits.push(`${fmtNum(e.scrap)} scrap`);
+    if (e.rework) bits.push(`${fmtNum(e.rework)} rework`);
+    return bits.join(" · ");
+  }
+
+  function lwWhen(e) {
+    return String((e && (e.endedAt || e.startedAt)) || "").replace("T", " ").slice(0, 16);
+  }
+
+  function lwBinQr(b) {
+    if (!perms.lw) return null;
+    const print = `/lw/bins?codes=${encodeURIComponent(b.code)}`;
+    return {
+      title: `${b.kindLabel} bin`,
+      sub: join([b.partNo, `${fmtNum(b.qty)} nos`]),
+      img: `/api/lw-floor/bin-qr/${b.code}.png`,
+      code: b.path,
+      printHref: print,
+      pageHref: print,
+    };
+  }
+
+  function lwBinRow(b, child) {
+    return row({
+      href: b.path,
+      icon: "inventory_2",
+      title: `${b.kindLabel} bin`,
+      sub: join([b.process, b.lotNo]),
+      val: b.kind === "pk" ? nos(b.qty) : `${fmtNum(b.remaining)} of ${fmtNum(b.qty)} left`,
+      child: !!child,
+      qr: lwBinQr(b),
+    });
+  }
+
+  function lwStepRow(e, extra) {
+    return row({
+      icon: LW_TASK_ICON[e.task] || "precision_manufacturing",
+      title: e.taskLabel,
+      sub: join([e.operatorName, lwWhen(e), e.minutes ? `${e.minutes} min` : ""]),
+      val: lwQty(e),
+      chip: e.status === "open" ? sf.statusChip("waiting", "Running") : "",
+      ...(extra || {}),
+    });
+  }
+
+  function renderLwBin(d) {
+    const b = d.bin || {};
+    const src = d.source;
+    const chipKind = { waiting: "waiting", working: "pending", partial: "partial", empty: "done", packed: "posted" }[d.state] || "waiting";
+    // Only when /lw can run the next step: Packing for an OK bin, QA Disposition for a QA hold bin.
+    const workable = perms.lw && (b.kind === "qa" || (b.kind === "ok" && b.next === "Packing"))
+      && num(b.remaining) > 0 && d.state !== "working";
+    const tone = d.state === "empty" ? "ok" : d.state === "packed" ? "ok" : d.state === "working" ? "warn" : "warn";
+    const stateLines = [
+      d.state === "packed" ? "Finished goods" : d.state === "empty" ? "Everything in it was processed" : b.next ? `Next: ${b.next}` : "",
+      d.downstream && d.downstream.length ? `${d.downstream.length} later ${plural(d.downstream.length, "step", "steps")}` : "",
+    ];
+
+    const from = [];
+    if (b.tagId) from.push(row({ href: `/return/${b.tagId}`, icon: KIND_META.qa.icon, title: `QA QR ${b.tagId}`, mono: true, sub: "QA tag the pieces came on" }));
+    if (src && String(src.scanCode || "").startsWith("/lwbin/")) {
+      from.push(row({ href: src.scanCode, icon: "inventory_2", title: "Bin it came from", sub: src.scanCode.replace("/lwbin/", "") }));
+    }
+    if (src) from.push(lwStepRow(src, { title: `Filled by ${src.taskLabel}` }));
+    if (b.lotNo) from.push(row({ href: `/lot/${encodeURIComponent(b.lotNo)}`, icon: KIND_META.lot.icon, title: b.lotNo, mono: true, sub: "Lot" }));
+
+    const later = [];
+    (d.downstream || []).forEach((e) => {
+      later.push(lwStepRow(e));
+      (e.bins || []).forEach((x) => later.push(lwBinRow(x, true)));
+    });
+    const siblings = (d.siblings || []).map((x) => lwBinRow(x));
+
+    paint(`
+      ${identity({
+        kicker: "LW bin QR",
+        code: b.code || CODE,
+        chip: sf.statusChip(chipKind, d.stateLabel),
+        part: b.partNo,
+        name: b.partName,
+        action: workable ? { href: `/lw?bin=${encodeURIComponent(b.code)}`, label: "Work on this bin", short: "Work", icon: "play_arrow" } : null,
+        qr: lwBinQr(b),
+      })}
+      <div class="sf-qa-top">
+      <section class="sf-qty" id="sec-bin">
+        <div class="sf-qty__top"><h2 class="sf-sec__title">${esc(b.kindLabel)} bin</h2></div>
+        <div class="sf-qty__pair">
+          <p><b>${esc(fmtNum(b.kind === "pk" ? b.qty : b.remaining))}</b><span>${b.kind === "pk" ? "nos" : "nos left"}</span></p>
+          <p><b>${esc(fmtNum(b.qty))}</b><span>nos filled</span></p>
+        </div>
+        <p class="sf-qty__sub">${esc(join([b.process, fmtDate(b.workDate), b.operators]))}</p>
+      </section>
+      <section class="sf-where sf-where--qa" id="sec-state" aria-label="Bin state">
+        <div class="sf-where__card sf-where__card--static sf-where__card--${tone}">
+          <span class="sf-where__label">State</span>
+          <b class="sf-where__val sf-where__val--text">${esc(d.stateLabel)}</b>
+          ${stateLines.filter(Boolean).map((t) => `<span class="sf-where__hint">${esc(t)}</span>`).join("")}
+        </div>
+      </section>
+      </div>
+      ${section("sec-lw-from", "Came from", from.length ? rowList(from, from.length) : emptyLine("No source on record."))}
+      ${section("sec-lw-later", "Later steps", later.length ? rowList(later, 6) : emptyLine("Nothing has been taken out of this bin yet."), (d.downstream || []).length)}
+      ${siblings.length ? section("sec-lw-siblings", "Other bins from the same step", rowList(siblings), siblings.length) : ""}
+    `);
+    actionBar(workable ? { href: `/lw?bin=${encodeURIComponent(b.code)}`, label: "Work on this bin", icon: "play_arrow" } : null, []);
+    return { title: `${b.kindLabel} bin · ${b.partNo || ""}`, sub: join([b.lotNo, b.process]) };
+  }
+
   // —— Item page: load, paint, remember ————————————————————————————————————
   const LOADERS = {
     lot: () => ApiClient.getTrackLot(CODE),
     qa: () => ApiClient.getTrackQa(CODE),
+    lwbin: async () => {
+      const res = await fetch(`/api/track/lwbin/${encodeURIComponent(CODE)}`, { credentials: "same-origin" });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Could not load this bin");
+      return data;
+    },
     dc: async () => {
       const [report, receipts] = await Promise.all([
         ApiClient.getOutwardDc(CODE),
@@ -990,7 +1395,7 @@
       return { report, receipts: Array.isArray(receipts) ? receipts : [] };
     },
   };
-  const RENDERERS = { lot: renderLot, dc: renderDc, qa: renderQa };
+  const RENDERERS = { lot: renderLot, dc: renderDc, qa: renderQa, lwbin: renderLwBin };
 
   function readStore(store, key) {
     try {

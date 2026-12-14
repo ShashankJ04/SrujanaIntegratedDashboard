@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Laser welding operator badges</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <style>
+      @page { size: A4; margin: 10mm; }
+      body { margin: 0; font-family: "Segoe UI", system-ui, sans-serif; color: #111; }
+      .bar { display: flex; gap: 12px; align-items: center; padding: 12px 16px; border-bottom: 1px solid #ddd; }
+      .bar button { min-height: 40px; padding: 0 16px; font-size: 15px; }
+      .grid { display: grid; grid-template-columns: repeat(3, 60mm); gap: 6mm; padding: 8mm; }
+      .badge {
+        width: 60mm; height: 85mm; box-sizing: border-box; padding: 5mm;
+        border: 1px dashed #999; border-radius: 3mm; display: flex; flex-direction: column;
+        align-items: center; justify-content: space-between; text-align: center; break-inside: avoid;
+      }
+      .badge .tag { font-size: 9pt; letter-spacing: .08em; text-transform: uppercase; color: #555; }
+      .badge img { width: 44mm; height: 44mm; image-rendering: pixelated; }
+      .badge .name { font-size: 13pt; font-weight: 700; line-height: 1.15; }
+      .badge .ec { font: 600 10pt ui-monospace, monospace; color: #333; }
+      .empty { padding: 24px 16px; }
+      @media print { .bar { display: none; } .grid { padding: 0; } }
+    </style>
+  </head>
+  <body>
+    <div class="bar">
+      <strong>{{ operators|length }} badge{{ '' if operators|length == 1 else 's' }}</strong>
+      <button type="button" onclick="window.print()">Print</button>
+      <span>Cut on the dashed line. Add <code>?ids=12,15</code> to the address to print only some operators.
+        Badges printed before signed badges were introduced no longer scan: reprint them.</span>
+    </div>
+    {% if operators %}
+    <div class="grid">
+      {% for op in operators %}
+      <div class="badge">
+        <span class="tag">Laser welding operator</span>
+        <img src="/api/lw-floor/badge-qr/{{ op.id }}.png" alt="Badge QR for {{ op.name or op.ecno }}" />
+        <span class="name">{{ op.name or op.ecno }}</span>
+        <span class="ec">{{ op.ecno or ('ID ' ~ op.id) }}</span>
+      </div>
+      {% endfor %}
+    </div>
+    {% else %}
+    <p class="empty">No active laser welding operators found.</p>
+    {% endif %}
+  </body>
+</html>

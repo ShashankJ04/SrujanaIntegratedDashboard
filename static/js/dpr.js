@@ -198,7 +198,7 @@ window.DprPage = (() => {
   }
 
   function emptyShiftQty() {
-    return { plannedQty: null, producedQty: null };
+    return { plannedQty: null, producedQty: null, productionEntryQty: null };
   }
 
   function ensureQtyByShift(row) {
@@ -214,15 +214,17 @@ window.DprPage = (() => {
     return map[c];
   }
 
-  /** Sum selected shifts into top-level plannedQty / producedQty (display / sort / KPI). */
+  /** Sum selected shifts into top-level plannedQty / producedQty / productionEntryQty. */
   function syncRowQtyTotals(row) {
     if (!row) return row;
     ensureQtyByShift(row);
     const codes = rowShiftCodes(row);
     let plannedSum = 0;
     let producedSum = 0;
+    let entrySum = 0;
     let plannedAny = false;
     let producedAny = false;
+    let entryAny = false;
     codes.forEach((code) => {
       const q = getShiftQty(row, code);
       if (q.plannedQty !== null && q.plannedQty !== undefined && q.plannedQty !== "") {
@@ -239,9 +241,21 @@ window.DprPage = (() => {
           producedAny = true;
         }
       }
+      if (
+        q.productionEntryQty !== null &&
+        q.productionEntryQty !== undefined &&
+        q.productionEntryQty !== ""
+      ) {
+        const n = Number(q.productionEntryQty);
+        if (Number.isFinite(n)) {
+          entrySum += n;
+          entryAny = true;
+        }
+      }
     });
     row.plannedQty = plannedAny ? plannedSum : null;
     row.producedQty = producedAny ? producedSum : null;
+    row.productionEntryQty = entryAny ? entrySum : null;
     return row;
   }
 
@@ -353,6 +367,7 @@ window.DprPage = (() => {
         qtyByShift[shiftOf({ shiftCode: code })] = {
           plannedQty: q.plannedQty ?? null,
           producedQty: q.producedQty ?? null,
+          productionEntryQty: q.productionEntryQty ?? null,
         };
       });
       // Unmerged API rows: stash that shift's planned/produced before normalize seeds empties.
@@ -360,6 +375,7 @@ window.DprPage = (() => {
         qtyByShift[origCode] = {
           plannedQty: raw.plannedQty ?? null,
           producedQty: raw.producedQty ?? null,
+          productionEntryQty: raw.productionEntryQty ?? null,
         };
       }
       const row = normalizeRowShifts({
@@ -393,6 +409,7 @@ window.DprPage = (() => {
         base.qtyByShift[shiftOf({ shiftCode: code })] = {
           plannedQty: q.plannedQty ?? null,
           producedQty: q.producedQty ?? null,
+          productionEntryQty: q.productionEntryQty ?? null,
         };
       });
       if (!base.operatorId && row.operatorId) {
@@ -433,6 +450,7 @@ window.DprPage = (() => {
             q = {
               plannedQty: raw.plannedQty ?? null,
               producedQty: raw.producedQty ?? null,
+              productionEntryQty: raw.productionEntryQty ?? null,
             };
           } else {
             q = emptyShiftQty();
@@ -454,10 +472,12 @@ window.DprPage = (() => {
               [code]: {
                 plannedQty: q.plannedQty ?? null,
                 producedQty: q.producedQty ?? null,
+                productionEntryQty: q.productionEntryQty ?? null,
               },
             },
             plannedQty: q.plannedQty ?? null,
             producedQty: q.producedQty ?? null,
+            productionEntryQty: q.productionEntryQty ?? null,
           })
         );
       });
@@ -1070,6 +1090,7 @@ window.DprPage = (() => {
     "part_name",
     "planned_qty",
     "produced_qty",
+    "production_entry_qty",
     "produced_pct",
     "remarks",
     "rm_issued",
@@ -1093,6 +1114,7 @@ window.DprPage = (() => {
     "part_no",
     "part_name",
     "produced_qty",
+    "production_entry_qty",
     "planned_qty",
     "produced_pct",
     "remarks",
@@ -1127,6 +1149,7 @@ window.DprPage = (() => {
     widths: {},
     shiftBesideOperatorV3: true,
     overtimeInlineV2: true,
+    productionEntryColV1: true,
   };
   const DPR_MIN_COL_WIDTHS = { shift: 72, overtime: 196 };
 
@@ -2294,6 +2317,21 @@ window.DprPage = (() => {
       } else {
         dprLayout.overtimeInlineV2 = true;
       }
+      // Insert Production Entry beside Produced Qty for older saved layouts.
+      if (!parsed.productionEntryColV1) {
+        if (!dprLayout.order.includes("production_entry_qty")) {
+          const prodIdx = dprLayout.order.indexOf("produced_qty");
+          if (prodIdx >= 0) {
+            dprLayout.order.splice(prodIdx + 1, 0, "production_entry_qty");
+          } else {
+            dprLayout.order.push("production_entry_qty");
+          }
+        }
+        dprLayout.productionEntryColV1 = true;
+        layoutDirty = true;
+      } else {
+        dprLayout.productionEntryColV1 = true;
+      }
       if (layoutDirty) saveDprLayout();
     } catch (_) {
       /* ignore */
@@ -2309,6 +2347,7 @@ window.DprPage = (() => {
       widths: {},
       shiftBesideOperatorV3: true,
       overtimeInlineV2: true,
+      productionEntryColV1: true,
     };
     saveDprLayout();
     applyDprColumnLayout(editable);
@@ -2326,6 +2365,7 @@ window.DprPage = (() => {
           widths: dprLayout.widths,
           shiftBesideOperatorV3: !!dprLayout.shiftBesideOperatorV3,
           overtimeInlineV2: !!dprLayout.overtimeInlineV2,
+          productionEntryColV1: !!dprLayout.productionEntryColV1,
         })
       );
     } catch (_) {
@@ -2422,6 +2462,10 @@ window.DprPage = (() => {
         return Number.isFinite(p) ? p : -Infinity;
       case "produced_qty":
         return q === null || q === undefined || q === "" ? -Infinity : Number(q);
+      case "production_entry_qty": {
+        const pe = row.productionEntryQty;
+        return pe === null || pe === undefined || pe === "" ? -Infinity : Number(pe);
+      }
       case "produced_pct": {
         if (!Number.isFinite(p) || p <= 0) return -Infinity;
         const qq = Number(q);
@@ -2800,6 +2844,7 @@ window.DprPage = (() => {
       partName: "",
       plannedQty: null,
       producedQty: null,
+      productionEntryQty: null,
       producedPct: null,
       rmIssued: null,
       rmAvailable: null,
@@ -3018,6 +3063,8 @@ window.DprPage = (() => {
             [code]: {
               plannedQty: raw.plannedQty ?? raw.qtyByShift?.[code]?.plannedQty ?? null,
               producedQty: raw.producedQty ?? raw.qtyByShift?.[code]?.producedQty ?? null,
+              productionEntryQty:
+                raw.productionEntryQty ?? raw.qtyByShift?.[code]?.productionEntryQty ?? null,
             },
           },
         })
@@ -4111,6 +4158,16 @@ window.DprPage = (() => {
       }
       metrics.appendChild(plannedWrap);
       metrics.appendChild(producedWrap);
+      const entryWrap = document.createElement("div");
+      entryWrap.className = "m-dpr-qtycell";
+      const entryLab = document.createElement("span");
+      entryLab.className = "m-dpr-qty-label";
+      entryLab.textContent = "Production Entry";
+      entryWrap.appendChild(entryLab);
+      const entryVal = document.createElement("b");
+      entryVal.textContent = formatCellNumber(row.productionEntryQty);
+      entryWrap.appendChild(entryVal);
+      metrics.appendChild(entryWrap);
     }
 
     const actions = document.createElement("div");
@@ -4150,6 +4207,7 @@ window.DprPage = (() => {
     more.className = "m-tool-more";
 
     const derived = [
+      ["Production Entry", formatCellNumber(row.productionEntryQty)],
       ["RM issued", formatCellNumber(row.rmIssued)],
       ["RM available", formatCellNumber(row.rmAvailable)],
       ["RM code", formatCellNumber(row.rmCode)],
@@ -4313,7 +4371,7 @@ window.DprPage = (() => {
     applyPendingSort();
     const allRows = [...pendingRows];
     // actions + shift stay in the DOM (may be visually hidden); colspan counts both.
-    const numCols = 21;
+    const numCols = 22;
 
     tbody.innerHTML = "";
 
@@ -4500,6 +4558,10 @@ window.DprPage = (() => {
       producedCell.dataset.colName = "produced_qty";
       fillPlannedProducedCells(plannedCell, producedCell, row, idx, dateVal, editable, tr);
 
+      const entryCell = document.createElement("td");
+      entryCell.dataset.colName = "production_entry_qty";
+      entryCell.textContent = formatCellNumber(row.productionEntryQty);
+
       const pctCell = document.createElement("td");
       pctCell.dataset.colName = "produced_pct";
       pctCell.textContent = formatProducedPercent(row.plannedQty, row.producedQty);
@@ -4572,6 +4634,7 @@ window.DprPage = (() => {
       tr.appendChild(partNoCell);
       tr.appendChild(partNameCell);
       tr.appendChild(producedCell);
+      tr.appendChild(entryCell);
       tr.appendChild(plannedCell);
       tr.appendChild(pctCell);
       tr.appendChild(remarksCell);
@@ -4670,6 +4733,7 @@ window.DprPage = (() => {
           [code]: {
             plannedQty: row.plannedQty ?? q.plannedQty ?? null,
             producedQty: row.producedQty ?? q.producedQty ?? null,
+            productionEntryQty: row.productionEntryQty ?? q.productionEntryQty ?? null,
           },
         };
         normalizeRowShifts(row);

@@ -160,7 +160,7 @@
           <tr>
             <td class="k">Unit</td>
             <td class="c">:</td>
-            <td class="v">nos</td>
+            <td class="v">{% if receipt.plantId %}{{ receipt.plantId }}{% elif receipt.deliverPlantId %}{{ receipt.deliverPlantId }}{% endif %}</td>
           </tr>
           <tr>
             <td class="k">Lot No</td>

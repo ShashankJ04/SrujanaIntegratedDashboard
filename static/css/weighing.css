@@ -3502,6 +3502,38 @@ body.weighing-body .weigh-head .weigh-kicker {
   letter-spacing: 0 !important;
   text-transform: none !important;
 }
+
+/* QA Accept / Disposition — sits in the existing top row beside the date */
+.weigh-pick-top-end {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+}
+.weigh-pick-top-end .sf-chip {
+  font-size: 0.68rem;
+  line-height: 1.1;
+}
+.weigh-pick-top-end .sf-chip .material-symbols-outlined {
+  font-size: 12px;
+}
+.weigh-pick-qa {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+.weigh-pick-qa--accept {
+  background: var(--sf-ok-soft, #ecfdf3);
+  color: var(--sf-ok, #027a48);
+}
+.weigh-pick-qa--disp {
+  background: var(--sf-danger-soft, #fef2f2);
+  color: var(--sf-danger, #dc2626);
+}
 body.weighing-body .weigh-head .weigh-kicker .sf-chip .material-symbols-outlined {
   display: inline-flex !important;
 }

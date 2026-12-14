@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en" class="lwf-html">
+  <head>
+    <meta charset="utf-8" />
+    <title>Laser welding</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    {% include '_pwa_head.html' %}
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=PT+Sans:ital,wght@0,400;0,700;1,400&family=Spline+Sans+Mono:wght@500;600;700&family=Titillium+Web:wght@400;600;700&display=swap" rel="stylesheet" />
+    {% include '_shop_floor_fonts.html' %}
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/m-toolbar.css', v='1') }}" />
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/shop-floor-tabs.css', v='16') }}" />
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/shop-floor.css', v='28') }}" />
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/lw-floor.css', v='8') }}" />
+    {% include '_phone_skin.html' %}
+  </head>
+  <body class="lwf-body">
+    {% include '_phone_icons.html' %}
+    <header class="lwf-top m-toolbar-stack sf-shop-top">
+      <div class="m-toolbar-head sf-topbar">
+        {% set active = 'lw' %}
+        {% include '_shop_floor_tabs.html' %}
+        {% include '_shop_floor_actions.html' %}
+      </div>
+      <form id="lwf-scan" class="lwf-scan sf-shop-scan m-search-row" autocomplete="off">
+        <label class="m-cap-field" for="lwf-query">
+          <span class="m-search-input-wrap">
+            <span class="material-symbols-outlined sf-search-ico" aria-hidden="true">search</span>
+            <input id="lwf-query" name="query" type="search" enterkeyhint="go" placeholder="Scan a badge or a QA tag" aria-label="Scan a badge or the bin's QA tag, or type the tag number" />
+          </span>
+        </label>
+        <button type="button" id="lwf-cam" class="m-icon-btn m-icon-btn--accent" aria-label="Scan a QR code">
+          <span class="material-symbols-outlined" aria-hidden="true">qr_code_scanner</span>
+        </button>
+      </form>
+    </header>
+
+    <p id="lwf-status" class="sf-status lwf-status" role="status" aria-live="polite"></p>
+
+    <div class="lwf-layout">
+    <aside class="lwf-rail">
+      <section id="lwf-operator" class="lwf-operator" hidden aria-label="Operator">
+        <span class="lwf-operator__avatar" id="lwf-operator-initials" aria-hidden="true"></span>
+        <span class="lwf-operator__body">
+          <span class="lwf-operator__kicker">Badge scanned</span>
+          <span class="lwf-operator__name" id="lwf-operator-name"></span>
+        </span>
+        <button type="button" id="lwf-operator-clear" class="lwf-operator__clear">Not you?</button>
+      </section>
+
+      <div class="lwf-chrome">
+        <div class="lwf-list-tabs" role="tablist" aria-label="Laser welding lists">
+          <button type="button" class="lwf-list-tab is-on" id="lwf-tab-running" role="tab" data-list="running" aria-selected="true" aria-controls="lwf-running">
+            <span class="material-symbols-outlined lwf-list-tab__ico lwf-list-tab__ico--wait" aria-hidden="true">hourglass_top</span>
+            <span>Running</span>
+            <span id="lwf-running-count" class="lwf-count lwf-count--wait">0</span>
+          </button>
+          <button type="button" class="lwf-list-tab" id="lwf-tab-done" role="tab" data-list="done" aria-selected="false" aria-controls="lwf-done">
+            <span class="material-symbols-outlined lwf-list-tab__ico lwf-list-tab__ico--done" aria-hidden="true">task_alt</span>
+            <span>Done</span>
+            <span id="lwf-done-count" class="lwf-count lwf-count--done">0</span>
+          </button>
+        </div>
+        <div class="lwf-range-row">
+          <div class="lwf-range" role="group" aria-label="Date range">
+            <button type="button" class="lwf-range__btn is-on" data-range="day" aria-pressed="true">Day</button>
+            <button type="button" class="lwf-range__btn" data-range="month" aria-pressed="false">Month</button>
+          </div>
+          <label class="lwf-date" for="lwf-date">
+            <span class="material-symbols-outlined" aria-hidden="true">event</span>
+            <input id="lwf-date" type="date" aria-label="Work date" />
+          </label>
+        </div>
+      </div>
+
+      <div class="lwf-lists">
+      <div id="lwf-running" class="lwf-panel" role="tabpanel" aria-labelledby="lwf-tab-running"></div>
+      <div id="lwf-done" class="lwf-panel" role="tabpanel" aria-labelledby="lwf-tab-done" hidden></div>
+
+      {% if sf_perms and sf_perms.lw %}
+      <p class="lwf-foot"><a href="/lw/badges" target="_blank" rel="noopener"><span class="material-symbols-outlined" aria-hidden="true">badge</span>Print operator badges</a></p>
+      {% endif %}
+      </div>
+    </aside>
+    <main id="lwf-detail" class="lwf-detail" aria-live="polite"></main>
+    </div>
+
+    <div id="lwf-bar" class="sf-actionbar"></div>
+
+    <script>
+      window.SF_MACHINE_DPR_PATH = {{ (machine_dpr_path or '')|tojson }};
+      window.SF_PERMS = window.SF_PERMS || {{ (sf_perms or {})|tojson }};
+    </script>
+    <script src="{{ url_for('static', filename='js/html5-qrcode.min.js', v='1') }}"></script>
+    <script src="{{ url_for('static', filename='js/sf-nav.js', v='1') }}"></script>
+    <script src="{{ url_for('static', filename='js/shop-floor-scan.js', v='20') }}"></script>
+    <script src="{{ url_for('static', filename='js/sf-ui.js', v='9') }}"></script>
+    <script src="{{ url_for('static', filename='js/lw_floor.js', v='8') }}"></script>
+  </body>
+</html>
