@@ -84,7 +84,7 @@ window.InwardPage = (() => {
     window.SFNav?.item.clear();
     detailEl.classList.remove("in-detail--posted");
     setDetailOpen(false);
-    detailEl.innerHTML = `<div class="in-detail-placeholder sf-desk-empty"><span class="material-symbols-outlined" aria-hidden="true">move_to_inbox</span><strong>No DC selected</strong><span>Scan a DC report QR or pick a pending DC.</span></div>`;
+    detailEl.innerHTML = `<div class="in-detail-placeholder sf-desk-empty">${ico("inbox", 40)}<strong>No DC selected</strong><span>Scan a DC report QR or pick a pending DC.</span></div>`;
     renderPending();
     renderPosted();
     setStatus("");
@@ -100,14 +100,14 @@ window.InwardPage = (() => {
   const QA_UI = {
     A: {
       label: "Accept",
-      icon: "check_circle",
+      icon: "check-circle",
       erp: "A",
       badge: "in-part__qa-badge--accepted",
       pill: "in-qa-pill--accepted",
     },
     R: {
       label: "Disposition",
-      icon: "assignment_late",
+      icon: "alert-circle",
       erp: "R",
       badge: "in-part__qa-badge--disposition",
       pill: "in-qa-pill--disposition",
@@ -119,21 +119,21 @@ window.InwardPage = (() => {
       key: "pending",
       label: "Inwarded · QA",
       short: "QA",
-      icon: "hourglass_top",
+      icon: "clock",
       rail: "in-qr-rail--pending",
     },
     A: {
       key: "accepted",
       label: "Inwarded · Accept",
       short: "Accept",
-      icon: "check_circle",
+      icon: "check-circle",
       rail: "in-qr-rail--accepted",
     },
     R: {
       key: "disposed",
       label: "Inwarded · Disposition",
       short: "Disposition",
-      icon: "assignment_late",
+      icon: "alert-circle",
       rail: "in-qr-rail--disposed",
     },
   };
@@ -362,7 +362,7 @@ window.InwardPage = (() => {
       if (on && entry.filled && meta) {
         qaBadge.hidden = false;
         qaBadge.className = `in-part__qa-badge ${meta.badge}`;
-        qaBadge.innerHTML = `<span class="material-symbols-outlined" aria-hidden="true">${meta.icon}</span><span>${esc(meta.label)}</span>`;
+        qaBadge.innerHTML = `${ico(meta.icon, 16)}<span>${esc(meta.label)}</span>`;
       } else {
         qaBadge.hidden = true;
         qaBadge.innerHTML = "";
@@ -731,14 +731,14 @@ window.InwardPage = (() => {
       return {
         key: "partial",
         label: "Partial inward",
-        icon: "move_to_inbox",
+        icon: "inbox",
         index: 3,
       };
     }
     return {
       key: "received",
       label: "Inwarded",
-      icon: "move_to_inbox",
+      icon: "inbox",
       index: 3,
     };
   }
@@ -770,6 +770,11 @@ window.InwardPage = (() => {
   function setStatus(msg, isError) {
     statusEl.textContent = msg || "";
     statusEl.classList.toggle("is-error", !!isError);
+  }
+
+  /** One sprite icon, drawn by SFUI.icon. */
+  function ico(name, size = 20, cls = "") {
+    return window.SFUI ? window.SFUI.icon(name, { size, cls }) : "";
   }
 
   function esc(value) {
@@ -906,12 +911,12 @@ window.InwardPage = (() => {
     const partial = dc.inwardStatus === "partial" || Number(dc.dcOpenQty) > 0;
     if (partial) {
       return `<span class="in-pick__chip in-pick__chip--status in-pick__chip--partial">
-        <span class="material-symbols-outlined" aria-hidden="true">timelapse</span>
+        ${ico("history", 16)}
         Partial
       </span>`;
     }
     return `<span class="in-pick__chip in-pick__chip--status in-pick__chip--full">
-      <span class="material-symbols-outlined" aria-hidden="true">task_alt</span>
+      ${ico("check", 16)}
       Done
     </span>`;
   }
@@ -950,28 +955,28 @@ window.InwardPage = (() => {
       <span class="in-pick__body">
         <span class="in-pick__top">
           <strong class="in-pick__title">
-            <span class="material-symbols-outlined in-pick__ico" aria-hidden="true">move_to_inbox</span>
+            ${ico("inbox", 16, "in-pick__ico")}
             <span class="in-pick__id">${esc(dc.reportNo)}</span>
           </strong>
           ${topEnd}
         </span>
         <span class="in-pick__supplier">
-          <span class="material-symbols-outlined" aria-hidden="true">storefront</span>
+          ${ico("store", 16)}
           <span class="in-pick__supplier-text">${esc(dc.supplierName)}</span>
         </span>
         <span class="in-pick__meta">
           <span class="in-pick__chip in-pick__chip--parts">
-            <span class="material-symbols-outlined" aria-hidden="true">inventory_2</span>
+            ${ico("package", 16)}
             ${esc(parts)}
           </span>
           <span class="in-pick__chip in-pick__chip--wt">
-            <span class="material-symbols-outlined" aria-hidden="true">scale</span>
+            ${ico("scale", 16)}
             ${esc(dc.openQty)} nos / ${esc(dc.openKg)} kg
           </span>
         </span>
       </span>
       <span class="in-pick__chev" aria-hidden="true">
-        <span class="material-symbols-outlined">chevron_right</span>
+        ${ico("chevron-right")}
       </span>
     </button>`;
   }
@@ -980,19 +985,19 @@ window.InwardPage = (() => {
     const bits = [];
     if (dc.qaPending > 0) {
       bits.push(`<span class="in-pick__qa in-pick__qa--pending">
-        <span class="material-symbols-outlined" aria-hidden="true">hourglass_top</span>
+        ${ico("clock", 16)}
         ${dc.qaPending} QA
       </span>`);
     }
     if (dc.qaAccepted > 0) {
       bits.push(`<span class="in-pick__qa in-pick__qa--ok">
-        <span class="material-symbols-outlined" aria-hidden="true">check_circle</span>
+        ${ico("check-circle", 16)}
         ${dc.qaAccepted} Accept
       </span>`);
     }
     if (dc.qaDisposed > 0) {
       bits.push(`<span class="in-pick__qa in-pick__qa--disposed">
-        <span class="material-symbols-outlined" aria-hidden="true">assignment_late</span>
+        ${ico("alert-circle", 16)}
         ${dc.qaDisposed} Disposition
       </span>`);
     }
@@ -1016,7 +1021,7 @@ window.InwardPage = (() => {
     const partial = dc.inwardStatus === "partial" || Number(dc.dcOpenQty) > 0;
     // Rail / icon follow DC inward only — never Needs QA.
     const edgeCls = partial ? " in-pick--partial" : " in-pick--done";
-    const titleIco = partial ? "timelapse" : "task_alt";
+    const titleIco = partial ? "history" : "check";
     const dcAttr = dc.reportNo
       ? `data-dc="${esc(dc.reportNo)}"`
       : `data-qd="${esc(dc.firstQdId)}"`;
@@ -1026,7 +1031,7 @@ window.InwardPage = (() => {
       <span class="in-pick__body">
         <span class="in-pick__top">
           <strong class="in-pick__title">
-            <span class="material-symbols-outlined in-pick__ico" aria-hidden="true">${titleIco}</span>
+            ${ico(titleIco, 16, "in-pick__ico")}
             <span class="in-pick__id">${esc(dc.reportNo || `QR ${dc.firstQdId}`)}</span>
           </strong>
           <span class="in-pick__top-end">
@@ -1034,16 +1039,16 @@ window.InwardPage = (() => {
           </span>
         </span>
         <span class="in-pick__supplier">
-          <span class="material-symbols-outlined" aria-hidden="true">storefront</span>
+          ${ico("store", 16)}
           <span class="in-pick__supplier-text">${esc(dc.supplierName)}</span>
         </span>
         <span class="in-pick__meta">
           <span class="in-pick__chip in-pick__chip--parts">
-            <span class="material-symbols-outlined" aria-hidden="true">inventory_2</span>
+            ${ico("package", 16)}
             ${esc(parts)}
           </span>
           <span class="in-pick__chip in-pick__chip--wt-ok">
-            <span class="material-symbols-outlined" aria-hidden="true">scale</span>
+            ${ico("scale", 16)}
             ${esc(dc.qty)} nos / ${esc(dc.kg)} kg
           </span>
         </span>
@@ -1053,7 +1058,7 @@ window.InwardPage = (() => {
         </span>
       </span>
       <span class="in-pick__trail" aria-hidden="true">
-        <span class="material-symbols-outlined">chevron_right</span>
+        ${ico("chevron-right")}
       </span>
     </button>`;
   }
@@ -1316,11 +1321,11 @@ window.InwardPage = (() => {
         <div class="in-summary__main">
           <div class="in-summary__title-row">
             <h1 class="in-summary__title">
-              <span class="material-symbols-outlined" aria-hidden="true">check_circle</span>
+              ${ico("check-circle", 16)}
               Inwarded ${esc(result.count || receipts.length)} part(s)
             </h1>
             <span class="in-badge in-badge--done">
-              <span class="material-symbols-outlined" aria-hidden="true">task_alt</span>
+              ${ico("check", 16)}
               Posted
             </span>
           </div>
@@ -1455,7 +1460,7 @@ window.InwardPage = (() => {
         <label class="in-part__check-wrap" title="Tick to include this part">
           <input class="in-part__check" type="checkbox" aria-label="Include ${esc(ln.partNo)}" />
           <span class="in-part__check-ui" aria-hidden="true">
-            <span class="material-symbols-outlined">check</span>
+            ${ico("check", 16)}
           </span>
           <span class="in-part__check-hint" aria-hidden="true">Tick</span>
         </label>
@@ -1465,13 +1470,13 @@ window.InwardPage = (() => {
             <span class="in-part__qty-badge">${esc(fmtOpenChip(openQty, openKg))}</span>
             <span class="in-part__qa-badge" hidden></span>
             <span class="in-part__report-badge" hidden title="Supplier report attached">
-              <span class="material-symbols-outlined" aria-hidden="true">attach_file</span>
+              ${ico("paperclip", 16)}
             </span>
           </span>
           <p class="in-part__sub">${lotLine}</p>
         </button>
         <span class="in-part__edit-cue" hidden aria-hidden="true">
-          <span class="material-symbols-outlined">edit</span>
+          ${ico("pencil", 16)}
         </span>
       </div>
     </fieldset>`;
@@ -1507,34 +1512,34 @@ window.InwardPage = (() => {
             <div class="in-summary__main">
               <div class="in-summary__title-row">
                 <h1 class="in-summary__title">
-                  <span class="material-symbols-outlined" aria-hidden="true">move_to_inbox</span>
+                  ${ico("inbox", 16)}
                   ${esc(dc.reportNo)}
                 </h1>
                 <span class="in-badge in-badge--done">
-                  <span class="material-symbols-outlined" aria-hidden="true">check_circle</span>
+                  ${ico("check-circle", 16)}
                   Received
                 </span>
               </div>
               <div class="in-summary__meta">
                 <span class="in-summary__meta-item in-summary__meta-item--date">
-                  <span class="material-symbols-outlined" aria-hidden="true">calendar_today</span>
+                  ${ico("calendar", 16)}
                   ${esc(dc.date)}
                 </span>
                 <span class="in-summary__meta-item in-summary__meta-item--supplier">
-                  <span class="material-symbols-outlined" aria-hidden="true">storefront</span>
+                  ${ico("store", 16)}
                   ${esc(dc.supplierName)}
                 </span>
               </div>
             </div>
             <a class="in-print-btn" href="/dc/${esc(dc.reportNo)}/print">
-              <span class="material-symbols-outlined" aria-hidden="true">print</span>
+              ${ico("printer", 16)}
               <span>DC print</span>
             </a>
           </div>
         </section>
         <p class="in-empty">This DC is fully received.</p>
         <button type="button" class="sf-btn sf-btn--primary sf-btn--block" id="in-open-receipts">
-          <span class="material-symbols-outlined" aria-hidden="true">qr_code_2</span>Receipts and QA QRs
+          ${ico("qr")}Receipts and QA QRs
         </button>
         ${closedHtml}`;
       detailEl.querySelector("#in-open-receipts")?.addEventListener("click", () => void openPostedDc(dc.reportNo));
@@ -1552,27 +1557,27 @@ window.InwardPage = (() => {
             <div class="in-summary__main">
               <div class="in-summary__title-row">
                 <h1 class="in-summary__title">
-                  <span class="material-symbols-outlined" aria-hidden="true">move_to_inbox</span>
+                  ${ico("inbox", 16)}
                   ${esc(dc.reportNo)}
                 </h1>
                 <span class="in-badge in-badge--pending">
-                  <span class="material-symbols-outlined" aria-hidden="true">hourglass_top</span>
+                  ${ico("clock", 16)}
                   Pending
                 </span>
               </div>
               <div class="in-summary__meta">
                 <span class="in-summary__meta-item in-summary__meta-item--date">
-                  <span class="material-symbols-outlined" aria-hidden="true">calendar_today</span>
+                  ${ico("calendar", 16)}
                   ${esc(dc.date)}
                 </span>
                 <span class="in-summary__meta-item in-summary__meta-item--supplier">
-                  <span class="material-symbols-outlined" aria-hidden="true">storefront</span>
+                  ${ico("store", 16)}
                   ${esc(dc.supplierName)}
                 </span>
               </div>
             </div>
             <a class="in-print-btn" href="/dc/${esc(dc.reportNo)}/print">
-              <span class="material-symbols-outlined" aria-hidden="true">print</span>
+              ${ico("printer", 16)}
               <span>DC print</span>
             </a>
           </div>
@@ -1581,21 +1586,21 @@ window.InwardPage = (() => {
         <section class="in-shared">
           <div>
             <label class="in-field-label" for="in-recv-date">
-              <span class="material-symbols-outlined" aria-hidden="true">event</span>
+              ${ico("calendar", 16)}
               <span>Receive date</span>
             </label>
             <div class="in-date-ctrl">
-              <span class="material-symbols-outlined" aria-hidden="true">calendar_today</span>
+              ${ico("calendar", 16)}
               <input id="in-recv-date" name="date" type="date" value="${esc(todayIso())}" required />
             </div>
           </div>
           <div>
             <label class="in-field-label" for="in-supplier-dc">
-              <span class="material-symbols-outlined" aria-hidden="true">receipt_long</span>
+              ${ico("file-text", 16)}
               <span>Supplier DC number</span>
             </label>
             <div class="in-date-ctrl">
-              <span class="material-symbols-outlined" aria-hidden="true">tag</span>
+              ${ico("tag", 16)}
               <input id="in-supplier-dc" name="supplierDcNo" type="text" maxlength="45"
                 placeholder="As on supplier challan" required autocomplete="off" />
             </div>
@@ -1605,16 +1610,16 @@ window.InwardPage = (() => {
         <section class="in-parts-block">
           <div class="in-parts-head">
             <h2 class="in-parts-head__title">
-              <span class="material-symbols-outlined" aria-hidden="true">checklist</span>
+              ${ico("clipboard", 16)}
               Parts — tick to include
             </h2>
             <button type="button" id="in-filter-selected" class="in-filter-selected">
-              <span class="material-symbols-outlined" aria-hidden="true">filter_list</span>
+              ${ico("filter", 16)}
               <span id="in-selected-badge" class="tabular-nums">0 / ${openLines.length} selected</span>
             </button>
           </div>
           <div class="in-part-search">
-            <span class="material-symbols-outlined" aria-hidden="true">search</span>
+            ${ico("search", 16)}
             <input id="in-part-filter" type="search" aria-label="Filter parts" placeholder="Search part code or lot..." />
           </div>
           <div class="in-parts-list" id="in-parts">
@@ -1626,16 +1631,16 @@ window.InwardPage = (() => {
         <footer class="in-foot">
           <div class="in-foot__totals">
             <div class="in-foot__line">
-              <span class="material-symbols-outlined" aria-hidden="true">inventory_2</span>
+              ${ico("package", 16)}
               <span>Recv qty <strong id="in-total-nos">0 nos</strong></span>
             </div>
             <div class="in-foot__line">
-              <span class="material-symbols-outlined" aria-hidden="true">scale</span>
+              ${ico("scale", 16)}
               <span>Total wt <strong id="in-total-kg">0 kg</strong></span>
             </div>
           </div>
           <button type="submit" class="in-submit" id="in-submit" disabled aria-disabled="true">
-            <span class="material-symbols-outlined" aria-hidden="true">check_circle</span>
+            ${ico("check-circle")}
             <span>Post inward receipt</span>
           </button>
         </footer>
@@ -1696,7 +1701,7 @@ window.InwardPage = (() => {
     const statusCls = stage.key === "partial" ? " sf-rec__status--warn" : "";
     const receive = hasOpen
       ? `<button type="button" class="sf-inr__receive" id="in-receive-more" data-dc="${esc(report.reportNo)}">
-          <span class="material-symbols-outlined" aria-hidden="true">move_to_inbox</span>Receive
+          ${ico("inbox", 16)}Receive
         </button>`
       : "";
     const dcTrack = plantDc && perms.track ? `data-qr-trackhref="${esc(dcPath)}"` : "";
@@ -1709,7 +1714,7 @@ window.InwardPage = (() => {
               data-qr-printhref="${esc(dcPrint)}"
               data-qr-pagehref="${esc(dcPrint)}"
               ${dcTrack}>
-              <span class="material-symbols-outlined" aria-hidden="true">qr_code_2</span>
+              ${ico("qr")}
             </button>`
       : "";
     const rowHtml = (r) => {
@@ -1729,9 +1734,9 @@ window.InwardPage = (() => {
         String(r.nextStageName || "").trim() || (Number(r.nextStage) > 0 ? `Stage ${r.nextStage}` : "");
       const badge =
         st === "A"
-          ? `<span class="sf-inr__pill sf-inr__pill--ok"><span class="material-symbols-outlined" aria-hidden="true">check_circle</span>Accept${next ? ` · ${esc(next)}` : ""}</span>`
+          ? `<span class="sf-inr__pill sf-inr__pill--ok">${ico("check-circle", 16)}Accept${next ? ` · ${esc(next)}` : ""}</span>`
           : st === "R"
-            ? `<span class="sf-inr__pill sf-inr__pill--bad"><span class="material-symbols-outlined" aria-hidden="true">error</span>Disposition</span>`
+            ? `<span class="sf-inr__pill sf-inr__pill--bad">${ico("alert-circle", 16)}Disposition</span>`
             : `<span class="sf-inr__pill sf-inr__pill--qa">Pending QA</span>
                <button type="button" class="sf-inr__qa" data-complete-qa="${esc(r.qdId)}">Complete QA</button>`;
       const cardTrack = perms.track ? `data-qr-trackhref="${esc(viewPath)}"` : "";
@@ -1748,7 +1753,7 @@ window.InwardPage = (() => {
               data-qr-printhref="${esc(printPath)}"
               data-qr-pagehref="${esc(printPath)}"
               ${cardTrack}>
-              <span class="material-symbols-outlined" aria-hidden="true">qr_code_2</span>
+              ${ico("qr")}
             </button>
           </div>
         </div>
@@ -1769,17 +1774,17 @@ window.InwardPage = (() => {
             return `<section class="sf-inr__day">
               <div class="sf-inr__day-h">
                 <button type="button" class="sf-inr__day-title" data-in-day aria-expanded="${i === 0 ? "true" : "false"}" aria-controls="in-day-${i}">
-                  <span class="material-symbols-outlined sf-inr__chev" aria-hidden="true">expand_more</span>
-                  <span class="material-symbols-outlined sf-inr__cal" aria-hidden="true">calendar_today</span>
+                  ${ico("chevron-down", 16, "sf-inr__chev")}
+                  ${ico("calendar", 16, "sf-inr__cal")}
                   ${esc(day)}
                   <span class="sf-inr__meta">· ${rows.length} QR${rows.length === 1 ? "" : "s"} · ${nos} nos</span>
                 </button>
                 <span class="sf-inr__day-acts">
                   <button type="button" class="sf-inr__icon" data-view-qrs="${ids}" aria-label="View QRs for ${esc(day)}">
-                    <span class="material-symbols-outlined" aria-hidden="true">visibility</span>
+                    ${ico("eye", 16)}
                   </button>
                   <button type="button" class="sf-inr__icon" data-print-qrs="${ids}" aria-label="Print QRs for ${esc(day)}">
-                    <span class="material-symbols-outlined" aria-hidden="true">print</span>
+                    ${ico("printer", 16)}
                   </button>
                 </span>
               </div>
@@ -1792,7 +1797,7 @@ window.InwardPage = (() => {
       <section class="sf-rec__hero" aria-label="Inward receipts">
         <div class="sf-rec__idrow">
           <div class="sf-rec__id">
-            <span class="material-symbols-outlined" aria-hidden="true">move_to_inbox</span>
+            ${ico("inbox")}
             <h2>${esc(report.reportNo)}</h2>
           </div>
           <div class="sf-inr__tools">
@@ -1801,7 +1806,7 @@ window.InwardPage = (() => {
           </div>
         </div>
         <div class="sf-rec__supplier">
-          <p><span class="material-symbols-outlined" aria-hidden="true">storefront</span><span>${esc(report.supplierName || "—")}</span></p>
+          <p>${ico("store", 16)}<span>${esc(report.supplierName || "—")}</span></p>
           ${plantRouteHtml(report)}
           <span class="sf-rec__status${statusCls}">${esc(stage.key === "partial" ? "Partial" : "Done")}</span>
         </div>
@@ -1842,17 +1847,17 @@ window.InwardPage = (() => {
       const kg = Number(r.kgQty) || 0;
       const lotHtml = lotRaw
         ? `<a class="in-qr-rail__lot" href="/lot/${esc(lotRaw)}">
-            <span class="material-symbols-outlined" aria-hidden="true">tag</span>
+            ${ico("tag", 16)}
             ${esc(lotRaw)}
           </a>`
         : `<span class="in-qr-rail__lot in-qr-rail__lot--empty">
-            <span class="material-symbols-outlined" aria-hidden="true">tag</span>
+            ${ico("tag", 16)}
             —
           </span>`;
       const completeBtn =
         st === "P"
           ? `<button type="button" class="in-qr-rail__complete" data-complete-qa="${esc(r.qdId)}">
-              <span class="material-symbols-outlined" aria-hidden="true">fact_check</span>
+              ${ico("clipboard", 16)}
               <span>Complete QA</span>
             </button>`
           : "";
@@ -1860,7 +1865,7 @@ window.InwardPage = (() => {
         <div class="in-qr-rail__identity">
           ${lotHtml}
           <span class="in-qr-rail__id">
-            <span class="material-symbols-outlined" aria-hidden="true">qr_code_2</span>
+            ${ico("qr", 16)}
             QR ${esc(r.qdId)}
           </span>
           <span class="in-qr-rail__part">${esc(partLabel)}</span>
@@ -1868,7 +1873,7 @@ window.InwardPage = (() => {
         </div>
         <div class="in-qr-rail__main">
           <span class="in-qr-rail__status">
-            <span class="material-symbols-outlined" aria-hidden="true">${meta.icon}</span>
+            ${ico(meta.icon)}
             <span>${esc(statusLabel)}</span>
           </span>
           <div class="in-qr-rail__acts">
@@ -1912,10 +1917,10 @@ window.InwardPage = (() => {
               qrN > 0
                 ? `<div class="in-day__qr-acts" role="group" aria-label="QRs for ${esc(day)}">
                     <button type="button" class="in-day__view-qrs" data-view-qrs="${dayIds}" title="View QRs for ${esc(day)}" aria-label="View QRs for ${esc(day)}">
-                      <span class="material-symbols-outlined" aria-hidden="true">visibility</span>
+                      ${ico("eye")}
                     </button>
                     <button type="button" class="in-day__print" data-print-qrs="${dayIds}" title="Print QRs for ${esc(day)}" aria-label="Print QRs for ${esc(day)}">
-                      <span class="material-symbols-outlined" aria-hidden="true">print</span>
+                      ${ico("printer")}
                     </button>
                   </div>`
                 : "";
@@ -1923,8 +1928,8 @@ window.InwardPage = (() => {
             return `<details class="in-day"${openAttr}>
               <summary class="in-day__head">
                 <div class="in-day__title">
-                  <span class="material-symbols-outlined in-day__chevron" aria-hidden="true">expand_more</span>
-                  <span class="material-symbols-outlined" aria-hidden="true">event</span>
+                  ${ico("chevron-down", 16, "in-day__chevron")}
+                  ${ico("calendar", 16)}
                   <strong>${esc(day)}</strong>
                   <span class="in-day__meta">${qrN} QR${qrN === 1 ? "" : "s"} · ${nos} nos</span>
                 </div>
@@ -1952,7 +1957,7 @@ window.InwardPage = (() => {
       : `<span class="in-dual-summary__none">No receipts yet</span>`;
     const receiveMore = hasOpen
       ? `<button type="button" class="out-icon-act out-icon-act--primary" id="in-receive-more" data-dc="${esc(report.reportNo)}">
-          <span class="material-symbols-outlined" aria-hidden="true">move_to_inbox</span>
+          ${ico("inbox", 16)}
           <span>Receive more</span>
         </button>`
       : "";
@@ -1968,7 +1973,7 @@ window.InwardPage = (() => {
       const trackIcon =
         plantDc && (window.SF_PERMS || {}).track && dcHubPath
           ? `<a class="in-posted-desk__track" href="${esc(dcHubPath)}" title="Track this DC" aria-label="Track this DC">
-              <span class="material-symbols-outlined" aria-hidden="true">travel_explore</span>
+              ${ico("route")}
             </a>`
           : "";
       const route = plantRouteLabel(report);
@@ -2001,7 +2006,7 @@ window.InwardPage = (() => {
               ${report.supplierName ? `<p class="in-posted-desk__supplier">${esc(report.supplierName)}</p>` : ""}
               ${
                 route
-                  ? `<p class="in-posted-desk__route"><span class="material-symbols-outlined" aria-hidden="true">location_on</span><span>${esc(route)}</span></p>`
+                  ? `<p class="in-posted-desk__route">${ico("pin", 16)}<span>${esc(route)}</span></p>`
                   : ""
               }
             </div>
@@ -2528,7 +2533,7 @@ window.InwardPage = (() => {
       detailEl.classList.toggle("in-detail--posted", !!posted);
       detailEl.innerHTML = window.SFUI.stateHtml("loading", "", "Loading DC…");
     } else {
-      detailEl.innerHTML = `<div class="in-detail-placeholder sf-desk-empty"><span class="material-symbols-outlined" aria-hidden="true">move_to_inbox</span><strong>No DC selected</strong><span>Scan a DC report QR or pick a pending DC.</span></div>`;
+      detailEl.innerHTML = `<div class="in-detail-placeholder sf-desk-empty">${ico("inbox", 40)}<strong>No DC selected</strong><span>Scan a DC report QR or pick a pending DC.</span></div>`;
     }
     // Legacy post redirect used ?posted=&qrs= — jump to print without loading both lists + DC.
     const bootQrs = (new URLSearchParams(window.location.search).get("qrs") || "").trim();

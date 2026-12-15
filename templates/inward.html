@@ -1,3 +1,4 @@
+{% from '_icon.html' import icon -%}
 <!doctype html>
 <html lang="en" class="inward-html">
   <head>
@@ -12,7 +13,7 @@
     <link rel="stylesheet" href="{{ url_for('static', filename='css/m-base.css', v='6') }}" />
     <link rel="stylesheet" href="{{ url_for('static', filename='css/m-toolbar.css', v='12') }}" />
     <link rel="stylesheet" href="{{ url_for('static', filename='css/shop-floor-tabs.css', v='18') }}" />
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/inward.css', v='50') }}" />
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/inward.css', v='51') }}" />
     <link rel="stylesheet" href="{{ url_for('static', filename='css/shop-floor.css', v='33') }}" />
     {% include '_phone_skin.html' %}
   </head>
@@ -23,7 +24,7 @@
         {% set active = 'inward' %}
         {% include '_shop_floor_tabs.html' %}
         <button type="button" id="in-back" class="in-back in-back--header" hidden>
-          <span class="material-symbols-outlined" aria-hidden="true">arrow_back</span>
+          {{ icon('chevron-left') }}
           <span>Back to list</span>
         </button>
         {% set sf_action_cls = 'in-logout' %}
@@ -32,16 +33,16 @@
       <form id="in-scan" class="in-scan sf-shop-scan m-search-row">
         <label class="m-cap-field in-scan-field" for="in-query">
           <span class="m-cap-field__label in-scan-label">
-            <span class="material-symbols-outlined" aria-hidden="true">move_to_inbox</span>
+            {{ icon('inbox', 16) }}
             <span>Find a DC</span>
           </span>
           <span class="m-search-input-wrap">
-            <span class="material-symbols-outlined in-search-ico sf-search-ico" aria-hidden="true">search</span>
+            {{ icon('search') }}
             <input id="in-query" name="query" type="search" enterkeyhint="search" autocomplete="off" placeholder="Scan or type a code" aria-label="Search DCs, or type any shop-floor code" />
           </span>
         </label>
         <button type="button" id="in-cam" class="m-icon-btn m-icon-btn--accent" aria-label="Scan a QR code">
-          <span class="material-symbols-outlined" aria-hidden="true">qr_code_scanner</span>
+          {{ icon('qr-finder') }}
         </button>
       </form>
     </header>
@@ -53,12 +54,12 @@
         <div class="in-rail-chrome">
           <div class="in-list-tabs" role="tablist" aria-label="Inward lists">
             <button type="button" class="in-list-tab is-on" id="in-tab-pending" role="tab" data-list="pending" aria-selected="true" aria-controls="in-pending">
-              <span class="material-symbols-outlined in-section-ico in-section-ico--wait" aria-hidden="true">hourglass_top</span>
+              {{ icon('clock', 16, 'in-section-ico in-section-ico--wait') }}
               <span>Pending</span>
               <span id="in-pending-count" class="in-count in-count--wait">0</span>
             </button>
             <button type="button" class="in-list-tab" id="in-tab-posted" role="tab" data-list="posted" aria-selected="false" aria-controls="in-posted">
-              <span class="material-symbols-outlined in-section-ico in-section-ico--posted" aria-hidden="true">check_circle</span>
+              {{ icon('check-circle', 16, 'in-section-ico in-section-ico--posted') }}
               <span>Posted</span>
               <span id="in-posted-count" class="in-count in-count--posted">0</span>
             </button>
@@ -66,20 +67,20 @@
           <div class="in-rail-head">
             <div class="in-range-toggle" role="group" aria-label="Date range">
               <button type="button" id="in-range-day" class="in-range-btn" data-range="day" aria-pressed="false">
-                <span class="material-symbols-outlined" aria-hidden="true">today</span>
+                {{ icon('calendar-check', 16) }}
                 <span>Day</span>
               </button>
               <button type="button" id="in-range-month" class="in-range-btn is-on" data-range="month" aria-pressed="true">
-                <span class="material-symbols-outlined" aria-hidden="true">date_range</span>
+                {{ icon('calendar', 16) }}
                 <span>Month</span>
               </button>
             </div>
             <label class="m-cap-field in-date-field" for="in-date">
               <span class="m-cap-field__label in-date-cap">Month of</span>
               <span class="in-date-wrap">
-                <span class="material-symbols-outlined in-date-ico" aria-hidden="true">calendar_month</span>
+                {{ icon('calendar', 16, 'in-date-ico') }}
                 <input id="in-date" type="date" aria-label="Filter date" />
-                <span class="material-symbols-outlined in-date-chev" aria-hidden="true">expand_more</span>
+                {{ icon('chevron-down', 16, 'in-date-chev') }}
               </span>
             </label>
           </div>
@@ -94,12 +95,12 @@
                 <span class="in-status-filter__n" id="in-sf-all">0</span>
               </button>
               <button type="button" class="in-status-filter__btn" role="tab" data-status-filter="partial" aria-selected="false" title="Partial inward">
-                <span class="material-symbols-outlined" aria-hidden="true">timelapse</span>
+                {{ icon('history', 16) }}
                 <span class="in-status-filter__txt">Partial</span>
                 <span class="in-status-filter__n" id="in-sf-partial">0</span>
               </button>
               <button type="button" class="in-status-filter__btn" role="tab" data-status-filter="full" aria-selected="false" title="Fully inwarded">
-                <span class="material-symbols-outlined" aria-hidden="true">task_alt</span>
+                {{ icon('check', 16) }}
                 <span class="in-status-filter__txt">Done</span>
                 <span class="in-status-filter__n" id="in-sf-full">0</span>
               </button>
@@ -108,7 +109,7 @@
           <div class="in-filter-axis in-filter-axis--items">
             <span class="in-filter-axis__label">Items</span>
             <button type="button" id="in-qa-filter" class="in-qa-filter" aria-pressed="false" title="Show only DCs with receipts waiting for QA">
-              <span class="material-symbols-outlined" aria-hidden="true">fact_check</span>
+              {{ icon('clipboard', 16) }}
               <span>Needs QA</span>
               <span class="in-status-filter__n" id="in-sf-needsqa">0</span>
             </button>
@@ -120,7 +121,7 @@
 
       <main id="in-detail" class="in-detail" aria-live="polite">
         <div class="in-detail-placeholder sf-desk-empty">
-          <span class="material-symbols-outlined" aria-hidden="true">move_to_inbox</span>
+          {{ icon('inbox', 40) }}
           <strong>No DC selected</strong>
           <span>Scan a DC report QR or pick a pending DC.</span>
         </div>
@@ -137,7 +138,7 @@
         <header class="in-sheet__head">
           <div class="in-sheet__lead">
             <span class="in-sheet__badge" aria-hidden="true">
-              <span class="material-symbols-outlined">deployed_code</span>
+              {{ icon('boxes') }}
             </span>
             <div class="in-sheet__copy">
               <div class="in-sheet__title-row">
@@ -147,7 +148,7 @@
             </div>
           </div>
           <button type="button" class="in-sheet__x" id="in-part-sheet-close" aria-label="Close">
-            <span class="material-symbols-outlined" aria-hidden="true">close</span>
+            {{ icon('x') }}
           </button>
         </header>
         <div class="in-sheet__body">
@@ -193,7 +194,7 @@
               <div class="in-file-actions">
                 <label class="in-file-pick in-file-pick--sheet" for="in-sheet-supplier-report">
                   <span class="in-file-pick__cta">
-                    <span class="material-symbols-outlined" aria-hidden="true">attach_file</span>
+                    {{ icon('paperclip', 16) }}
                     <span>Choose file</span>
                   </span>
                   <input id="in-sheet-supplier-report" type="file"
@@ -201,7 +202,7 @@
                 </label>
                 <label class="in-file-pick in-file-pick--sheet in-file-pick--camera" for="in-sheet-supplier-camera">
                   <span class="in-file-pick__cta">
-                    <span class="material-symbols-outlined" aria-hidden="true">photo_camera</span>
+                    {{ icon('camera', 16) }}
                     <span>Take photo</span>
                   </span>
                   <input id="in-sheet-supplier-camera" type="file"
@@ -221,11 +222,11 @@
             <p class="in-sheet__qa-hint">Leave blank to receive only — QA can be done later.</p>
             <div class="in-sheet__qa-pills" role="radiogroup" aria-label="QA status">
               <button type="button" class="in-qa-pill" data-qa="A" aria-pressed="false">
-                <span class="material-symbols-outlined" aria-hidden="true">check_circle</span>
+                {{ icon('check-circle') }}
                 <span>Accept</span>
               </button>
               <button type="button" class="in-qa-pill" data-qa="R" aria-pressed="false">
-                <span class="material-symbols-outlined" aria-hidden="true">assignment_late</span>
+                {{ icon('alert-circle') }}
                 <span>Disposition</span>
               </button>
             </div>
@@ -246,7 +247,7 @@
           <p id="in-sheet-status" class="in-sheet__status" role="alert" aria-live="assertive"></p>
           <button type="button" class="in-sheet__cancel" id="in-part-sheet-cancel">Cancel</button>
           <button type="button" class="in-sheet__cta" id="in-part-sheet-save">
-            <span class="material-symbols-outlined" aria-hidden="true">check_circle</span>
+            {{ icon('check-circle') }}
             <span>Save part entry</span>
           </button>
         </footer>
@@ -260,6 +261,6 @@
     <script src="{{ url_for('static', filename='js/api.js', v='45') }}"></script>
     <script src="{{ url_for('static', filename='js/shop-floor-scan.js', v='23') }}"></script>
     <script src="{{ url_for('static', filename='js/sf-ui.js', v='21') }}"></script>
-    <script src="{{ url_for('static', filename='js/inward.js', v='63') }}"></script>
+    <script src="{{ url_for('static', filename='js/inward.js', v='64') }}"></script>
   </body>
 </html>
