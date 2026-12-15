@@ -36,27 +36,32 @@
   --sf-ease: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-/* Floorboard skin (phone default): warm, high-contrast for dusty floors. */
+/* Phones: the floor names read the one colour ramp in m-base.css, in both looks. */
 @media (max-width: 768px) {
+  :root {
+    --sf-primary: var(--m-accent);
+    --sf-primary-strong: var(--m-accent-strong);
+    --sf-primary-soft: var(--m-accent-soft);
+    --sf-accent: var(--m-accent);
+    --sf-on-primary: var(--m-on-accent);
+    --sf-ink: var(--m-ink);
+    --sf-muted: var(--m-muted);
+    --sf-faint: var(--m-faint);
+    --sf-line: var(--m-line);
+    --sf-line-strong: var(--m-line-strong);
+    --sf-canvas: var(--m-canvas);
+    --sf-surface: var(--m-board);
+    --sf-subtle: var(--m-subtle);
+    --sf-ok: var(--m-good);
+    --sf-ok-soft: var(--m-good-soft);
+    --sf-warn: var(--m-warn);
+    --sf-warn-soft: var(--m-warn-soft);
+    --sf-danger: var(--m-bad);
+    --sf-danger-soft: var(--m-bad-soft);
+  }
+
+  /* Floorboard: no card shadows; surfaces separate by tone and a hairline. */
   html:not([data-m-skin="light"]) {
-    --sf-primary: #c4511a;
-    --sf-primary-strong: #a3410f;
-    --sf-primary-soft: #f6e6db;
-    --sf-accent: #c4511a;
-    --sf-ink: #1c1914;
-    --sf-muted: #5f584f;
-    --sf-faint: #8a8176;
-    --sf-line: #e4ddd0;
-    --sf-line-strong: #d4cbbd;
-    --sf-canvas: #ebe6dc;
-    --sf-surface: #f9f7f2;
-    --sf-subtle: #efeae1;
-    --sf-ok: #1d6b45;
-    --sf-ok-soft: #e3f0e8;
-    --sf-warn: #b45309;
-    --sf-warn-soft: #fbf0dc;
-    --sf-danger: #b42318;
-    --sf-danger-soft: #fbe7e4;
     --sf-shadow: none;
   }
 }

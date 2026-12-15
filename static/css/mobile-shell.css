@@ -339,25 +339,6 @@ html[data-theme="dark"] .ti-dpr-shift-qty-pop .dpr-input-num {
   html[data-theme="light"],
   html[data-theme="dark"] {
     --m-display: "Outfit", "Segoe UI", sans-serif;
-    --m-canvas: #ebe6dc;
-    --m-board: #f6f3ec;
-    --m-ink: #1c1914;
-    --m-muted: #6b645b;
-    --m-faint: #8a8176;
-    --m-line: #e4ddd0;
-    --m-line-strong: #d4cbbd;
-    --m-accent: #c4511a;
-    --m-accent-soft: rgba(196, 81, 26, 0.12);
-    --m-on-accent: #ffffff;
-    --m-select-bg: var(--m-ink);
-    --m-select-ink: var(--m-board);
-    --m-good: #1d6b45;
-    --m-bad: #b42318;
-    --m-dock: #1c1914;
-    --m-dock-ink: rgba(246, 243, 236, 0.55);
-    --m-dock-ink-active: #f6f3ec;
-    --m-dock-active: rgba(246, 243, 236, 0.1);
-    --m-dock-shadow: 0 14px 36px rgba(28, 25, 20, 0.28);
     /* Tab bar: min-height 64 + 8px top + 10px bottom padding (+ safe area) */
     --m-dock-clearance: calc(82px + env(safe-area-inset-bottom, 0px));
     --m-phone-list-end: calc(12px + var(--m-dock-clearance));
@@ -403,25 +384,6 @@ html[data-theme="dark"] .ti-dpr-shift-qty-pop .dpr-input-num {
   html[data-m-skin="light"][data-theme="light"],
   html[data-m-skin="light"][data-theme="dark"] {
     --m-display: "IBM Plex Sans", "Segoe UI", sans-serif;
-    --m-canvas: #f4f4f5;
-    --m-board: #ffffff;
-    --m-ink: #171717;
-    --m-muted: #525252;
-    --m-faint: #737373;
-    --m-line: rgba(23, 23, 23, 0.08);
-    --m-line-strong: rgba(23, 23, 23, 0.14);
-    --m-accent: #2563eb;
-    --m-accent-soft: rgba(37, 99, 235, 0.12);
-    --m-on-accent: #ffffff;
-    --m-select-bg: #2563eb;
-    --m-select-ink: #ffffff;
-    --m-good: #16a34a;
-    --m-bad: #dc2626;
-    --m-dock: #ffffff;
-    --m-dock-ink: #737373;
-    --m-dock-ink-active: #2563eb;
-    --m-dock-active: rgba(37, 99, 235, 0.1);
-    --m-dock-shadow: 0 1px 2px rgba(0, 0, 0, 0.05), 0 8px 24px rgba(0, 0, 0, 0.06);
     --m-blur: 0px;
     --ti-font: "IBM Plex Sans", "Segoe UI", sans-serif;
     --ti-bg: #f4f4f5;
@@ -438,12 +400,12 @@ html[data-theme="dark"] .ti-dpr-shift-qty-pop .dpr-input-num {
     --ti-text-bright: #171717;
     --ti-border: rgba(23, 23, 23, 0.08);
     --ti-border-strong: rgba(23, 23, 23, 0.14);
-    --ti-blue: #2563eb;
-    --ti-accent: #2563eb;
-    --ti-blue-soft: rgba(37, 99, 235, 0.12);
+    --ti-blue: var(--m-accent);
+    --ti-accent: var(--m-accent);
+    --ti-blue-soft: var(--m-accent-soft);
     --ti-blue-glow: transparent;
-    --ti-emerald: #16a34a;
-    --ti-red: #dc2626;
+    --ti-emerald: var(--m-good);
+    --ti-red: var(--m-bad);
     --ti-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.05);
     --ti-shadow-md: 0 4px 12px rgba(0, 0, 0, 0.06);
     --ti-shadow-lg: 0 8px 24px rgba(0, 0, 0, 0.06);

@@ -1,0 +1,64 @@
+/*
+ * m-base.css: the shared phone layer, loaded first on every phone page.
+ *
+ * Pages: the hub (/app), the floor pages (weighing, outward, inward, dispatch,
+ * lw_floor, track, machine_dpr), login, machine-not-found and the forbidden page.
+ *
+ * It holds the one colour ramp (--m-*). The floor pages read it through the
+ * --sf-* names, which shop-floor.css points here on phones.
+ * Everything below applies under 769px unless a rule says otherwise.
+ */
+
+@media (max-width: 768px) {
+  /* Floorboard (the default look): warm, high-contrast for dusty floors. */
+  html,
+  html[data-theme="light"],
+  html[data-theme="dark"] {
+    --m-canvas: #ebe6dc;
+    --m-board: #f6f3ec;
+    --m-subtle: #efeae1;
+    --m-line: #e4ddd0;
+    --m-line-strong: #d4cbbd;
+    --m-ink: #1c1914;
+    --m-muted: #5f584f;
+    --m-faint: #8a8176;
+    --m-accent: #c4511a;
+    --m-accent-strong: #a3410f;
+    --m-accent-soft: rgba(196, 81, 26, 0.12);
+    --m-on-accent: #ffffff;
+    --m-select-bg: var(--m-ink);
+    --m-select-ink: var(--m-board);
+    --m-good: #1d6b45;
+    --m-good-soft: rgba(29, 107, 69, 0.12);
+    --m-warn: #b45309;
+    --m-warn-soft: rgba(180, 83, 9, 0.12);
+    --m-bad: #b42318;
+    --m-bad-soft: rgba(180, 35, 24, 0.12);
+    --m-dock: #1c1914;
+    --m-dock-ink: rgba(246, 243, 236, 0.55);
+    --m-dock-ink-active: #f6f3ec;
+    --m-dock-active: rgba(246, 243, 236, 0.1);
+    --m-dock-shadow: 0 14px 36px rgba(28, 25, 20, 0.28);
+  }
+
+  /* Day: grey surfaces with the same accent and meaning colours. */
+  html[data-m-skin="light"],
+  html[data-m-skin="light"][data-theme="light"],
+  html[data-m-skin="light"][data-theme="dark"] {
+    --m-canvas: #f4f4f5;
+    --m-board: #ffffff;
+    --m-subtle: #f4f4f5;
+    --m-line: rgba(23, 23, 23, 0.08);
+    --m-line-strong: rgba(23, 23, 23, 0.14);
+    --m-ink: #171717;
+    --m-muted: #525252;
+    --m-faint: #737373;
+    --m-select-bg: var(--m-accent);
+    --m-select-ink: #ffffff;
+    --m-dock: #ffffff;
+    --m-dock-ink: #737373;
+    --m-dock-ink-active: var(--m-accent);
+    --m-dock-active: rgba(196, 81, 26, 0.1);
+    --m-dock-shadow: 0 1px 2px rgba(0, 0, 0, 0.05), 0 8px 24px rgba(0, 0, 0, 0.06);
+  }
+}

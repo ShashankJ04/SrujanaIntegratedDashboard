@@ -43,7 +43,7 @@ body.outward-body {
   --on-accent: #ffffff;
   --m-accent: var(--sf-primary);
   --m-accent-soft: var(--sf-primary-soft);
-  --m-on-accent: #ffffff;
+  --m-on-accent: var(--sf-on-primary);
   --m-canvas: var(--sf-canvas);
   --m-board: var(--sf-surface);
   --m-ink: var(--sf-ink);
