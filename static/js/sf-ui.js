@@ -7,6 +7,12 @@
     );
   }
 
+  /** One sprite icon, the same markup PhoneUI.icon and the icon() macro write. */
+  function icon(name, opts = {}) {
+    const cls = ["m-ico", `m-ico--${opts.size || 20}`, opts.cls || ""].join(" ").trim();
+    return `<svg class="${cls}" aria-hidden="true" focusable="false"><use href="#i-${name}"></use></svg>`;
+  }
+
   function perms() {
     return global.SF_PERMS || {};
   }
@@ -632,6 +638,7 @@
 
   global.SFUI = {
     esc,
+    icon,
     DC_STAGES,
     dcStage,
     dcPipeHtml,

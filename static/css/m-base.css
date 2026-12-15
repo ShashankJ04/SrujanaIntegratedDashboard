@@ -11,6 +11,30 @@
  * Everything below applies under 769px unless a rule says otherwise.
  */
 
+/* Sprite icons (templates/_phone_icons.html) at every width: 20 px, a 1.75 stroke.
+   PhoneUI.icon, SFUI.icon and the icon() macro write them. Rules further down,
+   and in the pages' own stylesheets, may size their own. */
+.m-ico {
+  flex: 0 0 auto;
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vertical-align: middle;
+}
+.m-ico--16 { width: 16px; height: 16px; }
+.m-ico--40 { width: 40px; height: 40px; stroke-width: 1.5; }
+
+/* A real loading state turns once per 0.8 s, and stands still with reduced motion. */
+.m-ico--spin { animation: m-ico-spin 0.8s linear infinite; }
+@keyframes m-ico-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .m-ico--spin { animation: none; }
+}
+
 /* Wider screens have no dock. */
 .m-tabbar { display: none; }
 

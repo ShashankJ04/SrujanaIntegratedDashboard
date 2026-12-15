@@ -3,19 +3,7 @@
 /* Floorboard phone theme. Desktop (769px+) is unchanged.
    Spec: design-system/floorboard/pages/mobile.md */
 
-.m-ico {
-  flex: 0 0 auto;
-  width: 20px;
-  height: 20px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.75;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  vertical-align: middle;
-}
-.m-ico--16 { width: 16px; height: 16px; }
-.m-ico--40 { width: 40px; height: 40px; stroke-width: 1.5; }
+/* Sprite icons (.m-ico) are sized in m-base.css. */
 .m-day-switch { display: none; }
 .m-date-wrap { display: contents; }
 .m-phone-only { display: none; }

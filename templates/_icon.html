@@ -1,0 +1,4 @@
+{#- One sprite icon, the same markup PhoneUI.icon and SFUI.icon write. -#}
+{%- macro icon(name, size=20, cls='') -%}
+<svg class="m-ico m-ico--{{ size }}{% if cls %} {{ cls }}{% endif %}" aria-hidden="true" focusable="false"><use href="#i-{{ name }}"></use></svg>
+{%- endmacro %}
