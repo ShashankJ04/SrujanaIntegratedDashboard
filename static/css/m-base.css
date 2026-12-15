@@ -252,6 +252,7 @@
     z-index: 10020;
     display: flex;
     align-items: flex-end;
+    justify-content: center;
     padding-bottom: var(--m-kb-inset, 0px);
     transition: padding-bottom 120ms ease;
   }
@@ -280,6 +281,9 @@
     position: relative;
     width: 100%;
     max-height: min(92vh, calc(100dvh - var(--m-kb-inset, 0px) - 8px), 720px);
+    /* Floor sheets put their content straight in the panel, so the panel scrolls. */
+    overflow-y: auto;
+    overscroll-behavior: contain;
     display: flex;
     flex-direction: column;
     gap: 10px;
@@ -331,6 +335,43 @@
     font-size: 17px;
     font-weight: 700;
     color: var(--m-ink);
+  }
+
+  /* A title block in the head: the title wraps, a subtitle sits under it. */
+  .m-sheet__head > div {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .m-sheet__head h3 {
+    line-height: 1.2;
+    overflow-wrap: anywhere;
+  }
+
+  .m-sheet__head p {
+    margin: 2px 0 0;
+    font-size: 13px;
+    color: var(--m-muted);
+  }
+
+  /* The close button: a 48 px target. */
+  .m-sheet__x {
+    display: inline-flex;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: center;
+    width: 48px;
+    height: 48px;
+    margin: -6px -8px -6px 0;
+    border: 0;
+    border-radius: 12px;
+    background: transparent;
+    color: var(--m-muted);
+    cursor: pointer;
+  }
+
+  .m-sheet__x:active {
+    background: var(--m-subtle);
   }
 
   .m-sheet__copy {

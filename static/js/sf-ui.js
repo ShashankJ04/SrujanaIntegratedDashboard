@@ -227,45 +227,69 @@
     });
   }
 
-  // —— Sheets: one bottom sheet, closed by X, backdrop, Escape or the phone's Back ————
+  // —— Sheets: the shared .m-sheet (m-base.css), closed by X, backdrop, Escape or the phone's Back ——
+  const sheetPhone = global.matchMedia("(max-width: 768px)");
+  const sheetCalm = global.matchMedia("(prefers-reduced-motion: reduce)");
+
   function sheetShow(el) {
     el.hidden = false;
+    el.classList.remove("is-closing");
+    el.classList.add("is-open");
     document.body.classList.add("m-sheet-open");
     if (global.SFNav && el.id) global.SFNav.overlay.open(el.id, () => sheetHide(el));
   }
 
+  /** Close: .is-closing until the panel's animation ends (320 ms at most), then hidden.
+      Reduced motion, or wider than a phone: hidden at once. */
   function sheetHide(el) {
-    if (!el || el.hidden) return;
-    el.hidden = true;
+    if (!el || el.hidden || el.classList.contains("is-closing")) return;
     if (global.SFNav && el.id) global.SFNav.overlay.close(el.id);
-    if (!document.querySelector(".sf-sheet:not([hidden]), .m-sheet.is-open, .mdpr-sheet:not([hidden])")) {
-      document.body.classList.remove("m-sheet-open");
+    el.classList.remove("is-open");
+    el.classList.add("is-closing");
+    const panel = el.querySelector(".m-sheet__panel");
+    let timer = 0;
+    const finish = (e) => {
+      if (e && e.target !== panel) return; // an animation inside the panel ended
+      if (panel) panel.removeEventListener("animationend", finish);
+      clearTimeout(timer);
+      if (!el.classList.contains("is-closing")) return; // shown again meanwhile
+      el.hidden = true;
+      el.classList.remove("is-closing");
+      if (!document.querySelector(".m-sheet.is-open, .mdpr-sheet:not([hidden])")) {
+        document.body.classList.remove("m-sheet-open");
+      }
+    };
+    if (!panel || !sheetPhone.matches || sheetCalm.matches) {
+      finish();
+      return;
     }
+    panel.addEventListener("animationend", finish);
+    timer = setTimeout(finish, 320);
   }
 
   function sheetCreate(id) {
     const el = document.createElement("div");
-    el.className = "sf-sheet";
+    el.className = "m-sheet m-sheet--floor";
     el.id = id;
     el.hidden = true;
     document.body.appendChild(el);
     el.addEventListener("click", (e) => {
-      if (e.target.closest(".sf-sheet__backdrop, [data-sf-sheet-close]")) sheetHide(el);
+      if (e.target.closest(".m-sheet__backdrop, [data-sf-sheet-close]")) sheetHide(el);
     });
     document.addEventListener("keydown", (e) => {
-      if (e.key === "Escape" && !el.hidden) sheetHide(el);
+      if (e.key === "Escape" && el.classList.contains("is-open")) sheetHide(el);
     });
     return el;
   }
 
   function sheetHeadHtml(titleId, title, sub) {
-    return `<div class="sf-sheet__grab" aria-hidden="true"></div>
-        <div class="sf-sheet__head">
+    return `<div class="m-sheet__grab" aria-hidden="true"></div>
+        <div class="m-sheet__head">
           <div>
             <h3 id="${titleId}">${esc(title)}</h3>
             ${sub ? `<p>${esc(sub)}</p>` : ""}
           </div>
-          <button type="button" class="sf-sheet__x" data-sf-sheet-close aria-label="Close"><span class="material-symbols-outlined" aria-hidden="true">close</span></button>
+          <button type="button" class="m-sheet__x" data-sf-sheet-close aria-label="Close"><span class="material-symbols-outlined" aria-hidden="true">close</span></button>
         </div>`;
   }
 
@@ -418,8 +442,8 @@
       : o.code
         ? `<p class="sf-qr__code">${esc(o.code)}</p>`
         : "";
-    qrSheetEl.innerHTML = `<button type="button" class="sf-sheet__backdrop" aria-label="Close"></button>
-      <div class="sf-sheet__panel sf-qr" role="dialog" aria-modal="true" aria-labelledby="sf-qr-title">
+    qrSheetEl.innerHTML = `<button type="button" class="m-sheet__backdrop" aria-label="Close"></button>
+      <div class="m-sheet__panel sf-qr" role="dialog" aria-modal="true" aria-labelledby="sf-qr-title">
         <div class="sf-qr__head">
           <span class="sf-qr__mark" aria-hidden="true"><span class="material-symbols-outlined">qr_code_2</span></span>
           <div>
@@ -460,7 +484,7 @@
 
       if (!confirmSheetEl) {
         confirmSheetEl = sheetCreate("sf-confirm-sheet");
-        confirmSheetEl.classList.add("sf-sheet--confirm");
+        confirmSheetEl.classList.add("m-sheet--confirm");
         new MutationObserver(() => {
           if (confirmSheetEl.hidden && confirmPending) {
             const pending = confirmPending;
@@ -471,9 +495,9 @@
       }
 
       const okCls = danger ? "sf-btn sf-btn--danger" : "sf-btn sf-btn--primary";
-      confirmSheetEl.innerHTML = `<button type="button" class="sf-sheet__backdrop" aria-label="Close"></button>
-        <div class="sf-sheet__panel" role="dialog" aria-modal="true" aria-labelledby="sf-confirm-title" aria-describedby="sf-confirm-msg">
-          <div class="sf-sheet__grab" aria-hidden="true"></div>
+      confirmSheetEl.innerHTML = `<button type="button" class="m-sheet__backdrop" aria-label="Close"></button>
+        <div class="m-sheet__panel" role="dialog" aria-modal="true" aria-labelledby="sf-confirm-title" aria-describedby="sf-confirm-msg">
+          <div class="m-sheet__grab" aria-hidden="true"></div>
           <div class="sf-confirm__head">
             <h3 id="sf-confirm-title">${esc(title)}</h3>
             ${message ? `<p id="sf-confirm-msg" class="sf-confirm__copy">${esc(message)}</p>` : `<p id="sf-confirm-msg" class="sf-confirm__copy" hidden></p>`}
@@ -512,8 +536,8 @@
     if (!list.length) return;
     if (!actionSheet) actionSheet = sheetCreate("sf-action-sheet");
     const sub = opts && opts.sub;
-    actionSheet.innerHTML = `<button type="button" class="sf-sheet__backdrop" aria-label="Close"></button>
-      <div class="sf-sheet__panel" role="dialog" aria-modal="true" aria-labelledby="sf-actions-title">
+    actionSheet.innerHTML = `<button type="button" class="m-sheet__backdrop" aria-label="Close"></button>
+      <div class="m-sheet__panel" role="dialog" aria-modal="true" aria-labelledby="sf-actions-title">
         ${sheetHeadHtml("sf-actions-title", title, sub)}
         <div class="sf-action-list"></div>
       </div>`;

@@ -166,9 +166,9 @@
     if (msg && kind !== "error") statusTimer = setTimeout(() => { el.textContent = ""; }, 5000);
   }
 
-  // ── sheet (shared sf-sheet) ────────────────────────────────────────────────
+  // ── sheet (shared m-sheet) ────────────────────────────────────────────────
   function viewOpen() {
-    return desk.matches ? detailEl.classList.contains("has-view") : !sheet.hidden;
+    return desk.matches ? detailEl.classList.contains("has-view") : sheet.classList.contains("is-open");
   }
 
   function viewHost() {
@@ -177,7 +177,7 @@
 
   function headHtml(h) {
     const meta = (h.meta || []).filter((m) => m && m[1]);
-    return `<div class="sf-sheet__grab" aria-hidden="true"></div>
+    return `<div class="m-sheet__grab" aria-hidden="true"></div>
       <header class="lwf-head">
         <div class="lwf-head__copy">
           ${h.chip ? `<span class="lwf-head__kicker">${h.chip}</span>` : ""}
@@ -186,7 +186,7 @@
           ${meta.length ? `<p class="lwf-head__meta">${meta.map(([ic, t]) => `<span class="lwf-head__chip">${icon(ic)}${esc(t)}</span>`).join("")}</p>` : ""}
           ${h.mono ? `<p class="lwf-head__lot lwf-mono">${esc(h.mono)}</p>` : ""}
         </div>
-        <button type="button" class="sf-sheet__x" data-sf-sheet-close aria-label="Close">${icon("close")}</button>
+        <button type="button" class="m-sheet__x" data-sf-sheet-close aria-label="Close">${icon("close")}</button>
       </header>`;
   }
 
@@ -207,9 +207,10 @@
       detailEl.scrollTop = 0;
     } else {
       sheet.dataset.tone = tone || "";
-      sheet.innerHTML = `<button type="button" class="sf-sheet__backdrop" aria-label="Close"></button>
-        <div class="sf-sheet__panel lwf-sheet" role="dialog" aria-modal="true" aria-labelledby="lwf-sheet-title">${inner}</div>`;
-      if (sheet.hidden) ui.sheetShow(sheet);
+      sheet.innerHTML = `<button type="button" class="m-sheet__backdrop" aria-label="Close"></button>
+        <div class="m-sheet__panel lwf-sheet" role="dialog" aria-modal="true" aria-labelledby="lwf-sheet-title">${inner}</div>`;
+      // A sheet still closing is shown again, not left to its close timer.
+      if (!sheet.classList.contains("is-open")) ui.sheetShow(sheet);
     }
     const focus = viewHost().querySelector("[data-autofocus]");
     if (focus) setTimeout(() => focus.focus({ preventScroll: true }), 80);
@@ -1019,8 +1020,8 @@
     } else {
       renderPlaceholder();
       sheet.dataset.tone = tone || "";
-      sheet.innerHTML = `<button type="button" class="sf-sheet__backdrop" aria-label="Close"></button>
-        <div class="sf-sheet__panel lwf-sheet" role="dialog" aria-modal="true" aria-labelledby="lwf-sheet-title">${html}</div>`;
+      sheet.innerHTML = `<button type="button" class="m-sheet__backdrop" aria-label="Close"></button>
+        <div class="m-sheet__panel lwf-sheet" role="dialog" aria-modal="true" aria-labelledby="lwf-sheet-title">${html}</div>`;
       ui.sheetShow(sheet);
     }
   });

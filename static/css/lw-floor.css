@@ -1,6 +1,6 @@
 /* Shop-floor laser welding (/lw). Same look as Weighing / Outward / Inward:
    shared --sf-* tokens, Running / Done tabs like Waiting / Posted, weigh-style cards,
-   and the shared .sf-sheet bottom sheet for Start, Finish and Done. */
+   and the shared .m-sheet bottom sheet for Start, Finish and Done. */
 
 .lwf-body {
   margin: 0;
@@ -241,8 +241,8 @@
 .lwf-foot { margin: 18px 0 0; text-align: center; }
 .lwf-foot a { display: inline-flex; align-items: center; gap: 6px; color: var(--sf-primary-strong); font: 700 14px/1 var(--sf-font); text-decoration: none; }
 
-/* —— Sheet content (inside the shared .sf-sheet__panel) —— */
-.lwf-sheet .sf-sheet__head { margin-bottom: 4px; }
+/* —— Sheet content (inside the shared .m-sheet__panel) —— */
+.lwf-sheet .m-sheet__head { margin-bottom: 4px; }
 .lwf-sheet-msg { padding: 0 0 6px; }
 .lwf-sheet__body { display: grid; align-content: start; gap: 10px; padding-bottom: 12px; }
 .lwf-sheet__acts {
@@ -392,7 +392,7 @@
 }
 .lwf-head__chip .material-symbols-outlined { font-size: 14px; }
 .lwf-head__lot { margin: 4px 0 0; color: var(--sf-muted); font-size: 16px; font-weight: 700; }
-.lwf-head .sf-sheet__x { margin-top: -6px; }
+.lwf-head .m-sheet__x { margin-top: -6px; }
 
 /* Sections: bordered boxes; facts are a 1px-gap grid of label / value cells. */
 .lwf-section {
@@ -597,7 +597,7 @@ a.lwf-bin__kind { color: var(--sf-ink); text-decoration: none; }
   .lwf-fact { background: #fff; }
   .lwf-fact > span { color: #64748b; }
   .lwf-head__chip { background: #f4f7fb; color: #64748b; }
-  .lwf-view .sf-sheet__grab { display: none; }
+  .lwf-view .m-sheet__grab { display: none; }
   .lwf-view .lwf-sheet__body { flex: 1 1 auto; }
   .lwf-view .lwf-sheet__acts {
     position: sticky;

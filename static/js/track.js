@@ -319,9 +319,9 @@
   function openLotSheet(title, sub, bodyHtml, icon) {
     if (!sf.sheetCreate) return;
     if (!lotSheet) lotSheet = sf.sheetCreate("sf-lot-sheet");
-    lotSheet.className = "sf-sheet sf-sheet--lot";
-    lotSheet.innerHTML = `<button type="button" class="sf-sheet__backdrop" aria-label="Close"></button>
-      <div class="sf-sheet__panel sf-lot-pop" role="dialog" aria-modal="true" aria-labelledby="sf-lot-sheet-title">
+    lotSheet.classList.add("m-sheet--lot");
+    lotSheet.innerHTML = `<button type="button" class="m-sheet__backdrop" aria-label="Close"></button>
+      <div class="m-sheet__panel sf-lot-pop" role="dialog" aria-modal="true" aria-labelledby="sf-lot-sheet-title">
         <div class="sf-lot-pop__head">
           <span class="sf-lot-pop__mark" aria-hidden="true"><span class="material-symbols-outlined">${esc(icon || "inventory_2")}</span></span>
           <div>
