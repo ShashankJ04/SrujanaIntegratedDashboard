@@ -19,10 +19,10 @@
 
   // —— DC logistics stages (E-Way → Gate → Out → In) ——————————————————————
   const DC_STAGES = [
-    { key: "eway", label: "Pending E-WayBill", short: "E-Way", icon: "receipt_long" },
-    { key: "security", label: "Security Dispatch", short: "Gate", icon: "shield_person" },
-    { key: "dispatched", label: "At supplier", short: "Supplier", icon: "local_shipping" },
-    { key: "received", label: "Inwarded", short: "In", icon: "move_to_inbox" },
+    { key: "eway", label: "Pending E-WayBill", short: "E-Way", icon: "file-text" },
+    { key: "security", label: "Security Dispatch", short: "Gate", icon: "shield" },
+    { key: "dispatched", label: "At supplier", short: "Supplier", icon: "truck" },
+    { key: "received", label: "Inwarded", short: "In", icon: "inbox" },
   ];
   const DISPATCH_STAGES = DC_STAGES.slice(0, 3);
 
@@ -33,8 +33,8 @@
       const lines = report?.lines || [];
       const hasOpen = lines.some((ln) => Number(ln.openQty) > 0);
       const hasRecv = lines.some((ln) => Number(ln.receivedQty) > 0);
-      if (hasRecv && hasOpen) return { key: "partial", label: "Partial inward", icon: "move_to_inbox", index: 3 };
-      if (hasRecv && !hasOpen) return { key: "received", label: "Inwarded", icon: "move_to_inbox", index: 3 };
+      if (hasRecv && hasOpen) return { key: "partial", label: "Partial inward", icon: "inbox", index: 3 };
+      if (hasRecv && !hasOpen) return { key: "received", label: "Inwarded", icon: "inbox", index: 3 };
     }
     const key = String(report?.dispatchStage || "").toLowerCase();
     const hit = DISPATCH_STAGES.find((s) => s.key === key) || DISPATCH_STAGES[0];
@@ -55,10 +55,10 @@
     return stages
       .map((s, i) => {
         const cls = i < activeI ? "is-done" : i === activeI ? "is-active" : "";
-        const icon = i < activeI ? "check" : i === activeI ? stage.icon || s.icon : s.icon;
+        const glyph = i < activeI ? "check" : i === activeI ? stage.icon || s.icon : s.icon;
         const node = `<span class="out-dc-stage__node ${cls}">
           <span class="out-dc-stage__step" title="${esc(s.short)}">
-            <span class="material-symbols-outlined">${icon}</span>
+            ${icon(glyph, { size: 16 })}
           </span>
           <span class="out-dc-stage__caption">${esc(s.short)}</span>
         </span>`;
@@ -73,7 +73,7 @@
     return {
       stage,
       badge: `<span class="out-dc-stage-badge out-dc-stage-badge--${esc(stage.key)}">
-          <span class="material-symbols-outlined" aria-hidden="true">${stage.icon}</span>
+          ${icon(stage.icon, { size: 16 })}
           <span>${esc(stage.label)}</span>
         </span>`,
       rail: `<div class="out-dc-stage out-dc-stage--rail out-dc-stage--${esc(stage.key)}" aria-label="Stage: ${esc(stage.label)}">
@@ -87,7 +87,7 @@
   function dcStageChip(stage) {
     const short = DC_STAGES.find((s) => s.key === stage.key)?.short || stage.label;
     return `<span class="out-pick__chip out-pick__chip--stage out-pick__chip--stage-${esc(stage.key)}" title="${esc(stage.label)}" aria-label="Stage: ${esc(stage.label)}">
-      <span class="material-symbols-outlined" aria-hidden="true">${esc(stage.icon)}</span>
+      ${icon(esc(stage.icon), { size: 16 })}
       ${esc(short)}
     </span>`;
   }
@@ -110,19 +110,20 @@
 
   // —— Status chips: one vocabulary ———————————————————————————————————————
   const STATUS = {
-    draft: { label: "Draft", icon: "edit_note" },
-    waiting: { label: "Waiting", icon: "hourglass_top" },
-    pending: { label: "Pending", icon: "hourglass_top" },
-    posted: { label: "Posted", icon: "task_alt" },
-    partial: { label: "Partial", icon: "timelapse" },
-    done: { label: "Done", icon: "task_alt" },
-    needsqa: { label: "Needs QA", icon: "fact_check" },
-    transit: { label: "In transit", icon: "local_shipping" },
+    draft: { label: "Draft", icon: "pencil" },
+    waiting: { label: "Waiting", icon: "clock" },
+    pending: { label: "Pending", icon: "clock" },
+    posted: { label: "Posted", icon: "check-circle" },
+    partial: { label: "Partial", icon: "history" },
+    done: { label: "Done", icon: "check-circle" },
+    needsqa: { label: "Needs QA", icon: "clipboard" },
+    transit: { label: "In transit", icon: "truck" },
+    danger: { label: "Disposition", icon: "alert-circle" },
   };
 
   function statusChip(kind, label) {
     const s = STATUS[kind] || { label: kind, icon: "info" };
-    return `<span class="sf-chip sf-chip--${esc(kind)}"><span class="material-symbols-outlined" aria-hidden="true">${s.icon}</span>${esc(label || s.label)}</span>`;
+    return `<span class="sf-chip sf-chip--${esc(kind)}">${icon(s.icon, { size: 16 })}${esc(label || s.label)}</span>`;
   }
 
   // —— Cross-links ————————————————————————————————————————————————————————
@@ -145,7 +146,7 @@
       .map((it) => {
         const cls = ["sf-xlink", it.up ? "sf-xlink--up" : "", it.primary ? "sf-xlink--primary" : ""].filter(Boolean).join(" ");
         return `<a class="${cls}" href="${esc(it.href)}"${it.title ? ` title="${esc(it.title)}"` : ""}>
-          ${it.icon ? `<span class="material-symbols-outlined" aria-hidden="true">${esc(it.icon)}</span>` : ""}${esc(it.label)}
+          ${it.icon ? icon(esc(it.icon), { size: 16 }) : ""}${esc(it.label)}
         </a>`;
       })
       .join("");
@@ -157,7 +158,7 @@
     const o = opts || {};
     if (!bodyHtml) return "";
     return `<details class="sf-more${o.cls ? ` ${esc(o.cls)}` : ""}"${o.open ? " open" : ""}>
-      <summary>${o.icon ? `<span class="material-symbols-outlined" aria-hidden="true">${esc(o.icon)}</span>` : ""}<span>${esc(summary)}</span>${
+      <summary>${o.icon ? icon(esc(o.icon), { size: 16 }) : ""}<span>${esc(summary)}</span>${
         o.count != null ? `<span class="sf-more__n">${esc(o.count)}</span>` : ""
       }</summary>
       <div class="sf-more__body">${bodyHtml}</div>
@@ -193,16 +194,21 @@
   function trackLink(o) {
     if (!o || !o.href) return "";
     return `<a class="sf-track-link" href="${esc(o.href)}">
-      <span class="material-symbols-outlined" aria-hidden="true">${esc(o.icon || "travel_explore")}</span>
+      ${icon(esc(o.icon || "route"))}
       <span class="sf-track-link__txt"><b>${esc(o.label)}</b>${o.sub ? `<small>${esc(o.sub)}</small>` : ""}</span>
-      <span class="material-symbols-outlined sf-track-link__chev" aria-hidden="true">chevron_right</span>
+      ${icon("chevron-right", { cls: "sf-track-link__chev" })}
     </a>`;
   }
 
   function stateHtml(kind, title, text) {
-    const icon = kind === "error" ? "error" : kind === "loading" ? "progress_activity" : "inbox";
+    const glyph =
+      kind === "error"
+        ? icon("alert-circle", { size: 40 })
+        : kind === "loading"
+          ? icon("loader", { cls: "m-ico--spin" })
+          : icon("inbox", { size: 40 });
     return `<div class="sf-state sf-state--${esc(kind)} sf-desk-empty" ${kind === "error" ? 'role="alert"' : ""}>
-      <span class="material-symbols-outlined" aria-hidden="true">${icon}</span>
+      ${glyph}
       ${title ? `<strong>${esc(title)}</strong>` : ""}${text ? `<span>${esc(text)}</span>` : ""}
     </div>`;
   }
@@ -295,7 +301,7 @@
             <h3 id="${titleId}">${esc(title)}</h3>
             ${sub ? `<p>${esc(sub)}</p>` : ""}
           </div>
-          <button type="button" class="m-sheet__x" data-sf-sheet-close aria-label="Close"><span class="material-symbols-outlined" aria-hidden="true">close</span></button>
+          <button type="button" class="m-sheet__x" data-sf-sheet-close aria-label="Close">${icon("x")}</button>
         </div>`;
   }
 
@@ -354,7 +360,7 @@
   function qrButton(o) {
     if (!o || !o.img) return "";
     return `<button type="button" class="sf-qr-btn"${qrData(o)} data-sf-qr aria-label="Show QR${o.title ? ` for ${esc(o.title)}` : ""}">
-      <span class="material-symbols-outlined" aria-hidden="true">qr_code_2</span><span>QR</span>
+      ${icon("qr")}<span>QR</span>
     </button>`;
   }
 
@@ -376,18 +382,18 @@
     };
     const tiles = [
       `<button type="button" class="sf-dc-act"${qrData(qrOpts)} data-sf-qr>
-        <span class="material-symbols-outlined" aria-hidden="true">qr_code_2</span><span>QR</span>
+        ${icon("qr")}<span>QR</span>
       </button>`,
       `<a class="sf-dc-act" href="${esc(viewHref)}">
-        <span class="material-symbols-outlined" aria-hidden="true">visibility</span><span>View</span>
+        ${icon("eye")}<span>View</span>
       </a>`,
       `<button type="button" class="sf-dc-act" data-sf-dc-print="${esc(printHref)}">
-        <span class="material-symbols-outlined" aria-hidden="true">print</span><span>Print</span>
+        ${icon("printer")}<span>Print</span>
       </button>`,
     ];
     if (perms().track) {
       tiles.push(`<a class="sf-dc-act sf-dc-act--track" href="${esc(trackHref)}">
-        <span class="material-symbols-outlined" aria-hidden="true">travel_explore</span>
+        ${icon("route")}
         <span class="sf-dc-act__stack"><b>Track</b><small>Lots sent, receipts &amp; QA</small></span>
       </a>`);
     }
@@ -400,10 +406,10 @@
     if (!o || !o.img) return "";
     const data = qrData(o);
     return `<button type="button" class="sf-qr-row"${data} data-sf-qr>
-      <span class="sf-qr-row__ico material-symbols-outlined" aria-hidden="true">qr_code_2</span>
+      ${icon("qr", { cls: "sf-qr-row__ico" })}
       <span class="sf-qr-row__txt"><b>${esc(o.label || o.title || "QR code")}</b>${o.rowSub ? `<small>${esc(o.rowSub)}</small>` : ""}</span>
       ${o.chip || ""}
-      <span class="sf-qr-row__chev material-symbols-outlined" aria-hidden="true">chevron_right</span>
+      ${icon("chevron-right", { cls: "sf-qr-row__chev" })}
     </button>`;
   }
 
@@ -429,17 +435,17 @@
         }
       });
     }
-    const qrAct = (href, icon, label, primary, print) => {
+    const qrAct = (href, glyph, label, primary, print) => {
       const cls = `sf-qr__act${primary ? " sf-qr__act--go" : ""}`;
-      const ico = `<span class="material-symbols-outlined" aria-hidden="true">${icon}</span><span>${label}</span>`;
+      const ico = `${icon(glyph, { size: 16 })}<span>${label}</span>`;
       return print
         ? `<button type="button" class="${cls}" data-sf-qr-print="${esc(href)}">${ico}</button>`
         : `<a class="${cls}" data-sf-qr-go href="${esc(href)}">${ico}</a>`;
     };
     const qrActs = [
-      o.printHref ? qrAct(o.printHref, "print", "Print", false, true) : "",
-      o.pageHref ? qrAct(o.pageHref, "visibility", "View", false, false) : "",
-      o.trackHref && perms().track ? qrAct(o.trackHref, "travel_explore", "Track", true, false) : "",
+      o.printHref ? qrAct(o.printHref, "printer", "Print", false, true) : "",
+      o.pageHref ? qrAct(o.pageHref, "eye", "View", false, false) : "",
+      o.trackHref && perms().track ? qrAct(o.trackHref, "route", "Track", true, false) : "",
     ]
       .filter(Boolean)
       .join("");
@@ -451,12 +457,12 @@
     qrSheetEl.innerHTML = `<button type="button" class="m-sheet__backdrop" aria-label="Close"></button>
       <div class="m-sheet__panel sf-qr" role="dialog" aria-modal="true" aria-labelledby="sf-qr-title">
         <div class="sf-qr__head">
-          <span class="sf-qr__mark" aria-hidden="true"><span class="material-symbols-outlined">qr_code_2</span></span>
+          <span class="sf-qr__mark" aria-hidden="true">${icon("qr")}</span>
           <div>
             <h3 id="sf-qr-title">${esc(o.title || "QR code")}</h3>
             ${o.sub ? `<p>${esc(o.sub)}</p>` : ""}
           </div>
-          <button type="button" class="sf-qr__x" data-sf-sheet-close aria-label="Close"><span class="material-symbols-outlined" aria-hidden="true">close</span></button>
+          <button type="button" class="sf-qr__x" data-sf-sheet-close aria-label="Close">${icon("x")}</button>
         </div>
         <div class="sf-qr__frame">
           <img src="${esc(o.img)}" alt="QR code for ${esc(o.title || "this item")}" width="148" height="148" />
@@ -553,7 +559,7 @@
       el.className = "sf-action";
       if (it.href) el.href = it.href;
       else el.type = "button";
-      el.innerHTML = `<span class="material-symbols-outlined" aria-hidden="true">${esc(it.icon || "chevron_right")}</span>
+      el.innerHTML = `${icon(esc(it.icon || "chevron-right"))}
         <span><b>${esc(it.label)}</b>${it.sub ? `<small>${esc(it.sub)}</small>` : ""}</span>`;
       el.addEventListener("click", (e) => {
         // Close first, then act: the sheet's history entry must be gone before the page changes.
@@ -574,12 +580,11 @@
       if (lotsBtn) {
         e.preventDefault();
         const panel = document.getElementById(lotsBtn.getAttribute("aria-controls") || "");
-        const chev = lotsBtn.querySelector(".sf-rec__chev");
         if (panel) {
           const open = panel.hidden;
           panel.hidden = !open;
+          // The chevron turns with aria-expanded (shop-floor.css).
           lotsBtn.setAttribute("aria-expanded", open ? "true" : "false");
-          if (chev) chev.textContent = open ? "expand_less" : "expand_more";
         }
         return;
       }

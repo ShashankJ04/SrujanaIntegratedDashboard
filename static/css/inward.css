@@ -1816,6 +1816,7 @@ main.in-detail.is-open,
   color: var(--in-primary);
   letter-spacing: 0;
 }
+.in-sheet__sec .m-ico { color: var(--in-primary); }
 .in-sheet__sec--qa { color: var(--in-primary); }
 .in-sheet__fill {
   display: inline-flex;
@@ -1918,6 +1919,7 @@ main.in-detail.is-open,
   font-size: 14px !important;
   color: var(--in-primary);
 }
+.in-sheet__label .m-ico { color: var(--in-primary); }
 .in-sheet__field input,
 .in-sheet__field select {
   width: 100%;
@@ -2013,6 +2015,7 @@ main.in-detail.is-open,
 }
 .in-qa-pill:active { transform: scale(var(--m-press, 0.98)); }
 .in-qa-pill .material-symbols-outlined { font-size: 20px !important; flex-shrink: 0; }
+.in-qa-pill .m-ico { flex-shrink: 0; }
 .in-qa-pill.is-on {
   font-weight: 500;
   color: var(--in-ink);
@@ -2024,6 +2027,8 @@ main.in-detail.is-open,
 }
 .in-qa-pill--accepted .material-symbols-outlined,
 .in-qa-pill.in-qa-pill--accepted .material-symbols-outlined { color: var(--in-ok); }
+.in-qa-pill--accepted .m-ico,
+.in-qa-pill.in-qa-pill--accepted .m-ico { color: var(--in-ok); }
 .in-qa-pill--disposition.is-on,
 .in-qa-pill.in-qa-pill--disposition {
   border-color: rgba(220, 38, 38, 0.4);
@@ -2031,6 +2036,8 @@ main.in-detail.is-open,
 }
 .in-qa-pill--disposition .material-symbols-outlined,
 .in-qa-pill.in-qa-pill--disposition .material-symbols-outlined { color: var(--in-danger); }
+.in-qa-pill--disposition .m-ico,
+.in-qa-pill.in-qa-pill--disposition .m-ico { color: var(--in-danger); }
 .in-sheet__foot {
   display: flex;
   flex-wrap: wrap;
@@ -2791,8 +2798,7 @@ body.inward-body {
   line-height: 1.15;
   text-align: left;
 }
-.out-dc-stage-badge .material-symbols-outlined {
-  font-size: 16px !important;
+.out-dc-stage-badge .m-ico {
   color: var(--stage-accent, var(--sf-warn)) !important;
   flex: 0 0 auto;
 }
@@ -2850,8 +2856,7 @@ body.inward-body {
   border: 1.5px solid var(--out-line);
   color: var(--out-faint);
 }
-.out-dc-stage__step .material-symbols-outlined {
-  font-size: 13px !important;
+.out-dc-stage__step .m-ico {
   color: inherit !important;
 }
 .out-dc-stage__node.is-done .out-dc-stage__step {

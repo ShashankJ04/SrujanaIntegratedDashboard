@@ -872,6 +872,7 @@ body.outward-body .out-field > .m-date-ico {
   font-size: 12px !important;
   color: var(--out-muted);
 }
+.out-pick__chip .m-ico { color: var(--out-muted); }
 .out-pick__chip--wt .material-symbols-outlined {
   color: inherit;
 }
@@ -904,14 +905,12 @@ body.outward-body .out-field > .m-date-ico {
   color: #166534;
   --badge-glow: rgba(22, 163, 74, 0.28);
 }
-.out-pick__chip--stage .material-symbols-outlined {
+.out-pick__chip--stage .m-ico {
   color: inherit;
-  font-size: 14px !important;
-  font-variation-settings: "FILL" 0, "wght" 500, "GRAD" 0, "opsz" 24;
 }
-.out-pick__chip--stage-eway .material-symbols-outlined { color: var(--out-warn); }
-.out-pick__chip--stage-security .material-symbols-outlined { color: var(--out-primary); }
-.out-pick__chip--stage-dispatched .material-symbols-outlined { color: var(--out-ok); }
+.out-pick__chip--stage-eway .m-ico { color: var(--out-warn); }
+.out-pick__chip--stage-security .m-ico { color: var(--out-primary); }
+.out-pick__chip--stage-dispatched .m-ico { color: var(--out-ok); }
 @keyframes out-badge-glow {
   0%, 100% { box-shadow: 0 0 0 0 transparent; }
   50% { box-shadow: 0 0 0 3px var(--badge-glow, rgba(217, 119, 6, 0.22)); }
@@ -1177,10 +1176,12 @@ body.outward-body .out-posted-detail.weigh-detail--posted {
 .out-posted-desk__tool:last-child {
   border-right: 0;
 }
-.out-posted-desk__toolbar .sf-qr-btn .material-symbols-outlined,
 .out-posted-desk__tool .material-symbols-outlined {
   font-size: 18px !important;
   color: var(--out-muted, #64748b);
+}
+.out-posted-desk__toolbar .sf-qr-btn .m-ico {
+  color: var(--out-muted);
 }
 .out-posted-desk__toolbar .sf-qr-btn:hover,
 .out-posted-desk__tool:hover {
@@ -2264,8 +2265,7 @@ body.out-dc-card .out-main {
   line-height: 1.15;
   text-align: left;
 }
-.out-dc-stage-badge .material-symbols-outlined {
-  font-size: 16px !important;
+.out-dc-stage-badge .m-ico {
   color: var(--stage-accent, var(--sf-ok)) !important;
   flex: 0 0 auto;
 }
@@ -2456,8 +2456,7 @@ body.out-dc-card .out-main {
   border: 1.5px solid var(--out-line);
   color: var(--out-faint);
 }
-.out-dc-stage__step .material-symbols-outlined {
-  font-size: 13px !important;
+.out-dc-stage__step .m-ico {
   color: inherit !important;
 }
 .out-dc-stage__node.is-done .out-dc-stage__step {

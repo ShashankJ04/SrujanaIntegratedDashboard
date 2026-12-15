@@ -134,9 +134,8 @@
   display: none;
 }
 
-.sf-shop-top .sf-shop-logout .material-symbols-outlined {
+.sf-shop-top .sf-shop-logout .m-ico {
   display: inline-flex !important;
-  font-size: 18px !important;
   color: inherit;
 }
 

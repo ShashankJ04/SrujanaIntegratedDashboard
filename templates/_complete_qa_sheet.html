@@ -1,3 +1,4 @@
+{% from '_icon.html' import icon -%}
 {# Shared Complete QA bottom sheet (Inward posted + Track QA QR). #}
 <div id="in-qa-sheet" class="in-sheet in-sheet--qa" hidden>
   <button type="button" class="in-sheet__backdrop" id="in-qa-sheet-backdrop" aria-label="Close Complete QA"></button>
@@ -6,7 +7,7 @@
     <header class="in-sheet__head">
       <div class="in-sheet__lead">
         <span class="in-sheet__badge in-sheet__badge--qa" aria-hidden="true">
-          <span class="material-symbols-outlined">fact_check</span>
+          {{ icon('clipboard') }}
         </span>
         <div class="in-sheet__copy">
           <div class="in-sheet__title-row">
@@ -17,14 +18,14 @@
         </div>
       </div>
       <button type="button" class="in-sheet__x" id="in-qa-sheet-close" aria-label="Close">
-        <span class="material-symbols-outlined" aria-hidden="true">close</span>
+        {{ icon('x') }}
       </button>
     </header>
     <div class="in-sheet__body">
       <div class="in-sheet__qa in-sheet__qa--required">
         <div class="in-sheet__qa-head">
           <span class="in-sheet__sec in-sheet__sec--qa">
-            <span class="material-symbols-outlined" aria-hidden="true">fact_check</span>
+            {{ icon('clipboard', 16) }}
             <span>QA decision</span>
           </span>
           <span class="in-sheet__qa-note">Required</span>
@@ -32,24 +33,24 @@
         <p class="in-sheet__qa-hint">Finish item QA for this return QR — does not change DC Partial/Done.</p>
         <div class="in-sheet__qa-pills" role="radiogroup" aria-label="QA status">
           <button type="button" class="in-qa-pill" data-qa="A" aria-pressed="false">
-            <span class="material-symbols-outlined" aria-hidden="true">check_circle</span>
+            {{ icon('check-circle') }}
             <span>Accept</span>
           </button>
           <button type="button" class="in-qa-pill" data-qa="R" aria-pressed="false">
-            <span class="material-symbols-outlined" aria-hidden="true">assignment_late</span>
+            {{ icon('alert-circle') }}
             <span>Disposition</span>
           </button>
         </div>
         <label class="in-sheet__field in-sheet__field--full" id="in-qa-sheet-stage-wrap" hidden>
           <span class="in-sheet__label">
-            <span class="material-symbols-outlined" aria-hidden="true">account_tree</span>
+            {{ icon('layers', 16) }}
             <span>Next Stage</span>
           </span>
           <select id="in-qa-sheet-next-stage"></select>
         </label>
         <label class="in-sheet__field in-sheet__field--full" id="in-qa-sheet-remarks-wrap" hidden>
           <span class="in-sheet__label">
-            <span class="material-symbols-outlined" aria-hidden="true">edit_note</span>
+            {{ icon('pencil', 16) }}
             <span>QA remarks</span>
           </span>
           <input id="in-qa-sheet-remarks" type="text" placeholder="Required — e.g. Visual &amp; dimension OK" />
@@ -60,7 +61,7 @@
       <p id="in-qa-sheet-status" class="in-sheet__status" role="alert" aria-live="assertive"></p>
       <button type="button" class="in-sheet__cancel" id="in-qa-sheet-cancel">Cancel</button>
       <button type="button" class="in-sheet__cta" id="in-qa-sheet-save">
-        <span class="material-symbols-outlined" aria-hidden="true">fact_check</span>
+        {{ icon('clipboard') }}
         <span>Save QA</span>
       </button>
     </footer>

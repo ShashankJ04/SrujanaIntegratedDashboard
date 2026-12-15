@@ -524,7 +524,7 @@
           <div class="sf-rec__id">
             <span class="material-symbols-outlined" aria-hidden="true">local_shipping</span>
             <h2>${esc(report.reportNo)}</h2>
-            <span class="sf-rec__status${statusTone}"><span class="material-symbols-outlined" aria-hidden="true">${esc(stage.icon || "local_shipping")}</span>${esc(stage.label)}</span>
+            <span class="sf-rec__status${statusTone}">${sf.icon(esc(stage.icon || "truck"), { size: 16 })}${esc(stage.label)}</span>
           </div>
           <button type="button" class="sf-rec__trigger" data-sf-qr aria-label="Show QR code"
             data-qr-title="${esc(report.reportNo)}"
