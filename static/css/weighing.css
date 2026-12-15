@@ -1517,7 +1517,6 @@ label.weigh-field { display: flex; flex-direction: column; gap: 4px; font-size: 
 
   .weigh-pick-meta .m-ico {
     display: inline-flex;
-    color: #64748b;
   }
 
   .weigh-pick-chev {
@@ -1628,7 +1627,6 @@ label.weigh-field { display: flex; flex-direction: column; gap: 4px; font-size: 
 
   .weigh-meta .m-ico {
     display: inline-flex;
-    color: #64748b;
   }
 
   .weigh-meta-est {

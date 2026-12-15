@@ -164,8 +164,9 @@ New symbols take Lucide's path data under the same name, except `loader` (Lucide
 | `banknote`* / `paperclip`* / `undo`* | payments / attach_file / undo |
 | `loader`* (with `m-ico--spin`) / `camera`* | progress_activity / photo_camera |
 | `split`* / `store`* | call_split / storefront |
+| `gauge` | balance, where `scale` is already in the same list |
 
-**A name the table lacks:** use an existing symbol that fits, and add its row here in the same commit. Within one list or menu, no two items share an icon.
+**A name the table lacks:** use an existing symbol that fits, and add its row here in the same commit. Within one list or menu, no two items share an icon. Where the table gives two items of one list the same symbol, the second takes the nearest other one: balance becomes `gauge` beside a `scale`, tune on a weight becomes `scale` beside a count's `sliders`, and more_time becomes `history` beside a shift's `clock` (all three on Weighing).
 
 ---
 
