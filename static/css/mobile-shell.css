@@ -16,7 +16,6 @@
 }
 .m-ico--16 { width: 16px; height: 16px; }
 .m-ico--40 { width: 40px; height: 40px; stroke-width: 1.5; }
-.m-tabbar { display: none; }
 .m-day-switch { display: none; }
 .m-date-wrap { display: contents; }
 .m-phone-only { display: none; }
@@ -338,20 +337,7 @@ html[data-theme="dark"] .ti-dpr-shift-qty-pop .dpr-input-num {
   html,
   html[data-theme="light"],
   html[data-theme="dark"] {
-    --m-display: "Outfit", "Segoe UI", sans-serif;
-    /* Tab bar: min-height 64 + 8px top + 10px bottom padding (+ safe area) */
-    --m-dock-clearance: calc(82px + env(safe-area-inset-bottom, 0px));
-    --m-phone-list-end: calc(12px + var(--m-dock-clearance));
     --m-appbar-height: 0px;
-    --m-blur: 0px;
-    --m-dur-stagger: 40ms;
-    --m-dur-quick: 150ms;
-    --m-dur-fast: 250ms;
-    --m-dur-medium: 350ms;
-    --m-dur-slow: 400ms;
-    --m-dur-emph: 500ms;
-    --m-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
-    --m-ease-bounce: var(--m-ease-out);
     --ti-font: "IBM Plex Sans", "Segoe UI", sans-serif;
     --ti-bg: var(--m-canvas);
     --ti-bg-subtle: var(--m-board);
@@ -379,12 +365,9 @@ html[data-theme="dark"] .ti-dpr-shift-qty-pop .dpr-input-num {
     --ti-shadow-lg: var(--m-dock-shadow);
   }
 
-
   html[data-m-skin="light"],
   html[data-m-skin="light"][data-theme="light"],
   html[data-m-skin="light"][data-theme="dark"] {
-    --m-display: "IBM Plex Sans", "Segoe UI", sans-serif;
-    --m-blur: 0px;
     --ti-font: "IBM Plex Sans", "Segoe UI", sans-serif;
     --ti-bg: #f4f4f5;
     --ti-bg-subtle: #ffffff;
@@ -597,56 +580,6 @@ html[data-theme="dark"] .ti-dpr-shift-qty-pop .dpr-input-num {
     max-width: 100%;
   }
 
-  /* Bottom tabs — pinned to the viewport, not the document scroll height */
-  .m-tabbar {
-    display: flex;
-    align-items: stretch;
-    position: fixed;
-    left: 16px;
-    right: 16px;
-    bottom: 0;
-    z-index: 200;
-    box-sizing: border-box;
-    min-height: 64px;
-    height: auto;
-    margin: 0;
-    padding: 8px 6px calc(10px + env(safe-area-inset-bottom, 0px));
-    gap: 2px;
-    border: 0;
-    border-radius: 16px 16px 0 0;
-    background: var(--m-dock);
-    box-shadow: var(--m-dock-shadow);
-    backdrop-filter: blur(var(--m-blur));
-    -webkit-backdrop-filter: blur(var(--m-blur));
-    transform: none;
-    pointer-events: auto;
-  }
-
-  .m-tabbar__link {
-    flex: 1 1 0;
-    min-width: 0;
-    min-height: 44px;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 2px;
-    border: 0;
-    border-radius: 18px;
-    background: transparent;
-    color: var(--m-dock-ink);
-    text-decoration: none;
-    font-family: var(--m-display);
-    font-size: 10px;
-    font-weight: 600;
-    letter-spacing: 0.01em;
-    line-height: 1.15;
-    padding: 2px 2px 4px;
-    box-shadow: none;
-    white-space: normal;
-    overflow: visible;
-  }
-
   /* Sidebar nav styles must not leak onto dock tabs. */
   .m-tabbar .ti-nav-link.m-tabbar__link {
     gap: 2px;
@@ -655,60 +588,8 @@ html[data-theme="dark"] .ti-dpr-shift-qty-pop .dpr-input-num {
     box-shadow: none !important;
   }
 
-  .m-tabbar__icon {
-    flex: 0 0 auto;
-    width: 22px;
-    height: 22px;
-    display: block;
-  }
-
-  .m-tabbar__more-icon {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 22px;
-    height: 22px;
-    transform-origin: 50% 55%;
-    rotate: 0deg;
-    transition: rotate 320ms cubic-bezier(0.22, 1, 0.36, 1),
-      color 180ms ease;
-  }
-
-  .m-tabbar__more-chev {
-    color: inherit;
-    animation: none !important;
-  }
-
-  .m-tabbar__more[aria-expanded="true"] .m-tabbar__more-icon,
   body[data-drawer="nav"] .m-tabbar__more .m-tabbar__more-icon {
     rotate: 180deg;
-  }
-
-  .m-tabbar__more.active .m-tabbar__more-icon {
-    color: var(--m-accent);
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .m-tabbar__more-icon {
-      transition: none;
-    }
-  }
-  .m-tabbar__label {
-    flex: 0 0 auto;
-    max-width: 100%;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .m-tabbar__link.active {
-    color: var(--m-dock-ink-active);
-    background: var(--m-dock-active);
-    border: 0 !important;
-    box-shadow: none !important;
-  }
-
-  .m-tabbar.m-seg-ready > .m-tabbar__link.active {
-    background: transparent !important;
   }
 
   aside#sidebar .ti-sidebar-header {
@@ -6383,21 +6264,6 @@ html[data-theme="dark"] .ti-dpr-shift-qty-pop .dpr-input-num {
     font-size: 16px;
   }
 
-  .m-sheet__hint {
-    margin: 0 0 4px;
-    font-size: 12px;
-    line-height: 1.35;
-    color: var(--m-muted);
-  }
-
-  .m-sheet__hint.is-error {
-    color: #b5473a;
-  }
-
-  .m-sheet__hint[hidden] {
-    display: none !important;
-  }
-
   #section-dpr #dprMoreMetricsBtn::after {
     content: none;
   }
@@ -6406,143 +6272,9 @@ html[data-theme="dark"] .ti-dpr-shift-qty-pop .dpr-input-num {
     content: none;
   }
 
-  /* Shared bottom sheets */
-  html {
-    --m-kb-inset: 0px;
-  }
-
-  body.m-sheet-open {
-    overflow: hidden !important;
-    overscroll-behavior: none;
-    touch-action: none;
-  }
-
-  body.m-sheet-open .m-tabbar,
   body.m-sheet-open .ti-shell {
     /* Keep chrome from bouncing while a sheet + keyboard are up */
     overscroll-behavior: none;
-  }
-
-  .m-sheet {
-    position: fixed;
-    inset: 0;
-    z-index: 10020;
-    display: flex;
-    align-items: flex-end;
-    padding-bottom: var(--m-kb-inset, 0px);
-    transition: padding-bottom 120ms ease;
-  }
-
-  .m-sheet[hidden],
-  .m-sheet.dpr-hidden {
-    display: none !important;
-  }
-
-  .m-sheet.is-closing .m-sheet__panel {
-    animation: m-sheet-down 200ms ease forwards;
-  }
-
-  .m-sheet.is-closing .m-sheet__backdrop {
-    animation: m-sheet-fade-out 200ms ease forwards;
-  }
-
-  .m-sheet__backdrop {
-    position: absolute;
-    inset: 0;
-    border: 0;
-    background: rgba(0, 0, 0, 0.55);
-  }
-
-  .m-sheet__panel {
-    position: relative;
-    width: 100%;
-    max-height: min(92vh, calc(100dvh - var(--m-kb-inset, 0px) - 8px), 720px);
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-    padding: 10px 16px calc(16px + env(safe-area-inset-bottom, 0px));
-    border-radius: 20px 20px 0 0;
-    background: var(--m-board);
-    color: var(--m-ink);
-    animation: m-sheet-up 220ms ease;
-  }
-
-  .m-sheet__panel--compact {
-    max-height: none;
-    gap: 12px;
-  }
-
-  @keyframes m-sheet-up {
-    from { transform: translateY(18px); opacity: 0.85; }
-    to { transform: translateY(0); opacity: 1; }
-  }
-
-  @keyframes m-sheet-down {
-    from { transform: translateY(0); opacity: 1; }
-    to { transform: translateY(24px); opacity: 0.75; }
-  }
-
-  @keyframes m-sheet-fade-out {
-    from { opacity: 1; }
-    to { opacity: 0; }
-  }
-
-  .m-sheet__grab {
-    width: 40px;
-    height: 4px;
-    margin: 0 auto 4px;
-    border-radius: 999px;
-    background: var(--m-line);
-  }
-
-  .m-sheet__head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-  }
-
-  .m-sheet__head h3,
-  .m-sheet__head-solo {
-    margin: 0;
-    font-size: 17px;
-    font-weight: 700;
-    color: var(--m-ink);
-  }
-
-  .m-sheet__copy {
-    margin: 0;
-    font-size: 14px;
-    line-height: 1.4;
-    color: var(--m-muted);
-  }
-
-  .m-sheet__body {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    min-height: 0;
-    overflow: auto;
-    padding-bottom: 4px;
-  }
-
-  .m-sheet__pair {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 10px;
-  }
-
-  .m-sheet__pair .m-sheet__label {
-    margin-top: 6px;
-  }
-
-  .m-sheet__label {
-    margin-top: 6px;
-    font-size: 12px;
-    font-weight: 700;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
-    color: var(--m-muted);
   }
 
   .m-sheet__body .ti-input,
@@ -6550,17 +6282,6 @@ html[data-theme="dark"] .ti-dpr-shift-qty-pop .dpr-input-num {
     width: 100%;
     min-height: 44px;
     font-size: 16px;
-  }
-
-  .m-sheet__foot {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    padding-top: 4px;
-  }
-
-  .m-sheet__foot--split {
-    flex-direction: row;
   }
 
   .m-sheet-x,
@@ -6601,40 +6322,6 @@ html[data-theme="dark"] .ti-dpr-shift-qty-pop .dpr-input-num {
 
   .m-lw-trash:active {
     background: color-mix(in srgb, var(--m-bad) 18%, var(--m-canvas));
-  }
-
-  .m-sheet-cta,
-  .m-sheet-btn {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 100%;
-    min-height: 48px;
-    padding: 0 16px;
-    border: 0;
-    border-radius: 14px;
-    background: var(--m-accent);
-    color: var(--m-on-accent);
-    font-size: 15px;
-    font-weight: 700;
-    text-decoration: none;
-  }
-
-  .m-sheet-btn {
-    background: var(--m-canvas);
-    color: var(--m-ink);
-    border: 1px solid var(--m-line);
-  }
-
-  .m-sheet-btn--danger {
-    background: #b5473a;
-    border-color: #b5473a;
-    color: #fff;
-  }
-
-  .m-sheet-cta:active,
-  .m-sheet-btn:active {
-    transform: scale(0.98);
   }
 
   /* DPR phone line sheet — quiet OT gate (matches normal form labels) */
@@ -12752,8 +12439,6 @@ html[data-theme="dark"] .ti-dpr-shift-qty-pop .dpr-input-num {
 @media (max-width: 768px) {
   @keyframes m-press { to { scale: 0.97; } }
   @keyframes m-pop { from { scale: 0.86; } to { scale: 1; } }
-  @keyframes m-fade-in { from { opacity: 0; } }
-  @keyframes m-sheet-slide { from { transform: translateY(100%); } }
   @keyframes m-reveal { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
   @keyframes m-shake {
     0%, 100% { translate: 0; }
@@ -12772,49 +12457,8 @@ html[data-theme="dark"] .ti-dpr-shift-qty-pop .dpr-input-num {
     animation: m-press var(--m-dur-quick) var(--m-ease-out) forwards;
   }
 
-  .m-tabbar__link.active .m-tabbar__icon:not(.m-tabbar__more-chev) {
-    transition: color var(--m-dur-quick) var(--m-ease-out);
-  }
-
-  /* Segmented tracks (indicator element from PhoneUI) */
-  .m-seg-ready {
-    position: relative;
-    isolation: isolate;
-  }
-  .m-seg-ready > :is(button, a) {
-    position: relative;
-    z-index: 1;
-  }
-  .m-seg-ready:not(.m-tabbar) > :is(button, a):is(.active, .is-on) {
-    background: transparent !important;
-    box-shadow: none !important;
-  }
-  .m-seg-ind {
-    position: absolute;
-    top: 0;
-    left: 0;
-    z-index: 0;
-    background: var(--m-accent);
-    pointer-events: none;
-    transition:
-      transform var(--m-dur-fast) var(--m-ease-out),
-      width var(--m-dur-fast) var(--m-ease-out),
-      opacity var(--m-dur-quick) linear;
-  }
+  /* Calendar and scheduler scope toggles: the indicator takes the selection colour. */
   :is(.m-cal-scope, .m-ps-scope) > .m-seg-ind { background: var(--m-select-bg); }
-  .m-seg-ind--dock {
-    background: var(--m-dock-ink-active);
-    z-index: 0;
-    opacity: 0.9;
-  }
-
-  /* Older .m-sheet dialogs: slide the full panel, fade the backdrop */
-  .m-sheet:not([hidden]):not(.dpr-hidden) .m-sheet__panel {
-    animation: m-sheet-slide var(--m-dur-fast) var(--m-ease-out);
-  }
-  .m-sheet:not([hidden]):not(.dpr-hidden) .m-sheet__backdrop {
-    animation: m-fade-in var(--m-dur-fast) linear;
-  }
 
   /* Details */
   .m-tool-more-wrap { transition: grid-template-rows var(--m-dur-fast) var(--m-ease-out); }
@@ -12831,8 +12475,6 @@ html[data-theme="dark"] .ti-dpr-shift-qty-pop .dpr-input-num {
   #psPhoneMeta > [hidden] { display: none !important; }
 
   .ti-modal-overlay .ti-modal-header,
-  .m-sheet__grab,
-  .m-sheet__head,
   aside#sidebar .ti-sidebar-header { touch-action: none; }
 
   /* Charts draw in once */
@@ -12916,18 +12558,12 @@ html[data-theme="dark"] .ti-dpr-shift-qty-pop .dpr-input-num {
         .m-day-switch button, .m-cal-scope button, .m-ps-scope button, .ti-sidebar .ti-nav-link,
         .m-tabbar__link, .m-plan-card, .m-rr-catalog__item, .m-appbar-search,
         .m-tool-row, .mdpr-card, .weigh-pick):active:not(:disabled),
-    .m-tabbar__link.active .m-tabbar__icon,
     .js-plotly-plot.m-chart-reveal,
     .m-shake,
     #section-dpr .ti-dpr-more-metrics.is-open,
     #maint-tabs .m-sort-menu:not([hidden]) { animation: none; }
-    .m-seg-ind,
-    .m-seg-ind--dock { transition: opacity var(--m-dur-quick) linear; }
-    .m-sheet:not([hidden]):not(.dpr-hidden) .m-sheet__panel,
-    .m-sheet.is-closing .m-sheet__panel,
     .mdpr-sheet-card,
     .mdpr-sheet.is-closing .mdpr-sheet-card { animation: m-fade-in var(--m-dur-quick) linear; }
-    .m-sheet { transition: none; }
     .m-tool-more-wrap,
     .m-more-chev,
     #section-dpr .m-dpr-more__chev,
