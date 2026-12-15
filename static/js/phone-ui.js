@@ -273,11 +273,17 @@ const PhoneUI = (() => {
     const end = () => {
       if (done) return;
       done = true;
-      finish();
+      if (panel) panel.removeEventListener('animationend', onEnd);
+      // Opened again while it was closing: leave it open.
+      if (el.classList.contains('is-closing')) finish();
+    };
+    // Only the panel's own exit ends the close: an animation inside it bubbles animationend too.
+    const onEnd = (e) => {
+      if (e.target === panel) end();
     };
     if (panel) {
-      panel.addEventListener('animationend', end, { once: true });
-      window.setTimeout(end, 280);
+      panel.addEventListener('animationend', onEnd);
+      window.setTimeout(end, 320);
     } else {
       end();
     }

@@ -277,7 +277,7 @@
 
   #section-machine-planning .m-month-chip:active,
   #section-production-scheduler .m-month-chip:active {
-    transform: scale(0.98);
+    transform: scale(var(--m-press, 0.98));
   }
 
   #section-machine-planning .m-month-chip .m-ico,
@@ -331,7 +331,7 @@
     border-radius: 12px;
     background: var(--m-board);
     overflow: hidden;
-    transition: width 0.28s cubic-bezier(0.33, 1, 0.68, 1), border-color 0.2s ease, box-shadow 0.2s ease;
+    transition: width 0.28s var(--m-ease-out, cubic-bezier(0.33, 1, 0.68, 1)), border-color 0.2s ease, box-shadow 0.2s ease;
   }
 
   #section-machine-planning .m-plan-toolbar__row.is-search-open .m-plan-machine {
@@ -425,8 +425,8 @@
     background: var(--m-board);
     overflow: hidden;
     transition:
-      flex-basis 0.28s cubic-bezier(0.33, 1, 0.68, 1),
-      width 0.28s cubic-bezier(0.33, 1, 0.68, 1),
+      flex-basis 0.28s var(--m-ease-out, cubic-bezier(0.33, 1, 0.68, 1)),
+      width 0.28s var(--m-ease-out, cubic-bezier(0.33, 1, 0.68, 1)),
       border-color 0.2s ease,
       box-shadow 0.2s ease;
   }
@@ -581,7 +581,7 @@
   }
 
   #section-production-scheduler .m-ps-filter-chip:active {
-    transform: scale(0.97);
+    transform: scale(var(--m-press, 0.97));
   }
 
   #section-production-scheduler .m-ps-filter-chip .ti-dc-swatch {
@@ -721,7 +721,7 @@
   }
 
   #section-production-scheduler .m-ps-run:active {
-    transform: scale(0.97);
+    transform: scale(var(--m-press, 0.97));
   }
 
   #section-production-scheduler .m-ps-run .m-ico {
