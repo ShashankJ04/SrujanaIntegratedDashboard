@@ -15,7 +15,7 @@
       rel="stylesheet"
       href="{{ url_for('static', filename='css/styles.css', v='corp-v5') }}"
     />
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/mobile-shell.css', v='unslop-2') }}" />
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/mobile-shell.css', v='unslop-8') }}" />
     {% include '_phone_skin.html' %}
   </head>
   <body class="login-body">
@@ -92,8 +92,7 @@
     </script>
     {% endif %}
     {% if scan_available %}
-    <script src="{{ url_for('static', filename='js/html5-qrcode.min.js', v='1') }}"></script>
-    <script src="{{ url_for('static', filename='js/shop-floor-scan.js', v='20') }}"></script>
+    <script src="{{ url_for('static', filename='js/shop-floor-scan.js', v='23') }}"></script>
     <script src="{{ url_for('static', filename='js/login-scan.js', v='8') }}"></script>
     {% endif %}
     <script>

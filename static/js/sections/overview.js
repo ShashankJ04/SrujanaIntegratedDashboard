@@ -1,4 +1,5 @@
-/* Overview section lifecycle. Markup stays in hub_overview.html. */
+/* Overview section lifecycle. Markup stays in hub_overview.html.
+   This is the only copy of the overview loader: the section partial has no inline script. */
 (function () {
   let alive = false;
   let monthSel = null;
@@ -6,16 +7,13 @@
 
   function unmount() {
     alive = false;
+    if (typeof HubCharts !== 'undefined' && HubCharts.cancelOverview) HubCharts.cancelOverview();
     if (monthSel && monthHandler) monthSel.removeEventListener('change', monthHandler);
     monthSel = null;
     monthHandler = null;
   }
 
-  async function mount() {
-    unmount();
-    alive = true;
-
-  // ── YTD financial year KPI ──
+  // ── Formatting ──
   function formatCrores(qty) {
     const n = Number(qty) || 0;
     const cr = n / 10_000_000;
@@ -45,6 +43,13 @@
   function setOverviewText(id, text) {
     const el = document.getElementById(id);
     if (el) el.textContent = text;
+  }
+
+  function setBar(id, pct, hueScale) {
+    const bar = document.getElementById(id);
+    if (!bar) return;
+    bar.style.width = Math.min(100, Math.max(0, pct)) + '%';
+    bar.style.setProperty('--monitor-hue', Math.round((Math.min(100, hueScale) / 100) * 120));
   }
 
   const MONTH_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -77,8 +82,8 @@
   }
 
   function getOverviewKpiPeriod() {
-    const monthSel = document.getElementById('overview-kpi-month');
-    const parsed = parsePeriodValue(monthSel && monthSel.value);
+    const sel = document.getElementById('overview-kpi-month');
+    const parsed = parsePeriodValue(sel && sel.value);
     if (parsed) return parsed;
     const now = new Date();
     return { month: now.getMonth() + 1, year: now.getFullYear() };
@@ -117,6 +122,14 @@
     return sel;
   }
 
+  function bindNavOnce(id, handler) {
+    const el = document.getElementById(id);
+    if (el && typeof Hub.navigate === 'function' && !el.dataset.boundNav) {
+      el.dataset.boundNav = '1';
+      el.addEventListener('click', handler);
+    }
+  }
+
   function applyYtdKpis(summary) {
     const ytd = summary.ytd_kpi || {};
     const ytdDistinct = ytd.distinct || {};
@@ -140,14 +153,10 @@
       ['ytd-distinct-cust-link', ytdReports.customers || '3b289936-891a-4770-b669-b8b724672431'],
       ['ytd-distinct-rm-link', ytdReports.rawMaterials || '51a29798-a36d-4933-bbfe-05e4097ba83d'],
     ].forEach(([id, reportId]) => {
-      const el = document.getElementById(id);
-      if (el && typeof Hub.navigate === 'function' && !el.dataset.boundNav) {
-        el.dataset.boundNav = '1';
-        el.addEventListener('click', (e) => {
-          e.preventDefault();
-          Hub.navigate('reports', { reportId });
-        });
-      }
+      bindNavOnce(id, (e) => {
+        e.preventDefault();
+        Hub.navigate('reports', { reportId });
+      });
     });
   }
 
@@ -190,39 +199,21 @@
       : (pcProduced - actualProduced);
     setOverviewText('mon-actual-produced-qty', Hub.utils.formatIndian(actualProduced));
     setOverviewText('mon-excess-produced-qty', Hub.utils.formatIndian(excessProduction));
-
-    const actualProducedPctEl = document.getElementById('mon-actual-produced-pct');
-    const excessProducedPctEl = document.getElementById('mon-excess-produced-pct');
-    if (actualProducedPctEl) {
-      actualProducedPctEl.textContent = pcPlanned > 0
-        ? Math.round((actualProduced / pcPlanned) * 100) + '%'
-        : '–';
-    }
-    if (excessProducedPctEl) {
-      excessProducedPctEl.textContent = pcPlanned > 0
-        ? Math.round((excessProduction / pcPlanned) * 100) + '%'
-        : '–';
-    }
+    setOverviewText('mon-actual-produced-pct', pcPlanned > 0
+      ? Math.round((actualProduced / pcPlanned) * 100) + '%'
+      : '–');
+    setOverviewText('mon-excess-produced-pct', pcPlanned > 0
+      ? Math.round((excessProduction / pcPlanned) * 100) + '%'
+      : '–');
 
     const qtyPctRaw = pcPlanned > 0 ? ((pcPlanned - totalPendingQty) / pcPlanned) * 100 : 0;
     const qtyPct = Math.round(Number.isFinite(qtyPctRaw) ? qtyPctRaw : 0);
-    const qtyBar = document.getElementById('mon-qty-bar');
-    if (qtyBar) {
-      qtyBar.style.width = Math.min(100, Math.max(0, qtyPct)) + '%';
-      qtyBar.style.setProperty('--monitor-hue', Math.round((Math.min(100, qtyPct) / 100) * 120));
-    }
+    setBar('mon-qty-bar', qtyPct, qtyPct);
 
     setOverviewText('mon-parts-total', Hub.utils.formatIndian(partsTotal));
     setOverviewText('mon-parts-completed', Hub.utils.formatIndian(partsCompleted));
     setOverviewText('mon-parts-pending', Hub.utils.formatIndian(partsPending));
 
-    const bindNavOnce = (id, handler) => {
-      const el = document.getElementById(id);
-      if (el && typeof Hub.navigate === 'function' && !el.dataset.boundNav) {
-        el.dataset.boundNav = '1';
-        el.addEventListener('click', handler);
-      }
-    };
     bindNavOnce('mon-parts-pending-link', (e) => {
       e.preventDefault();
       overviewNav('inventory', { rowFilter: 'pending' });
@@ -257,11 +248,7 @@
 
     const partsPct = partsTotal > 0 ? Math.round((partsCompleted / partsTotal) * 100) : 0;
     setOverviewText('mon-parts-pct', partsPct + '%');
-    const partsBar = document.getElementById('mon-parts-bar');
-    if (partsBar) {
-      partsBar.style.width = Math.min(100, Math.max(0, partsPct)) + '%';
-      partsBar.style.setProperty('--monitor-hue', Math.round((partsPct / 100) * 120));
-    }
+    setBar('mon-parts-bar', partsPct, partsPct);
 
     const dispatchBalance = Math.max(dispatchScheduled - dispatchQtyMtd, 0);
     setOverviewText('mon-dispatch-scheduled', Hub.utils.formatIndian(dispatchScheduled));
@@ -269,11 +256,7 @@
     setOverviewText('mon-dispatch-balance', Hub.utils.formatIndian(dispatchBalance));
     const dispatchPct = dispatchScheduled > 0 ? Math.round((dispatchQtyMtd / dispatchScheduled) * 100) : 0;
     setOverviewText('mon-dispatch-pct', dispatchPct + '%');
-    const dispatchBar = document.getElementById('mon-dispatch-bar');
-    if (dispatchBar) {
-      dispatchBar.style.width = Math.min(100, Math.max(0, dispatchPct)) + '%';
-      dispatchBar.style.setProperty('--monitor-hue', Math.round((Math.min(100, dispatchPct) / 100) * 120));
-    }
+    setBar('mon-dispatch-bar', dispatchPct, dispatchPct);
     const dispatchTitle = document.querySelector('#mon-dispatch-pct')?.closest('.ti-monitor')?.querySelector('.ti-monitor-title');
     if (dispatchTitle) {
       dispatchTitle.textContent = isCurrent ? 'Dispatch (MTD)' : `Dispatch (${periodLabel})`;
@@ -295,11 +278,7 @@
     setOverviewText('mon-bom-balance', Hub.utils.formatIndian(bomBalance));
     const bomPct = bomScheduled > 0 ? Math.round((bomDelivered / bomScheduled) * 100) : 0;
     setOverviewText('mon-bom-pct', bomPct + '%');
-    const bomBar = document.getElementById('mon-bom-bar');
-    if (bomBar) {
-      bomBar.style.width = Math.min(100, Math.max(0, bomPct)) + '%';
-      bomBar.style.setProperty('--monitor-hue', Math.round((Math.min(100, bomPct) / 100) * 120));
-    }
+    setBar('mon-bom-bar', bomPct, bomPct);
     const bomFootnote = document.getElementById('mon-bom-footnote');
     if (bomFootnote) {
       bomFootnote.textContent = isCurrent
@@ -309,116 +288,126 @@
   }
 
   async function loadMonthlyKpis(month, year) {
-    const summary = await Hub.api.getReportSummary(month, year);
+    const summary = await Hub.api.getReportSummary(month, year, false);
+    if (!alive) return summary;
     applyMonthlyKpis(summary);
+    // Precise Yearly Production hybrid dispatch — do not block UI.
+    Hub.api.getReportSummary(month, year, true)
+      .then((precise) => { if (alive) applyMonthlyKpis(precise); })
+      .catch((err) => console.error('Precise KPI upgrade error:', err));
     return summary;
   }
 
+  function loadToolHealth() {
+    return Hub.api.get('/api/pm/status?mode=all')
+      .then((pmData) => {
+        if (!alive || !Array.isArray(pmData)) return;
+        const critical = pmData.filter(d => d.pmPercentage >= 100).length;
+        const warning = pmData.filter(d => d.pmPercentage >= 80 && d.pmPercentage < 100).length;
+        const safe = pmData.filter(d => d.pmPercentage < 80).length;
+        setOverviewText('kpi-tool-health', `${safe}/${pmData.length}`);
+        setOverviewText('kpi-tool-sub', `${critical} critical, ${warning} warning`);
+        setOverviewText('kpi-pm-status', `${safe} / ${warning} / ${critical}`);
+        setOverviewText('kpi-pm-sub', 'Safe / Warning / Critical');
 
-  // ── Monitor cards (Quantity + Parts Progress) ──
-  monthSel = initOverviewMonthFilter();
-  try {
+        const urgentPanel = document.getElementById('urgent-panel');
+        const urgentItems = document.getElementById('urgent-items');
+        const criticalTools = pmData.filter(d => d.pmPercentage >= 100);
+        if (criticalTools.length > 0 && urgentPanel && urgentItems) {
+          urgentPanel.style.display = '';
+          urgentItems.innerHTML = criticalTools.slice(0, 8).map(t =>
+            `<div class="ti-urgent-item"><div class="ti-urgent-dot"></div><div>Tool <b>${t.toolNo}</b> at <b>${t.pmPercentage}%</b> — maintenance overdue (${Hub.utils.formatIndian(t.totalLifeStrokes)}/${Hub.utils.formatIndian(t.nextStroke)} strokes)</div></div>`
+          ).join('');
+        }
+      })
+      .catch((e) => { console.error('Tool health error:', e); });
+  }
+
+  function loadShortfalls() {
+    // The table block is commented out in hub_overview.html; fetch only when it is on the page.
+    if (!document.getElementById('pending-grid-container')) return Promise.resolve();
+    return Hub.api.getTopShortfalls(20)
+      .then((sf) => {
+        if (!alive || !Array.isArray(sf) || !sf.length) return;
+        const gridContainer = document.getElementById('pending-grid-container');
+        if (!gridContainer) return;
+        gridContainer.style.display = 'block';
+
+        const titleDiv = document.createElement('div');
+        titleDiv.className = 'ti-flex-between ti-mb-16';
+        titleDiv.innerHTML = '<div><h3 style="font-size:16px;font-weight:700;color:var(--ti-text-bright)">Top Pending Components</h3><p style="font-size:12px;color:var(--ti-text-dim)">By Balance Production Quantity</p></div>';
+        gridContainer.appendChild(titleDiv);
+
+        const tableDiv = document.createElement('div');
+        gridContainer.appendChild(tableDiv);
+
+        DataGrid.render(tableDiv, {
+          columns: [
+            { key: 'part_no', label: 'Part Number', className: 'val-bold' },
+            { key: 'part_name', label: 'Part Name' },
+            { key: 'required_qty', label: 'Req Qty', align: 'right', format: v => Hub.utils.formatIndian(v) },
+            { key: 'pending_qty', label: 'Pending', align: 'right',
+              format: v => Hub.utils.formatIndian(Math.max(v || 0, 0)),
+              className: (v) => (v > 0 ? 'val-neg' : '') },
+            { key: 'excess_qty', label: 'Excess', align: 'right',
+              format: v => Hub.utils.formatIndian(Math.max(v || 0, 0)),
+              className: (v) => (v > 0 ? 'val-pos' : '') },
+          ],
+          rows: sf,
+          options: { search: true, countLabel: 'components' },
+        });
+      })
+      .catch((e) => { console.error('Shortfalls error:', e); });
+  }
+
+  async function mount() {
+    unmount();
+    alive = true;
+
+    // ── Monitor cards + tool health + shortfalls + charts in parallel ──
+    monthSel = initOverviewMonthFilter();
     const initialPeriod = parsePeriodValue(monthSel && monthSel.value) || {
       month: new Date().getMonth() + 1,
       year: new Date().getFullYear(),
     };
-    const summary = await Hub.api.getReportSummary(initialPeriod.month, initialPeriod.year);
 
-    try {
-      applyYtdKpis(summary);
-    } catch (ytdErr) {
-      console.error('YTD KPI load error:', ytdErr);
-    }
-
-    try {
-      applyMonthlyKpis(summary);
-    } catch (monErr) {
-      console.error('Monthly KPI load error:', monErr);
-    }
-
-    if (monthSel) {
-      monthHandler = async () => {
-        const period = parsePeriodValue(monthSel.value);
-        if (!period) return;
-        monthSel.disabled = true;
-        try {
-          await loadMonthlyKpis(period.month, period.year);
-        } catch (err) {
-          console.error('Monthly KPI reload error:', err);
-        } finally {
-          monthSel.disabled = false;
+    const summaryPromise = Hub.api.getReportSummary(initialPeriod.month, initialPeriod.year, false)
+      .then((summary) => {
+        if (!alive) return summary;
+        try { applyYtdKpis(summary); } catch (ytdErr) { console.error('YTD KPI load error:', ytdErr); }
+        applyMonthlyKpis(summary);
+        Hub.api.getReportSummary(initialPeriod.month, initialPeriod.year, true)
+          .then((precise) => {
+            if (!alive) return;
+            try { applyYtdKpis(precise); } catch (_) { /* keep fast YTD */ }
+            applyMonthlyKpis(precise);
+          })
+          .catch((err) => console.error('Precise KPI upgrade error:', err));
+        if (monthSel && !monthHandler) {
+          const sel = monthSel;
+          monthHandler = async () => {
+            const period = parsePeriodValue(sel.value);
+            if (!period) return;
+            sel.disabled = true;
+            try {
+              await loadMonthlyKpis(period.month, period.year);
+            } catch (err) {
+              console.error('Monthly KPI reload error:', err);
+            } finally {
+              sel.disabled = false;
+            }
+          };
+          sel.addEventListener('change', monthHandler);
         }
-      };
-      monthSel.addEventListener('change', monthHandler);
-    }
-  } catch (e) {
-    console.error('Monitor load error:', e);
-  }
+        return summary;
+      })
+      .catch((e) => { console.error('Monitor load error:', e); });
 
-  // ── Tool health ──
-  try {
-    const pmData = await Hub.api.get('/api/pm/status?mode=all');
-    if (Array.isArray(pmData)) {
-      const critical = pmData.filter(d => d.pmPercentage >= 100).length;
-      const warning = pmData.filter(d => d.pmPercentage >= 80 && d.pmPercentage < 100).length;
-      const safe = pmData.filter(d => d.pmPercentage < 80).length;
+    const chartsPromise = (typeof HubCharts !== 'undefined')
+      ? HubCharts.loadOverview()
+      : Promise.resolve();
 
-      document.getElementById('kpi-tool-health').textContent = `${safe}/${pmData.length}`;
-      document.getElementById('kpi-tool-sub').textContent = `${critical} critical, ${warning} warning`;
-      document.getElementById('kpi-pm-status').textContent = `${safe} / ${warning} / ${critical}`;
-      document.getElementById('kpi-pm-sub').textContent = 'Safe / Warning / Critical';
-
-      // Urgent items
-      const urgentPanel = document.getElementById('urgent-panel');
-      const urgentItems = document.getElementById('urgent-items');
-      const criticalTools = pmData.filter(d => d.pmPercentage >= 100);
-      if (criticalTools.length > 0 && urgentPanel && urgentItems) {
-        urgentPanel.style.display = '';
-        urgentItems.innerHTML = criticalTools.slice(0, 8).map(t =>
-          `<div class="ti-urgent-item"><div class="ti-urgent-dot"></div><div>Tool <b>${t.toolNo}</b> at <b>${t.pmPercentage}%</b> — maintenance overdue (${Hub.utils.formatIndian(t.totalLifetimeStrokes)}/${Hub.utils.formatIndian(t.nextStroke)} strokes)</div></div>`
-        ).join('');
-      }
-    }
-  } catch (e) { console.error('Tool health error:', e); }
-
-  // ── Top Pending (DataGrid) ──
-  try {
-    const sf = await Hub.api.getTopShortfalls(20);
-    if (Array.isArray(sf) && sf.length > 0) {
-      const gridContainer = document.getElementById('pending-grid-container');
-      if (gridContainer) {
-      gridContainer.style.display = 'block';
-
-      const titleDiv = document.createElement('div');
-      titleDiv.className = 'ti-flex-between ti-mb-16';
-      titleDiv.innerHTML = '<div><h3 style="font-size:16px;font-weight:700;color:var(--ti-text-bright)">Top Pending Components</h3><p style="font-size:12px;color:var(--ti-text-dim)">By Balance Production Quantity</p></div>';
-      gridContainer.appendChild(titleDiv);
-
-      const tableDiv = document.createElement('div');
-      gridContainer.appendChild(tableDiv);
-
-      DataGrid.render(tableDiv, {
-        columns: [
-          { key: 'part_no', label: 'Part Number', className: 'val-bold' },
-          { key: 'part_name', label: 'Part Name' },
-          { key: 'required_qty', label: 'Req Qty', align: 'right', format: v => Hub.utils.formatIndian(v) },
-          { key: 'pending_qty', label: 'Pending', align: 'right',
-            format: v => Hub.utils.formatIndian(Math.max(v || 0, 0)),
-            className: (v) => (v > 0 ? 'val-neg' : '') },
-          { key: 'excess_qty', label: 'Excess', align: 'right',
-            format: v => Hub.utils.formatIndian(Math.max(v || 0, 0)),
-            className: (v) => (v > 0 ? 'val-pos' : '') },
-        ],
-        rows: sf,
-        options: { search: true, countLabel: 'components' },
-      });
-      }
-    }
-  } catch (e) { console.error('Shortfalls error:', e); }
-
-  // ── Charts ──
-  if (!alive) return;
-  if (typeof HubCharts !== 'undefined') await HubCharts.loadOverview();
+    await Promise.all([summaryPromise, loadToolHealth(), loadShortfalls(), chartsPromise]);
   }
 
   window.HubSectionRegistry = window.HubSectionRegistry || {};

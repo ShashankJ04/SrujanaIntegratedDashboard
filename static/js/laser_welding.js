@@ -7610,6 +7610,11 @@ window.LaserWeldingPage = (() => {
       root.classList.toggle('is-lw-work', work);
       root.classList.toggle('is-lw-reports', _tab === 'reports');
       root.classList.toggle('is-lw-tracking', _tab === 'tracking');
+      // Mirror onto <html> so phone CSS can read the mode without html:has(#lw-root…).
+      if (root.isConnected) {
+        document.documentElement.classList.toggle('hub-lw-work', work);
+        document.documentElement.classList.toggle('hub-lw-reports', _tab === 'reports');
+      }
     }
     const stepBtn = $('#lwPhoneStep');
     const stepOpt = document.querySelector(`#lwPhoneStepBody [data-lw-step="${_tab}"]`);

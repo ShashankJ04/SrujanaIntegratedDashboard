@@ -5773,7 +5773,7 @@ body.dpr-col-resizing {
 }
 
 /* Report management: single scroll region (report list / groups), not the whole page */
-.ti-content:has(.ti-reports-manage) {
+html[data-hub-section="reports-manage"] .ti-content {
   overflow: hidden;
   display: flex;
   flex-direction: column;
@@ -5848,7 +5848,7 @@ body.dpr-col-resizing {
    ══════════════════════════════════════════════════════════════ */
 
 /* Container: zero-waste, every pixel for the grid */
-.ti-content:has(.reports-runner) {
+html[data-hub-section="reports"] .ti-content {
   overflow: hidden;
   display: flex;
   flex-direction: column;
@@ -10408,8 +10408,8 @@ body.sg-resizing {
     overscroll-behavior: contain;
   }
 
-  .ti-content:has(.ti-reports-manage),
-  .ti-content:has(.reports-runner) {
+  html[data-hub-section="reports-manage"] .ti-content,
+  html[data-hub-section="reports"] .ti-content {
     overflow: auto;
   }
 

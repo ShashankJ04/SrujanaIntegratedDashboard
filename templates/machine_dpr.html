@@ -14,7 +14,7 @@
       rel="stylesheet"
       href="{{ url_for('static', filename='css/styles.css', v='corp-v32') }}"
     />
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/mobile-shell.css', v='unslop-6') }}" />
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/mobile-shell.css', v='unslop-8') }}" />
     <link rel="stylesheet" href="{{ url_for('static', filename='css/m-toolbar.css', v='1') }}" />
     <link rel="stylesheet" href="{{ url_for('static', filename='css/shop-floor-tabs.css', v='16') }}" />
     <link rel="stylesheet" href="{{ url_for('static', filename='css/shop-floor.css', v='11') }}" />
@@ -208,9 +208,8 @@
       window.MACHINE_BIN_ALLOWED = {{ machine_bin_allowed|tojson }};
       window.DPR_POLL_INTERVAL_MS = {{ dpr_poll_interval_ms|tojson }};
     </script>
-    <script src="{{ url_for('static', filename='js/html5-qrcode.min.js', v='1') }}"></script>
     <script src="{{ url_for('static', filename='js/sf-nav.js', v='1') }}"></script>
-    <script src="{{ url_for('static', filename='js/shop-floor-scan.js', v='20') }}"></script>
+    <script src="{{ url_for('static', filename='js/shop-floor-scan.js', v='23') }}"></script>
     <script src="{{ url_for('static', filename='js/api.js', v='44') }}"></script>
     <script src="{{ url_for('static', filename='js/phone-ui.js', v='phone-ui-28') }}"></script>
     <script src="{{ url_for('static', filename='js/sf-ui.js', v='6') }}"></script>

@@ -9,9 +9,9 @@
   <link rel="preconnect" href="https://fonts.googleapis.com"/>
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=PT+Sans:ital,wght@0,400;0,700;1,400&family=Spline+Sans+Mono:wght@500;600;700&family=Titillium+Web:wght@400;600;700&display=swap" rel="stylesheet"/>
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/titanium.css', v='dpr-layout-3') }}"/>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/titanium.css', v='dpr-layout-4') }}"/>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/m-toolbar.css', v='11') }}"/>
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/mobile-shell.css', v='unslop-7') }}"/>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/mobile-shell.css', v='unslop-8') }}"/>
   <script>
     (function () {
       var mq = window.matchMedia('(max-width: 768px)');
@@ -27,7 +27,7 @@
     })();
   </script>
 </head>
-<body>
+<body class="m-has-tabbar">
   {% include '_phone_icons.html' %}
   <div class="ti-shell">
     <!-- ═══ SIDEBAR ═══ -->
@@ -329,20 +329,19 @@
     window.CURRENT_PERMISSIONS = {{ effective_permissions|tojson }};
     window.HUB_LAZY_SRC = {
       "production-scheduler": "{{ url_for('static', filename='js/production_scheduler.js', v='plan-phone-14') }}",
-      "laser-welding": "{{ url_for('static', filename='js/laser_welding.js', v='plan-phone-24') }}"
+      "laser-welding": "{{ url_for('static', filename='js/laser_welding.js', v='plan-phone-25') }}"
     };
   </script>
-  <script src="{{ url_for('static', filename='js/html5-qrcode.min.js', v='1') }}"></script>
-  <script src="{{ url_for('static', filename='js/shop-floor-scan.js', v='20') }}"></script>
+  <script src="{{ url_for('static', filename='js/shop-floor-scan.js', v='23') }}" data-camera-warm="off"></script>
   <script src="{{ url_for('static', filename='js/hub-scan.js', v='6') }}"></script>
   <script src="{{ url_for('static', filename='js/supergrid.js') }}"></script>
   <script src="{{ url_for('static', filename='js/excel_display.js') }}"></script>
   <script src="{{ url_for('static', filename='js/datagrid.js') }}"></script>
   <script src="{{ url_for('static', filename='js/phone-ui.js', v='phone-ui-28') }}"></script>
-  <script src="{{ url_for('static', filename='js/hub.js', v='plan-phone-38') }}"></script>
+  <script src="{{ url_for('static', filename='js/hub.js', v='plan-phone-39') }}"></script>
   <script src="{{ url_for('static', filename='js/hub-sections.js', v='shell-v1') }}"></script>
-  <script src="{{ url_for('static', filename='js/sections/overview.js', v='shell-v3') }}"></script>
-  <script src="{{ url_for('static', filename='js/hub_charts.js', v='shell-v6') }}"></script>
+  <script src="{{ url_for('static', filename='js/sections/overview.js', v='shell-v5') }}"></script>
+  <script src="{{ url_for('static', filename='js/hub_charts.js', v='shell-v7') }}"></script>
   <script src="{{ url_for('static', filename='js/table.js') }}"></script>
   <script src="{{ url_for('static', filename='js/pagination.js') }}"></script>
   <script src="{{ url_for('static', filename='js/dpr_ot_time.js', v='1') }}"></script>

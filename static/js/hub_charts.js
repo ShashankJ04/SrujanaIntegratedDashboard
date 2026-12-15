@@ -780,22 +780,72 @@ const HubCharts = (() => {
     });
   }
 
-  async function loadOverview() {
-    if (!window.Plotly) {
-      await new Promise((resolve, reject) => {
+  // Chart containers each data request feeds. A request whose charts are not on the page
+  // (several are commented out in hub_overview.html) is skipped.
+  const RM_CHART_IDS = [
+    'chart-rm-shortage-by-material', 'chart-top-rm-requirement', 'chart-rm-req-vs-inward',
+    'chart-material-mix', 'chart-rm-stock-vs-req', 'chart-material-rm-utilized',
+    'chart-top-rm-balance', 'chart-rm-shortage-actual',
+  ];
+  const OVERVIEW_CHART_IDS = RM_CHART_IDS.concat([
+    'chart-daily-prod-vs-target', 'chart-production-vs-req', 'chart-top-pending',
+    'chart-pending-excess', 'chart-completion-buckets', 'chart-pending-treemap', 'chart-pm-donut',
+  ]);
+  const onPage = (...ids) => ids.some((id) => document.getElementById(id));
+
+  let plotlyLoading = null;
+  function loadPlotly() {
+    if (window.Plotly) return Promise.resolve();
+    if (!plotlyLoading) {
+      plotlyLoading = new Promise((resolve, reject) => {
         const s = document.createElement('script');
         s.src = 'https://cdn.plot.ly/plotly-2.35.2.min.js';
         s.onload = () => resolve();
-        s.onerror = () => reject(new Error('Plotly failed to load'));
+        s.onerror = () => { plotlyLoading = null; s.remove(); reject(new Error('Plotly failed to load')); };
         document.head.appendChild(s);
       });
+    }
+    return plotlyLoading;
+  }
+
+  // Phone: charts sit below the KPI cards, so Plotly (about 1 MB from the CDN, then a long
+  // parse) and the chart data wait until a chart is within most of a screen of view.
+  let overviewIo = null;
+  function cancelOverview() {
+    if (overviewIo) overviewIo.disconnect();
+    overviewIo = null;
+  }
+
+  function loadOverview() {
+    cancelOverview();
+    const targets = OVERVIEW_CHART_IDS.map((id) => document.getElementById(id)).filter(Boolean);
+    if (!targets.length) return Promise.resolve();
+    if (!isPhoneChart() || typeof IntersectionObserver === 'undefined') return renderOverviewCharts();
+    const io = new IntersectionObserver((entries) => {
+      if (!entries.some((e) => e.isIntersecting)) return;
+      cancelOverview();
+      renderOverviewCharts();
+    }, { rootMargin: '0px 0px 75% 0px' });
+    targets.forEach((t) => io.observe(t));
+    overviewIo = io;
+    return Promise.resolve();
+  }
+
+  async function renderOverviewCharts() {
+    try {
+      await loadPlotly();
+    } catch (err) {
+      // Offline or CDN blocked (LAN-only floor phones): keep the KPIs, leave the charts empty.
+      console.warn('Overview charts skipped:', err.message);
+      return;
     }
     if (!window.Plotly) return;
     const phone = isPhoneChart();
     const rmLimit = phone ? 8 : 20;
     const pvrLimit = phone ? 8 : 15;
     const treemapLimit = phone ? 8 : 30;
-    const tasks = [
+    const tasks = [];
+    if (onPage(...RM_CHART_IDS)) tasks.push(
       Hub.api.getRmChartData(rmLimit, false).then((rmData) => {
         renderRmShortageByMaterial(rmData);
         renderTopRmRequirement(rmData);
@@ -816,33 +866,39 @@ const HubCharts = (() => {
           renderTopRmBalance(full);
           renderRmShortageActual(full);
         }).catch((err) => console.error('RM week charts error:', err));
-      }).catch((err) => console.error('RM charts error:', err)),
+      }).catch((err) => console.error('RM charts error:', err)));
 
+    if (onPage('chart-daily-prod-vs-target')) tasks.push(
       Hub.api.getDailyProdVsTarget().then((dailyVsTarget) => {
         renderDailyProdVsTarget(dailyVsTarget);
-      }).catch((err) => console.error('Daily prod vs target chart error:', err)),
+      }).catch((err) => console.error('Daily prod vs target chart error:', err)));
 
+    if (onPage('chart-production-vs-req', 'chart-top-pending')) tasks.push(
       Hub.api.getProductionVsReq(pvrLimit).then((pvr) => {
         renderProductionVsReq(pvr);
         renderTopPending(pvr);
-      }).catch((err) => console.error('PvR chart error:', err)),
+      }).catch((err) => console.error('PvR chart error:', err)));
 
+    if (onPage('chart-pending-excess')) tasks.push(
       Hub.api.getReportSummary().then((summary) => {
         renderPendingExcess(summary);
-      }).catch((err) => console.error('Summary chart error:', err)),
+      }).catch((err) => console.error('Summary chart error:', err)));
 
+    if (onPage('chart-completion-buckets')) tasks.push(
       Hub.api.getCompletionBuckets().then((cb) => {
         renderCompletionBuckets(cb);
-      }).catch((err) => console.error('Buckets chart error:', err)),
+      }).catch((err) => console.error('Buckets chart error:', err)));
 
+    if (onPage('chart-pending-treemap')) tasks.push(
       Hub.api.getPendingTreemap(treemapLimit).then((tm) => {
         renderPendingTreemap(tm);
-      }).catch((err) => console.error('Treemap error:', err)),
+      }).catch((err) => console.error('Treemap error:', err)));
 
+    if (onPage('chart-pm-donut')) tasks.push(
       Hub.api.get('/api/pm/status?mode=all').then((pm) => {
         renderPmDonut(pm);
-      }).catch((err) => console.error('PM donut error:', err)),
-    ];
+      }).catch((err) => console.error('PM donut error:', err)));
+
     await Promise.all(tasks);
     requestAnimationFrame(() => resizeOverviewCharts());
   }
@@ -873,5 +929,5 @@ const HubCharts = (() => {
     });
   }
 
-  return { loadOverview, renderPmDonut, renderProductionVsReq, renderCompletionBuckets, renderPendingTreemap, recolor };
+  return { loadOverview, cancelOverview, renderPmDonut, renderProductionVsReq, renderCompletionBuckets, renderPendingTreemap, recolor };
 })();

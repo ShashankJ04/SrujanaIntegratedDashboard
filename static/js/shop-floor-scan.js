@@ -257,14 +257,51 @@
   let camEl = null;
   let camPending = null;
 
+  // The live-camera decoder (html5-qrcode, 367 KB) is only needed once a browser camera opens.
+  // Pages no longer load it up front: its parse cost every page ~200 ms here and about a
+  // second on a floor phone. The Android app scans natively and never loads it.
+  const OWN_SCRIPT = document.currentScript;
+  const QR_LIB_SRC = OWN_SCRIPT && OWN_SCRIPT.src
+    ? OWN_SCRIPT.src.replace(/shop-floor-scan\.js[^/]*$/, "html5-qrcode.min.js?v=1")
+    : "/static/js/html5-qrcode.min.js?v=1";
+  // Scan-first floor pages warm the decoder; Home (data-camera-warm="off") loads it on first scan.
+  const WARM_CAMERA = !(OWN_SCRIPT && OWN_SCRIPT.dataset.cameraWarm === "off");
+  let qrLibLoading = null;
+
+  function loadQrLib() {
+    if (global.Html5Qrcode) return Promise.resolve();
+    if (!qrLibLoading) {
+      qrLibLoading = new Promise((resolve, reject) => {
+        const s = document.createElement("script");
+        s.src = QR_LIB_SRC;
+        s.onload = () => (global.Html5Qrcode ? resolve() : reject(new Error("Scanner did not load")));
+        s.onerror = () => {
+          qrLibLoading = null;
+          s.remove();
+          reject(new Error("Scanner did not load"));
+        };
+        document.head.appendChild(s);
+      });
+    }
+    return qrLibLoading;
+  }
+
   function liveCameraAllowed() {
     return !!(
       global.isSecureContext &&
       global.navigator.mediaDevices &&
-      global.navigator.mediaDevices.getUserMedia &&
-      global.Html5Qrcode
+      global.navigator.mediaDevices.getUserMedia
     );
   }
+
+  // Where the browser camera will be used, fetch the decoder once the page is idle,
+  // so the first scan does not wait for it.
+  global.addEventListener("load", () => {
+    if (!WARM_CAMERA || hasNativeScanner() || !liveCameraAllowed()) return;
+    const warm = () => loadQrLib().catch(() => {});
+    if (global.requestIdleCallback) global.requestIdleCallback(warm, { timeout: 5000 });
+    else global.setTimeout(warm, 2000);
+  });
 
   // The scanner styles itself, so it looks and works the same on every page that loads this
   // file (the four shop-floor screens, tracking, Home and the login page).
@@ -396,7 +433,16 @@
           },
         };
         let lastError = null;
+        let libMissing = false;
         try {
+          await loadQrLib();
+        } catch (err) {
+          lastError = err;
+          libMissing = true;
+        }
+        if (done) return;
+        try {
+          if (libMissing) throw lastError;
           reader = new global.Html5Qrcode("sf-cam-reader", {
             formatsToSupport: [global.Html5QrcodeSupportedFormats.QR_CODE],
             useBarCodeDetectorIfSupported: true,
@@ -408,7 +454,15 @@
         for (const video of reader ? cameras : []) {
           if (done) return;
           try {
-            await reader.start(video, config, (text) => text && void finish(text), () => {});
+            // html5-qrcode takes a one-key { facingMode } here and the full constraints as
+            // videoConstraints. Passing all three keys as the first argument was rejected before
+            // the camera was asked, and left the reader stuck, so every attempt failed.
+            await reader.start(
+              { facingMode: video.facingMode },
+              { ...config, videoConstraints: video },
+              (text) => text && void finish(text),
+              () => {},
+            );
             if (done) {
               try {
                 await reader.stop();
@@ -430,12 +484,17 @@
         }
         if (done) return;
         // Stay open: the photo button needs a fresh tap to open the picker.
-        const denied = /NotAllowed|Permission/i.test(String((lastError && (lastError.name || lastError.message)) || ""));
+        // html5-qrcode rejects with a plain string ("Error getting userMedia, error = NotAllowedError: …").
+        const denied = /NotAllowed|Permission/i.test(
+          String((lastError && (lastError.name || lastError.message)) || lastError || ""),
+        );
         readerEl.hidden = true;
         hintEl.classList.add("is-error");
-        hintEl.textContent = denied
-          ? "Camera access is blocked. Use a photo of the QR, or type the code."
-          : "No camera found. Use a photo of the QR, or type the code.";
+        hintEl.textContent = libMissing
+          ? "The scanner did not load. Use a photo of the QR, or type the code."
+          : denied
+            ? "Camera access is blocked. Use a photo of the QR, or type the code."
+            : "No camera found. Use a photo of the QR, or type the code.";
       })();
     });
     return camPending;

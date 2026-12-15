@@ -475,51 +475,52 @@ html[data-theme="dark"] .ti-dpr-shift-qty-pop .dpr-input-num {
     font-family: var(--ti-font);
   }
 
-  /* Phone: hide scroll chrome everywhere except report data panes (touch scroll unchanged). */
-  html:not(:has(#section-reports)):not(:has(#lw-root.is-lw-reports)),
-  html:not(:has(#section-reports)):not(:has(#lw-root.is-lw-reports)) * {
-    scrollbar-width: none;
-    -ms-overflow-style: none;
+  /* Phone: hide scroll chrome everywhere except report data panes (touch scroll unchanged).
+     !important: section rules such as #todayBody { scrollbar-width: thin } must not bring it back. */
+  html:not([data-hub-section="reports"]):not(.hub-lw-reports),
+  html:not([data-hub-section="reports"]):not(.hub-lw-reports) * {
+    scrollbar-width: none !important;
+    -ms-overflow-style: none !important;
   }
 
-  html:not(:has(#section-reports)):not(:has(#lw-root.is-lw-reports)) *::-webkit-scrollbar {
-    display: none;
-    width: 0;
-    height: 0;
+  html:not([data-hub-section="reports"]):not(.hub-lw-reports) *::-webkit-scrollbar {
+    display: none !important;
+    width: 0 !important;
+    height: 0 !important;
   }
 
-  html:has(#section-reports) #section-reports.is-rr-grid #runTable .sg-scroll,
-  html:has(#section-reports) #section-reports .rr-grid-host,
-  html:has(#section-reports) #section-reports #runPhoneCards:not([hidden]),
-  html:has(#lw-root.is-lw-reports) #lw-root.is-lw-reports .lw-track-history-grid .sg-scroll,
-  html:has(#lw-root.is-lw-reports) #lw-root.is-lw-reports .lw-track-report-view--active {
+  html[data-hub-section="reports"] #section-reports.is-rr-grid #runTable .sg-scroll,
+  html[data-hub-section="reports"] #section-reports .rr-grid-host,
+  html[data-hub-section="reports"] #section-reports #runPhoneCards:not([hidden]),
+  html.hub-lw-reports #lw-root.is-lw-reports .lw-track-history-grid .sg-scroll,
+  html.hub-lw-reports #lw-root.is-lw-reports .lw-track-report-view--active {
     scrollbar-width: thin;
     scrollbar-color: color-mix(in srgb, var(--m-ink) 24%, transparent) transparent;
   }
 
-  html:has(#section-reports) #section-reports.is-rr-grid #runTable .sg-scroll::-webkit-scrollbar,
-  html:has(#section-reports) #section-reports .rr-grid-host::-webkit-scrollbar,
-  html:has(#section-reports) #section-reports #runPhoneCards:not([hidden])::-webkit-scrollbar,
-  html:has(#lw-root.is-lw-reports) #lw-root.is-lw-reports .lw-track-history-grid .sg-scroll::-webkit-scrollbar,
-  html:has(#lw-root.is-lw-reports) #lw-root.is-lw-reports .lw-track-report-view--active::-webkit-scrollbar {
+  html[data-hub-section="reports"] #section-reports.is-rr-grid #runTable .sg-scroll::-webkit-scrollbar,
+  html[data-hub-section="reports"] #section-reports .rr-grid-host::-webkit-scrollbar,
+  html[data-hub-section="reports"] #section-reports #runPhoneCards:not([hidden])::-webkit-scrollbar,
+  html.hub-lw-reports #lw-root.is-lw-reports .lw-track-history-grid .sg-scroll::-webkit-scrollbar,
+  html.hub-lw-reports #lw-root.is-lw-reports .lw-track-report-view--active::-webkit-scrollbar {
     display: block;
     width: 4px;
     height: 4px;
   }
 
-  html:has(#section-reports) #section-reports.is-rr-grid #runTable .sg-scroll::-webkit-scrollbar-track,
-  html:has(#section-reports) #section-reports .rr-grid-host::-webkit-scrollbar-track,
-  html:has(#section-reports) #section-reports #runPhoneCards:not([hidden])::-webkit-scrollbar-track,
-  html:has(#lw-root.is-lw-reports) #lw-root.is-lw-reports .lw-track-history-grid .sg-scroll::-webkit-scrollbar-track,
-  html:has(#lw-root.is-lw-reports) #lw-root.is-lw-reports .lw-track-report-view--active::-webkit-scrollbar-track {
+  html[data-hub-section="reports"] #section-reports.is-rr-grid #runTable .sg-scroll::-webkit-scrollbar-track,
+  html[data-hub-section="reports"] #section-reports .rr-grid-host::-webkit-scrollbar-track,
+  html[data-hub-section="reports"] #section-reports #runPhoneCards:not([hidden])::-webkit-scrollbar-track,
+  html.hub-lw-reports #lw-root.is-lw-reports .lw-track-history-grid .sg-scroll::-webkit-scrollbar-track,
+  html.hub-lw-reports #lw-root.is-lw-reports .lw-track-report-view--active::-webkit-scrollbar-track {
     background: transparent;
   }
 
-  html:has(#section-reports) #section-reports.is-rr-grid #runTable .sg-scroll::-webkit-scrollbar-thumb,
-  html:has(#section-reports) #section-reports .rr-grid-host::-webkit-scrollbar-thumb,
-  html:has(#section-reports) #section-reports #runPhoneCards:not([hidden])::-webkit-scrollbar-thumb,
-  html:has(#lw-root.is-lw-reports) #lw-root.is-lw-reports .lw-track-history-grid .sg-scroll::-webkit-scrollbar-thumb,
-  html:has(#lw-root.is-lw-reports) #lw-root.is-lw-reports .lw-track-report-view--active::-webkit-scrollbar-thumb {
+  html[data-hub-section="reports"] #section-reports.is-rr-grid #runTable .sg-scroll::-webkit-scrollbar-thumb,
+  html[data-hub-section="reports"] #section-reports .rr-grid-host::-webkit-scrollbar-thumb,
+  html[data-hub-section="reports"] #section-reports #runPhoneCards:not([hidden])::-webkit-scrollbar-thumb,
+  html.hub-lw-reports #lw-root.is-lw-reports .lw-track-history-grid .sg-scroll::-webkit-scrollbar-thumb,
+  html.hub-lw-reports #lw-root.is-lw-reports .lw-track-report-view--active::-webkit-scrollbar-thumb {
     background: color-mix(in srgb, var(--m-ink) 28%, transparent);
     border-radius: 999px;
   }
@@ -542,10 +543,6 @@ html[data-theme="dark"] .ti-dpr-shift-qty-pop .dpr-input-num {
   }
 
   html.m-appbar-visible {
-    --m-appbar-height: 0px;
-  }
-
-  html:has(#section-reports:not(.is-rr-pick)) {
     --m-appbar-height: 0px;
   }
 
@@ -2704,11 +2701,11 @@ html[data-theme="dark"] .ti-dpr-shift-qty-pop .dpr-input-num {
   }
 
   /* Production: date + search, table in its own scroller. Title is the tab. */
-  #hub-content:has(#prodGrid) > .ti-flex-between > div:first-child {
+  html[data-hub-section="production"] #hub-content > .ti-flex-between > div:first-child {
     display: none;
   }
 
-  #hub-content:has(#prodGrid) > .ti-flex-between {
+  html[data-hub-section="production"] #hub-content > .ti-flex-between {
     position: sticky;
     top: 0;
     z-index: 5;
@@ -2717,18 +2714,18 @@ html[data-theme="dark"] .ti-dpr-shift-qty-pop .dpr-input-num {
     background: var(--m-canvas);
   }
 
-  #hub-content:has(#prodGrid) #prodDate {
+  html[data-hub-section="production"] #hub-content #prodDate {
     flex: 1 1 auto;
     width: auto;
     min-width: 0;
   }
 
-  #hub-content:has(#prodGrid) #prodSearchBtn {
+  html[data-hub-section="production"] #hub-content #prodSearchBtn {
     flex: 0 0 auto;
     min-height: 44px;
   }
 
-  #hub-content:has(#prodGrid) #prodEmpty {
+  html[data-hub-section="production"] #hub-content #prodEmpty {
     padding: 28px 8px;
   }
 
@@ -3224,7 +3221,7 @@ html[data-theme="dark"] .ti-dpr-shift-qty-pop .dpr-input-num {
   }
 
   /* Beat titanium’s .ti-content { padding: var(--ti-mobile-pad) !important } */
-  .ti-content:has(#section-bom) {
+  html[data-hub-section="bom"] #hub-content {
     padding-left: 0 !important;
     padding-right: 0 !important;
   }
@@ -7127,39 +7124,39 @@ html[data-theme="dark"] .ti-dpr-shift-qty-pop .dpr-input-num {
   }
 
   /* Inventory, Tools, RM Correction, DPR, calendars, planning — fill space above dock; lists scroll inside. */
-  html:has(.ti-hub-inventory),
-  html:has(#maint-tabs),
-  html:has(#rmcRoot),
-  html:has(#section-dpr),
-  html:has(#section-dispatch-calendar),
-  html:has(#section-production-calendar),
-  html:has(#section-machine-planning),
-  html:has(#section-production-scheduler),
-  html:has(#lw-root.is-lw-work),
-  html:has(#rbac-root),
-  body:has(.ti-hub-inventory),
-  body:has(#maint-tabs),
-  body:has(#rmcRoot),
-  body:has(#section-dpr),
-  body:has(#section-dispatch-calendar),
-  body:has(#section-production-calendar),
-  body:has(#section-machine-planning),
-  body:has(#section-production-scheduler),
-  body:has(#lw-root.is-lw-work),
-  body:has(#rbac-root) {
+  html[data-hub-section="inventory"],
+  html[data-hub-section="maintenance"],
+  html[data-hub-section="rm-correction"],
+  html[data-hub-section="dpr"],
+  html[data-hub-section="dispatch-calendar"],
+  html[data-hub-section="production-calendar"],
+  html[data-hub-section="machine-planning"],
+  html[data-hub-section="production-scheduler"],
+  html.hub-lw-work,
+  html[data-hub-section="admin"],
+  html[data-hub-section="inventory"] body,
+  html[data-hub-section="maintenance"] body,
+  html[data-hub-section="rm-correction"] body,
+  html[data-hub-section="dpr"] body,
+  html[data-hub-section="dispatch-calendar"] body,
+  html[data-hub-section="production-calendar"] body,
+  html[data-hub-section="machine-planning"] body,
+  html[data-hub-section="production-scheduler"] body,
+  html.hub-lw-work body,
+  html[data-hub-section="admin"] body {
     overflow: hidden;
   }
 
-  .ti-content:has(.ti-hub-inventory),
-  .ti-content:has(#maint-tabs),
-  .ti-content:has(#rmcRoot),
-  .ti-content:has(#section-dpr),
-  .ti-content:has(#section-dispatch-calendar),
-  .ti-content:has(#section-production-calendar),
-  .ti-content:has(#section-machine-planning),
-  .ti-content:has(#section-production-scheduler),
-  .ti-content:has(#lw-root.is-lw-work),
-  .ti-content:has(#rbac-root) {
+  html[data-hub-section="inventory"] .ti-content,
+  html[data-hub-section="maintenance"] #hub-content,
+  html[data-hub-section="rm-correction"] #hub-content,
+  html[data-hub-section="dpr"] #hub-content,
+  html[data-hub-section="dispatch-calendar"] #hub-content,
+  html[data-hub-section="production-calendar"] #hub-content,
+  html[data-hub-section="machine-planning"] #hub-content,
+  html[data-hub-section="production-scheduler"] #hub-content,
+  html.hub-lw-work #hub-content,
+  html[data-hub-section="admin"] #hub-content {
     display: flex;
     flex-direction: column;
     height: calc(100dvh - var(--m-dock-clearance) - var(--m-appbar-height));
@@ -7168,16 +7165,16 @@ html[data-theme="dark"] .ti-dpr-shift-qty-pop .dpr-input-num {
     padding-bottom: 4px;
   }
 
-  .ti-content:has(.ti-hub-inventory) > .ti-hub-inventory,
-  .ti-content:has(#maint-tabs) > .ti-hub-section-fill,
-  .ti-content:has(#rmcRoot) > #rmcRoot,
-  .ti-content:has(#section-dpr) > #section-dpr,
-  .ti-content:has(#section-dispatch-calendar) > #section-dispatch-calendar,
-  .ti-content:has(#section-production-calendar) > #section-production-calendar,
-  .ti-content:has(#section-machine-planning) > #section-machine-planning,
-  .ti-content:has(#section-production-scheduler) > #section-production-scheduler,
-  .ti-content:has(#lw-root.is-lw-work) > #lw-root,
-  .ti-content:has(#rbac-root) > #rbac-root {
+  html[data-hub-section="inventory"] .ti-content > .ti-hub-inventory,
+  html[data-hub-section="maintenance"] #hub-content > .ti-hub-section-fill,
+  html[data-hub-section="rm-correction"] #hub-content > #rmcRoot,
+  html[data-hub-section="dpr"] #hub-content > #section-dpr,
+  html[data-hub-section="dispatch-calendar"] #hub-content > #section-dispatch-calendar,
+  html[data-hub-section="production-calendar"] #hub-content > #section-production-calendar,
+  html[data-hub-section="machine-planning"] #hub-content > #section-machine-planning,
+  html[data-hub-section="production-scheduler"] #hub-content > #section-production-scheduler,
+  html.hub-lw-work #hub-content > #lw-root,
+  html[data-hub-section="admin"] #hub-content > #rbac-root {
     flex: 1;
     min-height: 0;
     height: auto !important;
@@ -7188,10 +7185,10 @@ html[data-theme="dark"] .ti-dpr-shift-qty-pop .dpr-input-num {
     gap: 0;
   }
 
-  .ti-shell:has(#section-dispatch-calendar),
-  .ti-shell:has(#section-production-calendar),
-  .ti-main:has(#section-dispatch-calendar),
-  .ti-main:has(#section-production-calendar) {
+  html[data-hub-section="dispatch-calendar"] .ti-shell,
+  html[data-hub-section="production-calendar"] .ti-shell,
+  html[data-hub-section="dispatch-calendar"] .ti-main,
+  html[data-hub-section="production-calendar"] .ti-main {
     height: 100dvh;
     max-height: 100dvh;
     overflow: hidden;
@@ -7203,7 +7200,7 @@ html[data-theme="dark"] .ti-dpr-shift-qty-pop .dpr-input-num {
     overflow: visible;
   }
 
-  .ti-content:has(#maint-tabs) > .ti-hub-section-fill > .ti-tab-panel.active {
+  html[data-hub-section="maintenance"] #hub-content > .ti-hub-section-fill > .ti-tab-panel.active {
     flex: 1 1 auto;
     min-height: 0;
   }
@@ -7226,17 +7223,17 @@ html[data-theme="dark"] .ti-dpr-shift-qty-pop .dpr-input-num {
     overflow: hidden;
   }
 
-  .ti-content:has(#maint-tabs) .ti-tab-panel .sg-host,
-  .ti-content:has(#maint-tabs) .ti-tab-panel .sg-wrap,
-  .ti-content:has(#maint-tabs) .ti-tab-panel .sg-scroll {
+  html[data-hub-section="maintenance"] #hub-content .ti-tab-panel .sg-host,
+  html[data-hub-section="maintenance"] #hub-content .ti-tab-panel .sg-wrap,
+  html[data-hub-section="maintenance"] #hub-content .ti-tab-panel .sg-scroll {
     background: transparent !important;
     border: 0 !important;
     box-shadow: none !important;
   }
 
   .ti-hub-inventory .ti-table-container,
-  .ti-content:has(#maint-tabs) .ti-tab-panel.active .sg-scroll,
-  #hub-content:has(#prodGrid) .sg-scroll {
+  html[data-hub-section="maintenance"] #hub-content .ti-tab-panel.active .sg-scroll,
+  html[data-hub-section="production"] #hub-content .sg-scroll {
     flex: 1;
     min-height: 0;
     height: auto !important;
@@ -10158,12 +10155,12 @@ html[data-theme="dark"] .ti-dpr-shift-qty-pop .dpr-input-num {
     }
   }
 
-  html:has(#section-reports),
-  body:has(#section-reports) {
+  html[data-hub-section="reports"],
+  html[data-hub-section="reports"] body {
     overflow: hidden;
   }
 
-  .ti-content:has(#section-reports) {
+  html[data-hub-section="reports"] #hub-content {
     display: flex !important;
     flex-direction: column;
     height: calc(100dvh - var(--m-dock-clearance) - var(--m-appbar-height)) !important;
@@ -10172,7 +10169,7 @@ html[data-theme="dark"] .ti-dpr-shift-qty-pop .dpr-input-num {
     padding-bottom: 0;
   }
 
-  .ti-content:has(#section-reports) > #section-reports {
+  html[data-hub-section="reports"] #hub-content > #section-reports {
     flex: 1;
     min-height: 0;
     display: flex;
@@ -10180,7 +10177,7 @@ html[data-theme="dark"] .ti-dpr-shift-qty-pop .dpr-input-num {
     overflow: hidden;
   }
 
-  .ti-content:has(#section-reports-manage) {
+  html[data-hub-section="reports-manage"] #hub-content {
     overflow: visible !important;
     height: auto !important;
     display: block !important;
@@ -11163,17 +11160,17 @@ html[data-theme="dark"] .ti-dpr-shift-qty-pop .dpr-input-num {
   }
 
   /* Production */
-  #hub-content:has(#prodGrid) #prodSearchBtn,
-  #hub-content:has(#prodGrid) #prodEmpty,
-  #hub-content:has(#prodGrid) #prodGrid {
+  html[data-hub-section="production"] #hub-content #prodSearchBtn,
+  html[data-hub-section="production"] #hub-content #prodEmpty,
+  html[data-hub-section="production"] #hub-content #prodGrid {
     display: none !important;
   }
 
-  #hub-content:has(#prodGrid) > .ti-flex-between > div:nth-child(2) {
+  html[data-hub-section="production"] #hub-content > .ti-flex-between > div:nth-child(2) {
     flex: 1 1 100%;
   }
 
-  #hub-content:has(#prodGrid) #prodDate {
+  html[data-hub-section="production"] #hub-content #prodDate {
     width: 100% !important;
     min-height: 44px;
     font-size: 16px;
@@ -12914,7 +12911,7 @@ html[data-theme="dark"] .ti-dpr-shift-qty-pop .dpr-input-num {
       opacity var(--m-dur-medium) linear;
     pointer-events: none;
   }
-  body:not(:has(.m-tabbar)) .m-toast { bottom: calc(16px + env(safe-area-inset-bottom, 0px)); }
+  body:not(.m-has-tabbar) .m-toast { bottom: calc(16px + env(safe-area-inset-bottom, 0px)); }
   .m-toast.is-in {
     transform: none;
     opacity: 1;

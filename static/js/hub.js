@@ -805,7 +805,7 @@ const Hub = (() => {
       if (!res.ok) throw new Error(`Failed to load section: ${res.status}`);
       const html = await res.text();
       if (myGen !== navGen) return;
-      const applyHtml = () => { content.innerHTML = html; };
+      const applyHtml = () => { content.innerHTML = html; setSectionFlags(section); };
       if (isMobileViewport() && document.startViewTransition && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
         await document.startViewTransition(applyHtml).updateCallbackDone.catch(applyHtml);
       } else {
@@ -849,6 +849,7 @@ const Hub = (() => {
       if (myGen !== navGen) return;
       console.error(err);
       const raw = err && err.message ? err.message : `Failed to load ${SECTIONS[section]?.title || section}`;
+      setSectionFlags('');
       if (window.PhoneUI && PhoneUI.isPhone()) {
         content.innerHTML = PhoneUI.errorHtml(raw);
       } else {
@@ -907,6 +908,19 @@ const Hub = (() => {
 
   function closeMobileSidebar() { setDrawer(''); }
   function openMobileSidebar() { setDrawer('nav'); }
+
+  /* Which section is in #hub-content, as html[data-hub-section] and two LW classes.
+     The CSS reads these instead of html:has(#section-…): with :has() at the root, every
+     DOM change re-checked the whole page (40–50 ms per layout on a phone, measured).
+     Set in the same DOM update that swaps the section markup. */
+  function setSectionFlags(section) {
+    const root = document.documentElement;
+    if (section) root.dataset.hubSection = section;
+    else delete root.dataset.hubSection;
+    const lw = section === 'laser-welding' ? document.getElementById('lw-root') : null;
+    root.classList.toggle('hub-lw-work', !!(lw && lw.classList.contains('is-lw-work')));
+    root.classList.toggle('hub-lw-reports', !!(lw && lw.classList.contains('is-lw-reports')));
+  }
 
   const SECTION_FETCH_TIMEOUT_MS = 20000;
 
