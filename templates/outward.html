@@ -1,3 +1,4 @@
+{% from '_icon.html' import icon -%}
 <!doctype html>
 <html lang="en" class="outward-html">
   <head>
@@ -12,7 +13,7 @@
     <link rel="stylesheet" href="{{ url_for('static', filename='css/m-base.css', v='6') }}" />
     <link rel="stylesheet" href="{{ url_for('static', filename='css/m-toolbar.css', v='12') }}" />
     <link rel="stylesheet" href="{{ url_for('static', filename='css/shop-floor-tabs.css', v='18') }}" />
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/outward.css', v='55') }}" />
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/outward.css', v='56') }}" />
     <link rel="stylesheet" href="{{ url_for('static', filename='css/shop-floor.css', v='33') }}" />
     {% include '_phone_skin.html' %}
   </head>
@@ -23,7 +24,7 @@
         {% set active = 'outward' %}
         {% include '_shop_floor_tabs.html' %}
         <button type="button" id="out-back" class="out-back out-back--header" hidden>
-          <span class="material-symbols-outlined" aria-hidden="true">arrow_back</span>
+          {{ icon('chevron-left') }}
           <span>Back to list</span>
         </button>
         {% set sf_action_cls = 'out-logout' %}
@@ -32,16 +33,16 @@
       <form id="out-scan" class="out-scan sf-shop-scan m-search-row">
         <label class="m-cap-field out-scan-field" for="out-query">
           <span class="m-cap-field__label out-scan-label">
-            <span class="material-symbols-outlined" aria-hidden="true">inventory_2</span>
+            {{ icon('package', 16) }}
             <span>Find a DC or lot</span>
           </span>
           <span class="m-search-input-wrap">
-            <span class="material-symbols-outlined out-search-ico sf-search-ico" aria-hidden="true">search</span>
+            {{ icon('search') }}
             <input id="out-query" name="query" type="search" enterkeyhint="search" autocomplete="off" placeholder="Scan or type a code" aria-label="Search DCs, or type a lot or any shop-floor code" />
           </span>
         </label>
         <button type="button" id="out-cam" class="m-icon-btn m-icon-btn--accent" aria-label="Scan a QR code">
-          <span class="material-symbols-outlined" aria-hidden="true">qr_code_scanner</span>
+          {{ icon('qr-finder') }}
         </button>
       </form>
     </header>
@@ -53,12 +54,12 @@
         <div class="out-rail-chrome">
           <div class="out-list-tabs" role="tablist" aria-label="Outward lists">
             <button type="button" class="out-list-tab is-on" id="out-tab-drafts" role="tab" data-list="drafts" aria-selected="true" aria-controls="out-drafts">
-              <span class="material-symbols-outlined out-section-ico out-section-ico--draft" aria-hidden="true">edit_note</span>
+              {{ icon('pencil', 16, 'out-section-ico out-section-ico--draft') }}
               <span>Drafts</span>
               <span id="out-draft-count" class="out-count out-count--draft">0</span>
             </button>
             <button type="button" class="out-list-tab" id="out-tab-posted" role="tab" data-list="posted" aria-selected="false" aria-controls="out-posted">
-              <span class="material-symbols-outlined out-section-ico out-section-ico--posted" aria-hidden="true">check_circle</span>
+              {{ icon('check-circle', 16, 'out-section-ico out-section-ico--posted') }}
               <span>Posted</span>
               <span id="out-posted-count" class="out-count out-count--posted">0</span>
             </button>
@@ -66,20 +67,20 @@
           <div class="out-rail-head">
             <div class="out-range-toggle" role="group" aria-label="Date range">
               <button type="button" id="out-range-day" class="out-range-btn" data-range="day" aria-pressed="false">
-                <span class="material-symbols-outlined" aria-hidden="true">today</span>
+                {{ icon('calendar-check', 16) }}
                 <span>Day</span>
               </button>
               <button type="button" id="out-range-month" class="out-range-btn is-on" data-range="month" aria-pressed="true">
-                <span class="material-symbols-outlined" aria-hidden="true">date_range</span>
+                {{ icon('calendar', 16) }}
                 <span>Month</span>
               </button>
             </div>
             <label class="m-cap-field out-date-field" for="out-filter-date">
               <span class="m-cap-field__label out-date-cap" id="out-date-cap">Month of</span>
               <span class="out-date-wrap">
-                <span class="material-symbols-outlined out-date-ico" aria-hidden="true">calendar_month</span>
+                {{ icon('calendar', 16, 'out-date-ico') }}
                 <input id="out-filter-date" class="out-date-input" type="date" aria-label="Filter date" />
-                <span class="material-symbols-outlined out-date-chev" aria-hidden="true">expand_more</span>
+                {{ icon('chevron-down', 16, 'out-date-chev') }}
               </span>
             </label>
           </div>
@@ -92,17 +93,17 @@
               <span class="out-stage-filter__n" id="out-sf-all">0</span>
             </button>
             <button type="button" class="out-stage-filter__btn" role="tab" data-stage-filter="eway" aria-selected="false" title="Pending E-WayBill">
-              <span class="material-symbols-outlined" aria-hidden="true">receipt_long</span>
+              {{ icon('file-text', 16) }}
               <span class="out-stage-filter__txt">E-Way</span>
               <span class="out-stage-filter__n" id="out-sf-eway">0</span>
             </button>
             <button type="button" class="out-stage-filter__btn" role="tab" data-stage-filter="security" aria-selected="false" title="Security Dispatch">
-              <span class="material-symbols-outlined" aria-hidden="true">shield_person</span>
+              {{ icon('shield', 16) }}
               <span class="out-stage-filter__txt">Gate</span>
               <span class="out-stage-filter__n" id="out-sf-security">0</span>
             </button>
             <button type="button" class="out-stage-filter__btn" role="tab" data-stage-filter="dispatched" aria-selected="false" title="At supplier">
-              <span class="material-symbols-outlined" aria-hidden="true">local_shipping</span>
+              {{ icon('truck', 16) }}
               <span class="out-stage-filter__txt">Supplier</span>
               <span class="out-stage-filter__n" id="out-sf-dispatched">0</span>
             </button>
@@ -112,7 +113,7 @@
         <div id="out-posted" class="out-list-panel" role="tabpanel" aria-labelledby="out-tab-posted" hidden></div>
         <footer class="out-rail-foot">
           <button type="button" id="out-new" class="out-new-dc" aria-label="New delivery challan">
-            <span class="material-symbols-outlined" aria-hidden="true">add_circle</span>
+            {{ icon('plus') }}
             <span>New DC</span>
           </button>
         </footer>
@@ -120,7 +121,7 @@
 
       <main id="out-detail" class="out-detail">
         <div id="out-detail-placeholder" class="out-detail-placeholder sf-desk-empty">
-          <span class="material-symbols-outlined" aria-hidden="true">local_shipping</span>
+          {{ icon('truck', 40) }}
           <strong>No DC selected</strong>
           <span>Select a draft, create a new DC, or find a lot by QR / code.</span>
         </div>
@@ -129,27 +130,27 @@
           <button type="button" id="out-hdr-strip" class="out-strip" aria-haspopup="dialog" aria-controls="out-hdr-sheet">
             <span class="out-strip__main">
               <span class="out-strip__title-row">
-                <span class="material-symbols-outlined out-strip__ico" aria-hidden="true">local_shipping</span>
+                {{ icon('truck', 16, 'out-strip__ico') }}
                 <h1 class="out-strip__title">Delivery challan</h1>
                 <span id="out-hdr-badge" class="out-badge out-badge--ok">
-                  <span class="material-symbols-outlined" aria-hidden="true">edit_note</span>
+                  {{ icon('pencil', 16) }}
                   Draft
                 </span>
               </span>
               <span id="out-hdr-summary" class="out-strip__sub"></span>
             </span>
-            <span class="material-symbols-outlined out-strip__chev" aria-hidden="true">chevron_right</span>
+            {{ icon('chevron-right', 20, 'out-strip__chev') }}
           </button>
           <section class="out-lines-block" aria-labelledby="out-lines-title">
             <div class="out-lines-head">
               <h2 id="out-lines-title" class="out-h">
-                <span class="material-symbols-outlined" aria-hidden="true">list_alt</span>
+                {{ icon('list', 16) }}
                 <span>Lines</span>
               </h2>
               <div class="out-lines-head__actions">
                 <span id="out-line-count" class="out-count">0</span>
                 <button type="button" id="out-add-line" class="out-add-line" aria-haspopup="dialog" aria-controls="out-add-sheet">
-                  <span class="material-symbols-outlined" aria-hidden="true">add</span>
+                  {{ icon('plus', 16) }}
                   <span>Add line</span>
                 </button>
               </div>
@@ -161,16 +162,16 @@
         <footer id="out-foot-detail" class="out-foot out-foot--detail" hidden>
           <div class="out-totals">
             <span class="out-totals__row">
-              <span class="material-symbols-outlined" aria-hidden="true">scale</span>
+              {{ icon('scale', 16) }}
               <span>Total wt <strong id="out-total-wt" class="out-mono">0</strong> kg</span>
             </span>
             <span class="out-totals__row">
-              <span class="material-symbols-outlined" aria-hidden="true">payments</span>
+              {{ icon('banknote', 16) }}
               <span>Total value <strong id="out-total-val" class="out-mono">0</strong></span>
             </span>
           </div>
           <button type="button" id="out-confirm" class="out-confirm" disabled>
-            <span class="material-symbols-outlined" aria-hidden="true">check_circle</span>
+            {{ icon('check-circle', 16) }}
             <span>Create DC</span>
           </button>
         </footer>
@@ -184,7 +185,7 @@
         <header class="out-sheet__head">
           <div class="out-sheet__lead">
             <span class="out-sheet__badge" aria-hidden="true">
-              <span class="material-symbols-outlined">local_shipping</span>
+              {{ icon('truck') }}
             </span>
             <div class="out-sheet__copy">
               <h3 id="out-hdr-sheet-title">New delivery challan</h3>
@@ -192,7 +193,7 @@
             </div>
           </div>
           <button type="button" class="out-sheet__x" id="out-hdr-close" aria-label="Close">
-            <span class="material-symbols-outlined" aria-hidden="true">close</span>
+            {{ icon('x') }}
           </button>
         </header>
         <div class="out-sheet__body">
@@ -200,14 +201,14 @@
           <div class="out-field-row">
             <label class="out-field" for="out-plant">
               <span class="out-field__label">
-                <span class="material-symbols-outlined" aria-hidden="true">outbound</span>
+                {{ icon('send', 16) }}
                 <span>Issue plant</span>
               </span>
               <select id="out-plant" required></select>
             </label>
             <label class="out-field" for="out-deliver">
               <span class="out-field__label">
-                <span class="material-symbols-outlined" aria-hidden="true">move_to_inbox</span>
+                {{ icon('inbox', 16) }}
                 <span>Receiving plant</span>
               </span>
               <select id="out-deliver" required>
@@ -217,7 +218,7 @@
           </div>
           <label class="out-field" for="out-supplier">
             <span class="out-field__label">
-              <span class="material-symbols-outlined" aria-hidden="true">storefront</span>
+              {{ icon('store', 16) }}
               <span>Supplier</span>
             </span>
             <select id="out-supplier" required>
@@ -228,7 +229,7 @@
         <footer class="out-sheet__foot">
           <button type="button" class="out-sheet__cta" id="out-hdr-done">
             <span>Continue</span>
-            <span class="material-symbols-outlined" aria-hidden="true">arrow_forward</span>
+            {{ icon('arrow-right') }}
           </button>
         </footer>
       </div>
@@ -241,7 +242,7 @@
         <header class="out-sheet__head">
           <div class="out-sheet__lead">
             <span class="out-sheet__badge" aria-hidden="true">
-              <span class="material-symbols-outlined">playlist_add</span>
+              {{ icon('plus') }}
             </span>
             <div class="out-sheet__copy">
               <h3 id="out-add-sheet-title">Add line</h3>
@@ -249,16 +250,16 @@
             </div>
           </div>
           <button type="button" class="out-sheet__x" id="out-add-close" aria-label="Close">
-            <span class="material-symbols-outlined" aria-hidden="true">close</span>
+            {{ icon('x') }}
           </button>
         </header>
         <div class="out-add-modes" role="tablist" aria-label="How to add a lot">
           <button type="button" class="out-add-mode is-on" id="out-add-mode-scan" role="tab" aria-selected="true" data-mode="scan">
-            <span class="material-symbols-outlined" aria-hidden="true">qr_code_scanner</span>
+            {{ icon('qr-finder', 16) }}
             <span>Scan</span>
           </button>
           <button type="button" class="out-add-mode" id="out-add-mode-browse" role="tab" aria-selected="false" data-mode="browse">
-            <span class="material-symbols-outlined" aria-hidden="true">account_tree</span>
+            {{ icon('layers', 16) }}
             <span>Browse stock</span>
           </button>
         </div>
@@ -266,18 +267,18 @@
           <div id="out-add-scan-pane" class="out-add-pane" role="tabpanel">
             <button type="button" id="out-add-scan-cta" class="out-add-scan-cta">
               <span class="out-add-scan-cta__icon" aria-hidden="true">
-                <span class="material-symbols-outlined">qr_code_scanner</span>
+                {{ icon('qr-finder') }}
               </span>
               <span class="out-add-scan-cta__copy">
                 <strong>Open camera</strong>
                 <span>Scan a lot QR or posted bin tag</span>
               </span>
-              <span class="material-symbols-outlined out-add-scan-cta__chev" aria-hidden="true">chevron_right</span>
+              {{ icon('chevron-right', 20, 'out-add-scan-cta__chev') }}
             </button>
             <p class="out-add-or">or enter a lot code</p>
             <label class="out-field" for="out-add-query">
               <span class="out-field__label">
-                <span class="material-symbols-outlined" aria-hidden="true">search</span>
+                {{ icon('search', 16) }}
                 <span>Lot / bin code</span>
               </span>
               <span class="m-search-input-wrap out-add-query-wrap">
@@ -285,14 +286,14 @@
               </span>
             </label>
             <button type="button" id="out-add-query-go" class="out-add-query-go">
-              <span class="material-symbols-outlined" aria-hidden="true">add_circle</span>
+              {{ icon('plus', 16) }}
               <span>Add this lot</span>
             </button>
           </div>
           <div id="out-add-browse-pane" class="out-add-pane" role="tabpanel" hidden>
             <label class="out-field" for="out-browse-stage-sel">
               <span class="out-field__label">
-                <span class="material-symbols-outlined" aria-hidden="true">precision_manufacturing</span>
+                {{ icon('factory', 16) }}
                 <span>Stage</span>
               </span>
               <select id="out-browse-stage-sel">
@@ -301,7 +302,7 @@
             </label>
             <label class="out-field" for="out-browse-part-sel">
               <span class="out-field__label">
-                <span class="material-symbols-outlined" aria-hidden="true">deployed_code</span>
+                {{ icon('boxes', 16) }}
                 <span>Part</span>
               </span>
               <select id="out-browse-part-sel" disabled>
@@ -310,7 +311,7 @@
             </label>
             <label class="out-field" for="out-browse-lot-sel">
               <span class="out-field__label">
-                <span class="material-symbols-outlined" aria-hidden="true">inventory_2</span>
+                {{ icon('package', 16) }}
                 <span>Lot</span>
               </span>
               <select id="out-browse-lot-sel" disabled>
@@ -319,7 +320,7 @@
             </label>
             <p id="out-browse-avail" class="out-browse-avail" hidden></p>
             <button type="button" id="out-browse-add" class="out-sheet__cta out-browse-add" disabled>
-              <span class="material-symbols-outlined" aria-hidden="true">add_circle</span>
+              {{ icon('plus') }}
               <span>Add this lot</span>
             </button>
           </div>
@@ -334,7 +335,7 @@
         <header class="out-sheet__head">
           <div class="out-sheet__lead">
             <span class="out-sheet__badge" aria-hidden="true">
-              <span class="material-symbols-outlined">deployed_code</span>
+              {{ icon('boxes') }}
             </span>
             <div class="out-sheet__copy">
               <h3 id="out-line-sheet-part">Part</h3>
@@ -342,21 +343,21 @@
             </div>
           </div>
           <button type="button" class="out-sheet__x" id="out-line-close" aria-label="Close">
-            <span class="material-symbols-outlined" aria-hidden="true">close</span>
+            {{ icon('x') }}
           </button>
         </header>
         <div class="out-sheet__body">
           <div class="out-field-row out-field-row--op">
             <label class="out-field" for="out-line-stage">
               <span class="out-field__label">
-                <span class="material-symbols-outlined" aria-hidden="true">precision_manufacturing</span>
+                {{ icon('factory', 16) }}
                 <span>Operation</span>
               </span>
               <select id="out-line-stage"></select>
             </label>
             <label class="out-field" for="out-line-avail">
               <span class="out-field__label">
-                <span class="material-symbols-outlined" aria-hidden="true">inventory_2</span>
+                {{ icon('package', 16) }}
                 <span>Available</span>
               </span>
               <input id="out-line-avail" type="text" readonly />
@@ -364,23 +365,23 @@
           </div>
           <div class="out-field out-field--qty">
             <span class="out-field__label out-field__label--strong">
-              <span class="material-symbols-outlined" aria-hidden="true">format_list_numbered</span>
+              {{ icon('list', 16) }}
               <span>Qty (Nos)</span>
             </span>
             <div class="out-stepper" role="group" aria-label="Quantity Nos">
               <button type="button" id="out-qty-dec" class="out-stepper__btn" aria-label="Decrease quantity">
-                <span class="material-symbols-outlined" aria-hidden="true">remove</span>
+                {{ icon('minus') }}
               </button>
               <input id="out-line-qty" class="out-stepper__val out-mono" type="number" min="1" inputmode="numeric" />
               <button type="button" id="out-qty-inc" class="out-stepper__btn" aria-label="Increase quantity">
-                <span class="material-symbols-outlined" aria-hidden="true">add</span>
+                {{ icon('plus') }}
               </button>
             </div>
           </div>
           <div class="out-field-row">
             <label class="out-field" for="out-line-kg">
               <span class="out-field__label">
-                <span class="material-symbols-outlined" aria-hidden="true">scale</span>
+                {{ icon('scale', 16) }}
                 <span>Qty (KG)</span>
               </span>
               <input id="out-line-kg" type="number" min="0" step="0.01" inputmode="decimal" required />
@@ -388,7 +389,7 @@
             <label class="out-field" for="out-line-value">
               <span class="out-field__label out-field__label--split">
                 <span class="out-field__label-main">
-                  <span class="material-symbols-outlined" aria-hidden="true">payments</span>
+                  {{ icon('banknote', 16) }}
                   <span>Value</span>
                 </span>
                 <span class="out-auto-pill">Auto</span>
@@ -398,17 +399,17 @@
           </div>
           <label class="out-field" for="out-line-target">
             <span class="out-field__label">
-              <span class="material-symbols-outlined" aria-hidden="true">event</span>
+              {{ icon('calendar', 16) }}
               <span>Target date</span>
             </span>
             <span class="out-date-wrap">
-              <span class="material-symbols-outlined out-date-ico" aria-hidden="true">calendar_today</span>
+              {{ icon('calendar', 16, 'out-date-ico') }}
               <input id="out-line-target" class="out-date-input" type="date" required min="" />
             </span>
           </label>
           <label class="out-field" for="out-line-remarks">
             <span class="out-field__label">
-              <span class="material-symbols-outlined" aria-hidden="true">notes</span>
+              {{ icon('file-text', 16) }}
               <span>Remarks</span>
             </span>
             <textarea id="out-line-remarks" rows="2" placeholder="Optional notes for this lot"></textarea>
@@ -416,11 +417,11 @@
         </div>
         <footer class="out-sheet__foot out-sheet__foot--split">
           <button type="button" class="out-sheet__danger" id="out-line-remove">
-            <span class="material-symbols-outlined" aria-hidden="true">delete_outline</span>
+            {{ icon('trash', 16) }}
             <span>Remove</span>
           </button>
           <button type="button" class="out-sheet__cta" id="out-line-done">
-            <span class="material-symbols-outlined" aria-hidden="true">check_circle</span>
+            {{ icon('check-circle') }}
             <span>Done</span>
           </button>
         </footer>
@@ -435,6 +436,6 @@
     <script src="{{ url_for('static', filename='js/api.js', v='45') }}"></script>
     <script src="{{ url_for('static', filename='js/phone-ui.js', v='phone-ui-31') }}"></script>
     <script src="{{ url_for('static', filename='js/sf-ui.js', v='21') }}"></script>
-    <script src="{{ url_for('static', filename='js/outward.js', v='58') }}"></script>
+    <script src="{{ url_for('static', filename='js/outward.js', v='59') }}"></script>
   </body>
 </html>

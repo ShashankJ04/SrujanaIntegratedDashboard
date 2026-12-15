@@ -169,6 +169,11 @@
     );
   }
 
+  /** One sprite icon, drawn by SFUI.icon. */
+  function ico(name, size = 20, cls = "") {
+    return window.SFUI ? window.SFUI.icon(name, { size, cls }) : "";
+  }
+
   function money(n) {
     const x = Number(n);
     if (!Number.isFinite(x)) return 0;
@@ -470,14 +475,14 @@
     const perms = window.SF_PERMS || {};
     const stage = sf.dcStage(report);
     const stageLabels = ["E-Way", "Gate", "Out"];
-    const stageIcons = ["receipt_long", "shield_person", "local_shipping"];
+    const stageIcons = ["file-text", "shield", "truck"];
     const activeI = Math.max(0, Math.min(stage.index, 2));
     const statusTone = activeI === 0 ? " sf-rec__status--warn" : activeI === 1 ? " sf-rec__status--go" : "";
     const steps = stageLabels
       .map((label, i) => {
         const cls = i < activeI ? "is-done" : i === activeI ? "is-now" : "";
-        const icon = i < activeI ? "check" : stageIcons[i];
-        const node = `<div class="sf-rec__step ${cls}"><span class="sf-rec__dot"><span class="material-symbols-outlined" aria-hidden="true">${icon}</span></span><span>${label}</span></div>`;
+        const glyph = i < activeI ? "check" : stageIcons[i];
+        const node = `<div class="sf-rec__step ${cls}"><span class="sf-rec__dot">${ico(glyph, 16)}</span><span>${label}</span></div>`;
         const bar = i < stageLabels.length - 1 ? `<span class="sf-rec__bar${i < activeI ? " is-done" : ""}"></span>` : "";
         return node + bar;
       })
@@ -491,8 +496,8 @@
     const trackHref = perms.track ? dcPath : "";
     const ewayCaption = eway ? `E-Way: ${eway}` : "";
     const hasNum = (v) => v != null && v !== "";
-    const kpi = (icon, label, value, unit) => `<div class="sf-rec__kpi">
-        <div class="sf-rec__kpi-k"><span class="material-symbols-outlined" aria-hidden="true">${icon}</span><span>${esc(label)}</span></div>
+    const kpi = (glyph, label, value, unit) => `<div class="sf-rec__kpi">
+        <div class="sf-rec__kpi-k">${ico(glyph, 16)}<span>${esc(label)}</span></div>
         <p class="sf-rec__kpi-v">${esc(value)}${unit ? ` <span>${esc(unit)}</span>` : ""}</p>
       </div>`;
     const lotRows = lines.length
@@ -522,7 +527,7 @@
       <section class="sf-rec__hero" aria-label="Delivery challan">
         <div class="sf-rec__idrow">
           <div class="sf-rec__id">
-            <span class="material-symbols-outlined" aria-hidden="true">local_shipping</span>
+            ${ico("truck")}
             <h2>${esc(report.reportNo)}</h2>
             <span class="sf-rec__status${statusTone}">${sf.icon(esc(stage.icon || "truck"), { size: 16 })}${esc(stage.label)}</span>
           </div>
@@ -534,23 +539,23 @@
             data-qr-printhref="${esc(printPath)}"
             data-qr-pagehref="${esc(printPath)}"
             ${trackHref ? `data-qr-trackhref="${esc(trackHref)}"` : ""}>
-            <span class="material-symbols-outlined" aria-hidden="true">qr_code_2</span>
+            ${ico("qr")}
           </button>
         </div>
         <div class="sf-rec__supplier">
-          <p><span class="material-symbols-outlined" aria-hidden="true">storefront</span><span>${esc(report.supplierName || "—")}</span></p>
-          <span class="sf-rec__chip"><span class="material-symbols-outlined" aria-hidden="true">calendar_today</span>${esc(report.date || "—")}</span>
+          <p>${ico("store", 16)}<span>${esc(report.supplierName || "—")}</span></p>
+          <span class="sf-rec__chip">${ico("calendar", 16)}${esc(report.date || "—")}</span>
         </div>
         <div class="sf-rec__route">
-          <span><span class="material-symbols-outlined" aria-hidden="true">outbound</span>Issue: ${esc(report.fromPlantName || "—")}</span>
-          <span class="material-symbols-outlined" aria-hidden="true">arrow_forward</span>
-          <span><span class="material-symbols-outlined" aria-hidden="true">move_to_inbox</span>Recv: ${esc(report.returnPlantName || "—")}</span>
+          <span>${ico("send", 16)}Issue: ${esc(report.fromPlantName || "—")}</span>
+          ${ico("arrow-right", 16)}
+          <span>${ico("inbox", 16)}Recv: ${esc(report.returnPlantName || "—")}</span>
         </div>
         <div class="sf-rec__steps" aria-label="Stage: ${esc(stage.label)}">${steps}</div>
       </section>
       <section class="sf-rec__kpis" aria-label="Challan totals">
         ${kpi("scale", "Weight", hasNum(report.totalWt) ? report.totalWt : "—", hasNum(report.totalWt) ? "kg" : "")}
-        ${kpi("payments", "Value", hasNum(report.totalValue) ? report.totalValue : "—", "")}
+        ${kpi("banknote", "Value", hasNum(report.totalValue) ? report.totalValue : "—", "")}
         ${kpi("layers", "Lots", lineCount, lineCount === 1 ? "lot" : "lots")}
       </section>
       ${
@@ -558,11 +563,11 @@
           ? `<section class="sf-rec__strip" aria-label="E-Way bill">
               <div class="sf-rec__split">
                 <div class="sf-rec__cell">
-                  <div class="sf-rec__kpi-k"><span class="material-symbols-outlined" aria-hidden="true">receipt_long</span><span>E-Way bill</span></div>
+                  <div class="sf-rec__kpi-k">${ico("file-text", 16)}<span>E-Way bill</span></div>
                   <p>${esc(eway)}</p>
                 </div>
                 <div class="sf-rec__cell">
-                  <div class="sf-rec__kpi-k"><span class="material-symbols-outlined" aria-hidden="true">event</span><span>E-Way date</span></div>
+                  <div class="sf-rec__kpi-k">${ico("calendar", 16)}<span>E-Way date</span></div>
                   <p>${esc(ewayDate || "—")}</p>
                 </div>
               </div>
@@ -571,8 +576,8 @@
       }
       <section class="sf-rec__lots-card">
         <button type="button" class="sf-rec__lots-btn" data-sf-rec-lots aria-expanded="true" aria-controls="out-rec-lots">
-          <span><span class="material-symbols-outlined" aria-hidden="true">list_alt</span>Lots <span class="sf-rec__lots-n">${lineCount}</span></span>
-          <span class="material-symbols-outlined sf-rec__chev" aria-hidden="true">expand_less</span>
+          <span>${ico("list", 16)}Lots <span class="sf-rec__lots-n">${lineCount}</span></span>
+          ${ico("chevron-up", 16, "sf-rec__chev")}
         </button>
         <div class="sf-rec__lots" id="out-rec-lots">${lotRows}</div>
       </section>
@@ -652,9 +657,9 @@
             </div>
             ${report.supplierName ? `<p class="out-posted-desk__supplier">${esc(report.supplierName)}</p>` : ""}
             <p class="out-posted-desk__route">
-              <span class="material-symbols-outlined" aria-hidden="true">location_on</span>
+              ${ico("pin", 16)}
               <span>${esc(fromPlant)}</span>
-              <span class="material-symbols-outlined" aria-hidden="true">arrow_forward</span>
+              ${ico("arrow-right", 16)}
               <span>${esc(toPlant)}</span>
             </p>
           </div>
@@ -662,11 +667,11 @@
             ${block.badge}
             <div class="out-posted-desk__toolbar" role="group" aria-label="DC actions">
               ${qrHtml}
-              <button type="button" class="out-posted-desk__tool" data-out-posted-print="${esc(printPath)}"><span class="material-symbols-outlined" aria-hidden="true">print</span>Print</button>
-              <a class="out-posted-desk__tool" data-out-posted-go href="${esc(printPath)}"><span class="material-symbols-outlined" aria-hidden="true">visibility</span>View</a>
+              <button type="button" class="out-posted-desk__tool" data-out-posted-print="${esc(printPath)}">${ico("printer")}Print</button>
+              <a class="out-posted-desk__tool" data-out-posted-go href="${esc(printPath)}">${ico("eye")}View</a>
               ${
                 perms.track
-                  ? `<a class="out-posted-desk__tool out-posted-desk__tool--primary" data-out-posted-go href="${esc(dcPath)}"><span class="material-symbols-outlined" aria-hidden="true">travel_explore</span>Track</a>`
+                  ? `<a class="out-posted-desk__tool out-posted-desk__tool--primary" data-out-posted-go href="${esc(dcPath)}">${ico("route")}Track</a>`
                   : ""
               }
             </div>
@@ -709,17 +714,17 @@
     const pretty = draft.dateDisplay || draft.date || "";
     hdrSummary.innerHTML = `
       <span class="out-strip__meta out-strip__meta--mono">
-        <span class="material-symbols-outlined" aria-hidden="true">calendar_today</span>
+        ${ico("calendar", 16)}
         ${esc(pretty)}
       </span>
       <span class="out-strip__meta out-strip__meta--strong">
-        <span class="material-symbols-outlined" aria-hidden="true">storefront</span>
+        ${ico("store", 16)}
         ${esc(draft.supplierName || "")}
       </span>
       <span class="out-strip__meta">
-        <span class="material-symbols-outlined" aria-hidden="true">factory</span>
+        ${ico("factory", 16)}
         ${esc(draft.plantName || "")}
-        <span class="material-symbols-outlined out-pick__arrow" aria-hidden="true">arrow_forward</span>
+        ${ico("arrow-right", 16, "out-pick__arrow")}
         ${esc(draft.deliverPlantName || "")}
       </span>`;
   }
@@ -734,14 +739,14 @@
       <div class="out-empty__paths">
         <button type="button" class="out-empty__path out-empty__path--primary" id="out-empty-scan">
           <span class="out-empty__path-ico" aria-hidden="true">
-            <span class="material-symbols-outlined">qr_code_scanner</span>
+            ${ico("qr-finder")}
           </span>
           <strong>Scan QR</strong>
           <span>Lot or bin tag</span>
         </button>
         <button type="button" class="out-empty__path" id="out-empty-browse">
           <span class="out-empty__path-ico" aria-hidden="true">
-            <span class="material-symbols-outlined">account_tree</span>
+            ${ico("layers")}
           </span>
           <strong>Browse stock</strong>
           <span>Stage → Part → Lot</span>
@@ -758,7 +763,7 @@
   function setHdrCta(label, withArrow) {
     if (!hdrDone) return;
     hdrDone.innerHTML = withArrow
-      ? `<span>${esc(label)}</span><span class="material-symbols-outlined" aria-hidden="true">arrow_forward</span>`
+      ? `<span>${esc(label)}</span>${ico("arrow-right")}`
       : `<span>${esc(label)}</span>`;
   }
 
@@ -798,7 +803,7 @@
           </div>
           <div class="out-line__metrics">
             <button type="button" class="out-line__trash" data-remove="${idx}" aria-label="Remove line">
-              <span class="material-symbols-outlined" aria-hidden="true">delete</span>
+              ${ico("trash")}
             </button>
             <div>
               <div class="out-line__qty out-mono">${esc(line.qty)}</div>
@@ -814,9 +819,9 @@
     syncHdrPlantLock();
   }
 
-  function listEmpty(message, iconHref) {
+  function listEmpty(message, glyph) {
     return `<div class="out-list-empty m-empty">
-      <svg class="m-ico m-ico--40" viewBox="0 0 24 24" aria-hidden="true"><use href="${iconHref}"></use></svg>
+      ${ico(glyph, 40)}
       <p>${esc(message)}</p>
     </div>`;
   }
@@ -843,9 +848,9 @@
     if (draftsEl) {
       const draftRows = drafts.filter((d) => rowMatches(d, query));
       if (!drafts.length) {
-        draftsEl.innerHTML = listEmpty(`No drafts for this ${pendingRange}.`, "#i-inbox");
+        draftsEl.innerHTML = listEmpty(`No drafts for this ${pendingRange}.`, "inbox");
       } else if (!draftRows.length) {
-        draftsEl.innerHTML = listEmpty(noMatch, "#i-inbox");
+        draftsEl.innerHTML = listEmpty(noMatch, "inbox");
       } else {
         draftsEl.innerHTML = draftRows
           .map(
@@ -854,34 +859,34 @@
                 <span class="out-pick__body">
                   <span class="out-pick__top">
                     <strong class="out-pick__title">
-                      <span class="material-symbols-outlined out-pick__ico" aria-hidden="true">edit_note</span>
+                      ${ico("pencil", 16, "out-pick__ico")}
                       <span class="out-pick__id">${esc(d.supplierName)}</span>
                     </strong>
                     <span class="out-pick__date">${esc(d.dateDisplay || d.date)}</span>
                   </span>
                   <span class="out-pick__route-row">
-                    <span class="material-symbols-outlined" aria-hidden="true">factory</span>
+                    ${ico("factory", 16)}
                     <span class="out-pick__route-text">${esc(d.plantName)}</span>
-                    <span class="material-symbols-outlined out-pick__arrow" aria-hidden="true">arrow_forward</span>
+                    ${ico("arrow-right", 16, "out-pick__arrow")}
                     <span class="out-pick__route-text">${esc(d.deliverPlantName)}</span>
                   </span>
                   <span class="out-pick__meta">
                     <span class="out-pick__chip out-pick__chip--lines">
-                      <span class="material-symbols-outlined" aria-hidden="true">inventory_2</span>
+                      ${ico("package", 16)}
                       ${esc(d.lineCount)} line${d.lineCount === 1 ? "" : "s"}
                     </span>
                     <span class="out-pick__chip out-pick__chip--wt">
-                      <span class="material-symbols-outlined" aria-hidden="true">scale</span>
+                      ${ico("scale", 16)}
                       ${esc(d.totalWt)} kg · ${esc(d.totalValue)}
                     </span>
                   </span>
                 </span>
                 <span class="out-pick__chev" aria-hidden="true">
-                  <span class="material-symbols-outlined">chevron_right</span>
+                  ${ico("chevron-right")}
                 </span>
               </button>
               <button type="button" class="out-pick__trash" data-delete-draft="${esc(d.id)}" aria-label="Delete draft for ${esc(d.supplierName)}">
-                <span class="material-symbols-outlined" aria-hidden="true">delete</span>
+                ${ico("trash")}
               </button>
             </div>`
           )
@@ -897,13 +902,13 @@
       const staged = filteredPosted();
       const rows = staged.filter((p) => rowMatches(p, query));
       if (!posted.length) {
-        postedEl.innerHTML = listEmpty(`No posted DCs for this ${pendingRange}.`, "#i-check-circle");
+        postedEl.innerHTML = listEmpty(`No posted DCs for this ${pendingRange}.`, "check-circle");
       } else if (staged.length && !rows.length) {
-        postedEl.innerHTML = listEmpty(noMatch, "#i-check-circle");
+        postedEl.innerHTML = listEmpty(noMatch, "check-circle");
       } else if (!rows.length) {
         const stageLabel =
           POSTED_STAGES.find((s) => s.key === postedStageFilter)?.label || "this stage";
-        postedEl.innerHTML = listEmpty(`No DCs in ${stageLabel} for this ${pendingRange}.`, "#i-check-circle");
+        postedEl.innerHTML = listEmpty(`No DCs in ${stageLabel} for this ${pendingRange}.`, "check-circle");
       } else {
         postedEl.innerHTML = rows
           .map((p) => {
@@ -912,7 +917,7 @@
               <span class="out-pick__body">
                 <span class="out-pick__top">
                   <strong class="out-pick__title">
-                    <span class="material-symbols-outlined out-pick__ico" aria-hidden="true">check_circle</span>
+                    ${ico("check-circle", 16, "out-pick__ico")}
                     <span class="out-pick__id out-mono">${esc(p.reportNo || "—")}</span>
                   </strong>
                   <span class="out-pick__top-end">
@@ -922,20 +927,20 @@
                 </span>
                 ${p.supplierName ? `<span class="out-pick__sub">${esc(p.supplierName)}</span>` : ""}
                 <span class="out-pick__route-row">
-                  <span class="material-symbols-outlined" aria-hidden="true">factory</span>
+                  ${ico("factory", 16)}
                   <span class="out-pick__route-text">${esc(p.plantName)}</span>
-                  <span class="material-symbols-outlined out-pick__arrow" aria-hidden="true">arrow_forward</span>
+                  ${ico("arrow-right", 16, "out-pick__arrow")}
                   <span class="out-pick__route-text">${esc(p.deliverPlantName)}</span>
                 </span>
                 <span class="out-pick__meta">
                   <span class="out-pick__chip out-pick__chip--wt-ok">
-                    <span class="material-symbols-outlined" aria-hidden="true">scale</span>
+                    ${ico("scale", 16)}
                     ${esc(p.totalWt)} kg · ${esc(p.totalValue)}
                   </span>
                 </span>
               </span>
               <span class="out-pick__chev" aria-hidden="true">
-                <span class="material-symbols-outlined">chevron_right</span>
+                ${ico("chevron-right")}
               </span>
             </button>`;
           })
@@ -1203,7 +1208,7 @@
     if (lineLotEl) {
       const lot = line.lotNo || "";
       lineLotEl.innerHTML = lot
-        ? `<span class="material-symbols-outlined" aria-hidden="true">tag</span><span>${esc(lot)}</span>`
+        ? `${ico("tag", 16)}<span>${esc(lot)}</span>`
         : "";
     }
     if (lineStageEl) lineStageEl.innerHTML = stageOptionsHtml(line.stageId, line.stages);
