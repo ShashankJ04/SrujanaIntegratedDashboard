@@ -1,3 +1,4 @@
+{% from '_icon.html' import icon -%}
 <!doctype html>
 <html lang="en" class="weighing-html">
   <head>
@@ -11,9 +12,9 @@
     {% include '_shop_floor_fonts.html' %}
     <link rel="stylesheet" href="{{ url_for('static', filename='css/m-base.css', v='6') }}" />
     <link rel="stylesheet" href="{{ url_for('static', filename='css/m-toolbar.css', v='12') }}" />
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/shop-floor-tabs.css', v='16') }}" />
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/weighing.css', v='56') }}" />
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/shop-floor.css', v='31') }}" />
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/shop-floor-tabs.css', v='17') }}" />
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/weighing.css', v='57') }}" />
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/shop-floor.css', v='32') }}" />
     {% include '_phone_skin.html' %}
   </head>
   <body class="weighing-body">
@@ -23,7 +24,7 @@
         {% set active = 'weighing' %}
         {% include '_shop_floor_tabs.html' %}
         <button type="button" id="weigh-back-header" class="weigh-back--header" hidden>
-          <span class="material-symbols-outlined" aria-hidden="true">arrow_back</span>
+          {{ icon('chevron-left') }}
           <span>Back to list</span>
         </button>
         {% set sf_action_cls = 'weigh-logout' %}
@@ -32,18 +33,16 @@
       <form id="weigh-scan" class="weigh-scan sf-shop-scan m-search-row">
         <label class="m-cap-field" for="weigh-query">
           <span class="m-cap-field__label">
-            <span class="material-symbols-outlined" aria-hidden="true">inventory_2</span>
+            {{ icon('package', 16) }}
             <span>Find a bin</span>
           </span>
           <span class="m-search-input-wrap">
-            <span class="material-symbols-outlined weigh-search-ico" aria-hidden="true">search</span>
-            <svg class="m-ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-search"></use></svg>
+            {{ icon('search') }}
             <input id="weigh-query" name="query" type="search" enterkeyhint="search" autocomplete="off" placeholder="Scan or type a code" aria-label="Search bins, or type any shop-floor code" />
           </span>
         </label>
         <button type="button" id="weigh-cam" class="m-icon-btn m-icon-btn--accent" aria-label="Scan a QR code">
-          <span class="material-symbols-outlined" aria-hidden="true">qr_code_scanner</span>
-          <svg class="m-ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-scan"></use></svg>
+          {{ icon('qr-finder') }}
         </button>
       </form>
     </header>
@@ -53,12 +52,12 @@
         <div class="weigh-rail-chrome">
           <div class="weigh-list-tabs" role="tablist" aria-label="Bin lists">
             <button type="button" class="weigh-list-tab is-on" id="weigh-tab-waiting" role="tab" data-list="waiting" aria-selected="true" aria-controls="weigh-pending">
-              <span class="material-symbols-outlined weigh-section-ico weigh-section-ico--wait" aria-hidden="true">hourglass_top</span>
+              {{ icon('clock', 16, 'weigh-section-ico weigh-section-ico--wait') }}
               <span>Waiting</span>
               <span id="weigh-waiting-count" class="weigh-count weigh-count--wait">0</span>
             </button>
             <button type="button" class="weigh-list-tab" id="weigh-tab-posted" role="tab" data-list="posted" aria-selected="false" aria-controls="weigh-posted">
-              <span class="material-symbols-outlined weigh-section-ico weigh-section-ico--posted" aria-hidden="true">task_alt</span>
+              {{ icon('check-circle', 16, 'weigh-section-ico weigh-section-ico--posted') }}
               <span>Posted</span>
               <span id="weigh-posted-count" class="weigh-count weigh-count--posted">0</span>
             </button>
@@ -71,7 +70,7 @@
             <label class="m-cap-field weigh-date-field" for="weigh-date">
               <span class="m-cap-field__label weigh-date-cap">Month of</span>
               <span class="weigh-date-wrap">
-                <span class="material-symbols-outlined weigh-date-ico" aria-hidden="true">event</span>
+                {{ icon('calendar', 20, 'weigh-date-ico') }}
                 <input id="weigh-date" type="date" aria-label="Production date" />
               </span>
             </label>
@@ -90,6 +89,6 @@
     <script src="{{ url_for('static', filename='js/api.js', v='45') }}"></script>
     <script src="{{ url_for('static', filename='js/phone-ui.js', v='phone-ui-31') }}"></script>
     <script src="{{ url_for('static', filename='js/sf-ui.js', v='20') }}"></script>
-    <script src="{{ url_for('static', filename='js/weighing.js', v='80') }}"></script>
+    <script src="{{ url_for('static', filename='js/weighing.js', v='81') }}"></script>
   </body>
 </html>

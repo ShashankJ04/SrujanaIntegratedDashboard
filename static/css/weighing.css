@@ -132,8 +132,7 @@ body {
   color: var(--ink);
 }
 
-.weigh-trail-title .material-symbols-outlined {
-  font-size: 1.15rem;
+.weigh-trail-title .m-ico {
   color: var(--muted);
 }
 
@@ -170,8 +169,7 @@ body {
   font-weight: 700;
 }
 
-.weigh-trail-item-head .material-symbols-outlined {
-  font-size: 1.1rem;
+.weigh-trail-item-head .m-ico {
   color: var(--sf-primary-strong);
 }
 
@@ -687,9 +685,8 @@ body.weighing-body.weigh-detail-open .weigh-back--header {
 body.weighing-body.weigh-detail-open .weigh-back--header:hover {
   background: var(--sf-primary-soft);
 }
-body.weighing-body.weigh-detail-open .weigh-back--header .material-symbols-outlined {
+body.weighing-body.weigh-detail-open .weigh-back--header .m-ico {
   display: inline-flex !important;
-  font-size: 18px !important;
 }
 body.weighing-body.weigh-detail-open .weigh-head-main .weigh-back {
   display: none;
@@ -1166,7 +1163,6 @@ label.weigh-field { display: flex; flex-direction: column; gap: 4px; font-size: 
   }
 }
 
-.m-ico { display: none; }
 @media (min-width: 769px) {
   /* Desktop = Machine DPR theme (Inter + slate canvas / accent) */
   body.weighing-body {
@@ -1271,13 +1267,11 @@ label.weigh-field { display: flex; flex-direction: column; gap: 4px; font-size: 
 
   .weigh-list-tab .weigh-section-ico {
     display: inline-flex;
-    font-size: 15px;
   }
 
   .weigh-list-tab .weigh-section-ico--wait { color: var(--sf-warn); }
   .weigh-list-tab .weigh-section-ico--posted {
     color: var(--sf-ok);
-    font-variation-settings: "FILL" 1, "wght" 400, "GRAD" 0, "opsz" 24;
   }
 
   .weigh-list-tab .weigh-count {
@@ -1350,7 +1344,6 @@ label.weigh-field { display: flex; flex-direction: column; gap: 4px; font-size: 
   .weigh-date-field .weigh-date-ico {
     display: inline-flex;
     color: var(--sf-accent);
-    font-size: 16px;
   }
 
   .weigh-date-field #weigh-date,
@@ -1387,7 +1380,6 @@ label.weigh-field { display: flex; flex-direction: column; gap: 4px; font-size: 
   .weigh-group-status {
     display: inline-flex;
     color: var(--sf-accent);
-    font-size: 16px;
   }
 
   .weigh-group--posted .weigh-group-status {
@@ -1411,9 +1403,8 @@ label.weigh-field { display: flex; flex-direction: column; gap: 4px; font-size: 
     font-weight: 600;
   }
 
-  .weigh-group-hint .material-symbols-outlined {
+  .weigh-group-hint .m-ico {
     display: inline-flex;
-    font-size: 14px;
     color: var(--sf-accent);
   }
 
@@ -1430,10 +1421,8 @@ label.weigh-field { display: flex; flex-direction: column; gap: 4px; font-size: 
     text-transform: uppercase;
   }
 
-  .weigh-group--posted .weigh-group-hint .material-symbols-outlined {
+  .weigh-group--posted .weigh-group-hint .m-ico {
     color: var(--sf-ok);
-    font-size: 12px;
-    font-variation-settings: "FILL" 1, "wght" 400, "GRAD" 0, "opsz" 24;
   }
 
   .weigh-pick {
@@ -1489,7 +1478,6 @@ label.weigh-field { display: flex; flex-direction: column; gap: 4px; font-size: 
 
   .weigh-pick-part-ico {
     display: inline-flex;
-    font-size: 18px;
     color: var(--sf-accent);
   }
 
@@ -1537,9 +1525,8 @@ label.weigh-field { display: flex; flex-direction: column; gap: 4px; font-size: 
     font-weight: 600;
   }
 
-  .weigh-pick-meta .material-symbols-outlined {
+  .weigh-pick-meta .m-ico {
     display: inline-flex;
-    font-size: 13px;
     color: #64748b;
   }
 
@@ -1555,9 +1542,8 @@ label.weigh-field { display: flex; flex-direction: column; gap: 4px; font-size: 
     color: var(--sf-primary);
   }
 
-  .weigh-pick-chev .material-symbols-outlined {
+  .weigh-pick-chev .m-ico {
     display: inline-flex;
-    font-size: 18px;
   }
 
   .weigh-group--posted .weigh-pick-chev {
@@ -1650,9 +1636,8 @@ label.weigh-field { display: flex; flex-direction: column; gap: 4px; font-size: 
     font-weight: 600;
   }
 
-  .weigh-meta .material-symbols-outlined {
+  .weigh-meta .m-ico {
     display: inline-flex;
-    font-size: 14px;
     color: #64748b;
   }
 
@@ -1696,13 +1681,12 @@ label.weigh-field { display: flex; flex-direction: column; gap: 4px; font-size: 
     color: #64748b;
   }
 
-  .weigh-section h3 .material-symbols-outlined {
+  .weigh-section h3 .m-ico {
     display: inline-flex;
-    font-size: 16px;
     color: var(--sf-accent);
   }
 
-  .weigh-section--losses h3 .material-symbols-outlined {
+  .weigh-section--losses h3 .m-ico {
     color: var(--sf-danger);
   }
 
@@ -1721,9 +1705,8 @@ label.weigh-field { display: flex; flex-direction: column; gap: 4px; font-size: 
     text-transform: uppercase;
   }
 
-  .weigh-section-badge .material-symbols-outlined {
+  .weigh-section-badge .m-ico {
     display: inline-flex;
-    font-size: 14px;
   }
 
   .weigh-field-label {
@@ -1732,9 +1715,8 @@ label.weigh-field { display: flex; flex-direction: column; gap: 4px; font-size: 
     gap: 4px;
   }
 
-  .weigh-field-label .material-symbols-outlined {
+  .weigh-field-label .m-ico {
     display: inline-flex;
-    font-size: 14px;
     color: var(--sf-accent);
   }
 
@@ -1789,22 +1771,6 @@ label.weigh-field { display: flex; flex-direction: column; gap: 4px; font-size: 
     display: inline-flex;
   }
 
-}
-
-@media (max-width: 768px) {
-
-  .m-ico {
-    display: inline-block;
-    flex: 0 0 auto;
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 1.75;
-    stroke-linecap: round;
-    stroke-linejoin: round;
-    vertical-align: middle;
-  }
-  .m-ico--16 { width: 16px; height: 16px; }
-  .m-ico--40 { width: 40px; height: 40px; stroke-width: 1.5; }
 }
 
 @media (max-width: 400px) {
@@ -2055,13 +2021,11 @@ label.weigh-field { display: flex; flex-direction: column; gap: 4px; font-size: 
 
   .weigh-list-tab .weigh-section-ico {
     display: inline-flex;
-    font-size: 16px;
   }
 
   .weigh-list-tab .weigh-section-ico--wait { color: var(--sf-warn); }
   .weigh-list-tab .weigh-section-ico--posted {
     color: var(--ok, var(--sf-ok));
-    font-variation-settings: "FILL" 1, "wght" 400, "GRAD" 0, "opsz" 24;
   }
 
   .weigh-list-tab .weigh-count {
@@ -2131,8 +2095,6 @@ label.weigh-field { display: flex; flex-direction: column; gap: 4px; font-size: 
     flex: 0 0 auto;
     pointer-events: none;
     color: var(--accent-strong);
-    font-size: 18px;
-    line-height: 1;
   }
 
   .weigh-date-field #weigh-date,
@@ -2472,11 +2434,6 @@ label.weigh-field { display: flex; flex-direction: column; gap: 4px; font-size: 
     font-weight: 700;
   }
 
-  .weigh-section-badge .m-ico {
-    width: 14px;
-    height: 14px;
-  }
-
   .weigh-output-fields {
     grid-template-columns: 1fr 1fr;
     gap: 10px;
@@ -2618,11 +2575,6 @@ label.weigh-field { display: flex; flex-direction: column; gap: 4px; font-size: 
     font-size: 12px;
   }
 
-  .weigh-add-reason .m-ico {
-    width: 14px;
-    height: 14px;
-  }
-
   .weigh-post {
     margin: 0 -16px;
     padding: 10px 14px max(12px, env(safe-area-inset-bottom));
@@ -2703,19 +2655,23 @@ label.weigh-field { display: flex; flex-direction: column; gap: 4px; font-size: 
   }
 }
 
-/* Desktop: hide Stitch Material Symbols chrome; keep inputs usable.
+/* Desktop: hide the icon chrome (sprite icons here, Material in shared parts); keep inputs usable.
    Top scan/track chrome stays visible (match Outward). */
 .material-symbols-outlined,
 .weigh-brand-ico,
 .weigh-section-ico,
 .weigh-date-ico,
-.weigh-field-label .material-symbols-outlined,
+.weigh-field-label .m-ico,
 .weigh-pick-part-ico,
-.weigh-pick-meta .material-symbols-outlined,
-.weigh-group-hint .material-symbols-outlined,
-.weigh-meta .material-symbols-outlined,
-.weigh-section h3 .material-symbols-outlined,
-.weigh-avail .material-symbols-outlined {
+.weigh-pick-meta .m-ico,
+.weigh-group-hint .m-ico,
+.weigh-meta .m-ico,
+.weigh-section h3 .m-ico,
+.weigh-avail .m-ico,
+.weigh-group-status,
+.weigh-add-reason .m-ico,
+.weigh-qa-pill .m-ico,
+.weigh-post button .m-ico {
   display: none;
 }
 
@@ -2806,22 +2762,26 @@ label.weigh-field { display: flex; flex-direction: column; gap: 4px; font-size: 
     vertical-align: middle;
   }
 
+  body.weighing-body .m-ico {
+    display: inline-block;
+  }
+
   body.weighing-body .weigh-brand-ico,
 body.weighing-body .weigh-section-ico,
 body.weighing-body .weigh-date-ico,
 body.weighing-body .weigh-pick-part-ico,
-body.weighing-body .weigh-pick-meta .material-symbols-outlined,
+body.weighing-body .weigh-pick-meta .m-ico,
 body.weighing-body .weigh-group-status,
-body.weighing-body .weigh-group-hint .material-symbols-outlined,
-body.weighing-body .weigh-meta .material-symbols-outlined,
-body.weighing-body .weigh-section h3 .material-symbols-outlined,
-body.weighing-body .weigh-section-badge .material-symbols-outlined,
-body.weighing-body .weigh-field-label .material-symbols-outlined,
-body.weighing-body .weigh-avail .material-symbols-outlined,
-body.weighing-body .weigh-add-reason .material-symbols-outlined,
-body.weighing-body .weigh-bins-step .material-symbols-outlined,
-body.weighing-body .weigh-post button .material-symbols-outlined,
-body.weighing-body .weigh-pick-chev .material-symbols-outlined,
+body.weighing-body .weigh-group-hint .m-ico,
+body.weighing-body .weigh-meta .m-ico,
+body.weighing-body .weigh-section h3 .m-ico,
+body.weighing-body .weigh-section-badge .m-ico,
+body.weighing-body .weigh-field-label .m-ico,
+body.weighing-body .weigh-avail .m-ico,
+body.weighing-body .weigh-add-reason .m-ico,
+body.weighing-body .weigh-bins-step .m-ico,
+body.weighing-body .weigh-post button .m-ico,
+body.weighing-body .weigh-pick-chev .m-ico,
 body.weighing-body .weigh-ot-ico {
     display: inline-flex;
     align-items: center;
@@ -2843,8 +2803,7 @@ body.weighing-body .weigh-ot-ico {
     flex: 0 0 40px;
   }
 
-  body.weighing-body .weigh-brand-ico .material-symbols-outlined {
-    font-size: 24px;
+  body.weighing-body .weigh-brand-ico .m-ico {
     color: var(--sf-primary-strong);
   }
 
@@ -2908,13 +2867,10 @@ body.weighing-body .weigh-ot-ico {
 
   body.weighing-body .weigh-list-tab .weigh-section-ico--wait {
     color: var(--sf-warn) !important;
-    font-size: 16px !important;
   }
 
   body.weighing-body .weigh-list-tab .weigh-section-ico--posted {
     color: var(--sf-ok) !important;
-    font-size: 16px !important;
-    font-variation-settings: "FILL" 1, "wght" 400, "GRAD" 0, "opsz" 24;
   }
 
   body.weighing-body .weigh-list-tab .weigh-count {
@@ -2954,7 +2910,6 @@ body.weighing-body .weigh-ot-ico {
 
   body.weighing-body .weigh-group-status {
     color: var(--sf-primary);
-    font-size: 16px !important;
   }
 
   body.weighing-body .weigh-group--posted .weigh-group-status {
@@ -2977,8 +2932,7 @@ body.weighing-body .weigh-ot-ico {
     font-size: 12px !important;
   }
 
-  body.weighing-body .weigh-group-hint .material-symbols-outlined {
-    font-size: 14px;
+  body.weighing-body .weigh-group-hint .m-ico {
     color: var(--sf-primary);
   }
 
@@ -2995,10 +2949,8 @@ body.weighing-body .weigh-ot-ico {
     border-radius: 999px;
   }
 
-  body.weighing-body .weigh-group--posted .weigh-group-hint .material-symbols-outlined {
-    font-size: 12px;
+  body.weighing-body .weigh-group--posted .weigh-group-hint .m-ico {
     color: var(--sf-ok);
-    font-variation-settings: "FILL" 1, "wght" 400, "GRAD" 0, "opsz" 24;
   }
 
   body.weighing-body .weigh-pick {
@@ -3070,7 +3022,6 @@ body.weighing-body .weigh-ot-ico {
   }
 
   body.weighing-body .weigh-pick-part-ico {
-    font-size: 18px !important;
     color: var(--sf-primary);
   }
 
@@ -3096,9 +3047,8 @@ body.weighing-body .weigh-ot-ico {
     font-family: "Spline Sans Mono", ui-monospace, monospace !important;
   }
 
-  body.weighing-body .weigh-pick-part .material-symbols-outlined,
-  body.weighing-body .weigh-pick-op .material-symbols-outlined {
-    font-size: 12px;
+  body.weighing-body .weigh-pick-part .m-ico,
+  body.weighing-body .weigh-pick-op .m-ico {
     color: var(--sf-muted);
   }
 
@@ -3108,13 +3058,12 @@ body.weighing-body .weigh-ot-ico {
     font-weight: 600 !important;
   }
 
-  body.weighing-body .weigh-pick-qty .material-symbols-outlined {
-    font-size: 14px;
+  body.weighing-body .weigh-pick-qty .m-ico {
     color: var(--sf-primary);
   }
 
   body.weighing-body .weigh-group--posted .weigh-pick-qty,
-  body.weighing-body .weigh-group--posted .weigh-pick-qty .material-symbols-outlined {
+  body.weighing-body .weigh-group--posted .weigh-pick-qty .m-ico {
     color: var(--sf-ink) !important;
   }
 
@@ -3150,14 +3099,12 @@ body.weighing-body .weigh-ot-ico {
     color: var(--sf-primary) !important;
   }
 
-  body.weighing-body .weigh-section--output h3 .material-symbols-outlined {
+  body.weighing-body .weigh-section--output h3 .m-ico {
     color: var(--sf-primary);
-    font-size: 16px;
   }
 
-  body.weighing-body .weigh-section--losses h3 .material-symbols-outlined {
+  body.weighing-body .weigh-section--losses h3 .m-ico {
     color: var(--sf-danger);
-    font-size: 16px;
   }
 
   body.weighing-body .weigh-section-badge {
@@ -3172,21 +3119,20 @@ body.weighing-body .weigh-ot-ico {
     gap: 4px;
   }
 
-  body.weighing-body .weigh-field-label .material-symbols-outlined {
-    font-size: 14px;
+  body.weighing-body .weigh-field-label .m-ico {
     color: var(--sf-primary);
   }
 
-  body.weighing-body .weigh-grid-losses .weigh-field-label .material-symbols-outlined {
+  body.weighing-body .weigh-grid-losses .weigh-field-label .m-ico {
     color: var(--sf-danger);
   }
 
-  body.weighing-body .weigh-grid-losses .weigh-field:nth-child(2) .weigh-field-label .material-symbols-outlined,
-  body.weighing-body .weigh-grid-losses .weigh-field:nth-child(3) .weigh-field-label .material-symbols-outlined {
+  body.weighing-body .weigh-grid-losses .weigh-field:nth-child(2) .weigh-field-label .m-ico,
+  body.weighing-body .weigh-grid-losses .weigh-field:nth-child(3) .weigh-field-label .m-ico {
     color: var(--sf-warn);
   }
 
-  body.weighing-body .weigh-grid-losses .weigh-field:nth-child(4) .weigh-field-label .material-symbols-outlined {
+  body.weighing-body .weigh-grid-losses .weigh-field:nth-child(4) .weigh-field-label .m-ico {
     color: var(--sf-muted);
   }
 
@@ -3227,8 +3173,7 @@ body.weighing-body .weigh-ot-ico {
     color: var(--sf-muted) !important;
   }
 
-  body.weighing-body .weigh-avail .material-symbols-outlined {
-    font-size: 14px;
+  body.weighing-body .weigh-avail .m-ico {
     color: var(--sf-primary);
     margin-top: 1px;
   }
@@ -3261,14 +3206,9 @@ body.weighing-body .weigh-ot-ico {
     gap: 4px;
   }
 
-  body.weighing-body .weigh-back .material-symbols-outlined {
-    display: inline-flex !important;
-    font-size: 28px;
-    color: var(--sf-primary);
-  }
-
   body.weighing-body .weigh-back .m-ico {
-    display: none !important;
+    display: inline-flex !important;
+    color: var(--sf-primary);
   }
 
   body.weighing-body .weigh-bins-stepper {
@@ -3294,8 +3234,7 @@ body.weighing-body .weigh-ot-ico {
     box-shadow: none !important;
   }
 
-  body.weighing-body .weigh-post .weigh-bins-step .material-symbols-outlined {
-    font-size: 18px;
+  body.weighing-body .weigh-post .weigh-bins-step .m-ico {
     color: var(--sf-muted);
   }
 
@@ -3426,9 +3365,8 @@ body.weighing-body .weigh-ot-ico {
     gap: 8px;
   }
 
-  body.weighing-body .weigh-section--output h3 .material-symbols-outlined {
+  body.weighing-body .weigh-section--output h3 .m-ico {
     color: var(--sf-primary);
-    font-size: 16px;
   }
 }
 
@@ -3489,7 +3427,7 @@ html:not([data-m-skin="light"]) body.weighing-body .weigh-list-tab {
   html:not([data-m-skin="light"]) body.weighing-body .weigh-kicker,
 html:not([data-m-skin="light"]) body.weighing-body .weigh-group-status,
 html:not([data-m-skin="light"]) body.weighing-body .weigh-date-wrap .weigh-date-ico,
-html:not([data-m-skin="light"]) body.weighing-body .weigh-group-hint .material-symbols-outlined,
+html:not([data-m-skin="light"]) body.weighing-body .weigh-group-hint .m-ico,
 html:not([data-m-skin="light"]) body.weighing-body .weigh-add-reason {
     color: var(--accent) !important;
   }
@@ -3647,12 +3585,11 @@ body.weighing-body .weigh-group-hint { font-family: var(--sf-font-mono); }
   font: 700 13px/1 var(--sf-font-title, inherit);
   text-decoration: none;
 }
-.weigh-posted-acts .sf-btn .material-symbols-outlined,
+.weigh-posted-acts .sf-btn .m-ico,
 .weigh-posted-acts .sf-qr-btn .material-symbols-outlined {
   display: inline-flex;
   flex: 0 0 auto;
   color: var(--sf-primary, var(--accent));
-  font-size: 18px;
 }
 .weigh-entry .weigh-fact:last-child:nth-child(odd) {
   grid-column: 1 / -1;
@@ -3714,7 +3651,6 @@ body.weighing-body .weigh-group-hint { font-family: var(--sf-font-mono); }
   font-weight: 600;
   cursor: pointer;
 }
-.weigh-qa-pill .material-symbols-outlined { font-size: 20px; }
 .weigh-qa-pill.is-on[data-qa="A"] {
   border-color: var(--ok);
   background: color-mix(in srgb, var(--ok) 12%, var(--field));

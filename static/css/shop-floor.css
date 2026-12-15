@@ -1613,6 +1613,7 @@ body.has-actionbar .sf-page { padding-bottom: calc(92px + env(safe-area-inset-bo
   color: var(--sf-primary);
   flex: 0 0 auto;
 }
+.sf-rec__id .m-ico { color: var(--sf-primary); }
 .sf-rec__id h2 {
   margin: 0;
   font-family: var(--sf-font-title);
@@ -1643,16 +1644,19 @@ body.has-actionbar .sf-page { padding-bottom: calc(92px + env(safe-area-inset-bo
   font-size: 14px;
   color: var(--sf-ok);
 }
+.sf-rec__status .m-ico { color: var(--sf-ok); }
 .sf-rec__status--warn {
   border-color: color-mix(in srgb, var(--sf-warn) 35%, transparent);
   background: var(--sf-warn-soft);
 }
 .sf-rec__status--warn .material-symbols-outlined { color: var(--sf-warn); }
+.sf-rec__status--warn .m-ico { color: var(--sf-warn); }
 .sf-rec__status--go {
   border-color: color-mix(in srgb, var(--sf-primary) 30%, transparent);
   background: var(--sf-primary-soft);
 }
 .sf-rec__status--go .material-symbols-outlined { color: var(--sf-primary); }
+.sf-rec__status--go .m-ico { color: var(--sf-primary); }
 .sf-rec__menu { position: relative; flex: 0 0 auto; }
 .sf-rec__menu.is-open { z-index: 85; }
 .sf-rec__trigger {
@@ -1785,12 +1789,14 @@ body.m-sheet-open .sf-rec__trigger {
   font-size: 14px;
   color: var(--sf-primary);
 }
+.sf-rec__chip .m-ico { color: var(--sf-primary); }
 .sf-rec__chip--accent {
   border-color: transparent;
   background: var(--sf-primary-soft);
   color: var(--sf-primary-strong);
 }
 .sf-rec__chip--accent .material-symbols-outlined { color: var(--sf-primary-strong); }
+.sf-rec__chip--accent .m-ico { color: var(--sf-primary-strong); }
 .sf-rec__chip--quiet {
   font-family: var(--sf-font);
   color: var(--sf-muted);
@@ -1893,6 +1899,7 @@ body.m-sheet-open .sf-rec__trigger {
   text-transform: uppercase;
 }
 .sf-rec__kpi-k .material-symbols-outlined { font-size: 14px; color: var(--sf-primary); }
+.sf-rec__kpi-k .m-ico { color: var(--sf-primary); }
 .sf-rec__kpi-v {
   margin: 2px 0 0;
   font-family: var(--sf-font-mono);
@@ -1947,6 +1954,7 @@ body.m-sheet-open .sf-rec__trigger {
   text-transform: uppercase;
 }
 .sf-rec__card-h h3 .material-symbols-outlined { font-size: 16px; color: var(--sf-danger); }
+.sf-rec__card-h h3 .m-ico { color: var(--sf-danger); }
 .sf-rec__scrap {
   display: inline-flex;
   align-items: center;
@@ -1960,6 +1968,7 @@ body.m-sheet-open .sf-rec__trigger {
   font-weight: 600;
 }
 .sf-rec__scrap .material-symbols-outlined { font-size: 14px; color: var(--sf-muted); }
+.sf-rec__scrap .m-ico { color: var(--sf-muted); }
 .sf-rec__pair {
   display: grid;
   grid-template-columns: 1fr 1fr;

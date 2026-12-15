@@ -178,7 +178,8 @@
   min-width: 0;
 }
 
-.sf-shop-top .sf-shop-scan .m-search-input-wrap .m-ico {
+/* A page still carrying a Material twin hides its sprite one. */
+.sf-shop-top .sf-shop-scan .m-search-input-wrap .material-symbols-outlined ~ .m-ico {
   display: none !important;
 }
 
@@ -190,6 +191,16 @@
   left: 10px;
   z-index: 1;
   font-size: 18px !important;
+  color: var(--sf-muted);
+  pointer-events: none;
+}
+
+.sf-shop-top .sf-shop-scan .m-search-input-wrap .m-ico {
+  position: absolute;
+  left: 10px;
+  z-index: 1;
+  width: 18px;
+  height: 18px;
   color: var(--sf-muted);
   pointer-events: none;
 }
@@ -231,6 +242,11 @@
 }
 
 .sf-shop-top .sf-shop-scan .m-icon-btn .m-ico {
+  width: 22px;
+  height: 22px;
+}
+
+.sf-shop-top .sf-shop-scan .m-icon-btn .material-symbols-outlined ~ .m-ico {
   display: none !important;
 }
 

@@ -216,7 +216,7 @@ window.WeighingPage = (() => {
       <span class="weigh-pick-body">
         <span class="weigh-pick-top">
           <strong class="weigh-pick-title">
-            <span class="material-symbols-outlined weigh-pick-part-ico" aria-hidden="true">deployed_code</span>
+            ${ico("boxes", 16, "weigh-pick-part-ico")}
             <span class="weigh-pick-partno">${esc(partNo)}</span>
           </strong>
           ${
@@ -233,23 +233,23 @@ window.WeighingPage = (() => {
         <span class="weigh-pick-meta">
           ${
             tagDisplay
-              ? `<span class="weigh-pick-part"><span class="material-symbols-outlined" aria-hidden="true">tag</span>${esc(tagDisplay)}</span>`
+              ? `<span class="weigh-pick-part">${ico("tag", 16)}${esc(tagDisplay)}</span>`
               : ""
           }
           ${
             operator
-              ? `<span class="weigh-pick-op"><span class="material-symbols-outlined" aria-hidden="true">person</span><span>${esc(operator)}</span></span>`
+              ? `<span class="weigh-pick-op">${ico("user", 16)}<span>${esc(operator)}</span></span>`
               : ""
           }
           ${
             qty != null && qty !== ""
-              ? `<span class="weigh-pick-qty"><span class="material-symbols-outlined" aria-hidden="true">inventory_2</span>${esc(fmt(qty))}${posted ? " nos" : " est nos."}</span>`
+              ? `<span class="weigh-pick-qty">${ico("package", 16)}${esc(fmt(qty))}${posted ? " nos" : " est nos."}</span>`
               : ""
           }
         </span>
       </span>
       <span class="weigh-pick-chev" aria-hidden="true">
-        <span class="material-symbols-outlined">chevron_right</span>
+        ${ico("chevron-right")}
       </span>`;
     btn.addEventListener("click", () => openCard(card.qrToken));
     return btn;
@@ -337,13 +337,13 @@ window.WeighingPage = (() => {
       head.className = "weigh-group-head";
       head.innerHTML = `
         <div class="weigh-group-machine">
-          <span class="material-symbols-outlined weigh-group-status" aria-hidden="true">precision_manufacturing</span>
+          ${ico("factory", 16, "weigh-group-status")}
           <h3 class="weigh-group-name">${esc(machine)}</h3>
         </div>
         <span class="weigh-group-hint">${
           posted
             ? `${groupCards.length}`
-            : `<span class="material-symbols-outlined" aria-hidden="true">touch_app</span>Tap to weigh`
+            : `${ico("info", 16)}Tap to weigh`
         }</span>`;
       group.appendChild(head);
       groupCards.forEach((card) => group.appendChild(cardButton(card, posted)));
@@ -369,7 +369,7 @@ window.WeighingPage = (() => {
       const waitScope =
         !dateFilter ? "" : pendingRange === "month" ? " this month" : " on this date";
       pendingEl.innerHTML = isPhone()
-        ? `<div class="weigh-empty m-empty"><svg class="m-ico m-ico--40" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-inbox"></use></svg><p>${query ? "No waiting bins match that search." : `Nothing waiting${waitScope}.`}</p></div>`
+        ? `<div class="weigh-empty m-empty">${ico("inbox", 40)}<p>${query ? "No waiting bins match that search." : `Nothing waiting${waitScope}.`}</p></div>`
         : `<p class="weigh-empty">${query ? "No waiting bins match that search." : `Nothing waiting${waitScope}.`}</p>`;
     } else {
       renderGroup(pendingEl, waiting, false);
@@ -380,7 +380,7 @@ window.WeighingPage = (() => {
       const postScope =
         !dateFilter ? "" : pendingRange === "month" ? " this month" : " on this date";
       postedEl.innerHTML = isPhone()
-        ? `<div class="weigh-empty m-empty"><svg class="m-ico m-ico--40" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check-circle"></use></svg><p>${query ? "No posted bins match that search." : `Nothing posted${postScope}.`}</p></div>`
+        ? `<div class="weigh-empty m-empty">${ico("check-circle", 40)}<p>${query ? "No posted bins match that search." : `Nothing posted${postScope}.`}</p></div>`
         : `<p class="weigh-empty">${query ? "No posted bins match that search." : `Nothing posted${postScope}.`}</p>`;
     } else {
       renderGroup(postedEl, done, true);
@@ -454,6 +454,11 @@ window.WeighingPage = (() => {
     restoreListScroll();
   }
 
+  /** One sprite icon, drawn by SFUI.icon. */
+  function ico(name, size = 20, cls = "") {
+    return window.SFUI ? window.SFUI.icon(name, { size, cls }) : "";
+  }
+
   function isPhone() {
     return window.matchMedia("(max-width: 768px)").matches;
   }
@@ -468,28 +473,19 @@ window.WeighingPage = (() => {
     }
   }
 
-  function iconButton(className, label, path, glyph, showLabel = true) {
+  function iconButton(className, label, glyph, showLabel = true) {
     const btn = document.createElement("button");
     btn.type = "button";
-    btn.className = className + (isPhone() && glyph && showLabel ? " m-act" : "");
+    const withLabel = isPhone() && showLabel;
+    btn.className = className + (withLabel ? " m-act" : "");
     btn.setAttribute("aria-label", label);
-    if (isPhone() && glyph) {
-      const word = label.replace(/\s+(card|tag)$/i, "");
-      btn.innerHTML =
-        `<svg class="m-ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-${glyph}"></use></svg>` +
-        (showLabel ? `<span>${esc(word)}</span>` : "");
-    } else {
-      btn.innerHTML = `<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="${path}"/></svg>`;
-    }
+    const word = label.replace(/\s+(card|tag)$/i, "");
+    btn.innerHTML = ico(glyph) + (withLabel ? `<span>${esc(word)}</span>` : "");
     return btn;
   }
 
   function backButton() {
-    const btn = iconButton("weigh-back weigh-icon", "Back to bins", "M15.4 19.4 8 12l7.4-7.4 1.4 1.4L10.8 12l6 6z", "chevron-left", false);
-    if (isPhone()) {
-      btn.innerHTML =
-        '<span class="material-symbols-outlined" aria-hidden="true">chevron_left</span>';
-    }
+    const btn = iconButton("weigh-back weigh-icon", "Back to bins", "chevron-left", false);
     btn.addEventListener("click", closeCard);
     return btn;
   }
@@ -504,7 +500,7 @@ window.WeighingPage = (() => {
     setCardOpen(false);
     detailEl.classList.remove("weigh-detail--posted");
     detailEl.innerHTML = isPhone()
-      ? `<div class="weigh-empty m-empty"><svg class="m-ico m-ico--40" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-scan"></use></svg><p>Scan a tag, or search by part, machine, or tag code.</p></div>`
+      ? `<div class="weigh-empty m-empty">${ico("scan", 40)}<p>Scan a tag, or search by part, machine, or tag code.</p></div>`
       : `<p class="weigh-empty">Scan a tag, or search by part, machine, or tag code.</p>`;
   }
 
@@ -579,7 +575,7 @@ window.WeighingPage = (() => {
           }
           body += `<li class="weigh-trail-item">
             <div class="weigh-trail-item-head">
-              <span class="material-symbols-outlined" aria-hidden="true">local_shipping</span>
+              ${ico("truck", 16)}
               ${title}
             </div>
             ${meta ? `<p class="weigh-trail-meta">${meta}</p>` : ""}
@@ -602,7 +598,7 @@ window.WeighingPage = (() => {
     }
     return `<section class="weigh-section weigh-section--trail" aria-label="Lot trail">
       <h3 class="weigh-trail-title">
-        <span class="material-symbols-outlined" aria-hidden="true">timeline</span>
+        ${ico("activity", 16)}
         <span>Lot trail</span>
       </h3>
       ${body}
@@ -631,27 +627,27 @@ window.WeighingPage = (() => {
           data-qr-printhref="${esc(tagUrl(card))}"
           data-qr-pagehref="${esc(viewHref)}"
           ${trackHref ? `data-qr-trackhref="${esc(trackHref)}"` : ""}>
-          <span class="material-symbols-outlined" aria-hidden="true">qr_code_2</span>
+          ${ico("qr")}
         </button>`
       : "";
     const one = (n) => Number(n) === 1;
     const chip = (icon, text, cls) =>
-      `<span class="sf-rec__chip${cls || ""}"><span class="material-symbols-outlined" aria-hidden="true">${icon}</span>${text}</span>`;
+      `<span class="sf-rec__chip${cls || ""}">${ico(icon, 16)}${text}</span>`;
     const chips = [
-      dateShift ? chip("schedule", esc(dateShift)) : "",
+      dateShift ? chip("clock", esc(dateShift)) : "",
       lotNo
         ? perms.track
-          ? `<a class="sf-rec__chip sf-rec__chip--accent" href="${esc(sf.paths.lot(lotNo))}"><span class="material-symbols-outlined" aria-hidden="true">qr_code_2</span>${esc(lotNo)}</a>`
-          : chip("qr_code_2", esc(lotNo), " sf-rec__chip--accent")
+          ? `<a class="sf-rec__chip sf-rec__chip--accent" href="${esc(sf.paths.lot(lotNo))}">${ico("qr", 16)}${esc(lotNo)}</a>`
+          : chip("qr", esc(lotNo), " sf-rec__chip--accent")
         : "",
-      card.machineLabel ? chip("precision_manufacturing", esc(card.machineLabel)) : "",
-      card.operatorLabel ? chip("person", esc(card.operatorLabel)) : "",
-      chip("category", esc(`${category} · OT: ${otBit}`), " sf-rec__chip--quiet"),
+      card.machineLabel ? chip("factory", esc(card.machineLabel)) : "",
+      card.operatorLabel ? chip("user", esc(card.operatorLabel)) : "",
+      chip("grid", esc(`${category} · OT: ${otBit}`), " sf-rec__chip--quiet"),
     ]
       .filter(Boolean)
       .join("");
     const kpi = (icon, label, value, unit) => `<div class="sf-rec__kpi">
-        <div class="sf-rec__kpi-k"><span class="material-symbols-outlined" aria-hidden="true">${icon}</span><span>${esc(label)}</span></div>
+        <div class="sf-rec__kpi-k">${ico(icon, 16)}<span>${esc(label)}</span></div>
         <p class="sf-rec__kpi-v">${esc(fmt(value))}${unit ? ` <span>${esc(unit)}</span>` : ""}</p>
       </div>`;
     const reasonPills = (reasons || [])
@@ -662,9 +658,9 @@ window.WeighingPage = (() => {
       <section class="sf-rec__hero" aria-label="Weighing record">
         <div class="sf-rec__idrow">
           <div class="sf-rec__id">
-            <span class="material-symbols-outlined" aria-hidden="true">scale</span>
+            ${ico("scale")}
             <h2>${esc(partNo)}</h2>
-            <span class="sf-rec__status"><span class="material-symbols-outlined" aria-hidden="true">check_circle</span>Posted</span>
+            <span class="sf-rec__status">${ico("check-circle", 16)}Posted</span>
           </div>
           ${qrBtn}
         </div>
@@ -672,26 +668,26 @@ window.WeighingPage = (() => {
         <div class="sf-rec__chips">${chips}</div>
       </section>
       <section class="sf-rec__kpis" aria-label="Output">
-        ${kpi("inventory_2", "Weighed", card.producedQty, "nos")}
+        ${kpi("package", "Weighed", card.producedQty, "nos")}
         ${kpi("scale", "Weight", card.weightKg, "kg")}
         ${kpi("inbox", "Bins", card.binsCount, one(card.binsCount) ? "bin" : "bins")}
       </section>
       <section class="sf-rec__strip" aria-label="Tool and raw material">
         <div class="sf-rec__split sf-rec__split--even">
           <div class="sf-rec__cell">
-            <div class="sf-rec__kpi-k"><span class="material-symbols-outlined" aria-hidden="true">build</span><span>Tool</span></div>
+            <div class="sf-rec__kpi-k">${ico("wrench", 16)}<span>Tool</span></div>
             <p>${esc(card.toolNo || "—")}</p>
           </div>
           <div class="sf-rec__cell">
-            <div class="sf-rec__kpi-k"><span class="material-symbols-outlined" aria-hidden="true">layers</span><span>RM batch</span></div>
+            <div class="sf-rec__kpi-k">${ico("layers", 16)}<span>RM batch</span></div>
             <p>${esc(card.heatNo || "—")}</p>
           </div>
         </div>
       </section>
       <section class="sf-rec__card" aria-label="Rejections and wastage">
         <div class="sf-rec__card-h">
-          <h3><span class="material-symbols-outlined" aria-hidden="true">report_problem</span>Rejections &amp; wastage</h3>
-          <span class="sf-rec__scrap"><span class="material-symbols-outlined" aria-hidden="true">delete_sweep</span>Scrap: ${esc(fmt(card.scrapKg))} kg</span>
+          <h3>${ico("alert-triangle", 16)}Rejections &amp; wastage</h3>
+          <span class="sf-rec__scrap">${ico("trash", 16)}Scrap: ${esc(fmt(card.scrapKg))} kg</span>
         </div>
         <div class="sf-rec__pair">
           <div class="sf-rec__loss sf-rec__loss--rej"><span>SF rejection</span><strong>${esc(fmt(card.sfRejectNos))} nos · ${esc(fmt(card.sfRejectKg))} kg</strong></div>
@@ -727,7 +723,7 @@ window.WeighingPage = (() => {
       ? [formatOtClock(card.otFrom), formatOtClock(card.otTo)].filter(Boolean).join("–") || "OT"
       : "No";
     const otChip = isOtCard(card)
-      ? `<span class="weigh-meta-ot"><span class="material-symbols-outlined" aria-hidden="true">more_time</span>OT ${esc([formatOtClock(card.otFrom), formatOtClock(card.otTo)].filter(Boolean).join("–") || "yes")}</span>`
+      ? `<span class="weigh-meta-ot">${ico("history", 16)}OT ${esc([formatOtClock(card.otFrom), formatOtClock(card.otTo)].filter(Boolean).join("–") || "yes")}</span>`
       : "";
     const { partNo, partName } = partFields(card);
     const statusChip = window.SFUI ? window.SFUI.statusChip("posted") : "";
@@ -736,8 +732,8 @@ window.WeighingPage = (() => {
       <h2 class="weigh-head-partno">${esc(partNo)}</h2>
       ${partName ? `<p class="weigh-head-partname">${esc(partName)}</p>` : ""}
       <p class="weigh-meta">
-        ${card.machineLabel ? `<span class="weigh-meta-machine"><span class="material-symbols-outlined" aria-hidden="true">precision_manufacturing</span>${esc(card.machineLabel)}</span>` : ""}
-        ${card.operatorLabel ? `<span class="weigh-meta-op"><span class="material-symbols-outlined" aria-hidden="true">person</span>${esc(card.operatorLabel)}</span>` : ""}
+        ${card.machineLabel ? `<span class="weigh-meta-machine">${ico("factory", 16)}${esc(card.machineLabel)}</span>` : ""}
+        ${card.operatorLabel ? `<span class="weigh-meta-op">${ico("user", 16)}${esc(card.operatorLabel)}</span>` : ""}
         ${otChip}
       </p>
       ${card.lotNo ? `<p class="weigh-lot sf-mono">${esc(card.lotNo)}</p>` : ""}`;
@@ -772,7 +768,7 @@ window.WeighingPage = (() => {
     const lotNo = String(card.lotNo || "").trim();
     const binTrack = lotNo ? `/lot/${encodeURIComponent(lotNo)}` : "";
     const actBtn = (href, icon, label) =>
-      `<a class="sf-btn sf-btn--ghost" data-weigh-go href="${esc(href)}"><span class="material-symbols-outlined" aria-hidden="true">${icon}</span>${esc(label)}</a>`;
+      `<a class="sf-btn sf-btn--ghost" data-weigh-go href="${esc(href)}">${ico(icon)}${esc(label)}</a>`;
     const qrHtml =
       sf && card.qrToken
         ? sf.qrButton({
@@ -787,9 +783,9 @@ window.WeighingPage = (() => {
       ${chips ? `<div class="weigh-chips">${chips}</div>` : ""}
       <div class="weigh-posted-acts">
         ${qrHtml}
-        <button type="button" class="sf-btn sf-btn--ghost" data-weigh-print><span class="material-symbols-outlined" aria-hidden="true">print</span>Print</button>
-        ${viewHref ? actBtn(viewHref, "visibility", "View") : ""}
-        ${perms.track && binTrack ? actBtn(binTrack, "travel_explore", "Track") : ""}
+        <button type="button" class="sf-btn sf-btn--ghost" data-weigh-print>${ico("printer")}Print</button>
+        ${viewHref ? actBtn(viewHref, "eye", "View") : ""}
+        ${perms.track && binTrack ? actBtn(binTrack, "route", "Track") : ""}
       </div>
     `;
     body.addEventListener("click", (e) => {
@@ -823,7 +819,7 @@ window.WeighingPage = (() => {
     setCardOpen(true);
     const otOn = isOtCard(card);
     const otChip = otOn
-      ? `<span class="weigh-meta-ot"><span class="material-symbols-outlined" aria-hidden="true">more_time</span>OT ${esc([formatOtClock(card.otFrom), formatOtClock(card.otTo)].filter(Boolean).join("–") || "yes")}</span>`
+      ? `<span class="weigh-meta-ot">${ico("history", 16)}OT ${esc([formatOtClock(card.otFrom), formatOtClock(card.otTo)].filter(Boolean).join("–") || "yes")}</span>`
       : "";
 
     const head = document.createElement("div");
@@ -841,11 +837,11 @@ window.WeighingPage = (() => {
       <h2 class="weigh-head-partno">${esc(partNo)}</h2>
       ${partName ? `<p class="weigh-head-partname">${esc(partName)}</p>` : ""}
       <p class="weigh-meta">
-        ${card.machineLabel ? `<span class="weigh-meta-machine"><span class="material-symbols-outlined" aria-hidden="true">precision_manufacturing</span>${esc(card.machineLabel)}</span>` : ""}
-        ${card.operatorLabel ? `<span class="weigh-meta-op"><span class="material-symbols-outlined" aria-hidden="true">person</span>${esc(card.operatorLabel)}</span>` : ""}
-        <span class="weigh-meta-shift"><span class="material-symbols-outlined" aria-hidden="true">schedule</span>${esc(shiftLabel(card.shiftCode))}</span>
+        ${card.machineLabel ? `<span class="weigh-meta-machine">${ico("factory", 16)}${esc(card.machineLabel)}</span>` : ""}
+        ${card.operatorLabel ? `<span class="weigh-meta-op">${ico("user", 16)}${esc(card.operatorLabel)}</span>` : ""}
+        <span class="weigh-meta-shift">${ico("clock", 16)}${esc(shiftLabel(card.shiftCode))}</span>
         ${otChip}
-        <span class="weigh-meta-est"><span class="material-symbols-outlined" aria-hidden="true">inventory_2</span>${esc(fmt(card.machineQty))} est nos.</span>
+        <span class="weigh-meta-est">${ico("package", 16)}${esc(fmt(card.machineQty))} est nos.</span>
       </p>`;
     top.append(backButton(), copy);
     main.appendChild(top);
@@ -864,23 +860,23 @@ window.WeighingPage = (() => {
       <div class="weigh-form-body">
         <section class="weigh-section weigh-section--output">
           <div class="weigh-section-line">
-            <h3><span class="material-symbols-outlined" aria-hidden="true">hourglass_top</span>Output</h3>
-            <span class="weigh-section-badge"><span class="material-symbols-outlined" aria-hidden="true">monitor_weight</span>Weighing</span>
+            <h3>${ico("clock", 16)}Output</h3>
+            <span class="weigh-section-badge">${ico("scale", 16)}Weighing</span>
           </div>
           <div class="weigh-grid weigh-grid-3 weigh-output-fields">
-            <label class="weigh-field weigh-field--sample"><span class="weigh-field-label"><span class="material-symbols-outlined" aria-hidden="true">balance</span>Weight of 100 nos (kg)</span>
+            <label class="weigh-field weigh-field--sample"><span class="weigh-field-label">${ico("gauge", 16)}Weight of 100 nos (kg)</span>
               <span class="weigh-input-unit">
                 <input name="sampleKg" type="number" min="0" step="0.0001" inputmode="decimal" placeholder="0.000" />
                 <span class="weigh-unit">kg</span>
               </span>
             </label>
-            <label class="weigh-field weigh-field--weight"><span class="weigh-field-label"><span class="material-symbols-outlined" aria-hidden="true">scale</span>Weight (kg)</span>
+            <label class="weigh-field weigh-field--weight"><span class="weigh-field-label">${ico("scale", 16)}Weight (kg)</span>
               <span class="weigh-input-unit weigh-input-unit--accent">
                 <input name="weightKg" type="number" min="0" step="0.001" required inputmode="decimal" placeholder="0.000" />
                 <span class="weigh-unit">kg</span>
               </span>
             </label>
-            <label class="weigh-field weigh-field--qty"><span class="weigh-field-label"><span class="material-symbols-outlined" aria-hidden="true">calculate</span>Weighed qty (nos)</span>
+            <label class="weigh-field weigh-field--qty"><span class="weigh-field-label">${ico("calculator", 16)}Weighed qty (nos)</span>
               <span class="weigh-input-unit">
                 <input name="producedQty" type="number" min="1" step="1" required inputmode="numeric" placeholder="0" />
                 <span class="weigh-unit">nos</span>
@@ -889,49 +885,49 @@ window.WeighingPage = (() => {
           </div>
         </section>
         <section class="weigh-section weigh-section--material">
-          <h3><span class="material-symbols-outlined" aria-hidden="true">layers</span>Material</h3>
+          <h3>${ico("layers", 16)}Material</h3>
           <div class="weigh-grid">
-            <label class="weigh-field"><span class="weigh-field-label"><span class="material-symbols-outlined" aria-hidden="true">category</span>Category</span>
+            <label class="weigh-field"><span class="weigh-field-label">${ico("grid", 16)}Category</span>
               <select name="ecsId" required>
                 <option value="8">Regular</option>
                 <option value="6">NPD</option>
               </select>
             </label>
-            <label class="weigh-field"><span class="weigh-field-label"><span class="material-symbols-outlined" aria-hidden="true">build</span>Tool</span><select name="toolId" required></select></label>
-            <label class="weigh-field"><span class="weigh-field-label"><span class="material-symbols-outlined" aria-hidden="true">qr_code_2</span>RM batch</span><select name="heatNo" required></select></label>
+            <label class="weigh-field"><span class="weigh-field-label">${ico("wrench", 16)}Tool</span><select name="toolId" required></select></label>
+            <label class="weigh-field"><span class="weigh-field-label">${ico("qr", 16)}RM batch</span><select name="heatNo" required></select></label>
           </div>
           <p class="weigh-avail" id="weigh-avail"></p>
         </section>
         <section class="weigh-section weigh-section--losses">
           <div class="weigh-section-line">
-            <h3><span class="material-symbols-outlined" aria-hidden="true">report_problem</span>Losses</h3>
+            <h3>${ico("alert-triangle", 16)}Losses</h3>
             <span class="weigh-computed">SF rejection (nos): <strong id="weigh-sf">0</strong></span>
             <button type="button" class="weigh-add-reason" id="weigh-add-reason">
-              <span class="material-symbols-outlined" aria-hidden="true">add_circle</span>
+              ${ico("plus", 16)}
               Add rejection reason
             </button>
           </div>
           <div id="weigh-reasons"></div>
           <div class="weigh-grid weigh-grid-4 weigh-grid-losses">
-            <label class="weigh-field"><span class="weigh-field-label"><span class="material-symbols-outlined" aria-hidden="true">warning</span>SF rejection (kg)</span><input name="sfRejectKg" type="number" min="0" step="0.001" value="0" readonly tabindex="-1" /></label>
-            <label class="weigh-field"><span class="weigh-field-label"><span class="material-symbols-outlined" aria-hidden="true">tune</span>Setup wastage (nos)</span><input name="wastageNos" type="number" min="0" step="1" value="0" inputmode="numeric" /></label>
-            <label class="weigh-field"><span class="weigh-field-label"><span class="material-symbols-outlined" aria-hidden="true">tune</span>Setup wastage (kg)</span><input name="wastageKg" type="number" min="0" step="0.001" value="0" readonly tabindex="-1" /></label>
-            <label class="weigh-field"><span class="weigh-field-label"><span class="material-symbols-outlined" aria-hidden="true">delete_sweep</span>Scrap (kg)</span><input name="scrapQty" type="number" min="0" step="0.001" value="0" inputmode="decimal" /></label>
+            <label class="weigh-field"><span class="weigh-field-label">${ico("alert-triangle", 16)}SF rejection (kg)</span><input name="sfRejectKg" type="number" min="0" step="0.001" value="0" readonly tabindex="-1" /></label>
+            <label class="weigh-field"><span class="weigh-field-label">${ico("sliders", 16)}Setup wastage (nos)</span><input name="wastageNos" type="number" min="0" step="1" value="0" inputmode="numeric" /></label>
+            <label class="weigh-field"><span class="weigh-field-label">${ico("scale", 16)}Setup wastage (kg)</span><input name="wastageKg" type="number" min="0" step="0.001" value="0" readonly tabindex="-1" /></label>
+            <label class="weigh-field"><span class="weigh-field-label">${ico("trash", 16)}Scrap (kg)</span><input name="scrapQty" type="number" min="0" step="0.001" value="0" inputmode="decimal" /></label>
           </div>
         </section>
         <section class="weigh-section weigh-section--qa">
           <div class="weigh-qa-head">
-            <h3><span class="material-symbols-outlined" aria-hidden="true">fact_check</span>In-house QA</h3>
+            <h3>${ico("clipboard", 16)}In-house QA</h3>
             <span class="weigh-qa-note">Optional</span>
           </div>
           <p class="weigh-qa-hint">Leave blank to post only — QA can be done later in ERP.</p>
           <div class="weigh-qa-pills" role="radiogroup" aria-label="QA status">
             <button type="button" class="weigh-qa-pill" data-qa="A" aria-pressed="false">
-              <span class="material-symbols-outlined" aria-hidden="true">check_circle</span>
+              ${ico("check-circle")}
               <span>Accept</span>
             </button>
             <button type="button" class="weigh-qa-pill" data-qa="R" aria-pressed="false">
-              <span class="material-symbols-outlined" aria-hidden="true">undo</span>
+              ${ico("undo")}
               <span>Returned</span>
             </button>
           </div>
@@ -954,10 +950,10 @@ window.WeighingPage = (() => {
         </section>
       </div>
       <div class="weigh-post">
-        <label class="weigh-field weigh-bins"><span class="weigh-field-label"><span class="material-symbols-outlined" aria-hidden="true">inventory_2</span>Bins</span>
+        <label class="weigh-field weigh-bins"><span class="weigh-field-label">${ico("package", 16)}Bins</span>
           <input name="binsCount" type="number" min="1" step="1" value="" required inputmode="numeric" placeholder="Enter bins" />
         </label>
-        <button type="submit"><span class="material-symbols-outlined" aria-hidden="true">check_circle</span>Post production entry</button>
+        <button type="submit">${ico("check-circle")}Post production entry</button>
       </div>
     `;
     detailEl.appendChild(form);
@@ -1135,7 +1131,7 @@ window.WeighingPage = (() => {
         hit.kg != null && hit.kg !== "" ? ` · ${Number(hit.kg)} kg` : "";
       const rem = Number(hit.pieces);
       const maxQty = maxProducibleQty(rem, prodTolerancePct(payload));
-      el.innerHTML = `<span class="material-symbols-outlined" aria-hidden="true">info</span><span>${esc(fmt(hit.pieces))} nos still available on this batch${esc(kgBit)}</span>`;
+      el.innerHTML = `${ico("info", 16)}<span>${esc(fmt(hit.pieces))} nos still available on this batch${esc(kgBit)}</span>`;
       const qtyNow = Number(qtyInput.value);
       el.classList.toggle("is-warn", Number.isFinite(qtyNow) && qtyNow > 0 && qtyNow - maxQty > 1e-9);
     }
