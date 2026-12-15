@@ -1,3 +1,4 @@
+{% from '_icon.html' import icon -%}
 <!doctype html>
 <html lang="en" class="sf-html">
   <head>
@@ -29,7 +30,7 @@
         {% include '_shop_floor_tabs.html' %}
         {% else %}
         <a class="sf-back" id="track-back" href="/track">
-          <span class="material-symbols-outlined" aria-hidden="true">arrow_back</span>
+          {{ icon('chevron-left') }}
           <span>Back</span>
         </a>
         <span class="sf-topbar__title">{{ kind_title }}</span>
@@ -41,12 +42,12 @@
         <label class="m-cap-field" for="track-query">
           <span class="m-cap-field__label">Find anything</span>
           <span class="m-search-input-wrap">
-            <span class="material-symbols-outlined sf-search-ico" aria-hidden="true">search</span>
+            {{ icon('search') }}
             <input id="track-query" name="query" type="search" enterkeyhint="search" autocomplete="off" placeholder="Scan or type a code" aria-label="Search bins, lots, DCs and QA QRs" />
           </span>
         </label>
         <button type="button" id="track-cam" class="m-icon-btn m-icon-btn--accent" aria-label="Scan a QR code">
-          <span class="material-symbols-outlined" aria-hidden="true">qr_code_scanner</span>
+          {{ icon('qr-finder') }}
         </button>
       </form>
       {% endif %}
@@ -55,7 +56,7 @@
     <p id="track-status" class="sf-status" aria-live="polite"></p>
     <main id="track" class="sf-page sf-track">
       <div class="sf-state sf-state--loading">
-        <span class="material-symbols-outlined" aria-hidden="true">progress_activity</span>
+        {{ icon('loader', 20, 'm-ico--spin') }}
         <span>Loading…</span>
       </div>
     </main>
@@ -72,6 +73,6 @@
     <script src="{{ url_for('static', filename='js/api.js', v='45') }}"></script>
     <script src="{{ url_for('static', filename='js/shop-floor-scan.js', v='23') }}"></script>
     <script src="{{ url_for('static', filename='js/sf-ui.js', v='21') }}"></script>
-    <script src="{{ url_for('static', filename='js/track.js', v='30') }}"></script>
+    <script src="{{ url_for('static', filename='js/track.js', v='31') }}"></script>
   </body>
 </html>

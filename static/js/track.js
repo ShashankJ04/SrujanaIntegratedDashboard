@@ -27,14 +27,19 @@
   const RECENT_MAX = 8;
   const CACHE_PREFIX = "sfTrack:";
   const KIND_META = {
-    machine: { label: "Machine", plural: "Machines", icon: "precision_manufacturing" },
-    bin: { label: "Bin", plural: "Bins", icon: "inventory_2" },
+    machine: { label: "Machine", plural: "Machines", icon: "factory" },
+    bin: { label: "Bin", plural: "Bins", icon: "package" },
     lot: { label: "Lot", plural: "Lots", icon: "tag" },
-    dc: { label: "DC", plural: "DCs", icon: "local_shipping" },
-    inward: { label: "Inward", plural: "Inward", icon: "move_to_inbox" },
-    qa: { label: "QA", plural: "QA QRs", icon: "fact_check" },
-    lwbin: { label: "LW bin", plural: "LW bins", icon: "inventory_2" },
+    dc: { label: "DC", plural: "DCs", icon: "truck" },
+    inward: { label: "Inward", plural: "Inward", icon: "inbox" },
+    qa: { label: "QA", plural: "QA QRs", icon: "clipboard" },
+    lwbin: { label: "LW bin", plural: "LW bins", icon: "package" },
   };
+  /** One sprite icon, drawn by SFUI.icon. */
+  function ico(name, size = 20, cls = "") {
+    return window.SFUI ? window.SFUI.icon(name, { size, cls }) : "";
+  }
+
   // —— Small formatters ———————————————————————————————————————————————————
   function num(v) {
     const n = Number(v);
@@ -161,12 +166,12 @@
     let act = "";
     if (o.action && o.action.onClick) {
       act = `<button type="button" class="sf-id__act" data-id-action aria-label="${esc(o.action.label)}">
-           <span class="material-symbols-outlined" aria-hidden="true">${esc(o.action.icon || "chevron_right")}</span>
+           ${ico(o.action.icon || "chevron-right")}
            <span>${esc(o.action.short || o.action.label)}</span>
          </button>`;
     } else if (o.action && o.action.href) {
       act = `<a class="sf-id__act" href="${esc(o.action.href)}" aria-label="${esc(o.action.label)}">
-           <span class="material-symbols-outlined" aria-hidden="true">${esc(o.action.icon || "chevron_right")}</span>
+           ${ico(o.action.icon || "chevron-right")}
            <span>${esc(o.action.short || o.action.label)}</span>
          </a>`;
     }
@@ -200,7 +205,7 @@
   function row(o) {
     const tag = o.href ? "a" : "div";
     const main = `<${tag} class="sf-row__main"${o.href ? ` href="${esc(o.href)}"` : ""}>
-        <span class="sf-row__ico material-symbols-outlined" aria-hidden="true">${esc(o.icon || "chevron_right")}</span>
+        ${ico(o.icon || "chevron-right", 20, "sf-row__ico")}
         <span class="sf-row__body">
           <span class="sf-row__txt">
             <b${o.mono ? ' class="sf-mono"' : ""}>${esc(o.title)}</b>
@@ -212,7 +217,7 @@
               : ""
           }
         </span>
-        ${o.href ? '<span class="sf-row__chev material-symbols-outlined" aria-hidden="true">chevron_right</span>' : ""}
+        ${o.href ? ico("chevron-right", 20, "sf-row__chev") : ""}
       </${tag}>`;
     return `<div class="sf-row${o.child ? " sf-row--child" : ""}${o.qr ? " sf-row--split" : ""}${o.href ? "" : " sf-row--static"}">${main}${
       o.qr ? sf.qrButton(o.qr) : ""
@@ -229,7 +234,7 @@
       rest.length
         ? `<div class="sf-rows__rest" hidden>${rest.join("")}</div>
            <button type="button" class="sf-show-all" data-show-all>
-             <span class="material-symbols-outlined" aria-hidden="true">unfold_more</span>Show all (${groups.length})
+             ${ico("sort", 16)}Show all (${groups.length})
            </button>`
         : ""
     }</div>`;
@@ -264,15 +269,15 @@
       ? ""
       : primary.onClick
         ? `<button type="button" class="sf-btn sf-btn--primary sf-btn--block" data-track-primary>
-             <span class="material-symbols-outlined" aria-hidden="true">${esc(primary.icon)}</span>${esc(primary.label)}
+             ${ico(primary.icon)}${esc(primary.label)}
            </button>`
         : `<a class="sf-btn sf-btn--primary sf-btn--block" href="${esc(primary.href)}">
-             <span class="material-symbols-outlined" aria-hidden="true">${esc(primary.icon)}</span>${esc(primary.label)}
+             ${ico(primary.icon)}${esc(primary.label)}
            </a>`;
     bar.innerHTML = `${primaryHtml}${
       overflow.length
         ? `<button type="button" class="sf-btn sf-btn--ghost${primary ? " sf-btn--icon" : " sf-btn--block"}" data-track-more aria-label="More actions">
-             <span class="material-symbols-outlined" aria-hidden="true">more_horiz</span>${primary ? "" : "Actions"}
+             ${ico("more")}${primary ? "" : "Actions"}
            </button>`
         : ""
     }`;
@@ -323,12 +328,12 @@
     lotSheet.innerHTML = `<button type="button" class="m-sheet__backdrop" aria-label="Close"></button>
       <div class="m-sheet__panel sf-lot-pop" role="dialog" aria-modal="true" aria-labelledby="sf-lot-sheet-title">
         <div class="sf-lot-pop__head">
-          <span class="sf-lot-pop__mark" aria-hidden="true"><span class="material-symbols-outlined">${esc(icon || "inventory_2")}</span></span>
+          <span class="sf-lot-pop__mark" aria-hidden="true">${ico(icon || "package")}</span>
           <div>
             <h3 id="sf-lot-sheet-title">${esc(title)}</h3>
             ${sub ? `<p>${esc(sub)}</p>` : ""}
           </div>
-          <button type="button" class="sf-lot-pop__x" data-sf-sheet-close aria-label="Close"><span class="material-symbols-outlined" aria-hidden="true">close</span></button>
+          <button type="button" class="sf-lot-pop__x" data-sf-sheet-close aria-label="Close">${ico("x")}</button>
         </div>
         <div class="sf-lot-sheet__body">${bodyHtml || emptyLine("Nothing here.")}</div>
       </div>`;
@@ -346,9 +351,9 @@
   }
 
   function houseIcon(key) {
-    if (key === "produced") return "precision_manufacturing";
-    if (key === "needsQa") return "fact_check";
-    return "account_tree";
+    if (key === "produced") return "factory";
+    if (key === "needsQa") return "clipboard";
+    return "layers";
   }
 
   function supplierSheetBody(suppliers) {
@@ -400,7 +405,7 @@
     return rowList(
       rows.map((d) =>
         row({
-          icon: "local_shipping",
+          icon: "truck",
           title: d.invoiceNo || "Invoice",
           mono: !!d.invoiceNo,
           sub: join([d.customerName, fmtDate(d.date), d.pdirNo ? `PDIR ${d.pdirNo}` : ""]),
@@ -481,7 +486,7 @@
           ${
             origin.length
               ? `<button type="button" class="sf-qty__more" data-lot-weigh>
-                   More info<span class="material-symbols-outlined" aria-hidden="true">chevron_right</span>
+                   More info${ico("chevron-right", 16)}
                  </button>`
               : ""
           }
@@ -533,13 +538,13 @@
       openLotSheet("Weighing cards", plural(origin.length, "bin card"), weighSheetBody(origin), "scale");
     });
     root.querySelector("[data-lot-supplier]")?.addEventListener("click", () => {
-      openLotSheet("At supplier", nos(atSupplier), supplierSheetBody(suppliers), "local_shipping");
+      openLotSheet("At supplier", nos(atSupplier), supplierSheetBody(suppliers), "truck");
     });
     root.querySelector("[data-lot-house]")?.addEventListener("click", () => {
-      openLotSheet("In the plant", nos(inHouse), houseSheetBody(houseRows), "warehouse");
+      openLotSheet("In the plant", nos(inHouse), houseSheetBody(houseRows), "factory");
     });
     root.querySelector("[data-lot-dispatch]")?.addEventListener("click", () => {
-      openLotSheet("Dispatched", nos(dispatched), dispatchSheetBody(dispatchRows), "local_shipping");
+      openLotSheet("Dispatched", nos(dispatched), dispatchSheetBody(dispatchRows), "truck");
     });
 
     actionBar(null, []);
@@ -614,7 +619,7 @@
       if (out && x.open > 0) {
         kids.push(
           row({
-            icon: "hourglass_top",
+            icon: "clock",
             title: "Still at supplier",
             sub: join([x.partNo, x.process]),
             val: nos(x.open),
@@ -651,7 +656,7 @@
         name: report.supplierName,
         route: plantRouteLabel(report),
         action: canReceive
-          ? { href: sf.paths.inwardReceive(no), label: "Receive inward", short: "Receive", icon: "move_to_inbox" }
+          ? { href: sf.paths.inwardReceive(no), label: "Receive inward", short: "Receive", icon: "inbox" }
           : null,
         qr: {
           title: no,
@@ -666,7 +671,7 @@
         <div class="sf-qty__top">
           <h2 class="sf-sec__title">Sent</h2>
           <button type="button" class="sf-qty__more" data-dc-more>
-            More info<span class="material-symbols-outlined" aria-hidden="true">chevron_right</span>
+            More info${ico("chevron-right", 16)}
           </button>
         </div>
         <div class="sf-qty__pair">
@@ -700,7 +705,7 @@
     `);
 
     root.querySelector("[data-dc-more]")?.addEventListener("click", () => {
-      openLotSheet(no, join([report.supplierName, fmtDate(report.date)]), dcDetailsBody(report, stage, lines), "local_shipping");
+      openLotSheet(no, join([report.supplierName, fmtDate(report.date)]), dcDetailsBody(report, stage, lines), "truck");
     });
 
     actionBar(null, [], no);
@@ -916,20 +921,20 @@
     const steps = [];
     steps.push(
       row({
-        icon: "move_to_inbox",
+        icon: "inbox",
         title: "Received",
         sub: join([r.supplierName, r.process]),
         val: fmtDate(r.date),
       }),
     );
     if (o.open) {
-      steps.push(row({ icon: "hourglass_top", title: "Waiting for QA", sub: `${nos(o.offered)} offered` }));
+      steps.push(row({ icon: "clock", title: "Waiting for QA", sub: `${nos(o.offered)} offered` }));
       return steps;
     }
     if (o.status === "R") {
       steps.push(
         row({
-          icon: "assignment_late",
+          icon: "alert-circle",
           title: "Sent for disposition",
           sub: join([nos(o.qty), d.qaRemarks]),
           val: fmtDate(d.qaDate),
@@ -939,7 +944,7 @@
     }
     steps.push(
       row({
-        icon: "fact_check",
+        icon: "check-circle",
         title: "QA accepted",
         sub: o.stageName ? `Sent to ${o.stageName}` : "",
         val: fmtDate(d.qaDate),
@@ -949,7 +954,7 @@
     const ss = d.stageStock && d.stageStock.traced ? d.stageStock : null;
     steps.push(
       row({
-        icon: "login",
+        icon: "log-in",
         title: `Into ${stage}`,
         sub: nos(ss ? ss.bookedNos : o.qty),
         val: ss ? fmtDate(ss.inDate) : "",
@@ -996,7 +1001,7 @@
         const mixedDc = lot || num(out.dcNos) > num(out.nos);
         rows.push(
           row({
-            icon: "schedule",
+            icon: "clock",
             title: "Not back yet",
             sub: mixedDc
               ? `${nos(out.openNos)} open on this DC (all QRs on it)`
@@ -1018,7 +1023,7 @@
             : nos(out.nos);
         return row({
           href: perms.dispatch && num(out.sdId) ? `/dispatch?sd=${encodeURIComponent(out.sdId)}` : "",
-          icon: "receipt_long",
+          icon: "file-text",
           title: out.invoiceNo || "Invoice",
           mono: true,
           sub: join([share, out.customerName, out.pdirNo ? `PDIR ${out.pdirNo}` : ""]),
@@ -1047,7 +1052,7 @@
       const last = inPlant[inPlant.length - 1].date;
       steps.push(
         row({
-          icon: "logout",
+          icon: "log-out",
           title: `Moved on from ${stage}`,
           sub: `${nos(inPlantNos)} within the plant`,
           val: last ? `by ${fmtDate(last)}` : "",
@@ -1057,7 +1062,7 @@
 
     if (exact) {
       if (still > 0) {
-        steps.push(row({ icon: "pending", title: `Still at ${stage}`, sub: nos(still) }));
+        steps.push(row({ icon: "history", title: `Still at ${stage}`, sub: nos(still) }));
       }
       // The lot reaching FG only adds something when this QR went in elsewhere and
       // the lot got to FG after it (otherwise it is either "Into FG" again or older news).
@@ -1067,7 +1072,7 @@
         steps.push(
           row({
             href: p.lot,
-            icon: "inventory_2",
+            icon: "package",
             title: "Lot reached FG",
             sub: `${nos(d.lotFg.nos)} · whole lot, all QRs`,
             val: fmtDate(d.lotFg.date),
@@ -1098,7 +1103,7 @@
       steps.push(
         row({
           href: p.lot,
-          icon: "call_split",
+          icon: "split",
           title: `Mixed with other stock at ${stage}`,
           sub: `${sharedText}. Moves below are for the whole lot.`,
           val: fmtDate(ss.mixedDate),
@@ -1113,7 +1118,7 @@
       const last = lotInPlant[lotInPlant.length - 1].date;
       steps.push(
         row({
-          icon: "logout",
+          icon: "log-out",
           title: `Lot moved on from ${stage}`,
           sub: `${nos(lotInPlantNos)} within the plant`,
           val: last ? `by ${fmtDate(last)}` : "",
@@ -1124,7 +1129,7 @@
     if (num(ss.lotAtStageNos) > 0) {
       steps.push(
         row({
-          icon: "pending",
+          icon: "history",
           title: `Lot still at ${stage}`,
           sub: `${nos(ss.lotAtStageNos)} · all QRs`,
           child: true,
@@ -1156,7 +1161,7 @@
       }
       const when = String(e.endedAt || e.startedAt || "").replace("T", " ").slice(0, 16);
       return row({
-        icon: e.task === "packing" ? "package_2" : e.task === "qa_disposition" ? "rule" : "fact_check",
+        icon: e.task === "packing" ? "boxes" : e.task === "qa_disposition" ? "alert-circle" : "eye",
         title: `${e.taskLabel}${e.fromBin ? " · from bin" : ""}`,
         sub: join([e.operatorName, when, e.minutes ? `${e.minutes} min` : ""]),
         val: bits.join(" · "),
@@ -1165,7 +1170,7 @@
     });
     const bins = (lw.bins || []).map((b) =>
       row({
-        icon: "inventory_2",
+        icon: "package",
         title: `${b.kindLabel} bin`,
         sub: join([`from ${b.fromTask}`, b.lotNo]),
         val: `${fmtNum(b.remaining)} of ${fmtNum(b.qty)} left`,
@@ -1218,7 +1223,7 @@
         name: r.partName,
         action:
           perms.inward && open
-            ? { label: "Complete QA", short: "QA", icon: "fact_check", onClick: true }
+            ? { label: "Complete QA", short: "QA", icon: "clipboard", onClick: true }
             : null,
         qr: { title: `QA QR ${id}`, sub: join([r.partNo, nos(r.qty)]), img: p.qr, code: r.lotNo, printHref: p.print, pageHref: p.print },
       })}
@@ -1227,7 +1232,7 @@
         <div class="sf-qty__top">
           <h2 class="sf-sec__title">Received</h2>
           <button type="button" class="sf-qty__more" data-qa-more>
-            More info<span class="material-symbols-outlined" aria-hidden="true">chevron_right</span>
+            More info${ico("chevron-right", 16)}
           </button>
         </div>
         <div class="sf-qty__pair">
@@ -1250,7 +1255,7 @@
     `);
 
     root.querySelector("[data-qa-more]")?.addEventListener("click", () => {
-      openLotSheet(`QA QR ${id}`, join([r.partNo, nos(r.qty)]), qaDetailsBody(r, d, open), "fact_check");
+      openLotSheet(`QA QR ${id}`, join([r.partNo, nos(r.qty)]), qaDetailsBody(r, d, open), "clipboard");
     });
     root.querySelector("[data-id-action]")?.addEventListener("click", () => {
       void openCompleteQa(r);
@@ -1261,7 +1266,7 @@
   }
 
   // —— Laser welding bin QR ——————————————————————————————————————————————————
-  const LW_TASK_ICON = { inspection: "fact_check", qa_disposition: "rule", packing: "package_2" };
+  const LW_TASK_ICON = { inspection: "eye", qa_disposition: "alert-circle", packing: "boxes" };
 
   function lwQty(e) {
     if (!e || e.status === "open") return "";
@@ -1294,7 +1299,7 @@
   function lwBinRow(b, child) {
     return row({
       href: b.path,
-      icon: "inventory_2",
+      icon: "package",
       title: `${b.kindLabel} bin`,
       sub: join([b.process, b.lotNo]),
       val: b.kind === "pk" ? nos(b.qty) : `${fmtNum(b.remaining)} of ${fmtNum(b.qty)} left`,
@@ -1305,7 +1310,7 @@
 
   function lwStepRow(e, extra) {
     return row({
-      icon: LW_TASK_ICON[e.task] || "precision_manufacturing",
+      icon: LW_TASK_ICON[e.task] || "factory",
       title: e.taskLabel,
       sub: join([e.operatorName, lwWhen(e), e.minutes ? `${e.minutes} min` : ""]),
       val: lwQty(e),
@@ -1330,7 +1335,7 @@
     const from = [];
     if (b.tagId) from.push(row({ href: `/return/${b.tagId}`, icon: KIND_META.qa.icon, title: `QA QR ${b.tagId}`, mono: true, sub: "QA tag the pieces came on" }));
     if (src && String(src.scanCode || "").startsWith("/lwbin/")) {
-      from.push(row({ href: src.scanCode, icon: "inventory_2", title: "Bin it came from", sub: src.scanCode.replace("/lwbin/", "") }));
+      from.push(row({ href: src.scanCode, icon: "package", title: "Bin it came from", sub: src.scanCode.replace("/lwbin/", "") }));
     }
     if (src) from.push(lwStepRow(src, { title: `Filled by ${src.taskLabel}` }));
     if (b.lotNo) from.push(row({ href: `/lot/${encodeURIComponent(b.lotNo)}`, icon: KIND_META.lot.icon, title: b.lotNo, mono: true, sub: "Lot" }));
@@ -1349,7 +1354,7 @@
         chip: sf.statusChip(chipKind, d.stateLabel),
         part: b.partNo,
         name: b.partName,
-        action: workable ? { href: `/lw?bin=${encodeURIComponent(b.code)}`, label: "Work on this bin", short: "Work", icon: "play_arrow" } : null,
+        action: workable ? { href: `/lw?bin=${encodeURIComponent(b.code)}`, label: "Work on this bin", short: "Work", icon: "play" } : null,
         qr: lwBinQr(b),
       })}
       <div class="sf-qa-top">
@@ -1373,7 +1378,7 @@
       ${section("sec-lw-later", "Later steps", later.length ? rowList(later, 6) : emptyLine("Nothing has been taken out of this bin yet."), (d.downstream || []).length)}
       ${siblings.length ? section("sec-lw-siblings", "Other bins from the same step", rowList(siblings), siblings.length) : ""}
     `);
-    actionBar(workable ? { href: `/lw?bin=${encodeURIComponent(b.code)}`, label: "Work on this bin", icon: "play_arrow" } : null, []);
+    actionBar(workable ? { href: `/lw?bin=${encodeURIComponent(b.code)}`, label: "Work on this bin", icon: "play" } : null, []);
     return { title: `${b.kindLabel} bin · ${b.partNo || ""}`, sub: join([b.lotNo, b.process]) };
   }
 
@@ -1429,7 +1434,7 @@
     actionBar(null, []);
     paint(`${sf.stateHtml("error", "Could not open this", message || "Not found.")}
       <p class="sf-state-act"><a class="sf-btn sf-btn--ghost" href="/track">
-        <span class="material-symbols-outlined" aria-hidden="true">travel_explore</span>Search instead</a></p>`);
+        ${ico("route")}Search instead</a></p>`);
   }
 
   async function bootItem() {
@@ -1516,7 +1521,7 @@
             : ""
         }
         <div class="sf-state sf-state--hint sf-desk-empty">
-          <span class="material-symbols-outlined" aria-hidden="true">qr_code_scanner</span>
+          ${ico("qr-finder", 40)}
           <strong>Scan any tag, or type a number</strong>
           <span>Bin tag, lot (LN/…), DC (DC/…), QA QR number or part number. A few characters are enough.</span>
         </div>`);

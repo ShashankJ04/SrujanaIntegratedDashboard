@@ -156,7 +156,7 @@ New symbols take Lucide's path data under the same name, except `loader` (Lucide
 | `pencil` / `trash` | edit, edit_note / delete, delete_outline, delete_sweep |
 | `alert-triangle` / `alert-circle` / `info` | warning, report_problem / error, assignment_late / info, touch_app |
 | `file-text` / `list`* | receipt_long, notes / list_alt, format_list_numbered |
-| `user` / `factory` / `wrench` | person, badge / factory, precision_manufacturing / build |
+| `user` / `factory` / `wrench` | person, badge / factory, precision_manufacturing, warehouse / build |
 | `sliders` / `filter` / `pin` / `layers` | tune / filter_list / location_on / layers, account_tree |
 | `grid` / `activity` / `shield` / `lock` | home, category / timeline / shield_person / lock |
 | `log-out` / `log-in`* / `eye` / `more` | logout / login / visibility / more_horiz |
@@ -166,7 +166,7 @@ New symbols take Lucide's path data under the same name, except `loader` (Lucide
 | `split`* / `store`* | call_split / storefront |
 | `gauge` | balance, where `scale` is already in the same list |
 
-**A name the table lacks:** use an existing symbol that fits, and add its row here in the same commit. Within one list or menu, no two items share an icon. Where the table gives two items of one list the same symbol, the second takes the nearest other one: balance becomes `gauge` beside a `scale`, tune on a weight becomes `scale` beside a count's `sliders`, and more_time becomes `history` beside a shift's `clock` (all three on Weighing). On Inward, task_alt becomes `check` wherever it appears, because its Done chip sits beside the QA tally's `check-circle`.
+**A name the table lacks:** use an existing symbol that fits, and add its row here in the same commit. Within one list or menu, no two items share an icon. Where the table gives two items of one list the same symbol, the second takes the nearest other one: balance becomes `gauge` beside a `scale`, tune on a weight becomes `scale` beside a count's `sliders`, and more_time becomes `history` beside a shift's `clock` (all three on Weighing). On Inward, task_alt becomes `check` wherever it appears, because its Done chip sits beside the QA tally's `check-circle`. On Track's QA timeline, "QA accepted" becomes `check-circle`, the accepted mark of the QA chips, because "Back as QA QR" carries the QA QR's `clipboard`; "Still at" becomes `history` beside "Not back yet"'s `clock`. Laser-welding tasks keep one mark each wherever they show, because they sit beside a QA QR's `clipboard` and a bin's `package`: inspection `eye`, qa_disposition `alert-circle`, packing `boxes`.
 
 ---
 
