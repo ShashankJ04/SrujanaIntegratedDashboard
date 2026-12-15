@@ -2259,10 +2259,14 @@ window.DprPage = (() => {
     return canEdit;
   }
 
+  function exactPartRecord(partNo) {
+    const keyLc = String(partNo || "").trim().toLowerCase();
+    if (!keyLc) return null;
+    return parts.find((x) => String(x.part_no || "").trim().toLowerCase() === keyLc) || null;
+  }
+
   function partNameFor(partNo) {
-    const key = String(partNo || "").trim();
-    const keyLc = key.toLowerCase();
-    const p = parts.find((x) => String(x.part_no || "").trim().toLowerCase() === keyLc);
+    const p = exactPartRecord(partNo);
     return p ? String(p.part_name || "").trim() : "";
   }
 
@@ -3118,9 +3122,11 @@ window.DprPage = (() => {
       return;
     }
     const prevTool = opts.selectedToolNo || row.toolNo;
+    const commitGen = row._partCommitGen;
     try {
       const pq = row.plannedQty === null || row.plannedQty === undefined ? 0 : row.plannedQty;
       const res = await Api.derived(row.partNo, pq, dateVal, prevTool || undefined);
+      if (commitGen != null && row._partCommitGen !== commitGen) return;
       row.tools = Array.isArray(res.tools)
         ? res.tools.map((t) => String(t || "").trim()).filter(Boolean)
         : [];
@@ -3144,6 +3150,7 @@ window.DprPage = (() => {
       setStatus("");
     } catch (e) {
       console.error(e);
+      if (commitGen != null && row._partCommitGen !== commitGen) return;
       row.toolNo = null;
       row.tools = [];
       row.rmIssued = null;
@@ -4488,46 +4495,66 @@ window.DprPage = (() => {
         inp.value = row.partNo || "";
         bindDprPartSuggest(inp);
         inp.addEventListener("change", async () => {
-          const partNo = String(inp.value || "").trim();
-          if (!partNo) {
-            pendingRows[idx].partNo = "";
-            pendingRows[idx].partName = "";
-            pendingRows[idx].toolNo = null;
-            pendingRows[idx].tools = [];
-            pendingRows[idx].rmIssued = null;
-            pendingRows[idx].rmAvailable = null;
-            pendingRows[idx].rmCode = null;
-            pendingRows[idx].rmCoverageNos = null;
-            pendingRows[idx].rmAllocated = null;
-            pendingRows[idx].strokesConsumed = null;
-            pendingRows[idx].pmDue = null;
-            await autoSaveReadyRow(idx, dateVal);
-            render();
+          const typed = String(inp.value || "").trim();
+          const row = pendingRows[idx];
+          if (!row) return;
+
+          // The field blurs before a suggestion click, so the typed search
+          // text (for example "860") is committed first. That fragment is not
+          // a part and has no tools — ignore it and let the click apply.
+          const exact = exactPartRecord(typed);
+          if (typed && !exact && !isNpdPart(typed)) {
+            inp.value = String(row.partNo || "");
             return;
           }
-          pendingRows[idx].partNo = partNo;
-          pendingRows[idx].partName = partNameFor(partNo);
-          await refreshDerived(idx);
+
+          const gen = (row._partCommitGen || 0) + 1;
+          row._partCommitGen = gen;
+          const alive = () => row._partCommitGen === gen && pendingRows.includes(row);
+          const at = () => pendingRows.indexOf(row);
+          const clearPartFields = () => {
+            row.partNo = "";
+            row.partName = "";
+            row.toolNo = null;
+            row.tools = [];
+            row.rmIssued = null;
+            row.rmAvailable = null;
+            row.rmCode = null;
+            row.rmCoverageNos = null;
+            row.rmAllocated = null;
+            row.strokesConsumed = null;
+            row.pmDue = null;
+          };
+
+          if (!typed) {
+            clearPartFields();
+            const i = at();
+            if (i >= 0) await autoSaveReadyRow(i, dateVal);
+            if (alive()) render();
+            return;
+          }
+
+          const partNo = exact ? String(exact.part_no || "").trim() : typed;
+          row.partNo = partNo;
+          row.partName = exact ? String(exact.part_name || "").trim() : partNameFor(partNo);
+          const i0 = at();
+          if (i0 < 0) return;
+          await refreshDerived(i0);
+          if (!alive()) return;
           if (isNpdPart(partNo)) {
-            await autoSaveReadyRow(idx, dateVal);
-            render();
+            const i = at();
+            if (i >= 0) await autoSaveReadyRow(i, dateVal);
+            if (alive()) {
+              closeDprWarningModal();
+              render();
+            }
             return;
           }
-          const availableTool = await pickAvailableTool(pendingRows[idx]);
+          const availableTool = await pickAvailableTool(row);
+          if (!alive()) return;
           if (!availableTool) {
-            const blockedTool = String(pendingRows[idx].toolNo || "").trim();
-            pendingRows[idx].partNo = "";
-            pendingRows[idx].partName = "";
-            pendingRows[idx].toolNo = null;
-            pendingRows[idx].tools = [];
-            pendingRows[idx].rmIssued = null;
-            pendingRows[idx].rmAvailable = null;
-            pendingRows[idx].rmCode = null;
-            pendingRows[idx].rmCoverageNos = null;
-            pendingRows[idx].rmAllocated = null;
-            pendingRows[idx].strokesConsumed = null;
-            pendingRows[idx].pmDue = null;
-            inp.value = "";
+            const blockedTool = String(row.toolNo || "").trim();
+            clearPartFields();
             openDprWarningModal(
               blockedTool
                 ? `All active tools for this part are in an open tooldown (including ${blockedTool}). Please choose a different part number.`
@@ -4536,12 +4563,18 @@ window.DprPage = (() => {
             render();
             return;
           }
-          if (availableTool !== String(pendingRows[idx].toolNo || "").trim()) {
-            pendingRows[idx].toolNo = availableTool;
-            await refreshDerived(idx, { selectedToolNo: availableTool });
+          if (availableTool !== String(row.toolNo || "").trim()) {
+            row.toolNo = availableTool;
+            const i = at();
+            if (i >= 0) await refreshDerived(i, { selectedToolNo: availableTool });
+            if (!alive()) return;
           }
-          await autoSaveReadyRow(idx, dateVal);
-          render();
+          const i = at();
+          if (i >= 0) await autoSaveReadyRow(i, dateVal);
+          if (alive()) {
+            closeDprWarningModal();
+            render();
+          }
         });
         partNoCell.appendChild(inp);
       } else {

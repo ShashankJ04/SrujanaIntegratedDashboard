@@ -28,6 +28,11 @@ _RETURN_BARE_RE = re.compile(r"^/?return/(\d+)/?$", re.IGNORECASE)
 SD_STATUS_SCHEDULED = 1  # short supply
 SD_STATUS_PRE_DISPATCH = 2  # after schedule dispatch submit → PDIR queue
 SD_STATUS_PDIR_RETURNED = 8
+SD_STATUS_DISPATCH_CANCELLED = 9
+SD_STATUS_INVOICE_CANCELLED = 10
+SD_STATUS_CUSTOMER_RETURN = 11
+# Cancelled headers stay on the posted list. The schedule qty stays consumed.
+VOID_DISPATCH_STATUSES = (SD_STATUS_DISPATCH_CANCELLED, SD_STATUS_INVOICE_CANCELLED)
 
 FG_STAGE_IDS = (6, 106, 206, 306)
 HELD_DISPATCH_STATUSES = (2, 3, 4, 5)
@@ -127,8 +132,114 @@ def _status_label(status: int) -> str:
         6: "Dispatched",
         7: "Shipped",
         8: "PDIR returned",
+        9: "Dispatch cancelled",
+        10: "Invoice cancelled",
+        11: "Customer return",
     }
     return labels.get(status, f"Status {status}")
+
+
+def _card_qtys(no_cards: str, lot_size: int) -> List[int]:
+    """Same split as ERP printCard.htm.
+
+    A plain count (``4``) prints that many cards of ``lotSize // count``.
+    A pair ``n/qty,n/qty`` prints the first group's qty on every card except
+    the last, which uses the second group's qty.
+    """
+    text = no_cards.strip()
+    if not text or text == "0":
+        return []
+    if "," in text:
+        parts = [p.strip() for p in text.split(",")]
+        if len(parts) < 2:
+            raise ValueError("Card count is not in the ERP format")
+
+        def _pair(part: str) -> Tuple[int, int]:
+            bits = part.split("/")
+            if len(bits) != 2:
+                raise ValueError("Card count is not in the ERP format")
+            count = int(bits[0].strip())
+            qty = int(bits[1].strip())
+            if count < 0 or qty < 0:
+                raise ValueError("Card count is not in the ERP format")
+            return count, qty
+
+        first_n, first_qty = _pair(parts[0])
+        second_n, second_qty = _pair(parts[1])
+        total = first_n + second_n
+        if total < 1 or total > 2000:
+            raise ValueError("Card count is not in the ERP format")
+        qtys = [first_qty] * total
+        qtys[-1] = second_qty
+        return qtys
+    try:
+        count = int(text)
+    except ValueError as exc:
+        raise ValueError("Card count is not a number") from exc
+    if count <= 0:
+        return []
+    if count > 2000:
+        raise ValueError("Card count is too large to print")
+    each = lot_size // count
+    return [each] * count
+
+
+def dispatch_print_cards(sd_id: Any) -> Dict[str, Any]:
+    """Accepted-tag fields for ERP printCard.htm (fresh dispatch, type F)."""
+    sid = _int(sd_id)
+    if sid <= 0:
+        raise ValueError("Missing dispatch")
+    row = fetch_one(
+        """
+        SELECT
+          SD_LOTSIZE AS lotSize,
+          SD_NO_CARDS AS noCards,
+          SD_UNITWT AS unitWt,
+          COALESCE(SD_INVOICE, '') AS invoice,
+          DATE_FORMAT(SD_DISPATCHDATE, '%%d-%%m-%%Y') AS dispatchDt,
+          CU_Name AS custName,
+          CO_PartNo AS partNo,
+          CO_PartName AS partName,
+          CASE
+            WHEN CO_CUSTPOPARTNO = 'PO NOT RECEIVED' THEN ''
+            ELSE COALESCE(CO_CUSTPOPARTNO, '')
+          END AS custPOPartNo
+        FROM scheduled_customerdispatch
+        INNER JOIN scheduled_customer ON CS_Id = SD_CSID
+        INNER JOIN schedule_details ON SC_Id = CS_SCID
+        INNER JOIN components ON CO_Id = SC_CompId
+        INNER JOIN customer ON CU_Id = CO_CustId
+        WHERE SD_Id = %s
+        LIMIT 1
+        """,
+        (sid,),
+    )
+    if not row:
+        raise ValueError("Dispatch not found")
+    qtys = _card_qtys(_str(row.get("noCards")), _int(row.get("lotSize")))
+    if not qtys:
+        raise ValueError("This dispatch has no cards to print")
+    total = len(qtys)
+    return {
+        "custName": _str(row.get("custName")),
+        "partNo": _str(row.get("partNo")),
+        "partName": _str(row.get("partName")),
+        "custPOPartNo": _str(row.get("custPOPartNo")),
+        "invoice": _str(row.get("invoice")),
+        "dispatchDt": _str(row.get("dispatchDt")),
+        "unitWt": _str(row.get("unitWt")),
+        "cards": [{"n": i + 1, "qty": qty, "total": total} for i, qty in enumerate(qtys)],
+    }
+
+
+def _status_tone(status: int) -> str:
+    if status in VOID_DISPATCH_STATUSES:
+        return "void"
+    if status == SD_STATUS_CUSTOMER_RETURN:
+        return "return"
+    if status == SD_STATUS_SCHEDULED:
+        return "short"
+    return "posted"
 
 
 def list_pre_dispatch(
@@ -283,6 +394,7 @@ def list_posted_dispatches(
           scd.SD_UNITWT AS unitWt,
           scd.SD_STATUS AS status,
           scd.SD_SSID AS shortSupplyId,
+          COALESCE(scd.SD_INVOICE, '') AS invoice,
           DATE_FORMAT(COALESCE(scd.SD_DISPATCHDATE, sc.CS_DATE), '%%d-%%m-%%Y') AS ddate,
           DATE_FORMAT(sc.CS_DATE, '%%d-%%m-%%Y') AS sdate,
           sc.DISPATCH_PLANT_ID AS csPlantId,
@@ -319,8 +431,10 @@ def list_posted_dispatches(
                 "unitWt": _str(r.get("unitWt")),
                 "status": status,
                 "statusLabel": _status_label(status),
+                "tone": _status_tone(status),
                 "shortSupplyId": _int(r.get("shortSupplyId")),
                 "shortReason": _str(r.get("shortReason")),
+                "invoice": _str(r.get("invoice")),
                 "ddate": _str(r.get("ddate")),
                 "sdate": _str(r.get("sdate")),
                 "csPlantId": _int(r.get("csPlantId")),
@@ -357,6 +471,7 @@ def get_posted_dispatch(sd_id: Any) -> Dict[str, Any]:
           scd.SD_UNITWT AS unitWt,
           scd.SD_STATUS AS status,
           scd.SD_SSID AS shortSupplyId,
+          COALESCE(scd.SD_INVOICE, '') AS invoice,
           DATE_FORMAT(COALESCE(scd.SD_DISPATCHDATE, sc.CS_DATE), '%%d-%%m-%%Y') AS ddate,
           DATE_FORMAT(sc.CS_DATE, '%%d-%%m-%%Y') AS sdate,
           sc.DISPATCH_PLANT_ID AS csPlantId,
@@ -379,16 +494,18 @@ def get_posted_dispatch(sd_id: Any) -> Dict[str, Any]:
     )
     if not row:
         raise ValueError("Dispatch not found")
+    status = _int(row.get("status"))
+    active_sql = "" if status in VOID_DISPATCH_STATUSES else "AND COALESCE(DL_ACTIVEYN, 'Y') = 'Y'"
     lots = fetch_all(
-        """
-        SELECT DL_LOTNO AS lotNo, DL_QTY AS qty
+        f"""
+        SELECT DL_LOTNO AS lotNo, DL_QTY AS qty, COALESCE(DL_ACTIVEYN, 'Y') AS activeYn
         FROM scheduled_dispatchedlot
-        WHERE DL_SDID = %s AND COALESCE(DL_ACTIVEYN, 'Y') = 'Y'
+        WHERE DL_SDID = %s
+          {active_sql}
         ORDER BY DL_ID
         """,
         (sid,),
     )
-    status = _int(row.get("status"))
     return {
         "sdId": _int(row.get("sdId")),
         "csId": _int(row.get("csId")),
@@ -398,8 +515,10 @@ def get_posted_dispatch(sd_id: Any) -> Dict[str, Any]:
         "unitWt": _str(row.get("unitWt")),
         "status": status,
         "statusLabel": _status_label(status),
+        "tone": _status_tone(status),
         "shortSupplyId": _int(row.get("shortSupplyId")),
         "shortReason": _str(row.get("shortReason")),
+        "invoice": _str(row.get("invoice")),
         "ddate": _str(row.get("ddate")),
         "sdate": _str(row.get("sdate")),
         "csPlantId": _int(row.get("csPlantId")),
@@ -409,7 +528,11 @@ def get_posted_dispatch(sd_id: Any) -> Dict[str, Any]:
         "partNo": _str(row.get("partNo")),
         "partName": _str(row.get("partName")),
         "lots": [
-            {"lotNo": _str(l.get("lotNo")), "qty": _int(l.get("qty"))}
+            {
+                "lotNo": _str(l.get("lotNo")),
+                "qty": _int(l.get("qty")),
+                "active": _str(l.get("activeYn") or "Y").upper() != "N",
+            }
             for l in lots or []
             if _str(l.get("lotNo"))
         ],
@@ -433,7 +556,7 @@ def list_fg_lots(comp_id: Any, plant_id: Any) -> Dict[str, Any]:
         SELECT
           (
             SUM(CASE WHEN CT_Movement = 'I' THEN CT_QTY WHEN CT_Movement = 'O' THEN -CT_QTY END)
-            - (COALESCE(t.qty, 0) + COALESCE(r.rqty, 0))
+            - (COALESCE(MAX(t.qty), 0) + COALESCE(MAX(r.rqty), 0))
           ) AS qtyNo,
           CT_Lot_dc AS lotNo
         FROM comp_transaction
@@ -596,7 +719,7 @@ def _lookup_fg_lot(lot_no: str, plant_id: Optional[int] = None) -> Dict[str, Any
           CT_PlantId AS plantId,
           (
             SUM(CASE WHEN CT_Movement = 'I' THEN CT_QTY WHEN CT_Movement = 'O' THEN -CT_QTY END)
-            - (COALESCE(t.qty, 0) + COALESCE(r.rqty, 0))
+            - (COALESCE(MAX(t.qty), 0) + COALESCE(MAX(r.rqty), 0))
           ) AS qtyNo,
           co.CO_PartNo AS partNo,
           co.CO_PartName AS partName

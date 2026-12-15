@@ -202,7 +202,7 @@
   }
 
   function searchBlob(it) {
-    return `${it.custName || ""} ${it.partNo || ""} ${it.partName || ""} ${it.statusLabel || ""}`.toLowerCase();
+    return `${it.custName || ""} ${it.partNo || ""} ${it.partName || ""} ${it.statusLabel || ""} ${it.invoice || ""}`.toLowerCase();
   }
 
   function filteredPending() {
@@ -268,17 +268,26 @@
       .map((it) => {
         const on = current && Number(current.sdId) === Number(it.sdId) ? " is-on" : "";
         const short = String(it.shortReason || "").trim();
-        const shortCls = Number(it.status) === 1 || short ? " dsp-pick--short" : " dsp-pick--posted";
+        const tone = pickTone(it);
+        const shortCls = ` dsp-pick--${tone}`;
         const statusVal = esc(it.statusLabel || "Posted");
+        const statusCls = tone === "void" ? " dsp-pick__kpi-v--void" : tone === "return" ? "" : " dsp-pick__kpi-v--ok";
+        const voidBanner = tone === "void"
+          ? `<div class="dsp-void-banner" role="status"><span class="material-symbols-outlined" aria-hidden="true">cancel</span><span>${statusVal}</span></div>`
+          : "";
+        const statusKpi = tone === "void"
+          ? ""
+          : `<div class="dsp-pick__kpi"><span class="dsp-pick__kpi-l">Status</span><span class="dsp-pick__kpi-v${statusCls}">${statusVal}</span></div>`;
         return `<button type="button" class="dsp-pick sf-pick--enter${shortCls}${on}" data-key="sd-${it.sdId}" data-sd="${it.sdId}">
           <div class="dsp-pick__body">
+            ${voidBanner}
             <div class="dsp-pick__top">
               <span class="dsp-pick__cust">${esc(it.custName)}</span>
               <span class="dsp-pick__date">${esc(it.ddate || it.sdate)}</span>
             </div>
             <div class="dsp-pick__part"><b>${esc(it.partNo)}</b> · ${esc(it.partName)}</div>
             <div class="dsp-pick__kpis dsp-pick__kpis--2">
-              <div class="dsp-pick__kpi"><span class="dsp-pick__kpi-l">Status</span><span class="dsp-pick__kpi-v dsp-pick__kpi-v--ok">${statusVal}</span></div>
+              ${statusKpi}
               <div class="dsp-pick__kpi"><span class="dsp-pick__kpi-l">Qty</span><span class="dsp-pick__kpi-v">${esc(fmtNum(it.lotSize))}</span></div>
             </div>
             ${short ? `<div class="dsp-pick__warn"><span class="material-symbols-outlined" aria-hidden="true">warning</span><span>${esc(short)}</span></div>` : ""}
@@ -491,36 +500,65 @@
     if (SFNav) SFNav.item.set({ cs: String(it.csId) });
   }
 
+  function pickTone(it) {
+    const tone = String(it?.tone || "");
+    if (tone === "void" || tone === "return" || tone === "short") return tone;
+    if (Number(it?.status) === 1 || String(it?.shortReason || "").trim()) return "short";
+    return "posted";
+  }
+
+  function hasPrintCards(it) {
+    const raw = String(it?.noCards || "").trim();
+    return !!raw && raw !== "0";
+  }
+
   function fillPostedDetail(it) {
     current = it;
+    const tone = pickTone(it);
+    const badgeIcon = tone === "void" ? "cancel" : tone === "return" ? "undo" : "check_circle";
+    const invoice = String(it.invoice || "").trim();
+    const cardsHref = `/dispatch/cards/${encodeURIComponent(it.sdId)}`;
+    const cardActs = hasPrintCards(it)
+      ? `<div class="dsp-card-acts" role="group" aria-label="Accepted tags">
+          <button type="button" class="sf-btn sf-btn--ghost" data-dsp-print="${esc(cardsHref)}"><span class="material-symbols-outlined" aria-hidden="true">print</span>Print</button>
+          <a class="sf-btn sf-btn--ghost" data-dsp-go href="${esc(cardsHref)}"><span class="material-symbols-outlined" aria-hidden="true">visibility</span>View</a>
+        </div>`
+      : "";
     const lots = (it.lots || [])
-      .map(
-        (l) =>
-          `<div class="dsp-posted-lot"><span>${esc(l.lotNo)}</span><span>${esc(fmtNum(l.qty))}</span></div>`
-      )
+      .map((l) => {
+        const released = l.active === false;
+        return `<div class="dsp-posted-lot${released ? " dsp-posted-lot--off" : ""}"><span>${esc(l.lotNo)}${released ? " · released" : ""}</span><span>${esc(fmtNum(l.qty))}</span></div>`;
+      })
       .join("");
+    const voided = tone === "void";
+    const statusText = esc(it.statusLabel || "Posted");
+    const voidBanner = voided
+      ? `<div class="dsp-void-banner dsp-void-banner--detail" role="status"><span class="material-symbols-outlined" aria-hidden="true">${badgeIcon}</span><span>${statusText}</span></div>`
+      : "";
+    const cornerBadge = voided
+      ? ""
+      : `<span class="dsp-badge dsp-badge--${tone}"><span class="material-symbols-outlined" aria-hidden="true">${badgeIcon}</span>${statusText}</span>`;
     if (postedDetailEl) {
       postedDetailEl.innerHTML = `
-        <section class="dsp-identity" aria-label="Posted dispatch">
+        <section class="dsp-identity${voided ? " dsp-identity--void" : ""}" aria-label="Posted dispatch">
+          ${voidBanner}
           <div class="dsp-identity__head">
             <h1 class="dsp-identity__cust">${esc(it.custName)}</h1>
-            <span class="dsp-badge dsp-badge--posted">
-              <span class="material-symbols-outlined" aria-hidden="true">check_circle</span>
-              ${esc(it.statusLabel || "Posted")}
-            </span>
+            ${cornerBadge}
           </div>
           <p class="dsp-identity__part">
             <b class="dsp-mono">${esc(it.partNo)}</b>
             <span class="dsp-identity__dot" aria-hidden="true">·</span>
             <span>${esc(it.partName)}</span>
           </p>
-          <p class="dsp-identity__meta">${esc(it.ddate || it.sdate)} · Unit ${esc(it.csPlantId)}</p>
+          <p class="dsp-identity__meta">${esc(it.ddate || it.sdate)} · Unit ${esc(it.csPlantId)}${invoice ? ` · ${esc(invoice)}` : ""}</p>
           <div class="dsp-kpis dsp-kpis--posted" aria-label="Dispatch summary">
             <div class="dsp-kpi"><span class="dsp-kpi__l">Qty</span><span class="dsp-kpi__v dsp-mono">${esc(fmtNum(it.lotSize))}</span></div>
             <div class="dsp-kpi"><span class="dsp-kpi__l">Cards</span><span class="dsp-kpi__v">${esc(it.noCards || "—")}</span></div>
             <div class="dsp-kpi"><span class="dsp-kpi__l">Control</span><span class="dsp-kpi__v">${esc(it.controlNo || "—")}</span></div>
           </div>
           ${it.unitWt || it.shortReason ? `<p class="dsp-identity__meta">${it.unitWt ? `Unit wt ${esc(it.unitWt)}` : ""}${it.unitWt && it.shortReason ? " · " : ""}${it.shortReason ? esc(it.shortReason) : ""}</p>` : ""}
+          ${cardActs}
         </section>
         <section class="dsp-lots-block">
           <div class="dsp-lots-head">
@@ -851,6 +889,19 @@
     const btn = ev.target.closest("[data-sd]");
     if (!btn) return;
     void openPosted(btn.getAttribute("data-sd"));
+  });
+  postedDetailEl?.addEventListener("click", (ev) => {
+    const printBtn = ev.target.closest("[data-dsp-print]");
+    if (printBtn) {
+      ev.preventDefault();
+      window.SFUI?.printUrl(printBtn.getAttribute("data-dsp-print"));
+      return;
+    }
+    const go = ev.target.closest("[data-dsp-go]");
+    if (go && window.SFUI) {
+      ev.preventDefault();
+      window.SFUI.go(go.getAttribute("href"));
+    }
   });
 
   lotsEl?.addEventListener("click", (ev) => {

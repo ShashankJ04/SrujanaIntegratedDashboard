@@ -699,6 +699,37 @@ def create_app() -> Flask:
             machine_dpr_path=_read_machine_dpr_path_cookie(),
         )
 
+    @app.route("/dispatch/cards/<int:sd_id>")
+    def dispatch_cards_print(sd_id: int) -> Any:
+        """Accepted tags for a posted dispatch. Same layout as ERP printCard.htm."""
+        from .auth import get_current_user, is_dispatch_editor
+        from .schedule_dispatch import dispatch_print_cards
+
+        user = get_current_user()
+        if not user:
+            return redirect(url_for("login", next=request.full_path))
+        if not is_dispatch_editor(user):
+            return _shop_floor_forbidden("dispatch", user)
+        autoprint = (request.args.get("print") or "").strip() == "1"
+        opsprint = (request.args.get("opsprint") or "").strip() == "1"
+        try:
+            data = dispatch_print_cards(sd_id)
+        except ValueError as exc:
+            return render_template(
+                "dispatch_cards_print.html",
+                error=str(exc),
+                cards=[],
+                autoprint=False,
+                opsprint=opsprint,
+            )
+        return render_template(
+            "dispatch_cards_print.html",
+            error="",
+            autoprint=autoprint,
+            opsprint=opsprint,
+            **data,
+        )
+
     @app.route("/lw")
     def lw_floor_page() -> Any:
         """Shop-floor laser welding: badge + lot QR to start a task, badge again to finish."""
