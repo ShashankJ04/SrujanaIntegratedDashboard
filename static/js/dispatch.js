@@ -74,6 +74,11 @@
   let resolving = false;
   let plantId = 1;
 
+  /** One sprite icon, drawn by SFUI.icon. */
+  function ico(name, size = 20, cls = "") {
+    return window.SFUI ? window.SFUI.icon(name, { size, cls }) : "";
+  }
+
   function esc(s) {
     if (SFUI && typeof SFUI.esc === "function") return SFUI.esc(s);
     return String(s ?? "")
@@ -227,7 +232,7 @@
     if (pendingCountEl) pendingCountEl.textContent = String(pendingItems.length);
     if (!pendingEl) return;
     if (!rows.length) {
-      pendingEl.innerHTML = `<div class="dsp-list-empty"><span class="material-symbols-outlined" aria-hidden="true">inbox</span><strong>No pending schedules</strong><span>Nothing open for this unit and date.</span></div>`;
+      pendingEl.innerHTML = `<div class="dsp-list-empty">${ico("inbox", 40)}<strong>No pending schedules</strong><span>Nothing open for this unit and date.</span></div>`;
       return;
     }
     pendingEl.innerHTML = rows
@@ -247,9 +252,9 @@
               <div class="dsp-pick__kpi"><span class="dsp-pick__kpi-l">FG</span><span class="dsp-pick__kpi-v">${esc(fmtNum(it.fgQty))}</span></div>
               <div class="dsp-pick__kpi"><span class="dsp-pick__kpi-l">Left</span><span class="dsp-pick__kpi-v dsp-pick__kpi-v--accent">${esc(fmtNum(it.aqty))}</span></div>
             </div>
-            ${short ? `<div class="dsp-pick__warn"><span class="material-symbols-outlined" aria-hidden="true">warning</span><span>${esc(short)}</span></div>` : ""}
+            ${short ? `<div class="dsp-pick__warn">${ico("alert-triangle", 16)}<span>${esc(short)}</span></div>` : ""}
           </div>
-          <span class="dsp-pick__trail" aria-hidden="true"><span class="material-symbols-outlined">chevron_right</span></span>
+          <span class="dsp-pick__trail" aria-hidden="true">${ico("chevron-right")}</span>
         </button>`;
       })
       .join("");
@@ -261,7 +266,7 @@
     if (postedCountEl) postedCountEl.textContent = String(postedItems.length);
     if (!postedEl) return;
     if (!rows.length) {
-      postedEl.innerHTML = `<div class="dsp-list-empty"><span class="material-symbols-outlined" aria-hidden="true">check_circle</span><strong>No posted dispatches</strong><span>Nothing submitted for this unit and date.</span></div>`;
+      postedEl.innerHTML = `<div class="dsp-list-empty">${ico("check-circle", 40)}<strong>No posted dispatches</strong><span>Nothing submitted for this unit and date.</span></div>`;
       return;
     }
     postedEl.innerHTML = rows
@@ -281,9 +286,9 @@
               <div class="dsp-pick__kpi"><span class="dsp-pick__kpi-l">Status</span><span class="dsp-pick__kpi-v dsp-pick__kpi-v--ok">${statusVal}</span></div>
               <div class="dsp-pick__kpi"><span class="dsp-pick__kpi-l">Qty</span><span class="dsp-pick__kpi-v">${esc(fmtNum(it.lotSize))}</span></div>
             </div>
-            ${short ? `<div class="dsp-pick__warn"><span class="material-symbols-outlined" aria-hidden="true">warning</span><span>${esc(short)}</span></div>` : ""}
+            ${short ? `<div class="dsp-pick__warn">${ico("alert-triangle", 16)}<span>${esc(short)}</span></div>` : ""}
           </div>
-          <span class="dsp-pick__trail" aria-hidden="true"><span class="material-symbols-outlined">chevron_right</span></span>
+          <span class="dsp-pick__trail" aria-hidden="true">${ico("chevron-right")}</span>
         </button>`;
       })
       .join("");
@@ -324,7 +329,7 @@
         const avail = row.avail != null ? row.avail : availFor(row.lotNo);
         return `<div class="dsp-lot-row" data-idx="${idx}">
           <button type="button" class="dsp-lot-del" data-del="${idx}" aria-label="Remove lot">
-            <span class="material-symbols-outlined" aria-hidden="true">delete</span>
+            ${ico("trash")}
           </button>
           <div>
             <div class="dsp-lot-row__lot">${esc(row.lotNo)}</div>
@@ -505,7 +510,7 @@
           <div class="dsp-identity__head">
             <h1 class="dsp-identity__cust">${esc(it.custName)}</h1>
             <span class="dsp-badge dsp-badge--posted">
-              <span class="material-symbols-outlined" aria-hidden="true">check_circle</span>
+              ${ico("check-circle", 16)}
               ${esc(it.statusLabel || "Posted")}
             </span>
           </div>
@@ -524,7 +529,7 @@
         </section>
         <section class="dsp-lots-block">
           <div class="dsp-lots-head">
-            <h2 class="dsp-h"><span class="material-symbols-outlined" aria-hidden="true">list_alt</span><span>FG lots</span></h2>
+            <h2 class="dsp-h">${ico("list")}<span>FG lots</span></h2>
             <span class="dsp-count">${(it.lots || []).length}</span>
           </div>
           <div class="dsp-posted-lots">${lots || `<div class="dsp-list-empty"><span>No lot lines</span></div>`}</div>

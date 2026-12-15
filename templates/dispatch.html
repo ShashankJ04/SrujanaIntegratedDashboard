@@ -1,3 +1,4 @@
+{% from '_icon.html' import icon -%}
 <!doctype html>
 <html lang="en" class="dispatch-html">
   <head>
@@ -12,7 +13,7 @@
     <link rel="stylesheet" href="{{ url_for('static', filename='css/m-base.css', v='6') }}" />
     <link rel="stylesheet" href="{{ url_for('static', filename='css/m-toolbar.css', v='12') }}" />
     <link rel="stylesheet" href="{{ url_for('static', filename='css/shop-floor-tabs.css', v='18') }}" />
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/dispatch.css', v='16') }}" />
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/dispatch.css', v='17') }}" />
     <link rel="stylesheet" href="{{ url_for('static', filename='css/shop-floor.css', v='33') }}" />
     {% include '_phone_skin.html' %}
   </head>
@@ -23,7 +24,7 @@
         {% set active = 'dispatch' %}
         {% include '_shop_floor_tabs.html' %}
         <button type="button" id="dsp-back" class="dsp-back dsp-back--header" hidden>
-          <span class="material-symbols-outlined" aria-hidden="true">arrow_back</span>
+          {{ icon('chevron-left') }}
           <span>Back to list</span>
         </button>
         {% set sf_action_cls = 'dsp-logout' %}
@@ -32,12 +33,12 @@
       <form id="dsp-scan" class="dsp-scan sf-shop-scan m-search-row">
         <label class="m-cap-field dsp-scan-field" for="dsp-query">
           <span class="m-search-input-wrap">
-            <span class="material-symbols-outlined dsp-search-ico sf-search-ico" aria-hidden="true">search</span>
+            {{ icon('search') }}
             <input id="dsp-query" name="query" type="search" enterkeyhint="search" autocomplete="off" placeholder="Scan or type a code" aria-label="Scan a lot or search schedule list" />
           </span>
         </label>
         <button type="button" id="dsp-cam" class="m-icon-btn m-icon-btn--accent" aria-label="Scan a QR code">
-          <span class="material-symbols-outlined" aria-hidden="true">qr_code_scanner</span>
+          {{ icon('qr-finder') }}
         </button>
       </form>
     </header>
@@ -49,12 +50,12 @@
         <div class="dsp-rail-chrome">
           <div class="dsp-list-tabs" role="tablist" aria-label="Dispatch lists">
             <button type="button" class="dsp-list-tab is-on" id="dsp-tab-pending" role="tab" data-list="pending" aria-selected="true" aria-controls="dsp-pending">
-              <span class="material-symbols-outlined dsp-section-ico dsp-section-ico--pending" aria-hidden="true">pending_actions</span>
+              {{ icon('clock', 16, 'dsp-section-ico dsp-section-ico--pending') }}
               <span>Pending</span>
               <span id="dsp-pending-count" class="dsp-count dsp-count--pending">0</span>
             </button>
             <button type="button" class="dsp-list-tab" id="dsp-tab-posted" role="tab" data-list="posted" aria-selected="false" aria-controls="dsp-posted">
-              <span class="material-symbols-outlined dsp-section-ico dsp-section-ico--posted" aria-hidden="true">check_circle</span>
+              {{ icon('check-circle', 16, 'dsp-section-ico dsp-section-ico--posted') }}
               <span>Posted</span>
               <span id="dsp-posted-count" class="dsp-count dsp-count--posted">0</span>
             </button>
@@ -67,9 +68,9 @@
             <label class="m-cap-field dsp-date-field" for="dsp-filter-date">
               <span class="m-cap-field__label dsp-date-cap" id="dsp-date-cap">Month of</span>
               <span class="dsp-date-wrap">
-                <span class="material-symbols-outlined dsp-date-ico" aria-hidden="true">calendar_month</span>
+                {{ icon('calendar', 16, 'dsp-date-ico') }}
                 <input id="dsp-filter-date" class="dsp-date-input" type="date" aria-label="Filter date" />
-                <span class="material-symbols-outlined dsp-date-chev" aria-hidden="true">expand_more</span>
+                {{ icon('chevron-down', 16, 'dsp-date-chev') }}
               </span>
             </label>
             <div class="dsp-unit-filter" aria-label="Unit">
@@ -83,7 +84,7 @@
 
       <main id="dsp-detail" class="dsp-detail" aria-live="polite">
         <div class="dsp-detail-placeholder sf-desk-empty">
-          <span class="material-symbols-outlined" aria-hidden="true">local_shipping</span>
+          {{ icon('truck', 40) }}
           <strong>No schedule selected</strong>
           <span>Scan a return or LN QR, or pick a pending schedule line.</span>
         </div>
@@ -95,7 +96,7 @@
             <div class="dsp-identity__head">
               <h1 id="dsp-cust" class="dsp-identity__cust"></h1>
               <span class="dsp-badge dsp-badge--pending">
-                <span class="material-symbols-outlined" aria-hidden="true">pending_actions</span>
+                {{ icon('clock', 16) }}
                 Pending
               </span>
             </div>
@@ -150,13 +151,13 @@
             <section class="dsp-lots-block" aria-labelledby="dsp-lots-title">
               <div class="dsp-lots-head">
                 <h2 id="dsp-lots-title" class="dsp-h">
-                  <span class="material-symbols-outlined" aria-hidden="true">list_alt</span>
+                  {{ icon('list') }}
                   <span>FG lots</span>
                 </h2>
                 <div class="dsp-lots-head__trail">
                   <span id="dsp-lot-count" class="dsp-count">0</span>
                   <button type="button" id="dsp-add-lot" class="dsp-add-lot" hidden>
-                    <span class="material-symbols-outlined" aria-hidden="true">add</span>
+                    {{ icon('plus', 16) }}
                     <span>Add lot</span>
                   </button>
                 </div>
@@ -169,14 +170,14 @@
                 <div class="dsp-empty__paths">
                   <button type="button" class="dsp-empty__path dsp-empty__path--primary" id="dsp-empty-scan">
                     <span class="dsp-empty__path-ico" aria-hidden="true">
-                      <span class="material-symbols-outlined">qr_code_scanner</span>
+                      {{ icon('qr-finder') }}
                     </span>
                     <strong>Scan QR</strong>
                     <span>Return tag or LN lot</span>
                   </button>
                   <button type="button" class="dsp-empty__path" id="dsp-empty-browse">
                     <span class="dsp-empty__path-ico" aria-hidden="true">
-                      <span class="material-symbols-outlined">inventory_2</span>
+                      {{ icon('package') }}
                     </span>
                     <strong>Browse FG</strong>
                     <span>Pick from available lots</span>
@@ -210,7 +211,7 @@
         <header class="dsp-sheet__head">
           <div class="dsp-sheet__lead">
             <span class="dsp-sheet__badge" aria-hidden="true">
-              <span class="material-symbols-outlined">playlist_add</span>
+              {{ icon('plus') }}
             </span>
             <div class="dsp-sheet__copy">
               <h3 id="dsp-add-sheet-title">Add FG lot</h3>
@@ -218,16 +219,16 @@
             </div>
           </div>
           <button type="button" class="dsp-sheet__x" id="dsp-add-close" aria-label="Close">
-            <span class="material-symbols-outlined" aria-hidden="true">close</span>
+            {{ icon('x') }}
           </button>
         </header>
         <div class="dsp-add-modes" role="tablist" aria-label="How to add a lot">
           <button type="button" class="dsp-add-mode is-on" id="dsp-add-mode-scan" role="tab" aria-selected="true" data-mode="scan">
-            <span class="material-symbols-outlined" aria-hidden="true">qr_code_scanner</span>
+            {{ icon('qr-finder', 16) }}
             <span>Scan</span>
           </button>
           <button type="button" class="dsp-add-mode" id="dsp-add-mode-browse" role="tab" aria-selected="false" data-mode="browse">
-            <span class="material-symbols-outlined" aria-hidden="true">inventory_2</span>
+            {{ icon('package', 16) }}
             <span>Browse FG</span>
           </button>
         </div>
@@ -235,13 +236,13 @@
           <div id="dsp-add-scan-pane" class="dsp-add-pane" role="tabpanel">
             <button type="button" id="dsp-add-scan-cta" class="dsp-add-scan-cta">
               <span class="dsp-add-scan-cta__icon" aria-hidden="true">
-                <span class="material-symbols-outlined">qr_code_scanner</span>
+                {{ icon('qr-finder') }}
               </span>
               <span class="dsp-add-scan-cta__copy">
                 <strong>Open camera</strong>
                 <span>Scan a return QR or LN lot</span>
               </span>
-              <span class="material-symbols-outlined dsp-add-scan-cta__chev" aria-hidden="true">chevron_right</span>
+              {{ icon('chevron-right', 20, 'dsp-add-scan-cta__chev') }}
             </button>
             <p class="dsp-add-or">or enter a lot code</p>
             <label class="dsp-field dsp-field--full" for="dsp-add-query">
@@ -249,7 +250,7 @@
               <input id="dsp-add-query" type="search" enterkeyhint="search" autocomplete="off" placeholder="LN/… or paste QR text" aria-label="Lot or return code" />
             </label>
             <button type="button" id="dsp-add-query-go" class="dsp-sheet__cta">
-              <span class="material-symbols-outlined" aria-hidden="true">add_circle</span>
+              {{ icon('plus', 16) }}
               <span>Add this lot</span>
             </button>
           </div>
@@ -262,7 +263,7 @@
             </label>
             <p id="dsp-browse-avail" class="dsp-browse-avail" hidden></p>
             <button type="button" id="dsp-browse-add" class="dsp-sheet__cta" disabled>
-              <span class="material-symbols-outlined" aria-hidden="true">add_circle</span>
+              {{ icon('plus', 16) }}
               <span>Add this lot</span>
             </button>
           </div>
@@ -278,6 +279,6 @@
     <script src="{{ url_for('static', filename='js/api.js', v='45') }}"></script>
     <script src="{{ url_for('static', filename='js/phone-ui.js', v='phone-ui-31') }}"></script>
     <script src="{{ url_for('static', filename='js/sf-ui.js', v='21') }}"></script>
-    <script src="{{ url_for('static', filename='js/dispatch.js', v='11') }}"></script>
+    <script src="{{ url_for('static', filename='js/dispatch.js', v='12') }}"></script>
   </body>
 </html>
