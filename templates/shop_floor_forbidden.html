@@ -1,3 +1,4 @@
+{% from '_icon.html' import icon -%}
 <!doctype html>
 <html lang="en">
   <head>
@@ -34,16 +35,16 @@
     </header>
     <main class="sf-page">
       <section class="sf-card sf-state" role="alert">
-        <span class="material-symbols-outlined" aria-hidden="true">lock</span>
+        {{ icon('lock', 40) }}
         <strong>You don't have access to {{ info[0] }}</strong>
         <p>{{ info[2] }} Ask an admin to grant <span class="sf-mono">{{ info[1] }}</span> in Admin → RBAC.</p>
         <div class="sf-xlinks">
           <a class="sf-xlink sf-xlink--primary" href="/app">
-            <span class="material-symbols-outlined" aria-hidden="true">home</span>Home
+            {{ icon('grid', 16) }}Home
           </a>
           {% if sf_perms.track and need != 'track' %}
           <a class="sf-xlink" href="/track">
-            <span class="material-symbols-outlined" aria-hidden="true">travel_explore</span>Track a code
+            {{ icon('route', 16) }}Track a code
           </a>
           {% endif %}
         </div>
