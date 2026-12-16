@@ -208,10 +208,17 @@
       detailEl.scrollTop = 0;
     } else {
       sheet.dataset.tone = tone || "";
-      sheet.innerHTML = `<button type="button" class="m-sheet__backdrop" aria-label="Close"></button>
-        <div class="m-sheet__panel lwf-sheet" role="dialog" aria-modal="true" aria-labelledby="lwf-sheet-title">${inner}</div>`;
-      // A sheet still closing is shown again, not left to its close timer.
-      if (!sheet.classList.contains("is-open")) ui.sheetShow(sheet);
+      const panel = sheet.classList.contains("is-open") && sheet.querySelector(".m-sheet__panel");
+      if (panel) {
+        // Already up: the next step swaps in place. A new panel would replay the slide-in.
+        panel.innerHTML = inner;
+        panel.scrollTop = 0;
+      } else {
+        sheet.innerHTML = `<button type="button" class="m-sheet__backdrop" aria-label="Close"></button>
+          <div class="m-sheet__panel lwf-sheet" role="dialog" aria-modal="true" aria-labelledby="lwf-sheet-title">${inner}</div>`;
+        // A sheet still closing is shown again, not left to its close timer.
+        ui.sheetShow(sheet);
+      }
     }
     const focus = viewHost().querySelector("[data-autofocus]");
     if (focus) setTimeout(() => focus.focus({ preventScroll: true }), 80);
