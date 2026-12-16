@@ -1,3 +1,4 @@
+{% from '_icon.html' import icon -%}
 <!doctype html>
 <html lang="en">
   <head>
@@ -33,18 +34,16 @@
       <form id="mdpr-scan" class="sf-shop-scan m-search-row" role="search">
         <label class="m-cap-field" for="mdpr-query">
           <span class="m-cap-field__label">
-            <span class="material-symbols-outlined" aria-hidden="true">inventory_2</span>
+            {{ icon('package', 16) }}
             <span>Find a part</span>
           </span>
           <span class="m-search-input-wrap">
-            <span class="material-symbols-outlined weigh-search-ico" aria-hidden="true">search</span>
-            <svg class="m-ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-search"></use></svg>
+            {{ icon('search') }}
             <input id="mdpr-query" name="q" type="search" enterkeyhint="search" autocomplete="off" placeholder="Scan or type a code" aria-label="Search parts, or type any shop-floor code" />
           </span>
         </label>
         <button type="button" id="mdpr-cam" class="m-icon-btn m-icon-btn--accent" aria-label="Scan a QR code">
-          <span class="material-symbols-outlined" aria-hidden="true">qr_code_scanner</span>
-          <svg class="m-ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-scan"></use></svg>
+          {{ icon('qr-finder') }}
         </button>
       </form>
     </header>
@@ -56,7 +55,7 @@
             <span>Date</span>
             <span class="mdpr-date-wrap">
               <input id="mdpr-date" class="mdpr-date-input" type="date" data-m-date="1" />
-              <svg class="mdpr-date-ico" width="16" height="16" aria-hidden="true" focusable="false"><use href="#i-calendar"></use></svg>
+              {{ icon('calendar', 16, 'mdpr-date-ico') }}
             </span>
           </label>
           <label class="mdpr-tool mdpr-tool--machine">
@@ -127,7 +126,7 @@
         </div>
         <footer class="mdpr-sheet-foot">
           <button type="button" id="mdpr-sheet-save" class="mdpr-save">
-            <svg class="m-ico mdpr-save-ico" aria-hidden="true"><use href="#i-save"></use></svg>
+            {{ icon('save', 20, 'mdpr-save-ico') }}
             <span>Save</span>
           </button>
         </footer>
@@ -146,7 +145,7 @@
         <form id="mdpr-bin-sheet-form" class="mdpr-sheet-scroll mdpr-weigh-form">
           <div class="mdpr-bin-banner">
             <span class="mdpr-bin-banner-ico" aria-hidden="true">
-              <svg class="m-ico" aria-hidden="true"><use href="#i-package"></use></svg>
+              {{ icon('package') }}
             </span>
             <p id="mdpr-bin-sheet-meta" class="mdpr-bin-meta"></p>
           </div>
@@ -195,7 +194,7 @@
         </form>
         <footer class="mdpr-sheet-foot">
           <button type="submit" form="mdpr-bin-sheet-form" id="mdpr-bin-sheet-save" class="mdpr-save">
-            <svg class="m-ico mdpr-save-ico" aria-hidden="true"><use href="#i-plus"></use></svg>
+            {{ icon('plus', 20, 'mdpr-save-ico') }}
             <span>Add to bin</span>
           </button>
         </footer>
