@@ -221,10 +221,10 @@ Baseline from 2026-12-15 (built-in browser on the dev PC, phone emulation at 375
 
 Foundation:
 - [ ] Six font families → the Plex pair
-- [ ] Two icon sets → the sprite
-- [ ] Two sheets → one
-- [ ] Red, blue and orange accents → one accent plus meaning colours
-- [ ] Hub and floor token values that differ slightly → one ramp
+- [x] Two icon sets → the sprite
+- [x] Two sheets → one
+- [x] Red, blue and orange accents → one accent plus meaning colours
+- [x] Hub and floor token values that differ slightly → one ramp
 
 Floor:
 - [ ] The module strip cuts off labels ("Inwar", "Dispatcl"); the station title and sheet replace it
@@ -232,7 +232,7 @@ Floor:
 - [ ] Inward with nothing pending is a blank page
 - [ ] Dispatch rows are crowded
 - [ ] Cards have coloured left borders
-- [ ] Laser welding shows duplicate calendar icons
+- [x] Laser welding shows duplicate calendar icons
 - [ ] Track has an uppercase "RECENTLY VIEWED"
 - [ ] Machine DPR:
   - [ ] Labels are uppercase and orange
