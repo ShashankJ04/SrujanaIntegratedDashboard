@@ -1,3 +1,4 @@
+{% from '_icon.html' import icon -%}
 <!doctype html>
 <html lang="en" class="lwf-html">
   <head>
@@ -13,7 +14,7 @@
     <link rel="stylesheet" href="{{ url_for('static', filename='css/m-toolbar.css', v='12') }}" />
     <link rel="stylesheet" href="{{ url_for('static', filename='css/shop-floor-tabs.css', v='18') }}" />
     <link rel="stylesheet" href="{{ url_for('static', filename='css/shop-floor.css', v='33') }}" />
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/lw-floor.css', v='9') }}" />
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/lw-floor.css', v='10') }}" />
     {% include '_phone_skin.html' %}
   </head>
   <body class="lwf-body">
@@ -27,12 +28,12 @@
       <form id="lwf-scan" class="lwf-scan sf-shop-scan m-search-row" autocomplete="off">
         <label class="m-cap-field" for="lwf-query">
           <span class="m-search-input-wrap">
-            <span class="material-symbols-outlined sf-search-ico" aria-hidden="true">search</span>
+            {{ icon('search') }}
             <input id="lwf-query" name="query" type="search" enterkeyhint="go" placeholder="Scan a badge or a QA tag" aria-label="Scan a badge or the bin's QA tag, or type the tag number" />
           </span>
         </label>
         <button type="button" id="lwf-cam" class="m-icon-btn m-icon-btn--accent" aria-label="Scan a QR code">
-          <span class="material-symbols-outlined" aria-hidden="true">qr_code_scanner</span>
+          {{ icon('qr-finder') }}
         </button>
       </form>
     </header>
@@ -53,12 +54,12 @@
       <div class="lwf-chrome">
         <div class="lwf-list-tabs" role="tablist" aria-label="Laser welding lists">
           <button type="button" class="lwf-list-tab is-on" id="lwf-tab-running" role="tab" data-list="running" aria-selected="true" aria-controls="lwf-running">
-            <span class="material-symbols-outlined lwf-list-tab__ico lwf-list-tab__ico--wait" aria-hidden="true">hourglass_top</span>
+            {{ icon('clock', 16, 'lwf-list-tab__ico lwf-list-tab__ico--wait') }}
             <span>Running</span>
             <span id="lwf-running-count" class="lwf-count lwf-count--wait">0</span>
           </button>
           <button type="button" class="lwf-list-tab" id="lwf-tab-done" role="tab" data-list="done" aria-selected="false" aria-controls="lwf-done">
-            <span class="material-symbols-outlined lwf-list-tab__ico lwf-list-tab__ico--done" aria-hidden="true">task_alt</span>
+            {{ icon('check-circle', 16, 'lwf-list-tab__ico lwf-list-tab__ico--done') }}
             <span>Done</span>
             <span id="lwf-done-count" class="lwf-count lwf-count--done">0</span>
           </button>
@@ -69,7 +70,7 @@
             <button type="button" class="lwf-range__btn" data-range="month" aria-pressed="false">Month</button>
           </div>
           <label class="lwf-date" for="lwf-date">
-            <span class="material-symbols-outlined" aria-hidden="true">event</span>
+            {{ icon('calendar', 16) }}
             <input id="lwf-date" type="date" aria-label="Work date" />
           </label>
         </div>
@@ -80,7 +81,7 @@
       <div id="lwf-done" class="lwf-panel" role="tabpanel" aria-labelledby="lwf-tab-done" hidden></div>
 
       {% if sf_perms and sf_perms.lw %}
-      <p class="lwf-foot"><a href="/lw/badges" target="_blank" rel="noopener"><span class="material-symbols-outlined" aria-hidden="true">badge</span>Print operator badges</a></p>
+      <p class="lwf-foot"><a href="/lw/badges" target="_blank" rel="noopener">{{ icon('user') }}Print operator badges</a></p>
       {% endif %}
       </div>
     </aside>
@@ -96,6 +97,6 @@
     <script src="{{ url_for('static', filename='js/sf-nav.js', v='1') }}"></script>
     <script src="{{ url_for('static', filename='js/shop-floor-scan.js', v='23') }}"></script>
     <script src="{{ url_for('static', filename='js/sf-ui.js', v='21') }}"></script>
-    <script src="{{ url_for('static', filename='js/lw_floor.js', v='9') }}"></script>
+    <script src="{{ url_for('static', filename='js/lw_floor.js', v='10') }}"></script>
   </body>
 </html>

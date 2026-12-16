@@ -61,16 +61,17 @@
   }
 
   const TASKS = {
-    inspection: { icon: "fact_check", tone: "insp" },
-    qa_disposition: { icon: "rule", tone: "qa" },
-    packing: { icon: "package_2", tone: "pack" },
+    inspection: { icon: "eye", tone: "insp" },
+    qa_disposition: { icon: "alert-circle", tone: "qa" },
+    packing: { icon: "boxes", tone: "pack" },
   };
 
   // ── helpers ────────────────────────────────────────────────────────────────
   const esc = ui.esc;
 
-  function icon(name, cls) {
-    return `<span class="material-symbols-outlined${cls ? " " + cls : ""}" aria-hidden="true">${name}</span>`;
+  /** One sprite icon, drawn by SFUI.icon. */
+  function icon(name, size = 20, cls = "") {
+    return ui.icon(name, { size, cls });
   }
 
   async function call(path, opts) {
@@ -183,10 +184,10 @@
           ${h.chip ? `<span class="lwf-head__kicker">${h.chip}</span>` : ""}
           <h2 id="lwf-sheet-title" class="lwf-head__title">${esc(h.title)}</h2>
           ${h.sub ? `<p class="lwf-head__name">${esc(h.sub)}</p>` : ""}
-          ${meta.length ? `<p class="lwf-head__meta">${meta.map(([ic, t]) => `<span class="lwf-head__chip">${icon(ic)}${esc(t)}</span>`).join("")}</p>` : ""}
+          ${meta.length ? `<p class="lwf-head__meta">${meta.map(([ic, t]) => `<span class="lwf-head__chip">${icon(ic, 16)}${esc(t)}</span>`).join("")}</p>` : ""}
           ${h.mono ? `<p class="lwf-head__lot lwf-mono">${esc(h.mono)}</p>` : ""}
         </div>
-        <button type="button" class="m-sheet__x" data-sf-sheet-close aria-label="Close">${icon("close")}</button>
+        <button type="button" class="m-sheet__x" data-sf-sheet-close aria-label="Close">${icon("x")}</button>
       </header>`;
   }
 
@@ -232,12 +233,12 @@
     detailEl.dataset.tone = "";
     const who = operator ? operator.label.split(" (")[0] : "";
     detailEl.innerHTML = `<div class="sf-desk-empty lwf-placeholder">
-        ${icon(operator ? "qr_code_scanner" : "badge")}
+        ${icon(operator ? "qr-finder" : "user", 40)}
         <strong>${operator ? `${esc(who)}, scan the bin's QA tag` : "Scan your badge"}</strong>
         <span>${operator
           ? "The task is picked from the tag: Inspection, QA or Packing."
           : "Then scan the QA tag on the bin to start, or pick a task from the list."}</span>
-        <button type="button" class="sf-btn sf-btn--primary" data-scan>${icon(operator ? "qr_code_scanner" : "badge")}${operator ? "Scan QA tag" : "Scan badge"}</button>
+        <button type="button" class="sf-btn sf-btn--primary" data-scan>${icon(operator ? "qr-finder" : "user")}${operator ? "Scan QA tag" : "Scan badge"}</button>
       </div>`;
   }
 
@@ -278,7 +279,7 @@
 
   function taskBadge(task, label) {
     const t = TASKS[task] || {};
-    return `<span class="lwf-task lwf-task--${t.tone || "insp"}">${icon(t.icon || "task_alt")}${esc(label)}</span>`;
+    return `<span class="lwf-task lwf-task--${t.tone || "insp"}">${icon(t.icon || "check-circle", 16)}${esc(label)}</span>`;
   }
 
   // ── operator + action bar ──────────────────────────────────────────────────
@@ -301,7 +302,7 @@
 
   function renderBar() {
     const label = operator ? "Scan QA tag" : "Scan badge";
-    const ico = operator ? "qr_code_scanner" : "badge";
+    const ico = operator ? "qr-finder" : "user";
     barEl.innerHTML = `<button type="button" class="sf-btn sf-btn--primary sf-btn--block" data-scan>${icon(ico)}${label}</button>`;
     document.body.classList.add("has-actionbar");
   }
@@ -369,9 +370,9 @@
       title: d.partNo || "",
       sub: d.partName || "",
       meta: [
-        d.kind === "bin" ? ["inventory_2", `${d.binLabel} bin`] : d.qdId ? ["sell", `QA tag #${d.qdId}`] : null,
+        d.kind === "bin" ? ["package", `${d.binLabel} bin`] : d.qdId ? ["tag", `QA tag #${d.qdId}`] : null,
         ["factory", d.supplierName || ""],
-        ["person", operator ? operator.label : ""],
+        ["user", operator ? operator.label : ""],
       ],
       mono: d.lotNo,
     };
@@ -415,7 +416,7 @@
     openSheet("start", sourceHead(d, chip("pending", `Ready · ${t.label}`)),
       `${sourceFacts(d, [["Task", esc(t.label)], [unit, `<span class="lwf-big">${esc(t.qty)}</span>`]])}${pools}${tagHtml}`,
       `<button type="button" class="sf-btn sf-btn--ghost" data-sf-sheet-close>Cancel</button>
-       <button type="button" class="sf-btn sf-btn--primary sf-btn--block" id="lwf-start" data-autofocus>${icon("play_arrow")}Start ${esc(t.label)}</button>`,
+       <button type="button" class="sf-btn sf-btn--primary sf-btn--block" id="lwf-start" data-autofocus>${icon("play")}Start ${esc(t.label)}</button>`,
       meta.tone);
   }
 
@@ -479,7 +480,7 @@
     const mins = minutesSince(a.startedAt);
     let body = "";
     if (!lot) {
-      body = `<p class="lwf-callout lwf-callout--warn">${icon("warning")}<span>This lot has nothing left for ${esc(a.taskLabel)}. Someone may have finished it from the hub. Cancel this task to close it.</span></p>`;
+      body = `<p class="lwf-callout lwf-callout--warn">${icon("alert-triangle")}<span>This lot has nothing left for ${esc(a.taskLabel)}. Someone may have finished it from the hub. Cancel this task to close it.</span></p>`;
     } else if (a.task === "inspection") {
       body = `
         <div class="lwf-grid">${qtyField("lwf-insp", "Inspected", "", lot.availableQty)}${qtyField("lwf-qa", "QA", "qa")}${qtyField("lwf-scrap", "Scrap", "bad")}</div>
@@ -512,7 +513,7 @@
       chip: chip("waiting", `Running · ${a.taskLabel}`),
       title: a.partNo,
       sub: a.partName,
-      meta: [["sell", a.qdId ? `QA tag #${a.qdId}` : ""], ["person", a.operatorName || (operator && operator.label) || ""]],
+      meta: [["tag", a.qdId ? `QA tag #${a.qdId}` : ""], ["user", a.operatorName || (operator && operator.label) || ""]],
       mono: a.lotNo,
     }, `
         ${facts([
@@ -528,7 +529,7 @@
           <p class="lwf-muted">Filled in from the start time. Correct it if it is wrong.</p>`) : ""}
         ${finishCtx.tag ? tagBlock(finishCtx.tag, { hideEvents: true }) : ""}
         ${others.length ? section("Also running for you", others.map((x) => card(x)).join("")) : ""}`,
-      `<button type="button" class="sf-btn sf-btn--ghost lwf-danger" id="lwf-cancel-task">${icon("block")}Cancel task</button>
+      `<button type="button" class="sf-btn sf-btn--ghost lwf-danger" id="lwf-cancel-task">${icon("x")}Cancel task</button>
        ${lot ? `<button type="button" class="sf-btn sf-btn--primary sf-btn--block" id="lwf-save">${icon("check")}Save</button>` : ""}`,
       meta.tone);
     const h = document.getElementById("lwf-hours");
@@ -722,7 +723,7 @@
     if (!bins.length) return "";
     return section(bins.length === 1 ? "Bin" : `Bins (${bins.length})`, `<div class="lwf-bins">${bins.map((b) => `
         <div class="lwf-bin lwf-bin--${esc(b.kind)}">
-          <a class="lwf-bin__kind" href="${esc(b.path)}" title="Open this bin's tracking card">${icon("inventory_2")}${esc(b.kindLabel)}${icon("chevron_right", "lwf-bin__go")}</a>
+          <a class="lwf-bin__kind" href="${esc(b.path)}" title="Open this bin's tracking card">${icon("package", 16)}${esc(b.kindLabel)}${icon("chevron-right", 16, "lwf-bin__go")}</a>
           <span class="lwf-bin__qty">${esc(b.qty)} <small>nos</small></span>
           <span class="lwf-bin__next">Next: ${esc(b.next)}${b.tagId ? ` · from QA tag #${esc(b.tagId)}` : ""}</span>
           ${ui.qrButton({ img: `${API}/bin-qr/${b.code}.png`, code: b.path, title: `${b.kindLabel} bin · ${b.qty} nos`, sub: `${b.partNo} · ${b.lotNo}` })}
@@ -747,14 +748,14 @@
     const first = bins[0];
     return [
       first ? ui.qrButton({ img: `${API}/bin-qr/${first.code}.png`, code: first.path, title: `${first.kindLabel} bin · ${first.qty} nos`, sub: `${first.partNo} · ${first.lotNo}` })
-        : `<button type="button" class="sf-btn sf-btn--ghost" disabled>${icon("qr_code_2")}QR</button>`,
-      `<button type="button" class="sf-btn sf-btn--ghost" data-print="${a.activityId}"${bins.length ? "" : " disabled"}>${icon("print")}Print</button>`,
-      bins.length ? `<a class="sf-btn sf-btn--ghost" href="/lw/bins?activity=${a.activityId}" target="_blank" rel="noopener">${icon("visibility")}View</a>`
-        : `<button type="button" class="sf-btn sf-btn--ghost" disabled>${icon("visibility")}View</button>`,
+        : `<button type="button" class="sf-btn sf-btn--ghost" disabled>${icon("qr")}QR</button>`,
+      `<button type="button" class="sf-btn sf-btn--ghost" data-print="${a.activityId}"${bins.length ? "" : " disabled"}>${icon("printer")}Print</button>`,
+      bins.length ? `<a class="sf-btn sf-btn--ghost" href="/lw/bins?activity=${a.activityId}" target="_blank" rel="noopener">${icon("eye")}View</a>`
+        : `<button type="button" class="sf-btn sf-btn--ghost" disabled>${icon("eye")}View</button>`,
       // Track opens the bin's own card (its later steps and new bins), not the parent lot.
-      first ? `<a class="sf-btn sf-btn--ghost" href="${esc(first.path)}">${icon("travel_explore")}Track</a>`
-        : a.qdId ? `<a class="sf-btn sf-btn--ghost" href="/return/${esc(a.qdId)}">${icon("travel_explore")}Track</a>`
-          : `<button type="button" class="sf-btn sf-btn--ghost" disabled>${icon("travel_explore")}Track</button>`,
+      first ? `<a class="sf-btn sf-btn--ghost" href="${esc(first.path)}">${icon("route")}Track</a>`
+        : a.qdId ? `<a class="sf-btn sf-btn--ghost" href="/return/${esc(a.qdId)}">${icon("route")}Track</a>`
+          : `<button type="button" class="sf-btn sf-btn--ghost" disabled>${icon("route")}Track</button>`,
     ].join("");
   }
 
@@ -769,17 +770,17 @@
       chip: chip("posted", `Saved · ${a.taskLabel}`),
       title: a.partNo,
       sub: a.partName,
-      meta: [["sell", a.qdId ? `QA tag #${a.qdId}` : ""], ["person", a.operatorName || ""]],
+      meta: [["tag", a.qdId ? `QA tag #${a.qdId}` : ""], ["user", a.operatorName || ""]],
       mono: ref || a.lotNo,
     }, `
         ${facts(resultFacts(done, [["Time taken", esc(fmtDuration(minutes || a.durationMinutes))]]), postedActs(a, bins))}
-        ${bins.length ? `<p class="lwf-callout lwf-callout--ok">${icon("check_circle")}<span>Print ${bins.length === 1 ? "the bin tag" : `the ${bins.length} bin tags`} and stick ${bins.length === 1 ? "it" : "each"} on its bin.</span></p>` : ""}
+        ${bins.length ? `<p class="lwf-callout lwf-callout--ok">${icon("check-circle")}<span>Print ${bins.length === 1 ? "the bin tag" : `the ${bins.length} bin tags`} and stick ${bins.length === 1 ? "it" : "each"} on its bin.</span></p>` : ""}
         ${binsTable(bins)}
-        ${erpQa ? `<p class="lwf-callout lwf-callout--warn">${icon("pending")}<span>${erpQa} pcs go back to QA in the ERP. They get no laser welding tag.</span></p>` : ""}
+        ${erpQa ? `<p class="lwf-callout lwf-callout--warn">${icon("clock")}<span>${erpQa} pcs go back to QA in the ERP. They get no laser welding tag.</span></p>` : ""}
         ${data && data.tag ? tagBlock(data.tag) : ""}`,
       bins.length
         ? `<button type="button" class="sf-btn sf-btn--ghost" data-sf-sheet-close>Done</button>
-           <button type="button" class="sf-btn sf-btn--primary sf-btn--block" data-print="${a.activityId}" data-autofocus>${icon("print")}Print ${bins.length === 1 ? "bin tag" : `${bins.length} bin tags`}</button>`
+           <button type="button" class="sf-btn sf-btn--primary sf-btn--block" data-print="${a.activityId}" data-autofocus>${icon("printer")}Print ${bins.length === 1 ? "bin tag" : `${bins.length} bin tags`}</button>`
         : `<button type="button" class="sf-btn sf-btn--primary sf-btn--block" data-sf-sheet-close data-autofocus>Done</button>`,
       "ok");
   }
@@ -812,12 +813,12 @@
     ];
     const grid = a.status === "done" ? facts(resultFacts(a, when), postedActs(a, bins)) : facts([["Task", esc(a.taskLabel)], ...when], postedActs(a, bins));
     const hint = a.status === "open"
-      ? `<p class="lwf-callout">${icon("badge")}<span>${esc(a.operatorName.split(" (")[0])} scans their badge to finish this.</span></p>` : "";
+      ? `<p class="lwf-callout">${icon("user")}<span>${esc(a.operatorName.split(" (")[0])} scans their badge to finish this.</span></p>` : "";
     openSheet("detail", {
       chip: statusChip,
       title: a.partNo,
       sub: full.partName,
-      meta: [["sell", a.qdId ? `QA tag #${a.qdId}` : ""], ["person", a.operatorName]],
+      meta: [["tag", a.qdId ? `QA tag #${a.qdId}` : ""], ["user", a.operatorName]],
       mono: a.lotNo,
     }, `${hint}${grid}${binsTable(bins)}${form.tag ? tagBlock(form.tag) : ""}`, "", meta.tone);
   }
@@ -836,19 +837,19 @@
     return `<button type="button" class="lwf-pick lwf-pick--${esc(a.status)}" data-activity="${a.activityId}">
         <span class="lwf-pick__body">
           <span class="lwf-pick__top">
-            <strong class="lwf-pick__title">${icon(t.icon || "task_alt", `lwf-pick__ico lwf-pick__ico--${t.tone || "insp"}`)}<span>${esc(a.partNo)}</span></strong>
+            <strong class="lwf-pick__title">${icon(t.icon || "check-circle", 16, `lwf-pick__ico lwf-pick__ico--${t.tone || "insp"}`)}<span>${esc(a.partNo)}</span></strong>
             ${badge}
             ${right}
           </span>
           ${a.partName ? `<span class="lwf-pick__name">${esc(a.partName)}</span>` : ""}
           <span class="lwf-pick__meta">
             <span class="lwf-pick__pill"># ${esc(a.lotNo)}</span>
-            ${a.qdId ? `<span class="lwf-pick__pill">${icon("sell")}${esc(a.qdId)}</span>` : ""}
+            ${a.qdId ? `<span class="lwf-pick__pill">${icon("tag", 16)}${esc(a.qdId)}</span>` : ""}
             <span class="lwf-pick__op">${esc(String(a.operatorName || "").split(" (")[0])}</span>
             ${qty}
           </span>
         </span>
-        <span class="lwf-pick__chev" aria-hidden="true">${icon("chevron_right")}</span>
+        <span class="lwf-pick__chev" aria-hidden="true">${icon("chevron-right")}</span>
       </button>`;
   }
 
@@ -860,8 +861,8 @@
       const t = TASKS[task];
       return `<div class="lwf-group">
           <div class="lwf-group__head">
-            <span class="lwf-group__name">${icon(t.icon, `lwf-group__ico lwf-group__ico--${t.tone}`)}<h3>${esc(items[0].taskLabel)}</h3></span>
-            ${hint ? `<span class="lwf-group__hint">${icon(hint.icon)}${esc(hint.text)}</span>` : `<span class="lwf-group__hint">${items.length}</span>`}
+            <span class="lwf-group__name">${icon(t.icon, 16, `lwf-group__ico lwf-group__ico--${t.tone}`)}<h3>${esc(items[0].taskLabel)}</h3></span>
+            ${hint ? `<span class="lwf-group__hint">${icon(hint.icon, 16)}${esc(hint.text)}</span>` : `<span class="lwf-group__hint">${items.length}</span>`}
           </div>
           ${items.map(card).join("")}
         </div>`;
@@ -874,7 +875,7 @@
     counts.running.textContent = String(running.length);
     counts.done.textContent = String(done.filter((a) => a.status === "done").length);
     panels.running.innerHTML = running.length
-      ? groupHtml(running, { icon: "badge", text: "Badge to finish" })
+      ? groupHtml(running, { icon: "user", text: "Badge to finish" })
       : ui.stateHtml("empty", "Nothing running", "Scan your badge, then the bin's QA tag to start.");
     panels.done.innerHTML = done.length
       ? groupHtml(done)

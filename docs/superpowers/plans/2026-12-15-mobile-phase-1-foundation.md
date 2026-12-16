@@ -141,7 +141,7 @@ New symbols take Lucide's path data under the same name, except `loader` (Lucide
 |---|---|
 | `qr-finder`* | qr_code_scanner (every Scan button) |
 | `qr` | qr_code_2 |
-| `plus` / `minus` / `x` / `check` | add, add_circle, playlist_add / remove / close / check |
+| `plus` / `minus` / `x` / `check` | add, add_circle, playlist_add / remove / close, block (Cancel task) / check |
 | `check-circle` | check_circle, task_alt |
 | `chevron-right` / `chevron-left` | chevron_right / chevron_left, arrow_back |
 | `chevron-down` / `chevron-up`* / `sort` | expand_more / expand_less / unfold_more |
@@ -160,7 +160,7 @@ New symbols take Lucide's path data under the same name, except `loader` (Lucide
 | `sliders` / `filter` / `pin` / `layers` | tune / filter_list / location_on / layers, account_tree |
 | `grid` / `activity` / `shield` / `lock` | home, category / timeline / shield_person / lock |
 | `log-out` / `log-in`* / `eye` / `more` | logout / login / visibility / more_horiz |
-| `play` / `calculator` / `tag` | play_arrow / calculate / tag |
+| `play` / `calculator` / `tag` | play_arrow / calculate / tag, sell |
 | `banknote`* / `paperclip`* / `undo`* | payments / attach_file / undo |
 | `loader`* (with `m-ico--spin`) / `camera`* | progress_activity / photo_camera |
 | `split`* / `store`* | call_split / storefront |
