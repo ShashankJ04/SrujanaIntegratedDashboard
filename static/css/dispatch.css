@@ -43,12 +43,6 @@ body.dispatch-body {
   -webkit-tap-highlight-color: transparent;
 }
 
-body.dispatch-body .material-symbols-outlined {
-  font-family: "Material Symbols Outlined", sans-serif;
-  font-variation-settings: "FILL" 0, "wght" 400, "GRAD" 0, "opsz" 24;
-  vertical-align: middle;
-}
-
 .dsp-mono {
   font-family: "Spline Sans Mono", ui-monospace, monospace;
   font-variant-numeric: tabular-nums;
@@ -270,7 +264,6 @@ body.dispatch-body .material-symbols-outlined {
   font-weight: 600;
   cursor: pointer;
 }
-.dsp-range-btn .material-symbols-outlined { display: none; }
 .dsp-range-btn.is-on {
   background: #fff;
   color: var(--dsp-primary);
@@ -278,7 +271,6 @@ body.dispatch-body .material-symbols-outlined {
   font-weight: 700;
   box-shadow: var(--dsp-shadow);
 }
-.dsp-range-btn.is-on .material-symbols-outlined { color: var(--dsp-primary); }
 
 .dsp-date-field {
   flex: 1 1 auto;

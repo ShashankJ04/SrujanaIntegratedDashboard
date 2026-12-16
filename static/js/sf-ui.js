@@ -160,7 +160,7 @@
     return `<details class="sf-more${o.cls ? ` ${esc(o.cls)}` : ""}"${o.open ? " open" : ""}>
       <summary>${o.icon ? icon(esc(o.icon), { size: 16 }) : ""}<span>${esc(summary)}</span>${
         o.count != null ? `<span class="sf-more__n">${esc(o.count)}</span>` : ""
-      }</summary>
+      }${icon("chevron-down", { cls: "sf-more__chev" })}</summary>
       <div class="sf-more__body">${bodyHtml}</div>
     </details>`;
   }

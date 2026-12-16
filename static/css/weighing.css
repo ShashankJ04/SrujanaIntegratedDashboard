@@ -242,9 +242,6 @@ a.weigh-trail-dc:hover {
   color: var(--sf-primary);
   text-decoration: none;
 }
-.weigh-trail-receipt-acts .in-line-qr__btn .material-symbols-outlined {
-  font-size: 20px !important;
-}
 
 .weigh-trail-stock {
   margin-top: 10px;
@@ -1168,21 +1165,6 @@ label.weigh-field { display: flex; flex-direction: column; gap: 4px; font-size: 
     background: #eef2f7;
     color: var(--sf-ink);
     font-family: Inter, system-ui, -apple-system, sans-serif;
-  }
-
-  body.weighing-body .material-symbols-outlined {
-    font-family: "Material Symbols Outlined", sans-serif;
-    font-weight: 400;
-    font-style: normal;
-    font-size: 1.15rem;
-    line-height: 1;
-    letter-spacing: normal;
-    text-transform: none;
-    white-space: nowrap;
-    direction: ltr;
-    -webkit-font-smoothing: antialiased;
-    font-variation-settings: "FILL" 0, "wght" 400, "GRAD" 0, "opsz" 24;
-    vertical-align: middle;
   }
 
   .weigh-brand strong,
@@ -2642,9 +2624,8 @@ label.weigh-field { display: flex; flex-direction: column; gap: 4px; font-size: 
   }
 }
 
-/* Desktop: hide the icon chrome (sprite icons here, Material in shared parts); keep inputs usable.
+/* Desktop: hide the icon chrome; keep inputs usable.
    Top scan/track chrome stays visible (match Outward). */
-.material-symbols-outlined,
 .weigh-brand-ico,
 .weigh-section-ico,
 .weigh-date-ico,
@@ -2733,23 +2714,6 @@ label.weigh-field { display: flex; flex-direction: column; gap: 4px; font-size: 
     background: var(--sf-canvas) !important;
     color: var(--sf-ink) !important;
     font-family: "PT Sans", sans-serif !important;
-  }
-
-  body.weighing-body .material-symbols-outlined {
-    display: inline-block;
-    font-family: "Material Symbols Outlined", sans-serif;
-    font-weight: 400;
-    font-style: normal;
-    font-size: 1.25rem;
-    line-height: 1;
-    letter-spacing: normal;
-    text-transform: none;
-    white-space: nowrap;
-    word-wrap: normal;
-    direction: ltr;
-    -webkit-font-smoothing: antialiased;
-    font-variation-settings: "FILL" 0, "wght" 400, "GRAD" 0, "opsz" 24;
-    vertical-align: middle;
   }
 
   body.weighing-body .m-ico {
