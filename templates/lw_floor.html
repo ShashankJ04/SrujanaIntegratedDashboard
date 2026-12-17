@@ -14,7 +14,7 @@
     <link rel="stylesheet" href="{{ url_for('static', filename='css/m-toolbar.css', v='12') }}" />
     <link rel="stylesheet" href="{{ url_for('static', filename='css/shop-floor-tabs.css', v='19') }}" />
     <link rel="stylesheet" href="{{ url_for('static', filename='css/shop-floor.css', v='34') }}" />
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/lw-floor.css', v='10') }}" />
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/lw-floor.css', v='13') }}" />
     {% include '_phone_skin.html' %}
   </head>
   <body class="lwf-body">
@@ -42,15 +42,6 @@
 
     <div class="lwf-layout">
     <aside class="lwf-rail">
-      <section id="lwf-operator" class="lwf-operator" hidden aria-label="Operator">
-        <span class="lwf-operator__avatar" id="lwf-operator-initials" aria-hidden="true"></span>
-        <span class="lwf-operator__body">
-          <span class="lwf-operator__kicker">Badge scanned</span>
-          <span class="lwf-operator__name" id="lwf-operator-name"></span>
-        </span>
-        <button type="button" id="lwf-operator-clear" class="lwf-operator__clear">Not you?</button>
-      </section>
-
       <div class="lwf-chrome">
         <div class="lwf-list-tabs" role="tablist" aria-label="Laser welding lists">
           <button type="button" class="lwf-list-tab is-on" id="lwf-tab-running" role="tab" data-list="running" aria-selected="true" aria-controls="lwf-running">
@@ -79,10 +70,6 @@
       <div class="lwf-lists">
       <div id="lwf-running" class="lwf-panel" role="tabpanel" aria-labelledby="lwf-tab-running"></div>
       <div id="lwf-done" class="lwf-panel" role="tabpanel" aria-labelledby="lwf-tab-done" hidden></div>
-
-      {% if sf_perms and sf_perms.lw %}
-      <p class="lwf-foot"><a href="/lw/badges" target="_blank" rel="noopener">{{ icon('user') }}Print operator badges</a></p>
-      {% endif %}
       </div>
     </aside>
     <main id="lwf-detail" class="lwf-detail" aria-live="polite"></main>
@@ -97,6 +84,6 @@
     <script src="{{ url_for('static', filename='js/sf-nav.js', v='1') }}"></script>
     <script src="{{ url_for('static', filename='js/shop-floor-scan.js', v='23') }}"></script>
     <script src="{{ url_for('static', filename='js/sf-ui.js', v='22') }}"></script>
-    <script src="{{ url_for('static', filename='js/lw_floor.js', v='11') }}"></script>
+    <script src="{{ url_for('static', filename='js/lw_floor.js', v='14') }}"></script>
   </body>
 </html>

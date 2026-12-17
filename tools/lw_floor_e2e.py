@@ -77,6 +77,8 @@ def main() -> int:
             check(r.status_code == 200 and act.get("status") == "open", f"start {t['task']} → activity {act.get('activityId')} draft {act.get('lineId')} {r.get_json() if r.status_code != 200 else ''}")
             if not act:
                 continue
+            r2 = client.post("/api/lw-floor/start", json=body)
+            check(r2.status_code == 400, f"second start refused while {act.get('activityId')} is open")
             r = client.get(f"/api/lw-floor/activity/{act['activityId']}")
             check(r.status_code == 200 and (r.get_json() or {}).get("lot") is not None, f"finish form for {act['activityId']}")
 

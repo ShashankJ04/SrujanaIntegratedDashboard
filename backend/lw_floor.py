@@ -567,57 +567,283 @@ def _same_lot(a: Any, b: Any) -> bool:
     return str(a or "").strip().upper() == str(b or "").strip().upper()
 
 
-def _lot_has_stock(part: str, lot_no: str) -> bool:
-    """Cheap gate: the unsplit view (one query) has stock for this lot."""
-    info = lw.get_source_lots(part)
-    return any(
-        _same_lot(l.get("lotNo"), lot_no) and int(l.get("availableQty") or 0) > 0
-        for l in info.get("lots") or []
+# Supplier bucket on a stock move, same split the hub Inspection screen uses.
+_SUPPLIER_BUCKET_SQL = """
+    CASE
+        WHEN ct.CT_MOVEMENT = 'I' THEN
+            COALESCE(NULLIF(om.CM_SUPPLIERID, 0), COALESCE(ct.ct_lot_supplier_id, 0), 0)
+        ELSE
+            COALESCE(ct.ct_lot_supplier_id, 0)
+    END
+"""
+
+
+def _fold_stage(stage_id: Any) -> int:
+    """106 / 206 / 306 are the same operation as 6, and the same for every other stage."""
+    sid = int(stage_id or 0)
+    if sid >= 300:
+        return sid - 300
+    if sid >= 200:
+        return sid - 200
+    if sid >= 100:
+        return sid - 100
+    return sid
+
+
+def _plants_for_part(part: str) -> Tuple[int, ...]:
+    if lw._is_part_inspection_part(part):
+        return tuple(int(p) for p in lw._whitelist_erp_plant_ids())
+    return (int(lw._erp_plant_for_part(part)),)
+
+
+def _stage_label(stage_id: int) -> str:
+    row = fetch_one(
+        "SELECT TRIM(OS_Name) AS name FROM comp_opstages WHERE OS_Id = %s",
+        (int(stage_id),),
+    )
+    name = str((row or {}).get("name") or "").strip()
+    return name or f"stage {int(stage_id)}"
+
+
+def _inspection_block_text(lot_no: str, where: List[str], allowed: str) -> str:
+    """Why this tag cannot be inspected. ``where`` is the stages that still hold it."""
+    if where:
+        return (
+            f"Lot {lot_no} is at {' and '.join(where)}. "
+            f"Inspection can only take it from {allowed}."
+        )
+    return (
+        f"Lot {lot_no} has no stock left to inspect. "
+        f"Inspection can only take it from {allowed}."
     )
 
 
-def _inspection_pools(part: str, lot_no: str, only_supplier: Optional[int] = None) -> List[Dict[str, Any]]:
-    """Supplier pools (0 = in-house) where this lot has stock to inspect.
-
-    Same per-supplier split the hub Inspection screen uses (``get_source_lots(part, sid)``).
-    Pools are read in parallel: each is a separate ERP query of about a second.
-    """
-    suppliers = [{"id": 0, "name": "In-house"}]
-    for s in lw.get_part_suppliers(part) or []:
-        sid = int(s.get("id") or 0)
-        if sid:
-            suppliers.append({"id": sid, "name": str(s.get("name") or sid)})
-    if only_supplier is not None:
-        suppliers = [s for s in suppliers if s["id"] == int(only_supplier)]
-    if not suppliers:
+def _lot_stage_rows(comp_id: int, plants: Tuple[int, ...], lot_no: str) -> List[Dict[str, Any]]:
+    """On-hand of one lot at every stage, split by the supplier bucket. One query."""
+    if not plants:
         return []
+    plant_ph = ", ".join(["%s"] * len(plants))
+    rows = fetch_all(
+        f"""
+        SELECT
+            ct.CT_NEXTSTAGE AS stage_id,
+            TRIM(COALESCE(os.OS_Name, '')) AS stage_name,
+            {_SUPPLIER_BUCKET_SQL} AS supplier_id,
+            COALESCE(SUM(
+                CASE
+                    WHEN ct.CT_MOVEMENT = 'I' THEN ct.CT_QTY
+                    WHEN ct.CT_MOVEMENT = 'O' THEN -ct.CT_QTY
+                END
+            ), 0) AS qty
+        FROM comp_transaction ct
+        LEFT JOIN comp_inwarddetails cd
+            ON cd.CD_ID = ct.CT_CDID AND ct.CT_CDID > 0
+        LEFT JOIN comp_inwardmaster om
+            ON om.CM_ID = cd.CD_CMID
+        LEFT JOIN comp_opstages os ON os.OS_Id = ct.CT_NEXTSTAGE
+        WHERE ct.CT_COMPID = %s
+          AND ct.CT_PLANTID IN ({plant_ph})
+          AND ct.CT_LOT_DC = %s
+        GROUP BY ct.CT_NEXTSTAGE, stage_name, supplier_id
+        HAVING qty > 0
+        """,
+        (comp_id, *plants, lot_no),
+    )
+    return list(rows or [])
 
-    def read(s: Dict[str, Any]) -> List[Dict[str, Any]]:
-        out = []
-        for lot in lw.get_source_lots(part, s["id"]).get("lots") or []:
-            if not _same_lot(lot.get("lotNo"), lot_no):
+
+def _stage_names_from_rows(rows: List[Dict[str, Any]], *, supplier_id: Optional[int] = None) -> List[str]:
+    """Positive stages, folded (6 and 106 are one name), optionally one supplier."""
+    totals: Dict[int, float] = {}
+    labels: Dict[int, str] = {}
+    for r in rows:
+        if supplier_id is not None and int(r.get("supplier_id") or 0) != int(supplier_id):
+            continue
+        folded = _fold_stage(r.get("stage_id"))
+        if folded <= 0:
+            continue
+        totals[folded] = totals.get(folded, 0.0) + float(r.get("qty") or 0)
+        if folded not in labels or int(r.get("stage_id") or 0) == folded:
+            labels[folded] = str(r.get("stage_name") or "").strip()
+    names = []
+    for folded in sorted(totals):
+        if totals[folded] <= 0:
+            continue
+        names.append(labels.get(folded) or f"stage {folded}")
+    return names
+
+
+def _inspection_block_note(part: str, lot_no: str, supplier_id: int) -> str:
+    """The tag's supplier has nothing at the part's allowed stage. Say where the qty is."""
+    lot_no = str(lot_no or "").strip()
+    if lw.bo_inventory.is_bo_sub_assembly_part(part):
+        return f"Lot {lot_no} has no stock left to inspect."
+    stage_id, _next = lw._erp_stages_for_part(part)
+    allowed = _stage_label(stage_id)
+    allowed_folded = _fold_stage(stage_id)
+    try:
+        from . import erp_component_stock as erp_stock
+
+        comp_id = erp_stock.resolve_comp_id(part)
+        rows = _lot_stage_rows(comp_id, _plants_for_part(part), lot_no)
+    except Exception:  # noqa: BLE001 - the note is only shown
+        rows = []
+    own = _stage_names_from_rows(rows, supplier_id=int(supplier_id or 0))
+    if not own and int(supplier_id or 0) > 0:
+        # Qty that was never tagged to this supplier: still name the stage, but not the
+        # allowed stage another supplier happens to hold.
+        folded_qty: Dict[int, float] = {}
+        folded_name: Dict[int, str] = {}
+        for r in rows:
+            folded = _fold_stage(r.get("stage_id"))
+            if folded <= 0 or folded == allowed_folded:
                 continue
-            avail = int(lot.get("availableQty") or 0)
-            if avail <= 0:
-                continue
-            out.append({
-                "supplierId": s["id"],
-                "supplierName": s["name"],
-                "lotNo": lot.get("lotNo"),
-                "availableQty": avail,
-                "balanceQty": int(lot.get("balanceQty") or 0),
-                "plantId": lot.get("plantId"),
-                "productionDate": lot.get("productionDate") or "",
-            })
-        return out
+            folded_qty[folded] = folded_qty.get(folded, 0.0) + float(r.get("qty") or 0)
+            if folded not in folded_name or int(r.get("stage_id") or 0) == folded:
+                folded_name[folded] = str(r.get("stage_name") or "").strip()
+        own = [
+            folded_name.get(folded) or f"stage {folded}"
+            for folded in sorted(folded_qty)
+            if folded_qty[folded] > 0
+        ]
+    return _inspection_block_text(lot_no, own, allowed)
 
-    if len(suppliers) == 1:
-        return read(suppliers[0])
-    from concurrent.futures import ThreadPoolExecutor
 
-    with ThreadPoolExecutor(max_workers=min(6, len(suppliers))) as pool:
-        results = list(pool.map(read, suppliers))
-    return [p for chunk in results for p in chunk]
+def _eligible_buckets(
+    comp_id: int,
+    plants: Tuple[int, ...],
+    stages: Tuple[int, ...],
+    lot_no: str,
+) -> List[Dict[str, Any]]:
+    """This lot only, at the allowed stages, per plant and supplier.
+
+    A plant is left out when the lot has an outward there with no supplier
+    (the same "ineligible lot" rule as ``fetch_lot_inventory_for_supplier``).
+    """
+    if not plants or not stages:
+        return []
+    plant_ph = ", ".join(["%s"] * len(plants))
+    stage_ph = ", ".join(["%s"] * len(stages))
+    rows = fetch_all(
+        f"""
+        SELECT
+            ct.CT_PLANTID AS plant_id,
+            {_SUPPLIER_BUCKET_SQL} AS supplier_id,
+            COALESCE(SUM(
+                CASE
+                    WHEN ct.CT_MOVEMENT = 'I' THEN ct.CT_QTY
+                    WHEN ct.CT_MOVEMENT = 'O' THEN -ct.CT_QTY
+                END
+            ), 0) AS qty
+        FROM comp_transaction ct
+        LEFT JOIN comp_inwarddetails cd
+            ON cd.CD_ID = ct.CT_CDID AND ct.CT_CDID > 0
+        LEFT JOIN comp_inwardmaster om
+            ON om.CM_ID = cd.CD_CMID
+        WHERE ct.CT_COMPID = %s
+          AND ct.CT_PLANTID IN ({plant_ph})
+          AND ct.CT_NEXTSTAGE IN ({stage_ph})
+          AND ct.CT_LOT_DC = %s
+          AND NOT EXISTS (
+            SELECT 1
+            FROM comp_transaction o
+            WHERE o.CT_COMPID = ct.CT_COMPID
+              AND o.CT_PLANTID = ct.CT_PLANTID
+              AND o.CT_LOT_DC = ct.CT_LOT_DC
+              AND o.CT_NEXTSTAGE IN ({stage_ph})
+              AND o.CT_MOVEMENT = 'O'
+              AND COALESCE(o.ct_lot_supplier_id, 0) = 0
+          )
+        GROUP BY ct.CT_PLANTID, supplier_id
+        HAVING qty > 0
+        """,
+        (comp_id, *plants, *stages, lot_no, *stages),
+    )
+    return list(rows or [])
+
+
+def _unsplit_by_plant(
+    comp_id: int,
+    plants: Tuple[int, ...],
+    stages: Tuple[int, ...],
+    lot_no: str,
+) -> Dict[int, int]:
+    if not plants or not stages:
+        return {}
+    plant_ph = ", ".join(["%s"] * len(plants))
+    stage_ph = ", ".join(["%s"] * len(stages))
+    rows = fetch_all(
+        f"""
+        SELECT
+            CT_PLANTID AS plant_id,
+            COALESCE(SUM(
+                CASE
+                    WHEN CT_MOVEMENT = 'I' THEN CT_QTY
+                    WHEN CT_MOVEMENT = 'O' THEN -CT_QTY
+                END
+            ), 0) AS qty
+        FROM comp_transaction
+        WHERE CT_COMPID = %s
+          AND CT_PLANTID IN ({plant_ph})
+          AND CT_NEXTSTAGE IN ({stage_ph})
+          AND CT_LOT_DC = %s
+        GROUP BY CT_PLANTID
+        HAVING qty > 0
+        """,
+        (comp_id, *plants, *stages, lot_no),
+    )
+    return {
+        int(r["plant_id"]): int(float(r.get("qty") or 0))
+        for r in rows or []
+        if int(r.get("plant_id") or 0) > 0 and float(r.get("qty") or 0) > 0
+    }
+
+
+def _inspection_pool(part: str, lot_no: str, supplier_id: int) -> Optional[Dict[str, Any]]:
+    """Qty of this lot this supplier can inspect, at the part's allowed stages.
+
+    One or two queries for this lot number. No other supplier, and no pending
+    outward balance. None when that supplier has nothing there.
+    """
+    part = str(part or "").strip()
+    lot_no = str(lot_no or "").strip()
+    sid = int(supplier_id or 0)
+    if not part or not lot_no or lw.bo_inventory.is_bo_sub_assembly_part(part):
+        return None
+    from . import erp_component_stock as erp_stock
+
+    _stage_id, next_stages = lw._erp_stages_for_part(part)
+    plants = _plants_for_part(part)
+    comp_id = erp_stock.resolve_comp_id(part)
+    buckets = _eligible_buckets(comp_id, plants, tuple(next_stages), lot_no)
+    held: List[Tuple[int, int]] = []
+    eligible_plants = {int(r.get("plant_id") or 0) for r in buckets}
+    for r in buckets:
+        if int(r.get("supplier_id") or 0) != sid:
+            continue
+        plant_id = int(r.get("plant_id") or 0)
+        qty = int(float(r.get("qty") or 0))
+        if plant_id > 0 and qty > 0:
+            held.append((plant_id, qty))
+    # In-house only: a lot with an untagged outward is not in the buckets above.
+    # The hub gives that plant's whole quantity to supplier 0.
+    if sid == 0:
+        missing = tuple(p for p in plants if p not in eligible_plants)
+        for plant_id, qty in _unsplit_by_plant(comp_id, missing, tuple(next_stages), lot_no).items():
+            if qty > 0:
+                held.append((int(plant_id), int(qty)))
+    if not held:
+        return None
+    plant_id, qty = max(held, key=lambda item: (item[1], -item[0]))
+    return {
+        "supplierId": sid,
+        "supplierName": "",
+        "lotNo": lot_no,
+        "availableQty": qty,
+        "balanceQty": 0,
+        "plantId": plant_id,
+        "productionDate": "",
+    }
 
 
 def _qa_lots(part: str, lot_no: str) -> List[Dict[str, Any]]:
@@ -705,21 +931,21 @@ def lot_tasks(raw_code: Any) -> Dict[str, Any]:
     tag = out["tag"]
     if tag["remaining"] <= 0:
         return {**out, "tasks": [], "note": "Every piece on this QA tag has been inspected. Scan the OK bin's tag for the next step."}
-    pools = _inspection_pools(part, lot_no) if _lot_has_stock(part, lot_no) else []
-    # The tag came back from one supplier: inspect that supplier's stock when there is some.
-    own = [p for p in pools if lot.get("supplierId") and p["supplierId"] == int(lot["supplierId"])]
-    pools = own or pools
-    if not pools:
-        return {**out, "tasks": [], "note": f"Lot {lot_no} has no stock left to inspect."}
-    default_sid = pools[0]["supplierId"]
+    # Only this tag's supplier, and only at the stages this part may be picked from.
+    sid = int(lot.get("supplierId") or 0)
+    pool = _inspection_pool(part, lot_no, sid) if sid else None
+    if not pool:
+        return {**out, "tasks": [], "note": _inspection_block_note(part, lot_no, sid)}
+    if pool.get("supplierId") and lot.get("supplierName"):
+        pool["supplierName"] = str(lot.get("supplierName") or "")
     return {
         **out,
         "tasks": [{
             "task": TASK_INSPECTION,
             "label": TASK_LABELS[TASK_INSPECTION],
-            "qty": min(sum(p["availableQty"] for p in pools), tag["remaining"]),
-            "pools": pools,
-            "defaultSupplierId": default_sid,
+            "qty": min(int(pool["availableQty"]), tag["remaining"]),
+            "pools": [pool],
+            "defaultSupplierId": sid,
         }],
         "note": "",
     }
@@ -784,13 +1010,86 @@ def _load_activity(activity_id: int) -> Dict[str, Any]:
     return row
 
 
+def _part_names(parts: List[str]) -> Dict[str, str]:
+    """Part number → name, one components read for the whole list."""
+    clean = sorted({str(p or "").strip() for p in parts if str(p or "").strip()})
+    if not clean:
+        return {}
+    marks = ", ".join(["%s"] * len(clean))
+    try:
+        rows = fetch_all(
+            f"""
+            SELECT TRIM(CO_PARTNO) AS part_no, TRIM(CO_PARTNAME) AS part_name
+            FROM components
+            WHERE CO_ACTIVEYN = 'Y' AND TRIM(CO_PARTNO) IN ({marks})
+            """,
+            tuple(clean),
+        )
+    except Exception:  # noqa: BLE001 - the name is only shown
+        return {}
+    out: Dict[str, str] = {}
+    for r in rows or []:
+        pn = str(r.get("part_no") or "").strip()
+        if pn and pn not in out:
+            out[pn] = str(r.get("part_name") or "").strip()
+    return out
+
+
+def _tag_supplier_names(qd_ids: List[Any]) -> Dict[int, str]:
+    """QA tag id → the supplier on that inward, not the stock pool stored on the activity."""
+    ids = sorted({int(i) for i in qd_ids if i})
+    if not ids:
+        return {}
+    marks = ", ".join(["%s"] * len(ids))
+    rows = fetch_all(
+        f"""
+        SELECT q.QD_ID AS qd_id, TRIM(s.SS_Name) AS supplier_name
+        FROM qa_details q
+        INNER JOIN comp_inwardmaster im ON im.CM_ID = q.QD_CMID
+        INNER JOIN supplier s ON s.SS_Id = im.CM_SUPPLIERID
+        WHERE q.QD_ID IN ({marks})
+        """,
+        tuple(ids),
+    )
+    return {
+        int(r["qd_id"]): str(r.get("supplier_name") or "").strip()
+        for r in rows or []
+        if r.get("qd_id")
+    }
+
+
+def _fill_cards(rows: List[Dict[str, Any]], lines: Optional[Dict[int, Dict[str, Any]]] = None) -> List[Dict[str, Any]]:
+    part_names = _part_names([r.get("part_number") for r in rows])
+    suppliers = _tag_supplier_names(
+        [r.get("qd_id") for r in rows if str(r.get("task") or "") == TASK_INSPECTION]
+    )
+    out = []
+    for r in rows:
+        a = _activity_out(r)
+        a["partName"] = part_names.get(str(a["partNo"] or "").strip(), "")
+        if a["task"] == TASK_INSPECTION and a.get("qdId"):
+            a["supplierName"] = suppliers.get(int(a["qdId"]), "")
+        if lines is not None and r.get("status") == "done":
+            a["qty"] = _event_qty(str(r["task"]), lines.get(int(r.get("line_id") or 0)))
+        out.append(a)
+    return out
+
+
+def _receipt(qd_id: Any) -> Optional[Dict[str, Any]]:
+    if not qd_id:
+        return None
+    from .inward_dc import get_return_receipt
+
+    return get_return_receipt(int(qd_id))
+
+
 def open_activities(operator_id: int) -> List[Dict[str, Any]]:
     rows = fetch_all(
         _ACTIVITY_SELECT
         + " WHERE a.operator_id = %s AND a.status = 'open' ORDER BY a.started_at DESC, a.activity_id DESC",
         (int(operator_id),),
     )
-    return [_activity_out(r) for r in rows]
+    return _fill_cards(rows)
 
 
 def recent_activities(day: Optional[str] = None, month: bool = False, limit: int = 300) -> List[Dict[str, Any]]:
@@ -812,21 +1111,7 @@ def recent_activities(day: Optional[str] = None, month: bool = False, limit: int
         (*span[1], int(limit)),
     )
     lines = _lines_by_id([r.get("line_id") for r in rows if r.get("status") == "done"])
-    names: Dict[str, str] = {}
-    out = []
-    for r in rows:
-        a = _activity_out(r)
-        part = a["partNo"]
-        if part not in names:
-            try:
-                names[part] = lw._part_inspection_display_name(part) or ""
-            except Exception:  # noqa: BLE001 - the name is only shown
-                names[part] = ""
-        a["partName"] = names[part]
-        if r.get("status") == "done":
-            a["qty"] = _event_qty(str(r["task"]), lines.get(int(r.get("line_id") or 0)))
-        out.append(a)
-    return out
+    return _fill_cards(rows, lines)
 
 
 def _find_draft(task: str, part: str, ops_csv: str, work_date: str) -> Optional[int]:
@@ -877,13 +1162,15 @@ def start_activity(
     created_by: Optional[int] = None,
 ) -> Dict[str, Any]:
     op = get_badge_operator(badge)
+    if open_activities(op["id"]):
+        raise ValueError("End the running task before starting another.")
     task = str(task or "").strip()
     if task not in TASK_LABELS:
         raise ValueError("Pick a task from the list")
     info = lot_tasks(code)
     options = [t for t in info["tasks"] if t["task"] == task]
     if not options:
-        raise ValueError(f"{TASK_LABELS[task]} is not pending on lot {info['lotNo']}")
+        raise ValueError(info.get("note") or f"{TASK_LABELS[task]} is not pending on lot {info['lotNo']}")
 
     sid: Optional[int] = None
     tlid: Optional[int] = None
@@ -931,14 +1218,17 @@ def activity_form(activity_id: int) -> Dict[str, Any]:
     act = _activity_out(row)
     part = act["partNo"]
     lot_no = act["lotNo"]
-    try:
-        act["partName"] = lw._part_inspection_display_name(part) or ""
-    except Exception:  # noqa: BLE001 - the name is only shown, never required
-        act["partName"] = ""
+    act["partName"] = _part_names([part]).get(part, "")
+    rec = _receipt(row.get("qd_id"))
+    if rec:
+        act["supplierName"] = str(rec.get("supplierName") or "").strip()
     form: Dict[str, Any] = {"activity": act}
     if act["task"] == TASK_INSPECTION:
-        pools = _inspection_pools(part, lot_no, only_supplier=int(act["supplierId"] or 0))
-        form["lot"] = pools[0] if pools else None
+        sid = int((rec or {}).get("supplierId") or 0) or int(act.get("supplierId") or 0)
+        pool = _inspection_pool(part, lot_no, sid) if sid else None
+        form["lot"] = pool
+        if not pool:
+            form["note"] = _inspection_block_note(part, lot_no, sid)
     elif act["task"] == TASK_QA:
         match = [l for l in _qa_lots(part, lot_no) if int(l["lotId"]) == int(act["targetLotId"] or 0)]
         form["lot"] = match[0] if match else None
@@ -951,10 +1241,7 @@ def activity_form(activity_id: int) -> Dict[str, Any]:
             b = resolve_bin(scan)
             form["lot"] = {**form["lot"], "totalOkayed": min(int(form["lot"]["totalOkayed"]), int(b["binRemaining"])),
                            "binQty": b["binQty"], "binRemaining": b["binRemaining"]}
-    if row.get("qd_id"):
-        from .inward_dc import get_return_receipt
-
-        rec = get_return_receipt(int(row["qd_id"]))
+    if rec:
         tag = tag_log(int(row["qd_id"]), int(rec.get("receivedQty") or 0) or int(rec.get("qty") or 0))
         form["tag"] = tag
         if act["task"] == TASK_INSPECTION and form.get("lot"):
@@ -1017,18 +1304,16 @@ def finish_activity(activity_id: int, body: Dict[str, Any], user_id: Optional[in
     scrap_remark = str(body.get("scrapRemark") or "").strip() or None
 
     if task == TASK_INSPECTION:
-        pools = _inspection_pools(part, lot_no, only_supplier=int(row.get("supplier_id") or 0))
-        if not pools:
-            raise ValueError(f"Lot {lot_no} has no stock left to inspect")
-        pool = pools[0]
+        rec = _receipt(row.get("qd_id"))
+        sid = int((rec or {}).get("supplierId") or 0) or int(row.get("supplier_id") or 0)
+        pool = _inspection_pool(part, lot_no, sid) if sid else None
+        if not pool:
+            raise ValueError(_inspection_block_note(part, lot_no, sid))
         if insp <= 0:
             raise ValueError("Enter the inspected quantity")
         if insp > pool["availableQty"]:
             raise ValueError(f"Inspected cannot exceed available stock ({pool['availableQty']})")
-        if row.get("qd_id"):
-            from .inward_dc import get_return_receipt
-
-            rec = get_return_receipt(int(row["qd_id"]))
+        if rec:
             left = tag_log(int(row["qd_id"]), int(rec.get("receivedQty") or 0) or int(rec.get("qty") or 0))["remaining"]
             if insp > left:
                 raise ValueError(f"Only {left} pcs are left on QA tag {row['qd_id']}")

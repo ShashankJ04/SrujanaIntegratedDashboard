@@ -1,7 +1,6 @@
 /** Shop-floor laser welding (/lw). Same layout as Weighing / Outward / Inward.
- *  Badge → scan the bin's QA tag (or a bin tag printed here) → the server says which task
- *  that tag leads to → Start (sheet). Badge again → Finish sheet → Save → the bins the step
- *  filled get tags linked back to the QA tag. Lot numbers are not scanned here.
+ *  Scan badge opens the running task straight away. With nothing running, scan the bin's
+ *  QA tag (or a bin tag printed here) → Start. One task at a time: end it, then scan the next tag.
  *  Finish posts to /api/lw-floor/activity/<id>/finish, which calls the same submit the
  *  Laser Welding hub uses. Nothing here writes stock directly. */
 (() => {
@@ -9,10 +8,6 @@
   const ui = window.SFUI;
   const perms = window.SF_PERMS || {};
   const statusEl = document.getElementById("lwf-status");
-  const opBar = document.getElementById("lwf-operator");
-  const opName = document.getElementById("lwf-operator-name");
-  const opInitials = document.getElementById("lwf-operator-initials");
-  const opClear = document.getElementById("lwf-operator-clear");
   const scanForm = document.getElementById("lwf-scan");
   const queryEl = document.getElementById("lwf-query");
   const camBtn = document.getElementById("lwf-cam");
@@ -34,6 +29,7 @@
   let busy = false;
   let tickTimer = null;
   let statusTimer = null;
+  let toastTimer = null;
   let sheetKind = null;
   /** A tag scanned before the badge (phone camera opens each QR as a new page). */
   let pendingTag = null;
@@ -42,7 +38,7 @@
   let rows = [];
 
   // Phone camera apps open every QR as a fresh page, so the badge is kept on this device
-  // for a few minutes; Start, Save and "Not you?" forget it.
+  // for a few minutes. "Not you?" and closing the operator sheet forget it.
   const OP_KEY = "lwf-operator";
   const OP_TTL_MS = 10 * 60 * 1000;
   function rememberBadge(code) {
@@ -123,11 +119,6 @@
     return day === isoDay(new Date()) ? fmtClock(iso) : `${fmtDate(iso)} ${fmtClock(iso)}`;
   }
 
-  function initials(label) {
-    const words = String(label || "").replace(/\(.*\)/, "").trim().split(/\s+/).filter(Boolean);
-    return (words.slice(0, 2).map((w) => w[0]).join("") || "?").toUpperCase();
-  }
-
   function num(id) {
     const el = document.getElementById(id);
     const n = parseInt(el && el.value, 10);
@@ -154,17 +145,107 @@
     return bits.join(" · ");
   }
 
-  // ── status line (inside the open sheet when there is one) ──────────────────
+  // ── feedback: toast, and a shake + caption on the field that failed ────────
+  function hideToast() {
+    clearTimeout(toastTimer);
+    const el = document.getElementById("lwf-toast");
+    if (el) el.classList.remove("is-in");
+  }
+
+  function toast(msg, tone) {
+    let el = document.getElementById("lwf-toast");
+    if (!el) {
+      el = document.createElement("div");
+      el.id = "lwf-toast";
+      el.setAttribute("role", "alert");
+      el.setAttribute("aria-live", "assertive");
+      document.body.appendChild(el);
+    }
+    const glyph = tone === "ok" ? "check-circle" : tone === "err" ? "alert-circle" : "info";
+    el.className = `lwf-toast lwf-toast--${tone || "info"}`;
+    el.innerHTML = `${icon(glyph, 20)}<span>${esc(msg)}</span>`;
+    void el.offsetWidth;
+    el.classList.add("is-in");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove("is-in"), tone === "err" ? 4200 : 2600);
+  }
+
+  function clearFieldError(id) {
+    const input = id ? document.getElementById(id) : null;
+    const field = input && input.closest(".lwf-field");
+    if (!field) return;
+    field.classList.remove("is-invalid", "lwf-shake");
+    input.removeAttribute("aria-invalid");
+    const hint = field.querySelector(".lwf-field__err");
+    if (hint) hint.remove();
+  }
+
+  function clearFieldErrors() {
+    const root = viewOpen() ? viewHost() : document;
+    root.querySelectorAll(".lwf-field.is-invalid input, .lwf-field.is-invalid select").forEach((input) => {
+      clearFieldError(input.id);
+    });
+  }
+
+  /** Red caption under the input, one shake. Returns false when that input is not on screen. */
+  function showFieldError(id, msg, opts) {
+    const input = id ? document.getElementById(id) : null;
+    const field = input && input.closest(".lwf-field");
+    if (!field) return false;
+    const o = opts || {};
+    field.classList.add("is-invalid");
+    input.setAttribute("aria-invalid", "true");
+    let hint = field.querySelector(".lwf-field__err");
+    if (!hint) {
+      hint = document.createElement("small");
+      hint.className = "lwf-field__err";
+      field.appendChild(hint);
+    }
+    hint.textContent = msg;
+    if (o.shake !== false) {
+      field.classList.remove("lwf-shake");
+      void field.offsetWidth;
+      field.classList.add("lwf-shake");
+    }
+    if (o.focus !== false) {
+      input.focus({ preventScroll: true });
+      field.scrollIntoView({ block: "center", behavior: "smooth" });
+    }
+    return true;
+  }
+
+  function fieldForError(msg) {
+    const m = String(msg || "").toLowerCase();
+    if (m.includes("minute")) return "lwf-mins";
+    if (m.includes("time taken")) return "lwf-hours";
+    if (m.includes("scrap remark")) return "lwf-scrap-remark";
+    if (m.includes("rework remark")) return "lwf-rework-remark";
+    if (m.includes("qa remark")) return "lwf-qa-remark";
+    if (m.includes("tray")) return "lwf-tray-item";
+    if (m.includes("carton")) return "lwf-carton-item";
+    if (m.includes("passed") || m.includes("must equal") || m.includes("add up")) return "lwf-passed";
+    if (m.includes("qa +") || m.includes("qa and scrap")) return "lwf-qa";
+    if (m.includes("inspect") || m.includes("consum") || m.includes("quantity") || m.includes("stock") || m.includes("left on") || m.includes("available")) return "lwf-insp";
+    return "";
+  }
+
   function setStatus(msg, kind) {
     clearTimeout(statusTimer);
-    const inSheet = viewOpen() ? viewHost().querySelector(".lwf-sheet-msg") : null;
-    const el = inSheet || statusEl;
-    if (inSheet) statusEl.textContent = "";
-    el.textContent = msg || "";
-    el.classList.toggle("is-error", kind === "error");
-    el.classList.toggle("is-ok", kind === "ok");
-    if (kind === "error") buzz([60, 40, 60]);
-    if (msg && kind !== "error") statusTimer = setTimeout(() => { el.textContent = ""; }, 5000);
+    if (statusEl) statusEl.textContent = "";
+    const sheetMsg = viewOpen() ? viewHost().querySelector(".lwf-sheet-msg") : null;
+    if (sheetMsg) sheetMsg.textContent = "";
+    if (!msg) {
+      clearFieldErrors();
+      hideToast();
+      return;
+    }
+    if (kind === "error") {
+      buzz([30, 50, 30]);
+      if (!showFieldError(fieldForError(msg), msg)) toast(msg, "err");
+      return;
+    }
+    clearFieldErrors();
+    toast(msg, kind === "ok" ? "ok" : "info");
   }
 
   // ── sheet (shared m-sheet) ────────────────────────────────────────────────
@@ -184,7 +265,10 @@
           ${h.chip ? `<span class="lwf-head__kicker">${h.chip}</span>` : ""}
           <h2 id="lwf-sheet-title" class="lwf-head__title">${esc(h.title)}</h2>
           ${h.sub ? `<p class="lwf-head__name">${esc(h.sub)}</p>` : ""}
-          ${meta.length ? `<p class="lwf-head__meta">${meta.map(([ic, t]) => `<span class="lwf-head__chip">${icon(ic, 16)}${esc(t)}</span>`).join("")}</p>` : ""}
+          ${meta.length ? `<p class="lwf-head__meta">${meta.map(([ic, t]) => {
+            const fit = ic === "factory";
+            return `<span class="lwf-head__chip${fit ? " lwf-head__chip--fit" : ""}"${fit ? ` title="${esc(t)}"` : ""}>${icon(ic, 16)}<span>${esc(t)}</span></span>`;
+          }).join("")}</p>` : ""}
           ${h.mono ? `<p class="lwf-head__lot lwf-mono">${esc(h.mono)}</p>` : ""}
         </div>
         <button type="button" class="m-sheet__x" data-sf-sheet-close aria-label="Close">${icon("x")}</button>
@@ -224,28 +308,41 @@
     if (focus) setTimeout(() => focus.focus({ preventScroll: true }), 80);
   }
 
-  function closeSheet() {
+  /** X, backdrop, Escape or Back. Idle badge sheet closes and forgets the badge.
+   *  Start / done with nothing running returns to "scan a QA tag". A running task just closes. */
+  function release(kind) {
     stopTick();
-    if (sheetKind === "start") startCtx = null;
+    if (kind === "start") startCtx = null;
+    if (kind === "finish") finishCtx = null;
     sheetKind = null;
     selectedId = null;
     markSelected();
+    if (operator && !openList.length && (kind === "start" || kind === "done" || kind === "info")) {
+      openOperatorHome();
+      return;
+    }
     ui.sheetHide(sheet);
     renderPlaceholder();
+    if (kind === "home") clearOperator();
   }
 
-  /** The right-hand panel when nothing is open: what to scan next. */
+  function closeSheet() {
+    release(sheetKind);
+  }
+
+  function dismissView() {
+    release(sheetKind);
+  }
+
+  /** The right-hand panel when nothing is open: scan a badge. */
   function renderPlaceholder() {
     detailEl.classList.remove("has-view");
     detailEl.dataset.tone = "";
-    const who = operator ? operator.label.split(" (")[0] : "";
     detailEl.innerHTML = `<div class="sf-desk-empty lwf-placeholder">
-        ${icon(operator ? "qr-finder" : "user", 40)}
-        <strong>${operator ? `${esc(who)}, scan the bin's QA tag` : "Scan your badge"}</strong>
-        <span>${operator
-          ? "The task is picked from the tag: Inspection, QA or Packing."
-          : "Then scan the QA tag on the bin to start, or pick a task from the list."}</span>
-        <button type="button" class="sf-btn sf-btn--primary" data-scan>${icon(operator ? "qr-finder" : "user")}${operator ? "Scan QA tag" : "Scan badge"}</button>
+        ${icon("user", 40)}
+        <strong>Scan your badge</strong>
+        <span>A running task opens as soon as the badge is scanned.</span>
+        <button type="button" class="sf-btn sf-btn--primary" data-scan="badge">${icon("user")}Scan badge</button>
       </div>`;
   }
 
@@ -256,11 +353,10 @@
   }
 
   new MutationObserver(() => {
-    if (sheet.hidden && !desk.matches) {
-      stopTick();
-      if (sheetKind === "start") startCtx = null;
-      sheetKind = null;
-    }
+    // Phone Back hides the sheet without going through dismissView.
+    // release() nulls sheetKind before it hides, so this only sees a back gesture.
+    if (!sheet.hidden || desk.matches || !sheetKind) return;
+    release(sheetKind);
   }).observe(sheet, { attributes: true, attributeFilter: ["hidden"] });
 
   /** Bordered grid of label / value cells (Weighing's posted view). items: [label, html] or null. */
@@ -290,28 +386,45 @@
   }
 
   // ── operator + action bar ──────────────────────────────────────────────────
-  function showOperator() {
-    opBar.hidden = !operator;
-    opName.textContent = operator ? operator.label : "";
-    opInitials.textContent = operator ? initials(operator.label) : "";
-    renderBar();
-    if (!detailEl.classList.contains("has-view")) renderPlaceholder();
-  }
-
   function clearOperator() {
     operator = null;
     openList = [];
     startCtx = null;
     finishCtx = null;
     forgetBadge();
-    showOperator();
+    renderBar();
   }
 
   function renderBar() {
-    const label = operator ? "Scan QA tag" : "Scan badge";
-    const ico = operator ? "qr-finder" : "user";
-    barEl.innerHTML = `<button type="button" class="sf-btn sf-btn--primary sf-btn--block" data-scan>${icon(ico)}${label}</button>`;
+    barEl.innerHTML = `<button type="button" class="sf-btn sf-btn--primary sf-btn--block" data-scan="badge">${icon("user")}Scan badge</button>`;
     document.body.classList.add("has-actionbar");
+  }
+
+  /** Badge with nothing running: who is on the device, and a prompt to scan the bin. */
+  function openOperatorHome() {
+    if (!operator) return;
+    if (openList.length) {
+      openActive().catch((err) => setStatus(err.message || "Could not open the task", "error"));
+      return;
+    }
+    selectedId = null;
+    openSheet("home", { title: operator.label }, `
+      <p class="lwf-muted">Nothing running. Scan the bin's QA tag to start.</p>`,
+      `<button type="button" class="sf-btn sf-btn--ghost" id="lwf-operator-clear">Not you?</button>
+       <button type="button" class="sf-btn sf-btn--primary sf-btn--block" data-scan="tag" data-autofocus>${icon("qr-finder")}Scan QA tag</button>`);
+    markSelected();
+  }
+
+  /** The operator's newest open task. One task at a time, so the badge skips the list. */
+  async function openActive() {
+    const a = openList[0];
+    if (!a) {
+      openOperatorHome();
+      return;
+    }
+    selectedId = a.activityId;
+    markSelected();
+    await openFinish(a.activityId);
   }
 
   async function onBadge(code) {
@@ -319,18 +432,16 @@
     operator = { ...data.operator, badge: code };
     openList = data.open || [];
     rememberBadge(code);
-    showOperator();
+    renderBar();
     buzz(30);
-    if (pendingTag) {
-      const tag = pendingTag;
-      pendingTag = null;
-      await onTag(tag);
-    } else if (openList.length) {
-      await openFinish(openList[0].activityId);
-    } else {
-      closeSheet();
-      setStatus(`${operator.label.split(" (")[0]}: scan the bin's QA tag.`, "ok");
+    const queued = pendingTag;
+    pendingTag = null;
+    if (queued && !openList.length) {
+      await onTag(queued);
+      return;
     }
+    await openActive();
+    if (queued) setStatus("End this task before scanning the next tag.", "error");
   }
 
   // ── QA tag history ─────────────────────────────────────────────────────────
@@ -360,6 +471,11 @@
     if (!operator) {
       pendingTag = code;
       setStatus("Got the tag. Now scan your badge.");
+      return;
+    }
+    if (openList.length) {
+      if (sheetKind !== "finish") await openFinish(openList[0].activityId);
+      setStatus("End this task before scanning the next tag.", "error");
       return;
     }
     const data = await call(`/tasks?code=${encodeURIComponent(code)}`);
@@ -430,6 +546,12 @@
   async function doStart() {
     const t = startCtx && (startCtx.data.tasks || [])[0];
     if (!t || !operator) return;
+    if (openList.length) {
+      await openFinish(openList[0].activityId);
+      setStatus("End this task before scanning the next tag.", "error");
+      return;
+    }
+    const partName = startCtx.data.partName || "";
     const body = { badge: operator.badge, code: startCtx.code, task: t.task };
     if (t.task === "inspection") {
       body.supplierId = startCtx.supplierId != null ? startCtx.supplierId : t.defaultSupplierId;
@@ -437,13 +559,13 @@
       body.targetLotId = t.targetLotId;
     }
     const data = await call("/start", { method: "POST", body });
-    const a = data.activity;
-    closeSheet();
+    const a = { ...data.activity, partName: (data.activity && data.activity.partName) || partName };
+    startCtx = null;
+    openList = [a];
     buzz([40, 30, 40]);
-    clearOperator();
     setList("running");
     loadList();
-    setStatus(`${a.taskLabel} started at ${fmtClock(a.startedAt)}. Scan the badge again to finish.`, "ok");
+    await openFinish(a.activityId);
   }
 
   // ── finish ─────────────────────────────────────────────────────────────────
@@ -487,13 +609,13 @@
     const mins = minutesSince(a.startedAt);
     let body = "";
     if (!lot) {
-      body = `<p class="lwf-callout lwf-callout--warn">${icon("alert-triangle")}<span>This lot has nothing left for ${esc(a.taskLabel)}. Someone may have finished it from the hub. Cancel this task to close it.</span></p>`;
+      const note = finishCtx.note || `This lot has nothing left for ${esc(a.taskLabel)}. Someone may have finished it from the hub. Cancel this task to close it.`;
+      body = `<p class="lwf-callout lwf-callout--warn">${icon("alert-triangle")}<span>${esc(note)}</span></p>`;
     } else if (a.task === "inspection") {
       body = `
         <div class="lwf-grid">${qtyField("lwf-insp", "Inspected", "", lot.availableQty)}${qtyField("lwf-qa", "QA", "qa")}${qtyField("lwf-scrap", "Scrap", "bad")}</div>
         <p class="lwf-split" id="lwf-split"></p>
-        ${remarkField("lwf-qa-remark", "QA remark")}${remarkField("lwf-scrap-remark", "Scrap remark")}
-        <p class="lwf-muted">QA pieces go back to QA in the ERP.</p>`;
+        ${remarkField("lwf-qa-remark", "QA remark")}${remarkField("lwf-scrap-remark", "Scrap remark")}`;
     } else if (a.task === "qa_disposition") {
       body = `
         <div class="lwf-grid">${qtyField("lwf-passed", "Passed", "ok", lot.totalQa)}${qtyField("lwf-scrap", "Scrap", "bad")}${qtyField("lwf-rework", "Rework", "qa")}</div>
@@ -511,31 +633,26 @@
         ${remarkField("lwf-qa-remark", "QA remark")}${remarkField("lwf-scrap-remark", "Scrap remark")}
         ${packSelect("tray", pm.trays, trayCode)}${showCarton ? packSelect("carton", pm.cartons, cartonCode) : ""}`;
     }
-    const others = openList.filter((x) => x.activityId !== a.activityId);
-    const avail = !lot ? null
-      : a.task === "inspection" ? ["Available to inspect", esc(lot.availableQty)]
-        : a.task === "packing" ? ["Ready to pack", esc(lot.totalOkayed)]
-          : ["QA qty (decide all)", esc(lot.totalQa)];
+    const avail = !lot ? ""
+      : a.task === "inspection" ? `<b>${esc(lot.availableQty)}</b> available`
+        : a.task === "packing" ? `<b>${esc(lot.totalOkayed)}</b> ready`
+          : `<b>${esc(lot.totalQa)}</b> to decide`;
     openSheet("finish", {
       chip: chip("waiting", `Running · ${a.taskLabel}`),
       title: a.partNo,
       sub: a.partName,
-      meta: [["tag", a.qdId ? `QA tag #${a.qdId}` : ""], ["user", a.operatorName || (operator && operator.label) || ""]],
+      meta: [
+        ["tag", a.qdId ? `QA tag #${a.qdId}` : ""],
+        a.task === "inspection" && a.supplierName ? ["factory", a.supplierName] : null,
+        ["user", String(a.operatorName || (operator && operator.label) || "").split(" (")[0]],
+      ],
       mono: a.lotNo,
     }, `
-        ${facts([
-          ["Task", esc(a.taskLabel)],
-          ["Started", esc(fmtWhen(a.startedAt))],
-          ["Running for", `<span id="lwf-elapsed">${esc(fmtDuration(mins))}</span>`],
-          avail,
-        ])}
-        ${lot ? section(a.task === "qa_disposition" ? "Decision" : "Quantities", body) : body}
+        ${lot ? section(a.task === "qa_disposition" ? "Decision" : "Quantities", body, avail) : body}
         ${lot ? section("Time taken", `
           <div class="lwf-grid lwf-grid--2">${qtyField("lwf-hours", "Hours")}${qtyField("lwf-mins", "Minutes", "", 59)}</div>
-          <label class="lwf-check"><input id="lwf-ot" type="checkbox" /><span>Overtime</span></label>
-          <p class="lwf-muted">Filled in from the start time. Correct it if it is wrong.</p>`) : ""}
-        ${finishCtx.tag ? tagBlock(finishCtx.tag, { hideEvents: true }) : ""}
-        ${others.length ? section("Also running for you", others.map((x) => card(x)).join("")) : ""}`,
+          <label class="lwf-check"><input id="lwf-ot" type="checkbox" /><span>Overtime</span></label>`,
+          `since ${esc(fmtClock(a.startedAt))} · <span id="lwf-elapsed">${esc(fmtDuration(mins))}</span>`) : ""}`,
       `<button type="button" class="sf-btn sf-btn--ghost lwf-danger" id="lwf-cancel-task">${icon("x")}Cancel task</button>
        ${lot ? `<button type="button" class="sf-btn sf-btn--primary sf-btn--block" id="lwf-save">${icon("check")}Save</button>` : ""}`,
       meta.tone);
@@ -543,12 +660,45 @@
     const m = document.getElementById("lwf-mins");
     if (h) h.value = String(Math.floor(mins / 60));
     if (m) m.value = String(mins % 60);
+    viewHost().querySelectorAll(".lwf-field input, .lwf-field select").forEach((el) => {
+      const clear = () => { if (el.id !== "lwf-insp") clearFieldError(el.id); };
+      el.addEventListener("input", clear);
+      if (el.tagName === "SELECT") el.addEventListener("change", clear);
+    });
     wireRemarks();
     wireSplit();
     wireMeter();
+    wireCaps();
     startTick(a.startedAt);
     const firstQty = viewHost().querySelector(".lwf-grid input");
     if (firstQty) setTimeout(() => firstQty.focus({ preventScroll: true }), 120);
+  }
+
+  /** As they type past the available quantity, the field itself says so. */
+  function wireCaps() {
+    const a = finishCtx && finishCtx.activity;
+    const lot = finishCtx && finishCtx.lot;
+    if (!a || !lot || a.task === "qa_disposition") return;
+    const cap = Number(a.task === "packing" ? lot.totalOkayed : lot.availableQty);
+    const word = a.task === "packing" ? "consumed" : "inspected";
+    watchCap("lwf-insp", cap, `Only ${cap} can be ${word}`);
+  }
+
+  function watchCap(id, cap, msg) {
+    const el = document.getElementById(id);
+    if (!el || !Number.isFinite(cap)) return;
+    let over = false;
+    el.addEventListener("input", () => {
+      const n = parseInt(el.value, 10);
+      if (Number.isFinite(n) && n > cap) {
+        if (!over) buzz([30, 50, 30]);
+        showFieldError(id, msg, { shake: !over, focus: false });
+        over = true;
+      } else if (over) {
+        clearFieldError(id);
+        over = false;
+      }
+    });
   }
 
   function wireRemarks() {
@@ -660,8 +810,8 @@
     const label = a.task === "packing" ? "Consumed" : "Inspected";
     const cap = a.task === "packing" ? finishCtx.lot.totalOkayed : finishCtx.lot.availableQty;
     if (body.inspectedQty <= 0) throw new Error(`Enter the ${label.toLowerCase()} quantity`);
-    if (body.inspectedQty > Number(cap)) throw new Error(`${label} cannot be more than ${cap}`);
-    if (body.qaQty + scrap > body.inspectedQty) throw new Error(`QA + Scrap cannot exceed ${label}`);
+    if (body.inspectedQty > Number(cap)) throw new Error(`Only ${cap} can be ${label.toLowerCase()}`);
+    if (body.qaQty + scrap > body.inspectedQty) throw new Error(`QA and scrap are more than ${label.toLowerCase()}`);
     if (body.qaQty > 0 && !body.qaRemark) throw new Error("QA remark is required when QA > 0");
     if (a.task === "packing") {
       const trayItem = document.getElementById("lwf-tray-item");
@@ -684,11 +834,8 @@
     try {
       const data = await call(`/activity/${a.activityId}/finish`, { method: "POST", body });
       buzz([40, 40, 120]);
-      operator = null;
-      openList = [];
+      openList = openList.filter((x) => x.activityId !== a.activityId);
       finishCtx = null;
-      forgetBadge();
-      showOperator();
       const qd = a.task === "qa_disposition";
       const qty = data.qty || {
         in: qd ? undefined : body.inspectedQty,
@@ -716,12 +863,10 @@
     if (!ok) return;
     await call(`/activity/${a.activityId}/cancel`, { method: "POST", body: {} });
     openList = openList.filter((x) => x.activityId !== a.activityId);
+    finishCtx = null;
     loadList();
-    if (openList.length) {
-      await openFinish(openList[0].activityId);
-    } else {
-      closeSheet();
-    }
+    if (operator) openOperatorHome();
+    else release("detail");
     setStatus(`Cancelled ${a.taskLabel} on ${a.lotNo}.`);
   }
 
@@ -794,7 +939,7 @@
 
   /** A card tapped in the list: Weighing-style posted view with its bins and its QA tag's history. */
   async function openDetail(id) {
-    const a = rows.find((r) => r.activityId === id);
+    const a = rows.find((r) => r.activityId === id) || openList.find((r) => r.activityId === id);
     if (!a) return;
     selectedId = id;
     markSelected();
@@ -819,15 +964,20 @@
       a.resultRef && a.resultRef !== a.lotNo ? ["Packed lot", esc(a.resultRef)] : null,
     ];
     const grid = a.status === "done" ? facts(resultFacts(a, when), postedActs(a, bins)) : facts([["Task", esc(a.taskLabel)], ...when], postedActs(a, bins));
-    const hint = a.status === "open"
-      ? `<p class="lwf-callout">${icon("user")}<span>${esc(a.operatorName.split(" (")[0])} scans their badge to finish this.</span></p>` : "";
+    const acts = a.status === "open"
+      ? `<button type="button" class="sf-btn sf-btn--primary sf-btn--block" data-complete="${a.activityId}" data-autofocus>${icon("check")}Complete</button>`
+      : "";
     openSheet("detail", {
       chip: statusChip,
       title: a.partNo,
       sub: full.partName,
-      meta: [["tag", a.qdId ? `QA tag #${a.qdId}` : ""], ["user", a.operatorName]],
+      meta: [
+        ["tag", a.qdId ? `QA tag #${a.qdId}` : ""],
+        a.task === "inspection" && a.supplierName ? ["factory", a.supplierName] : null,
+        ["user", a.operatorName],
+      ],
       mono: a.lotNo,
-    }, `${hint}${grid}${binsTable(bins)}${form.tag ? tagBlock(form.tag) : ""}`, "", meta.tone);
+    }, `${grid}${binsTable(bins)}${form.tag ? tagBlock(form.tag) : ""}`, acts, meta.tone);
   }
 
   // ── list: Running / Done like Waiting / Posted on Weighing ────────────────
@@ -852,6 +1002,7 @@
           <span class="lwf-pick__meta">
             <span class="lwf-pick__pill"># ${esc(a.lotNo)}</span>
             ${a.qdId ? `<span class="lwf-pick__pill">${icon("tag", 16)}${esc(a.qdId)}</span>` : ""}
+            ${a.task === "inspection" && a.supplierName ? `<span class="lwf-pick__sup" title="${esc(a.supplierName)}">${esc(a.supplierName)}</span>` : ""}
             <span class="lwf-pick__op">${esc(String(a.operatorName || "").split(" (")[0])}</span>
             ${qty}
           </span>
@@ -882,7 +1033,7 @@
     counts.running.textContent = String(running.length);
     counts.done.textContent = String(done.filter((a) => a.status === "done").length);
     panels.running.innerHTML = running.length
-      ? groupHtml(running, { icon: "user", text: "Badge to finish" })
+      ? groupHtml(running)
       : ui.stateHtml("empty", "Nothing running", "Scan your badge, then the bin's QA tag to start.");
     panels.done.innerHTML = done.length
       ? groupHtml(done)
@@ -947,10 +1098,12 @@
     }
   }
 
-  async function openCamera() {
+  async function openCamera(mode) {
     if (!window.ShopFloorScan) return;
     try {
-      const hint = operator ? "Hold the bin's QA tag inside the frame" : "Hold your badge inside the frame";
+      const hint = mode === "tag"
+        ? "Hold the bin's QA tag inside the frame"
+        : "Hold your badge inside the frame";
       const text = await window.ShopFloorScan.capture({ hint });
       if (text) handleCode(text);
     } catch (err) {
@@ -964,19 +1117,37 @@
     queryEl.value = "";
     handleCode(v);
   });
-  camBtn.addEventListener("click", openCamera);
-  opClear.addEventListener("click", () => {
-    clearOperator();
-    closeSheet();
-    setStatus("");
-  });
+  camBtn.addEventListener("click", () => openCamera("badge"));
+  sheet.addEventListener("click", (e) => {
+    const closer = e.target.closest(".m-sheet__backdrop, [data-sf-sheet-close]");
+    if (!closer || !sheet.contains(closer) || desk.matches) return;
+    e.preventDefault();
+    e.stopPropagation();
+    dismissView();
+  }, true);
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape") return;
+    const confirmOpen = document.getElementById("sf-confirm-sheet");
+    const qrOpen = document.getElementById("sf-qr-sheet");
+    if ((confirmOpen && confirmOpen.classList.contains("is-open")) || (qrOpen && qrOpen.classList.contains("is-open"))) return;
+    const open = desk.matches ? detailEl.classList.contains("has-view") : sheet.classList.contains("is-open");
+    if (!open) return;
+    e.preventDefault();
+    e.stopPropagation();
+    dismissView();
+  }, true);
 
   function onAction(e) {
     const t = e.target.closest("button, a");
     if (!t || t.hasAttribute("data-sf-sheet-close")) return;
-    if (t.hasAttribute("data-scan")) openCamera();
+    if (t.id === "lwf-operator-clear") {
+      clearOperator();
+      closeSheet();
+      setStatus("");
+    } else if (t.hasAttribute("data-scan")) openCamera(t.dataset.scan === "tag" ? "tag" : "badge");
     else if (t.id === "lwf-start") guarded(doStart);
     else if (t.id === "lwf-save") guarded(doSave);
+    else if (t.dataset.complete) guarded(() => openFinish(Number(t.dataset.complete)));
     else if (t.id === "lwf-cancel-task") guarded(doCancelTask);
     else if (t.dataset.print) printTags(Number(t.dataset.print));
     else if (t.dataset.activity) guarded(() => openDetail(Number(t.dataset.activity)));
@@ -984,7 +1155,7 @@
   barEl.addEventListener("click", onAction);
   sheet.addEventListener("click", onAction);
   detailEl.addEventListener("click", (e) => {
-    if (e.target.closest("[data-sf-sheet-close]")) closeSheet();
+    if (e.target.closest("[data-sf-sheet-close]")) dismissView();
     else onAction(e);
   });
   Object.values(panels).forEach((p) => p.addEventListener("click", onAction));
