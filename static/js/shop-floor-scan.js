@@ -1,4 +1,4 @@
-/** Shared QR parse for login / Machine DPR / Weighing / Outward / Inward / LW — bin, machine, DC, return, lot, badge, LW bin. */
+/** Shared QR parse for login / Machine DPR / Weighing / Outward / Inward / Dispatch / LW — bin, machine, DC, return, lot, dispatch, badge, LW bin. */
 (function (global) {
   const DC_BARE = /^DC\/\d+\/\d{2}-\d{2}\/\d+$/i;
   const LN_BARE = /^LN\/\d+\/\d{2}-\d{2}\/\d+$/i;
@@ -73,6 +73,14 @@
       if (ret && ret[1]) {
         return { kind: "return", qdId: Number(ret[1]) };
       }
+      const sd = path.match(/^\/sd\/(\d+)\/?$/i);
+      if (sd && sd[1]) {
+        return { kind: "dispatch", sdId: Number(sd[1]) };
+      }
+      const cs = path.match(/^\/cs\/(\d+)\/?$/i);
+      if (cs && cs[1]) {
+        return { kind: "schedule", csId: Number(cs[1]) };
+      }
       const lotPath = path.match(/^\/lot\/(.+?)\/?$/i);
       if (lotPath && lotPath[1]) {
         const lotNo = normalizeLotNo(lotPath[1]);
@@ -112,6 +120,14 @@
     if (retPath && retPath[1]) {
       return { kind: "return", qdId: Number(retPath[1]) };
     }
+    const sdPath = text.match(/^\/?sd\/(\d+)\/?$/i);
+    if (sdPath && sdPath[1]) {
+      return { kind: "dispatch", sdId: Number(sdPath[1]) };
+    }
+    const csPath = text.match(/^\/?cs\/(\d+)\/?$/i);
+    if (csPath && csPath[1]) {
+      return { kind: "schedule", csId: Number(csPath[1]) };
+    }
     const lotBarePath = text.match(/^\/?lot\/(.+?)\/?$/i);
     if (lotBarePath && lotBarePath[1]) {
       const lotNo = normalizeLotNo(lotBarePath[1]);
@@ -150,6 +166,12 @@
     }
     if (parsed.kind === "return") {
       return `/return/${parsed.qdId}`;
+    }
+    if (parsed.kind === "dispatch") {
+      return `/sd/${parsed.sdId}`;
+    }
+    if (parsed.kind === "schedule") {
+      return `/cs/${parsed.csId}`;
     }
     if (parsed.kind === "lot") {
       return `/lot/${parsed.lotNo}`;

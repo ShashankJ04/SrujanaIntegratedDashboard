@@ -19,6 +19,7 @@ from decimal import Decimal
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from .db import execute_insert, fetch_all, fetch_one, get_cursor
+from .dpr_qr_util import get_app_port_for_qr, get_machine_ip_for_qr
 
 _LN_EMBED_RE = re.compile(r"(LN/\d+/\d{2}-\d{2}/\d+)", re.IGNORECASE)
 _RETURN_EMBED_RE = re.compile(r"/return/(\d+)/?", re.IGNORECASE)
@@ -63,6 +64,52 @@ def _int(v: Any, default: int = 0) -> int:
 
 def _str(v: Any) -> str:
     return str(v or "").strip()
+
+
+def build_schedule_path(cs_id: Any) -> str:
+    """Tracking page for one customer schedule line. Parent of its dispatches."""
+    return f"/cs/{_int(cs_id)}"
+
+
+def build_schedule_scan_url(config: Any, cs_id: Any) -> str:
+    """Absolute LAN URL encoded in the schedule QR."""
+    host = get_machine_ip_for_qr(config)
+    port = get_app_port_for_qr(config)
+    return f"http://{host}:{port}{build_schedule_path(cs_id)}"
+
+
+def build_dispatch_path(sd_id: Any) -> str:
+    """Tracking page for one posted dispatch. Same role as /dc, /lot and /return."""
+    return f"/sd/{_int(sd_id)}"
+
+
+def build_dispatch_scan_url(config: Any, sd_id: Any) -> str:
+    """Absolute LAN URL encoded in the dispatch QR."""
+    host = get_machine_ip_for_qr(config)
+    port = get_app_port_for_qr(config)
+    return f"http://{host}:{port}{build_dispatch_path(sd_id)}"
+
+
+def schedule_exists(cs_id: Any) -> bool:
+    cid = _int(cs_id)
+    if cid <= 0:
+        return False
+    row = fetch_one(
+        "SELECT CS_ID AS csId FROM scheduled_customer WHERE CS_ID = %s LIMIT 1",
+        (cid,),
+    )
+    return bool(row)
+
+
+def dispatch_exists(sd_id: Any) -> bool:
+    sid = _int(sd_id)
+    if sid <= 0:
+        return False
+    row = fetch_one(
+        "SELECT SD_ID AS sdId FROM scheduled_customerdispatch WHERE SD_ID = %s LIMIT 1",
+        (sid,),
+    )
+    return bool(row)
 
 
 def _schedule_close_buffer_days() -> int:
@@ -221,6 +268,7 @@ def dispatch_print_cards(sd_id: Any) -> Dict[str, Any]:
         raise ValueError("This dispatch has no cards to print")
     total = len(qtys)
     return {
+        "sdId": sid,
         "custName": _str(row.get("custName")),
         "partNo": _str(row.get("partNo")),
         "partName": _str(row.get("partName")),
@@ -474,19 +522,28 @@ def get_posted_dispatch(sd_id: Any) -> Dict[str, Any]:
           COALESCE(scd.SD_INVOICE, '') AS invoice,
           DATE_FORMAT(COALESCE(scd.SD_DISPATCHDATE, sc.CS_DATE), '%%d-%%m-%%Y') AS ddate,
           DATE_FORMAT(sc.CS_DATE, '%%d-%%m-%%Y') AS sdate,
+          DATE_FORMAT(sc.CS_DATE, '%%Y-%%m-%%d') AS sdateIso,
           sc.DISPATCH_PLANT_ID AS csPlantId,
           sc.CS_QTY AS csQty,
+          (sc.CS_QTY - COALESCE(used.qty, 0)) AS aqty,
           co.CO_ParentId AS compId,
           cu.CU_Name AS custName,
           co.CO_PartNo AS partNo,
           co.CO_PartName AS partName,
+          COALESCE(sm.SM_NAME, '') AS scheduleName,
           COALESCE(ss.SS_NAME, '') AS shortReason
         FROM scheduled_customerdispatch scd
         INNER JOIN scheduled_customer sc ON sc.CS_ID = scd.SD_CSID
         INNER JOIN customer cu ON cu.CU_Id = sc.CS_CUSTID
         INNER JOIN schedule_details sd ON sd.SC_Id = sc.CS_SCID
+        INNER JOIN schedule_master sm ON sm.SM_ID = sd.SC_SMID
         INNER JOIN components co ON co.CO_Id = sd.SC_COMPID
         LEFT JOIN schedule_shortsupplylu ss ON ss.SS_ID = scd.SD_SSID
+        LEFT JOIN (
+          SELECT SD_CSID AS usedCsId, COALESCE(SUM(SD_LOTSIZE), 0) AS qty
+          FROM scheduled_customerdispatch
+          GROUP BY SD_CSID
+        ) used ON used.usedCsId = sc.CS_ID
         WHERE scd.SD_ID = %s
         LIMIT 1
         """,
@@ -521,12 +578,18 @@ def get_posted_dispatch(sd_id: Any) -> Dict[str, Any]:
         "invoice": _str(row.get("invoice")),
         "ddate": _str(row.get("ddate")),
         "sdate": _str(row.get("sdate")),
+        "sdateIso": _str(row.get("sdateIso")),
         "csPlantId": _int(row.get("csPlantId")),
         "csQty": _int(row.get("csQty")),
+        "aqty": _int(row.get("aqty")),
         "compId": _int(row.get("compId")),
         "custName": _str(row.get("custName")),
         "partNo": _str(row.get("partNo")),
         "partName": _str(row.get("partName")),
+        "scheduleName": _str(row.get("scheduleName")),
+        "schedulePath": build_schedule_path(row.get("csId")),
+        "path": build_dispatch_path(sid),
+        "qr": f"/api/dispatch/{sid}/qr.png",
         "lots": [
             {
                 "lotNo": _str(l.get("lotNo")),
@@ -536,6 +599,194 @@ def get_posted_dispatch(sd_id: Any) -> Dict[str, Any]:
             for l in lots or []
             if _str(l.get("lotNo"))
         ],
+    }
+
+
+def get_schedule_dispatches(cs_id: Any) -> Dict[str, Any]:
+    """One customer schedule line and every dispatch posted against it."""
+    cid = _int(cs_id)
+    if cid <= 0:
+        raise ValueError("Missing schedule id")
+    row = fetch_one(
+        """
+        SELECT
+          sc.CS_ID AS csId,
+          sc.DISPATCH_PLANT_ID AS csPlantId,
+          sc.MANUFACTURING_PLANT_ID AS mfgPlantId,
+          sc.CS_QTY AS csQty,
+          sc.CS_SCHEDULESTATE AS scheduleState,
+          (sc.CS_QTY - COALESCE(used.qty, 0)) AS aqty,
+          COALESCE(used.qty, 0) AS dispatchedQty,
+          DATE_FORMAT(sc.CS_DATE, '%%d-%%m-%%Y') AS sdate,
+          DATE_FORMAT(sc.CS_DATE, '%%Y-%%m-%%d') AS sdateIso,
+          COALESCE(sc.CS_REMARKS, '') AS remarks,
+          sm.SM_NAME AS scheduleName,
+          sm.SM_MONTH AS scheduleMonth,
+          sm.SM_YEAR AS scheduleYear,
+          sd.SC_CUSTQTY AS custQty,
+          DATE_FORMAT(sd.SC_CUSTDT, '%%d-%%m-%%Y') AS custDate,
+          COALESCE(sd.SC_CUSTOMERREMARKS, '') AS custRemarks,
+          COALESCE(sd.SC_PRODUCTIONREMARKS, '') AS prodRemarks,
+          COALESCE(sd.SC_NPD, '') AS npd,
+          co.CO_ParentId AS compId,
+          co.CO_WEIGHT AS partWt,
+          CASE
+            WHEN co.CO_CUSTPOPARTNO = 'PO NOT RECEIVED' THEN ''
+            ELSE COALESCE(co.CO_CUSTPOPARTNO, '')
+          END AS custPOPartNo,
+          cu.CU_Name AS custName,
+          co.CO_PartNo AS partNo,
+          co.CO_PartName AS partName,
+          COALESCE(dp.PM_Name, '') AS dispatchPlant,
+          COALESCE(mp.PM_Name, '') AS mfgPlant
+        FROM scheduled_customer sc
+        INNER JOIN customer cu ON cu.CU_Id = sc.CS_CUSTID
+        INNER JOIN schedule_details sd ON sd.SC_Id = sc.CS_SCID
+        INNER JOIN schedule_master sm ON sm.SM_ID = sd.SC_SMID
+        INNER JOIN components co ON co.CO_Id = sd.SC_COMPID
+        LEFT JOIN plantmaster dp ON dp.PM_Id = sc.DISPATCH_PLANT_ID
+        LEFT JOIN plantmaster mp ON mp.PM_Id = sc.MANUFACTURING_PLANT_ID
+        LEFT JOIN (
+          SELECT SD_CSID AS usedCsId, COALESCE(SUM(SD_LOTSIZE), 0) AS qty
+          FROM scheduled_customerdispatch
+          GROUP BY SD_CSID
+        ) used ON used.usedCsId = sc.CS_ID
+        WHERE sc.CS_ID = %s
+        LIMIT 1
+        """,
+        (cid,),
+    )
+    if not row:
+        raise ValueError("Schedule not found")
+
+    rows = fetch_all(
+        """
+        SELECT
+          scd.SD_ID AS sdId,
+          scd.SD_CSID AS csId,
+          scd.SD_LOTSIZE AS lotSize,
+          scd.SD_NO_CARDS AS noCards,
+          scd.SD_CONTROLNO AS controlNo,
+          scd.SD_UNITWT AS unitWt,
+          scd.SD_STATUS AS status,
+          scd.SD_SSID AS shortSupplyId,
+          COALESCE(scd.SD_INVOICE, '') AS invoice,
+          DATE_FORMAT(COALESCE(scd.SD_DISPATCHDATE, sc.CS_DATE), '%%d-%%m-%%Y') AS ddate,
+          DATE_FORMAT(sc.CS_DATE, '%%d-%%m-%%Y') AS sdate,
+          sc.DISPATCH_PLANT_ID AS csPlantId,
+          sc.CS_QTY AS csQty,
+          co.CO_ParentId AS compId,
+          cu.CU_Name AS custName,
+          co.CO_PartNo AS partNo,
+          co.CO_PartName AS partName,
+          COALESCE(ss.SS_NAME, '') AS shortReason
+        FROM scheduled_customerdispatch scd
+        INNER JOIN scheduled_customer sc ON sc.CS_ID = scd.SD_CSID
+        INNER JOIN customer cu ON cu.CU_Id = sc.CS_CUSTID
+        INNER JOIN schedule_details det ON det.SC_Id = sc.CS_SCID
+        INNER JOIN components co ON co.CO_Id = det.SC_COMPID
+        LEFT JOIN schedule_shortsupplylu ss ON ss.SS_ID = scd.SD_SSID
+        WHERE scd.SD_CSID = %s
+        ORDER BY scd.SD_ID DESC
+        """,
+        (cid,),
+    )
+    ids = [_int(r.get("sdId")) for r in rows if _int(r.get("sdId")) > 0]
+    lots_by_sd: Dict[int, List[Dict[str, Any]]] = {}
+    if ids:
+        marks = ",".join(["%s"] * len(ids))
+        lot_rows = fetch_all(
+            f"""
+            SELECT
+              DL_SDID AS sdId,
+              DL_LOTNO AS lotNo,
+              DL_QTY AS qty,
+              COALESCE(DL_ACTIVEYN, 'Y') AS activeYn
+            FROM scheduled_dispatchedlot
+            WHERE DL_SDID IN ({marks})
+            ORDER BY DL_ID
+            """,
+            tuple(ids),
+        )
+        for lot in lot_rows or []:
+            lots_by_sd.setdefault(_int(lot.get("sdId")), []).append(lot)
+
+    dispatches: List[Dict[str, Any]] = []
+    for r in rows:
+        status = _int(r.get("status"))
+        sid = _int(r.get("sdId"))
+        keep_inactive = status in VOID_DISPATCH_STATUSES
+        lots = []
+        for lot in lots_by_sd.get(sid, []):
+            active = _str(lot.get("activeYn") or "Y").upper() != "N"
+            if not keep_inactive and not active:
+                continue
+            lot_no = _str(lot.get("lotNo"))
+            if not lot_no:
+                continue
+            lots.append({"lotNo": lot_no, "qty": _int(lot.get("qty")), "active": active})
+        dispatches.append(
+            {
+                "sdId": sid,
+                "csId": _int(r.get("csId")),
+                "lotSize": _int(r.get("lotSize")),
+                "noCards": _str(r.get("noCards")),
+                "controlNo": _str(r.get("controlNo")),
+                "unitWt": _str(r.get("unitWt")),
+                "status": status,
+                "statusLabel": _status_label(status),
+                "tone": _status_tone(status),
+                "shortSupplyId": _int(r.get("shortSupplyId")),
+                "shortReason": _str(r.get("shortReason")),
+                "invoice": _str(r.get("invoice")),
+                "ddate": _str(r.get("ddate")),
+                "sdate": _str(r.get("sdate")),
+                "csPlantId": _int(r.get("csPlantId")),
+                "csQty": _int(r.get("csQty")),
+                "compId": _int(r.get("compId")),
+                "custName": _str(r.get("custName")),
+                "partNo": _str(r.get("partNo")),
+                "partName": _str(r.get("partName")),
+                "path": build_dispatch_path(sid),
+                "qr": f"/api/dispatch/{sid}/qr.png",
+                "lots": lots,
+            }
+        )
+
+    plant = _int(row.get("csPlantId"))
+    dispatch_plant = _str(row.get("dispatchPlant")) or f"Unit {plant}"
+    mfg_id = _int(row.get("mfgPlantId"))
+    mfg_plant = _str(row.get("mfgPlant")) or (f"Unit {mfg_id}" if mfg_id else "")
+    return {
+        "csId": cid,
+        "csPlantId": plant,
+        "csQty": _int(row.get("csQty")),
+        "aqty": _int(row.get("aqty")),
+        "dispatchedQty": _int(row.get("dispatchedQty")),
+        "sdate": _str(row.get("sdate")),
+        "sdateIso": _str(row.get("sdateIso")),
+        "scheduleName": _str(row.get("scheduleName")),
+        "scheduleMonth": _int(row.get("scheduleMonth")),
+        "scheduleYear": _int(row.get("scheduleYear")),
+        "scheduleState": _int(row.get("scheduleState")),
+        "remarks": _str(row.get("remarks")),
+        "custQty": _int(row.get("custQty")),
+        "custDate": _str(row.get("custDate")),
+        "custRemarks": _str(row.get("custRemarks")),
+        "prodRemarks": _str(row.get("prodRemarks")),
+        "npd": _str(row.get("npd")).upper() == "Y",
+        "partWt": _str(row.get("partWt")),
+        "custPOPartNo": _str(row.get("custPOPartNo")),
+        "compId": _int(row.get("compId")),
+        "custName": _str(row.get("custName")),
+        "partNo": _str(row.get("partNo")),
+        "partName": _str(row.get("partName")),
+        "plantName": dispatch_plant,
+        "mfgPlantName": mfg_plant,
+        "path": build_schedule_path(cid),
+        "qr": f"/api/dispatch/schedule/{cid}/qr.png",
+        "dispatches": dispatches,
+        "count": len(dispatches),
     }
 
 

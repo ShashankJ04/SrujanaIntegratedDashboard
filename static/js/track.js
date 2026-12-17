@@ -1,4 +1,4 @@
-/** Tracking: one page for a lot, a DC and a QA QR, plus the /track search page.
+/** Tracking: one page for a lot, a DC, a QA QR and a customer dispatch, plus the /track search page.
  *
  *  A lot is a birds-eye stock view through supplier inward QA:
  *    identity · produced · at supplier / in house · DC + return trail
@@ -33,6 +33,8 @@
     dc: { label: "DC", plural: "DCs", icon: "local_shipping" },
     inward: { label: "Inward", plural: "Inward", icon: "move_to_inbox" },
     qa: { label: "QA", plural: "QA QRs", icon: "fact_check" },
+    dispatch: { label: "Dispatch", plural: "Dispatches", icon: "package_2" },
+    schedule: { label: "Schedule", plural: "Schedules", icon: "calendar_month" },
     lwbin: { label: "LW bin", plural: "LW bins", icon: "inventory_2" },
   };
   // —— Small formatters ———————————————————————————————————————————————————
@@ -400,9 +402,10 @@
     return rowList(
       rows.map((d) =>
         row({
-          icon: "local_shipping",
-          title: d.invoiceNo || "Invoice",
-          mono: !!d.invoiceNo,
+          href: d.path || (num(d.dispatchId) ? `/sd/${d.dispatchId}` : ""),
+          icon: KIND_META.dispatch.icon,
+          title: d.invoiceNo || (num(d.dispatchId) ? `Dispatch ${d.dispatchId}` : "Invoice"),
+          mono: !!(d.invoiceNo || num(d.dispatchId)),
           sub: join([d.customerName, fmtDate(d.date), d.pdirNo ? `PDIR ${d.pdirNo}` : ""]),
           val: nos(d.nos),
         }),
@@ -1017,7 +1020,7 @@
             ? `${nos(out.nos)} of ${nos(out.outNos)} on this invoice`
             : nos(out.nos);
         return row({
-          href: perms.dispatch && num(out.sdId) ? `/dispatch?sd=${encodeURIComponent(out.sdId)}` : "",
+          href: out.path || (num(out.sdId) ? `/sd/${encodeURIComponent(out.sdId)}` : ""),
           icon: "receipt_long",
           title: out.invoiceNo || "Invoice",
           mono: true,
@@ -1377,6 +1380,213 @@
     return { title: `${b.kindLabel} bin · ${b.partNo || ""}`, sub: join([b.lotNo, b.process]) };
   }
 
+  function dispatchTone(label) {
+    const low = String(label || "").toLowerCase();
+    if (low.includes("cancel")) return "void";
+    if (low.includes("return")) return "return";
+    if (low.includes("short")) return "short";
+    return "posted";
+  }
+
+  function dispatchChip(it) {
+    const tone = String((it && it.tone) || "");
+    const label = (it && it.statusLabel) || "Posted";
+    if (tone === "void") return sf.statusChip("danger", label);
+    if (tone === "return") return sf.statusChip("partial", label);
+    if (tone === "short") return sf.statusChip("pending", label);
+    return sf.statusChip("posted", label);
+  }
+
+  function renderDispatch(d) {
+    const it = d.dispatch || {};
+    const paths = d.paths || {};
+    const id = it.sdId || CODE;
+    const printPath = paths.print || "";
+    const lots = (it.lots || []).map((l) =>
+      row({
+        href: l.lotNo ? sf.paths.lot(l.lotNo) : "",
+        icon: KIND_META.lot.icon,
+        title: l.active === false ? `${l.lotNo} · released` : l.lotNo,
+        mono: true,
+        val: nos(l.qty),
+      }),
+    );
+    const when = join([fmtDate(it.ddate || it.sdate), it.csPlantId ? `Unit ${it.csPlantId}` : ""]);
+    const scheduleRow = it.csId
+      ? row({
+          href: it.schedulePath || `/cs/${encodeURIComponent(it.csId)}`,
+          icon: "calendar_month",
+          title: it.scheduleName || it.partNo || `Schedule ${it.csId}`,
+          mono: true,
+          sub: join([fmtDate(it.sdate), it.partNo, has(it.csQty) ? `${fmtNum(it.csQty)} required` : ""]),
+          val: has(it.aqty) ? `${fmtNum(it.aqty)} left` : "",
+        })
+      : "";
+    paint(`
+      ${scheduleRow ? section("sec-schedule", "Schedule", scheduleRow) : ""}
+      ${identity({
+        kicker: "Dispatch",
+        code: String(id),
+        chip: dispatchChip(it),
+        part: it.partNo,
+        name: it.partName,
+        route: it.custName || "",
+        qr: {
+          title: `Dispatch ${id}`,
+          sub: join([it.partNo, it.custName]),
+          img: paths.qr || it.qr || `/api/dispatch/${id}/qr.png`,
+          code: String(id),
+          printHref: printPath,
+          pageHref: printPath,
+        },
+      })}
+      <section class="sf-qty" id="sec-qty">
+        <div class="sf-qty__top">
+          <h2 class="sf-sec__title">Quantity</h2>
+          <button type="button" class="sf-qty__more" data-dsp-more>
+            More info<span class="material-symbols-outlined" aria-hidden="true">chevron_right</span>
+          </button>
+        </div>
+        <div class="sf-qty__pair">
+          <p><b>${esc(fmtNum(it.lotSize))}</b><span>nos</span></p>
+          <p><b>${esc(it.noCards || "—")}</b><span>cards</span></p>
+        </div>
+        ${when ? `<p class="sf-qty__sub">${esc(when)}</p>` : ""}
+      </section>
+      <section class="sf-where" id="sec-refs" aria-label="Dispatch references">
+        <div class="sf-where__card sf-where__card--static">
+          <span class="sf-where__label">Control</span>
+          <b class="sf-where__val sf-where__val--text">${esc(it.controlNo || "—")}</b>
+        </div>
+        <div class="sf-where__card sf-where__card--static">
+          <span class="sf-where__label">${it.invoice ? "Invoice" : "Note"}</span>
+          <b class="sf-where__val sf-where__val--text">${esc(it.invoice || it.shortReason || "—")}</b>
+        </div>
+      </section>
+      ${section("sec-lots", "FG lots", lots.length ? rowList(lots, lots.length) : emptyLine("No lot lines."), lots.length || "")}
+    `);
+    root.querySelector("[data-dsp-more]")?.addEventListener("click", () => {
+      openLotSheet(
+        `Dispatch ${id}`,
+        join([it.partNo, it.custName]),
+        sf.kv([
+          { label: "Customer", value: it.custName },
+          { label: "Part", value: it.partName },
+          { label: "Schedule date", value: it.sdate },
+          { label: "Dispatch date", value: it.ddate },
+          { label: "Schedule qty", value: has(it.csQty) ? `${fmtNum(it.csQty)} nos` : "" },
+          { label: "Control no", value: it.controlNo, mono: true },
+          { label: "Invoice", value: it.invoice, mono: true },
+          { label: "Unit weight", value: it.unitWt },
+          { label: "Short supply", value: it.shortReason },
+          { label: "Unit", value: it.csPlantId ? `Unit ${it.csPlantId}` : "" },
+          { label: "Status", value: it.statusLabel },
+        ]) || emptyLine("No extra details."),
+        "package_2",
+      );
+    });
+    actionBar(null, [], `Dispatch ${id}`);
+    return { title: `Dispatch ${id}`, sub: join([it.partNo, it.custName]) };
+  }
+
+  function refCard(label, value) {
+    if (!value) return "";
+    return `<div class="sf-where__card sf-where__card--static">
+      <span class="sf-where__label">${esc(label)}</span>
+      <b class="sf-where__val sf-where__val--text">${esc(value)}</b>
+    </div>`;
+  }
+
+  function renderSchedule(d) {
+    const it = d.schedule || {};
+    const paths = d.paths || {};
+    const left = num(it.aqty);
+    const dispatchHref = (() => {
+      if (!perms.dispatch || left < 1 || !it.csId) return "";
+      if (paths.dispatch) return paths.dispatch;
+      const q = new URLSearchParams();
+      q.set("cs", String(it.csId));
+      if (it.sdateIso) q.set("on", String(it.sdateIso));
+      return `/dispatch?${q.toString()}`;
+    })();
+    const when = join([
+      fmtDate(it.sdate),
+      it.plantName || (it.csPlantId ? `Unit ${it.csPlantId}` : ""),
+      `${fmtNum(it.dispatchedQty)} dispatched`,
+    ]);
+    const refs = [
+      refCard("Customer PO part", it.custPOPartNo),
+      refCard("Unit wt", it.partWt),
+      refCard("Customer date", fmtDate(it.custDate)),
+      refCard("Customer qty", num(it.custQty) ? nos(it.custQty) : ""),
+      refCard("Make at", it.mfgPlantName),
+      refCard("Remarks", it.remarks),
+      refCard("Customer note", it.custRemarks),
+      refCard("Production note", it.prodRemarks),
+      it.npd ? refCard("NPD", "Yes") : "",
+    ].join("");
+    const dispatchRows = (it.dispatches || []).map((x) => {
+      const cards = String(x.noCards || "").trim();
+      const printPath = cards && cards !== "0" ? `/dispatch/cards/${encodeURIComponent(x.sdId)}` : "";
+      return row({
+        href: x.path || `/sd/${encodeURIComponent(x.sdId)}`,
+        icon: KIND_META.dispatch.icon,
+        title: x.invoice || `Dispatch ${x.sdId}`,
+        mono: true,
+        sub: join([fmtDate(x.ddate), x.statusLabel, x.shortReason]),
+        val: nos(x.lotSize),
+        chip: dispatchChip(x),
+        qr: {
+          title: `Dispatch ${x.sdId}`,
+          sub: join([it.partNo, x.invoice]),
+          img: x.qr || `/api/dispatch/${x.sdId}/qr.png`,
+          code: String(x.sdId),
+          printHref: printPath,
+          pageHref: printPath,
+          trackHref: x.path || `/sd/${x.sdId}`,
+        },
+      });
+    });
+    const name = it.scheduleName || it.partNo || String(it.csId || CODE);
+    paint(`
+      ${identity({
+        kicker: "Schedule",
+        code: name,
+        chip: left > 0 ? sf.statusChip("partial", "Open") : sf.statusChip("posted", "Done"),
+        part: it.partNo,
+        name: it.partName,
+        route: it.custName || "",
+        action: dispatchHref
+          ? { href: dispatchHref, label: "Dispatch the rest", short: "Dispatch", icon: "local_shipping" }
+          : null,
+        qr: {
+          title: name,
+          sub: join([it.partNo, it.custName]),
+          img: paths.qr || it.qr || `/api/dispatch/schedule/${it.csId}/qr.png`,
+          code: String(it.csId || ""),
+          trackHref: paths.track || it.path || "",
+        },
+      })}
+      <section class="sf-qty" id="sec-qty">
+        <div class="sf-qty__top"><h2 class="sf-sec__title">Quantity</h2></div>
+        <div class="sf-qty__pair">
+          <p><b>${esc(fmtNum(it.csQty))}</b><span>required</span></p>
+          <p><b>${esc(fmtNum(left))}</b><span>left</span></p>
+        </div>
+        ${when ? `<p class="sf-qty__sub">${esc(when)}</p>` : ""}
+      </section>
+      ${refs ? `<section class="sf-where" id="sec-refs" aria-label="Schedule references">${refs}</section>` : ""}
+      ${section(
+        "sec-dispatches",
+        "Dispatches",
+        dispatchRows.length ? rowList(dispatchRows, dispatchRows.length) : emptyLine("Nothing dispatched yet."),
+        dispatchRows.length || "",
+      )}
+    `);
+    actionBar(null, [], name);
+    return { title: name, sub: join([it.partNo, it.custName]) };
+  }
+
   // —— Item page: load, paint, remember ————————————————————————————————————
   const LOADERS = {
     lot: () => ApiClient.getTrackLot(CODE),
@@ -1387,6 +1597,18 @@
       if (!res.ok) throw new Error(data.error || "Could not load this bin");
       return data;
     },
+    dispatch: async () => {
+      const res = await fetch(`/api/track/dispatch/${encodeURIComponent(CODE)}`, { credentials: "same-origin" });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Could not load this dispatch");
+      return data;
+    },
+    schedule: async () => {
+      const res = await fetch(`/api/track/schedule/${encodeURIComponent(CODE)}`, { credentials: "same-origin" });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Could not load this schedule");
+      return data;
+    },
     dc: async () => {
       const [report, receipts] = await Promise.all([
         ApiClient.getOutwardDc(CODE),
@@ -1395,7 +1617,7 @@
       return { report, receipts: Array.isArray(receipts) ? receipts : [] };
     },
   };
-  const RENDERERS = { lot: renderLot, dc: renderDc, qa: renderQa, lwbin: renderLwBin };
+  const RENDERERS = { lot: renderLot, dc: renderDc, qa: renderQa, lwbin: renderLwBin, dispatch: renderDispatch, schedule: renderSchedule };
 
   function readStore(store, key) {
     try {
@@ -1495,7 +1717,10 @@
 
     function resultRow(r) {
       const meta = KIND_META[r.kind] || KIND_META.lot;
-      const chip = r.kind === "qa" ? qaChip(r.status) : r.status === "pending" ? sf.statusChip("waiting", "Waiting") : "";
+      let chip = "";
+      if (r.kind === "qa") chip = qaChip(r.status);
+      else if (r.kind === "dispatch" && r.status) chip = dispatchChip({ statusLabel: r.status, tone: dispatchTone(r.status) });
+      else if (r.status === "pending") chip = sf.statusChip("waiting", "Waiting");
       return row({ href: r.path, icon: meta.icon, title: r.title, mono: r.kind !== "bin", sub: r.sub, chip });
     }
 
@@ -1518,7 +1743,7 @@
         <div class="sf-state sf-state--hint sf-desk-empty">
           <span class="material-symbols-outlined" aria-hidden="true">qr_code_scanner</span>
           <strong>Scan any tag, or type a number</strong>
-          <span>Bin tag, lot (LN/…), DC (DC/…), QA QR number or part number. A few characters are enough.</span>
+          <span>Bin tag, lot (LN/…), DC (DC/…), QA QR, dispatch number or part number. A few characters are enough.</span>
         </div>`);
     }
 
@@ -1527,7 +1752,7 @@
         paint(sf.stateHtml("empty", `Nothing found for “${q}”`, "Try part of a lot, DC or part number."));
         return;
       }
-      const html = ["bin", "lot", "dc", "qa"]
+      const html = ["bin", "lot", "dc", "qa", "dispatch"]
         .map((kind) => {
           const hits = results.filter((r) => r.kind === kind);
           if (!hits.length) return "";
@@ -1588,7 +1813,7 @@
     });
 
     cam.addEventListener("click", async () => {
-      const text = await scan.capture({ hint: "Point at a bin tag, DC, lot or QA QR" });
+      const text = await scan.capture({ hint: "Point at a bin tag, DC, lot, dispatch or QA QR" });
       if (!text) return;
       if (open(text)) return;
       input.value = text;

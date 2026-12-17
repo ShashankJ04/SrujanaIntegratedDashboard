@@ -730,6 +730,16 @@ def create_app() -> Flask:
             **data,
         )
 
+    @app.route("/cs/<int:cs_id>")
+    def schedule_track_view(cs_id: int) -> Any:
+        """Schedule QR opens this customer schedule (every dispatch under it)."""
+        return _track_page("schedule", str(int(cs_id)), f"/cs/{int(cs_id)}")
+
+    @app.route("/sd/<int:sd_id>")
+    def dispatch_track_view(sd_id: int) -> Any:
+        """Dispatch QR opens this dispatch's tracking page (status, lots, tags)."""
+        return _track_page("dispatch", str(int(sd_id)), f"/sd/{int(sd_id)}")
+
     @app.route("/lw")
     def lw_floor_page() -> Any:
         """Shop-floor laser welding: badge + lot QR to start a task, badge again to finish."""

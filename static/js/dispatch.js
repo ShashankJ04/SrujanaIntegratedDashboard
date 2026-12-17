@@ -15,6 +15,7 @@
   const detailEl = document.getElementById("dsp-detail");
   const detailBodyEl = document.getElementById("dsp-detail-body");
   const postedDetailEl = document.getElementById("dsp-posted-detail");
+  const priorEl = document.getElementById("dsp-prior");
   const footEl = document.getElementById("dsp-foot");
   const detailSub = document.getElementById("dsp-detail-sub");
   const modeDispatch = document.getElementById("dsp-mode-dispatch");
@@ -73,6 +74,7 @@
   let submitting = false;
   let resolving = false;
   let plantId = 1;
+  let priorToken = 0;
 
   function esc(s) {
     if (SFUI && typeof SFUI.esc === "function") return SFUI.esc(s);
@@ -155,6 +157,11 @@
     mode = "dispatch";
     lotRows = [];
     fgLots = [];
+    priorToken += 1;
+    if (priorEl) {
+      priorEl.hidden = true;
+      priorEl.innerHTML = "";
+    }
     closeAddSheet();
     setDetailOpen(false);
     markSelected(null);
@@ -232,7 +239,7 @@
     }
     pendingEl.innerHTML = rows
       .map((it) => {
-        const on = current && !current.sdId && Number(current.csId) === Number(it.csId) ? " is-on" : "";
+        const on = current && !current.sdId && current.view !== "schedule" && Number(current.csId) === Number(it.csId) ? " is-on" : "";
         const short = String(it.shortReason || "").trim();
         const warnCls = short ? " dsp-pick--warn" : "";
         return `<button type="button" class="dsp-pick sf-pick--enter${warnCls}${on}" data-key="cs-${it.csId}" data-cs="${it.csId}">
@@ -335,12 +342,14 @@
           <button type="button" class="dsp-lot-del" data-del="${idx}" aria-label="Remove lot">
             <span class="material-symbols-outlined" aria-hidden="true">delete</span>
           </button>
-          <div>
+          <div class="dsp-lot-row__meta">
             <div class="dsp-lot-row__lot">${esc(row.lotNo)}</div>
             <div class="dsp-lot-row__avail">Available ${fmtNum(avail)}</div>
           </div>
-          <input type="text" readonly value="${fmtNum(avail)}" aria-label="Available qty" />
-          <input type="number" inputmode="numeric" min="1" data-qty="${idx}" value="${row.qty || ""}" aria-label="Qty" />
+          <label class="dsp-lot-row__qty">
+            <span>Qty</span>
+            <input type="number" inputmode="numeric" min="1" size="6" data-qty="${idx}" value="${row.qty || ""}" aria-label="Qty" />
+          </label>
         </div>`;
       })
       .join("");
@@ -470,7 +479,7 @@
     if (submitBtn) submitBtn.textContent = isShort ? "Submit short supply" : "Submit";
   }
 
-  function fillPendingDetail(it) {
+  function fillPendingDetail(it, markedSd) {
     current = it;
     const setText = (id, val) => {
       const el = document.getElementById(id);
@@ -498,6 +507,7 @@
     markSelected(`cs-${it.csId}`);
     setDetailOpen(true, { posted: false });
     if (SFNav) SFNav.item.set({ cs: String(it.csId) });
+    void loadPrior(it.csId, markedSd);
   }
 
   function pickTone(it) {
@@ -512,22 +522,192 @@
     return !!raw && raw !== "0";
   }
 
+  function nestRowHtml(it, marked) {
+    const tone = pickTone(it);
+    const invoice = String(it.invoice || "").trim();
+    const short = String(it.shortReason || "").trim();
+    const extra = invoice || short;
+    const lots = (it.lots || []).map((l) => `${l.lotNo} ${fmtNum(l.qty)}`).join(" · ");
+    const qr = SFUI
+      ? SFUI.qrButton({
+          title: `Dispatch ${it.sdId}`,
+          sub: [it.partNo, it.custName].filter(Boolean).join(" · "),
+          img: it.qr || `/api/dispatch/${encodeURIComponent(it.sdId)}/qr.png`,
+          code: String(it.sdId),
+          printHref: hasPrintCards(it) ? `/dispatch/cards/${encodeURIComponent(it.sdId)}` : "",
+          pageHref: hasPrintCards(it) ? `/dispatch/cards/${encodeURIComponent(it.sdId)}` : "",
+          trackHref: window.SF_PERMS && window.SF_PERMS.track ? it.path || `/sd/${encodeURIComponent(it.sdId)}` : "",
+        })
+      : "";
+    return `<article class="dsp-nest dsp-nest--${tone}${marked ? " is-on" : ""}" data-open-sd="${esc(it.sdId)}"${marked ? ' aria-current="true"' : ""}>
+      <button type="button" class="dsp-nest__main">
+        <span class="dsp-nest__top">
+          <span class="dsp-nest__date">${esc(it.ddate || it.sdate)}</span>
+          <span class="dsp-nest__status">${esc(it.statusLabel || "Posted")}</span>
+        </span>
+        <span class="dsp-nest__qty">${esc(fmtNum(it.lotSize))} nos</span>
+        ${extra ? `<span class="dsp-nest__extra">${esc(extra)}</span>` : ""}
+        ${lots ? `<span class="dsp-nest__lots">${esc(lots)}</span>` : ""}
+      </button>
+      <span class="dsp-nest__acts">${qr}</span>
+    </article>`;
+  }
+
+  function nestListHtml(rows, markedSd) {
+    const list = rows || [];
+    const marked = Number(markedSd) || 0;
+    const body = list.length
+      ? list.map((it) => nestRowHtml(it, Number(it.sdId) === marked)).join("")
+      : `<div class="dsp-list-empty"><span>No dispatches on this schedule yet.</span></div>`;
+    return `<div class="dsp-lots-head">
+        <h2 class="dsp-h"><span class="material-symbols-outlined" aria-hidden="true">account_tree</span><span>Dispatches</span></h2>
+        <span class="dsp-count">${list.length}</span>
+      </div>
+      ${body}`;
+  }
+
+  function scrollMarkedNest(root) {
+    root?.querySelector(".dsp-nest.is-on")?.scrollIntoView({ block: "nearest" });
+  }
+
+  async function fetchSchedule(csId) {
+    return api(`/api/dispatch/schedule/${encodeURIComponent(csId)}`);
+  }
+
+  function scheduleFact(label, value) {
+    const text = String(value ?? "").trim();
+    if (!text) return "";
+    return `<div class="dsp-fact"><span>${esc(label)}</span><strong>${esc(text)}</strong></div>`;
+  }
+
+  function fillScheduleDetail(data, markedSd) {
+    current = { view: "schedule", csId: data.csId, sdateIso: data.sdateIso || "" };
+    const marked = Number(markedSd) || 0;
+    const open = Number(data.aqty) > 0;
+    const qr = SFUI
+      ? SFUI.qrButton({
+          title: data.scheduleName || `Schedule ${data.csId}`,
+          sub: [data.partNo, data.custName].filter(Boolean).join(" · "),
+          img: data.qr || `/api/dispatch/schedule/${encodeURIComponent(data.csId)}/qr.png`,
+          code: String(data.csId),
+          trackHref: data.path || `/cs/${encodeURIComponent(data.csId)}`,
+        })
+      : "";
+    const dispatchBtn = open
+      ? `<button type="button" class="dsp-sched-go" data-dispatch-cs="${esc(data.csId)}">
+          <span class="material-symbols-outlined" aria-hidden="true">local_shipping</span>
+          <span>Dispatch</span>
+        </button>`
+      : "";
+    const facts = [
+      scheduleFact("Customer date", data.custDate),
+      scheduleFact("Customer qty", Number(data.custQty) ? fmtNum(data.custQty) : ""),
+      scheduleFact("PO part", data.custPOPartNo),
+      scheduleFact("Unit wt", data.partWt),
+      scheduleFact("Dispatch", data.plantName),
+      scheduleFact("Make at", data.mfgPlantName),
+      scheduleFact("Remarks", data.remarks),
+      scheduleFact("Customer note", data.custRemarks),
+      scheduleFact("Production note", data.prodRemarks),
+      data.npd ? scheduleFact("NPD", "Yes") : "",
+    ].join("");
+    if (postedDetailEl) {
+      postedDetailEl.innerHTML = `
+        <section class="dsp-identity" aria-label="Customer schedule">
+          <div class="dsp-identity__head">
+            <div class="dsp-identity__title">
+              <span class="dsp-uplink__k">${esc(data.scheduleName || "Schedule")}</span>
+              <h1 class="dsp-identity__cust">${esc(data.custName)}</h1>
+            </div>
+            <div class="dsp-identity__tools">${dispatchBtn}${qr}<span class="dsp-badge dsp-badge--${open ? "short" : "posted"}">${open ? "Open" : "Done"}</span></div>
+          </div>
+          <p class="dsp-identity__part">
+            <b class="dsp-mono">${esc(data.partNo)}</b>
+            <span class="dsp-identity__dot" aria-hidden="true">·</span>
+            <span>${esc(data.partName)}</span>
+          </p>
+          <p class="dsp-identity__meta">${esc(data.sdate)}${data.plantName ? ` · ${esc(data.plantName)}` : ""}</p>
+          <div class="dsp-kpis" aria-label="Schedule quantities">
+            <div class="dsp-kpi"><span class="dsp-kpi__l">Req</span><span class="dsp-kpi__v dsp-mono">${esc(fmtNum(data.csQty))}</span></div>
+            <div class="dsp-kpi"><span class="dsp-kpi__l">Dispatched</span><span class="dsp-kpi__v dsp-mono">${esc(fmtNum(data.dispatchedQty))}</span></div>
+            <div class="dsp-kpi"><span class="dsp-kpi__l">Left</span><span class="dsp-kpi__v dsp-kpi__v--accent dsp-mono">${esc(fmtNum(data.aqty))}</span></div>
+          </div>
+          ${facts ? `<div class="dsp-facts" aria-label="Schedule details">${facts}</div>` : ""}
+        </section>
+        <section class="dsp-nest-block" aria-label="Dispatches on this schedule">
+          ${nestListHtml(data.dispatches, marked)}
+        </section>`;
+    }
+    markSelected(marked ? `sd-${marked}` : null);
+    setDetailOpen(true, { posted: true });
+    const params = { schedule: String(data.csId) };
+    if (marked) params.sd = String(marked);
+    if (SFNav) SFNav.item.set(params);
+    scrollMarkedNest(postedDetailEl);
+  }
+
+  async function openSchedule(csId, markedSd) {
+    setStatus("");
+    try {
+      const data = await fetchSchedule(csId);
+      fillScheduleDetail(data, markedSd);
+    } catch (err) {
+      setStatus(err.message || "Could not load schedule", "error");
+    }
+  }
+
+  async function loadPrior(csId, markedSd) {
+    const token = ++priorToken;
+    if (priorEl) {
+      priorEl.hidden = true;
+      priorEl.innerHTML = "";
+    }
+    try {
+      const data = await fetchSchedule(csId);
+      if (token !== priorToken || !current || current.sdId || current.view === "schedule") return;
+      if (Number(current.csId) !== Number(csId)) return;
+      const rows = data.dispatches || [];
+      if (!priorEl || !rows.length) return;
+      priorEl.innerHTML = nestListHtml(rows, markedSd);
+      priorEl.hidden = false;
+      scrollMarkedNest(priorEl);
+    } catch (err) {
+      if (token === priorToken) setStatus(err.message || "Could not load dispatches on this schedule", "error");
+    }
+  }
+
+  function dispatchIdFromClick(ev) {
+    if (ev.target.closest("[data-sf-qr], a, [data-dsp-print]")) return "";
+    const row = ev.target.closest("[data-open-sd]");
+    return row ? String(row.getAttribute("data-open-sd") || "") : "";
+  }
+
   function fillPostedDetail(it) {
     current = it;
     const tone = pickTone(it);
     const badgeIcon = tone === "void" ? "cancel" : tone === "return" ? "undo" : "check_circle";
     const invoice = String(it.invoice || "").trim();
     const cardsHref = `/dispatch/cards/${encodeURIComponent(it.sdId)}`;
-    const cardActs = hasPrintCards(it)
-      ? `<div class="dsp-card-acts" role="group" aria-label="Accepted tags">
-          <button type="button" class="sf-btn sf-btn--ghost" data-dsp-print="${esc(cardsHref)}"><span class="material-symbols-outlined" aria-hidden="true">print</span>Print</button>
-          <a class="sf-btn sf-btn--ghost" data-dsp-go href="${esc(cardsHref)}"><span class="material-symbols-outlined" aria-hidden="true">visibility</span>View</a>
-        </div>`
+    const trackHref = window.SF_PERMS && window.SF_PERMS.track ? it.path || `/sd/${encodeURIComponent(it.sdId)}` : "";
+    const qrBtn = SFUI
+      ? SFUI.qrButton({
+          title: `Dispatch ${it.sdId}`,
+          sub: [it.partNo, it.custName].filter(Boolean).join(" · "),
+          img: it.qr || `/api/dispatch/${encodeURIComponent(it.sdId)}/qr.png`,
+          code: String(it.sdId),
+          printHref: hasPrintCards(it) ? cardsHref : "",
+          pageHref: hasPrintCards(it) ? cardsHref : "",
+          trackHref,
+        })
       : "";
     const lots = (it.lots || [])
       .map((l) => {
         const released = l.active === false;
-        return `<div class="dsp-posted-lot${released ? " dsp-posted-lot--off" : ""}"><span>${esc(l.lotNo)}${released ? " · released" : ""}</span><span>${esc(fmtNum(l.qty))}</span></div>`;
+        const lotHref = window.SF_PERMS && window.SF_PERMS.track && l.lotNo ? `/lot/${encodeURIComponent(l.lotNo)}` : "";
+        const lotLabel = lotHref
+          ? `<a class="sf-lot-link" href="${esc(lotHref)}">${esc(l.lotNo)}</a>`
+          : esc(l.lotNo);
+        return `<div class="dsp-posted-lot${released ? " dsp-posted-lot--off" : ""}"><span>${lotLabel}${released ? " · released" : ""}</span><span>${esc(fmtNum(l.qty))}</span></div>`;
       })
       .join("");
     const voided = tone === "void";
@@ -538,13 +718,25 @@
     const cornerBadge = voided
       ? ""
       : `<span class="dsp-badge dsp-badge--${tone}"><span class="material-symbols-outlined" aria-hidden="true">${badgeIcon}</span>${statusText}</span>`;
+    const leftBit = it.aqty != null && it.aqty !== "" ? `${fmtNum(it.aqty)} left` : "";
+    const uplinkMeta = [it.sdate, it.partNo, leftBit].filter(Boolean).join(" · ");
+    const uplink = `<button type="button" class="dsp-uplink" data-schedule="${esc(it.csId)}">
+          <span class="dsp-uplink__ico" aria-hidden="true"><span class="material-symbols-outlined">calendar_month</span></span>
+          <span class="dsp-uplink__body">
+            <span class="dsp-uplink__k">Schedule</span>
+            <strong class="dsp-uplink__name">${esc(it.scheduleName || it.partNo || "Customer schedule")}</strong>
+            ${uplinkMeta ? `<span class="dsp-uplink__meta">${esc(uplinkMeta)}</span>` : ""}
+          </span>
+          <span class="material-symbols-outlined dsp-uplink__chev" aria-hidden="true">chevron_right</span>
+        </button>`;
     if (postedDetailEl) {
       postedDetailEl.innerHTML = `
+        ${uplink}
         <section class="dsp-identity${voided ? " dsp-identity--void" : ""}" aria-label="Posted dispatch">
           ${voidBanner}
           <div class="dsp-identity__head">
             <h1 class="dsp-identity__cust">${esc(it.custName)}</h1>
-            ${cornerBadge}
+            <div class="dsp-identity__tools">${qrBtn}${cornerBadge}</div>
           </div>
           <p class="dsp-identity__part">
             <b class="dsp-mono">${esc(it.partNo)}</b>
@@ -558,7 +750,6 @@
             <div class="dsp-kpi"><span class="dsp-kpi__l">Control</span><span class="dsp-kpi__v">${esc(it.controlNo || "—")}</span></div>
           </div>
           ${it.unitWt || it.shortReason ? `<p class="dsp-identity__meta">${it.unitWt ? `Unit wt ${esc(it.unitWt)}` : ""}${it.unitWt && it.shortReason ? " · " : ""}${it.shortReason ? esc(it.shortReason) : ""}</p>` : ""}
-          ${cardActs}
         </section>
         <section class="dsp-lots-block">
           <div class="dsp-lots-head">
@@ -573,7 +764,7 @@
     if (SFNav) SFNav.item.set({ sd: String(it.sdId) });
   }
 
-  async function openPending(csId) {
+  async function openPending(csId, markedSd) {
     const it = pendingItems.find((x) => Number(x.csId) === Number(csId));
     if (!it) {
       setStatus("That schedule line is not in the list", "error");
@@ -583,7 +774,7 @@
     try {
       const data = await api(`/api/dispatch/fg-lots?compId=${it.compId}&plantId=${it.csPlantId}`);
       fgLots = data.lots || [];
-      fillPendingDetail(it);
+      fillPendingDetail(it, markedSd);
       setStatus("");
     } catch (err) {
       setStatus(err.message || "Could not load FG lots", "error");
@@ -603,7 +794,7 @@
 
   function addResolvedLot(resolved) {
     const lotNo = String(resolved.lotNo || "").trim();
-    if (!lotNo || !current || current.sdId) return;
+    if (!lotNo || !current || current.sdId || current.view === "schedule") return;
     const avail = Number(resolved.qtyNo) || 0;
     if (avail < 1) {
       setStatus(`${lotNo} has no available FG qty`, "error");
@@ -628,14 +819,14 @@
 
   async function resolveScan(raw) {
     if (window.ApiClient?.resolveDispatchLot) {
-      return window.ApiClient.resolveDispatchLot(raw, plantId, current && !current.sdId ? current.csId : undefined);
+      return window.ApiClient.resolveDispatchLot(raw, plantId, current && !current.sdId && current.view !== "schedule" ? current.csId : undefined);
     }
     return api("/api/dispatch/resolve-lot", {
       method: "POST",
       body: JSON.stringify({
         scan: raw,
         plantId,
-        csId: current && !current.sdId ? current.csId : undefined,
+        csId: current && !current.sdId && current.view !== "schedule" ? current.csId : undefined,
       }),
     });
   }
@@ -644,7 +835,7 @@
     if (resolving || submitting) return;
     const text = String(raw || "").trim();
     if (!text) return;
-    if (listTab === "posted" || (current && current.sdId)) {
+    if (current?.view === "schedule" || listTab === "posted" || (current && current.sdId)) {
       setStatus("Switch to Pending to add lots by scan", "error");
       return;
     }
@@ -804,9 +995,13 @@
           lots,
         }),
       });
-      setStatus(result.message || "Dispatch submitted", "ok");
-      showList();
+      const csId = current.csId;
+      const sdId = result.sdId;
+      const message = result.message || "Dispatch submitted";
       await loadLists();
+      if (pendingItems.some((x) => Number(x.csId) === Number(csId))) await openPending(csId, sdId);
+      else await openSchedule(csId, sdId);
+      setStatus(message, "ok");
     } catch (err) {
       setStatus(err.message || "Submit failed", "error");
     } finally {
@@ -832,9 +1027,13 @@
         method: "POST",
         body: JSON.stringify({ csId: current.csId, shortSupplyId }),
       });
-      setStatus(result.message || "Short supply saved", "ok");
-      showList();
+      const csId = current.csId;
+      const sdId = result.sdId;
+      const message = result.message || "Short supply saved";
       await loadLists();
+      if (pendingItems.some((x) => Number(x.csId) === Number(csId))) await openPending(csId, sdId);
+      else await openSchedule(csId, sdId);
+      setStatus(message, "ok");
     } catch (err) {
       setStatus(err.message || "Short supply failed", "error");
     } finally {
@@ -890,18 +1089,66 @@
     if (!btn) return;
     void openPosted(btn.getAttribute("data-sd"));
   });
+  async function dispatchThisSchedule(csId) {
+    const onIso = current && current.sdateIso ? String(current.sdateIso) : "";
+    const hasLine = () => pendingItems.some((x) => Number(x.csId) === Number(csId));
+    if (!hasLine() && dateEl && onIso) {
+      dateEl.value = onIso;
+      await loadLists();
+    }
+    if (!hasLine()) {
+      setStatus("Nothing left to dispatch on this schedule", "error");
+      return;
+    }
+    if (listTab !== "pending") {
+      listTab = "pending";
+      document.querySelectorAll(".dsp-list-tab").forEach((btn) => {
+        const on = btn.getAttribute("data-list") === "pending";
+        btn.classList.toggle("is-on", on);
+        btn.setAttribute("aria-selected", on ? "true" : "false");
+      });
+      if (pendingEl) pendingEl.hidden = false;
+      if (postedEl) postedEl.hidden = true;
+    }
+    await openPending(csId);
+  }
+
+  function onNestClick(ev) {
+    const goDispatch = ev.target.closest("[data-dispatch-cs]");
+    if (goDispatch) {
+      ev.preventDefault();
+      void dispatchThisSchedule(goDispatch.getAttribute("data-dispatch-cs"));
+      return true;
+    }
+    const up = ev.target.closest("[data-schedule]");
+    if (up && !ev.target.closest("[data-sf-qr], a, [data-dsp-print]")) {
+      ev.preventDefault();
+      void openSchedule(up.getAttribute("data-schedule"), current && current.sdId);
+      return true;
+    }
+    const sd = dispatchIdFromClick(ev);
+    if (!sd) return false;
+    ev.preventDefault();
+    void openPosted(sd);
+    return true;
+  }
+
   postedDetailEl?.addEventListener("click", (ev) => {
+    if (onNestClick(ev)) return;
     const printBtn = ev.target.closest("[data-dsp-print]");
     if (printBtn) {
       ev.preventDefault();
       window.SFUI?.printUrl(printBtn.getAttribute("data-dsp-print"));
       return;
     }
-    const go = ev.target.closest("[data-dsp-go]");
+    const go = ev.target.closest("a[href]");
     if (go && window.SFUI) {
       ev.preventDefault();
       window.SFUI.go(go.getAttribute("href"));
     }
+  });
+  detailBodyEl?.addEventListener("click", (ev) => {
+    onNestClick(ev);
   });
 
   lotsEl?.addEventListener("click", (ev) => {
@@ -966,7 +1213,7 @@
   browseAddBtn?.addEventListener("click", () => pickBrowseLot());
 
   window.addEventListener("resize", () => {
-    if (current) setDetailOpen(true, { posted: !!current.sdId });
+    if (current) setDetailOpen(true, { posted: !!(current.sdId || current.view === "schedule") });
     else setDetailOpen(false);
   });
 
@@ -974,7 +1221,13 @@
     if (Scan?.wireMachineDprTab) void Scan.wireMachineDprTab();
     setDetailOpen(false);
 
+    const deep = new URLSearchParams(window.location.search);
+    const wantedOn = /^\d{4}-\d{2}-\d{2}$/.test(deep.get("on") || "") ? deep.get("on") : "";
     const openFromUrl = (p) => {
+      if (p?.schedule) {
+        void openSchedule(p.schedule, p.sd);
+        return;
+      }
       if (p?.sd) {
         if (listTab !== "posted") {
           listTab = "posted";
@@ -990,7 +1243,7 @@
       } else if (p?.cs) void openPending(p.cs);
     };
     const start = SFNav
-      ? SFNav.item.init({ keys: ["cs", "sd"], open: openFromUrl, close: backToList })
+      ? SFNav.item.init({ keys: ["cs", "sd", "schedule"], open: openFromUrl, close: backToList })
       : null;
 
     try {
@@ -1002,22 +1255,25 @@
 
     plantId = Number(options.plants?.[0]?.id) || 1;
     renderUnits();
-    if (dateEl) dateEl.value = todayIso();
+    if (dateEl) dateEl.value = wantedOn || todayIso();
     fillReasonSelect(ssEl, { allowZero: true });
     fillReasonSelect(ssFullEl, { allowZero: false });
     await loadLists();
 
-    if (!pendingItems.length && (options.plants || []).length > 1) {
+    const wantedCs = start?.cs ? Number(start.cs) : 0;
+    const hasCs = () => wantedCs > 0 && pendingItems.some((x) => Number(x.csId) === wantedCs);
+    if ((wantedCs ? !hasCs() : !pendingItems.length) && (options.plants || []).length > 1) {
       for (const p of options.plants) {
         if (Number(p.id) === plantId) continue;
         plantId = Number(p.id);
         renderUnits();
         await loadLists();
-        if (pendingItems.length || postedItems.length) break;
+        if (wantedCs ? hasCs() : pendingItems.length || postedItems.length) break;
       }
     }
 
-    if (start?.sd) await openPosted(start.sd);
+    if (start?.schedule) await openSchedule(start.schedule, start.sd);
+    else if (start?.sd) await openPosted(start.sd);
     else if (start?.cs) await openPending(start.cs);
   }
 

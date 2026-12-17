@@ -128,6 +128,7 @@
     inwardPosted: (reportNo) => `/inward?posted=${encodeURIComponent(String(reportNo).trim())}`,
     outwardPosted: (reportNo) => `/outward?dc=${encodeURIComponent(String(reportNo).trim())}`,
     ret: (qdId) => `/return/${Number(qdId)}`,
+    dispatch: (sdId) => `/sd/${Number(sdId)}`,
     binWeigh: (token) => `/weighing?card=${encodeURIComponent(token)}`,
     binTag: (token) => `/bin/${encodeURIComponent(token)}/tag`,
   };

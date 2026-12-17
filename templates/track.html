@@ -2,7 +2,7 @@
 <html lang="en" class="sf-html">
   <head>
     <meta charset="utf-8" />
-    {% set kind_titles = {'search': 'Track', 'lot': 'Lot', 'dc': 'DC', 'qa': 'QA QR', 'lwbin': 'LW bin'} %}
+    {% set kind_titles = {'search': 'Track', 'lot': 'Lot', 'dc': 'DC', 'qa': 'QA QR', 'lwbin': 'LW bin', 'dispatch': 'Dispatch', 'schedule': 'Schedule'} %}
     {% set kind_title = kind_titles.get(track_kind, 'Track') %}
     <title>{{ kind_title }}{% if track_code %} {{ track_code }}{% endif %}</title>
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
@@ -69,8 +69,8 @@
     <script src="{{ url_for('static', filename='js/html5-qrcode.min.js', v='1') }}"></script>
     <script src="{{ url_for('static', filename='js/sf-nav.js', v='1') }}"></script>
     <script src="{{ url_for('static', filename='js/api.js', v='45') }}"></script>
-    <script src="{{ url_for('static', filename='js/shop-floor-scan.js', v='20') }}"></script>
-    <script src="{{ url_for('static', filename='js/sf-ui.js', v='10') }}"></script>
-    <script src="{{ url_for('static', filename='js/track.js', v='29') }}"></script>
+    <script src="{{ url_for('static', filename='js/shop-floor-scan.js', v='22') }}"></script>
+    <script src="{{ url_for('static', filename='js/sf-ui.js', v='19') }}"></script>
+    <script src="{{ url_for('static', filename='js/track.js', v='31') }}"></script>
   </body>
 </html>

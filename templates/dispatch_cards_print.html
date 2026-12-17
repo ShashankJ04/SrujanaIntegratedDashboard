@@ -16,7 +16,7 @@
         margin-bottom: 16px;
       }
       .tag {
-        width: 360px;
+        width: 440px;
         box-sizing: border-box;
         padding: 6px 8px;
         background: #fff;
@@ -47,14 +47,27 @@
         padding: 1px 4px;
         vertical-align: top;
       }
-      td.lbl { width: 38%; }
-      td.val { width: 62%; }
+      td.lbl { width: 34%; }
+      td.val { width: auto; }
+      td.qr-cell {
+        width: 112px;
+        text-align: center;
+        vertical-align: middle;
+      }
+      .qr {
+        width: 108px;
+        height: 108px;
+        display: block;
+        margin: 0 auto;
+        image-rendering: pixelated;
+        image-rendering: crisp-edges;
+      }
       .count {
         text-align: right;
         padding-right: 8px;
       }
       .err {
-        max-width: 360px;
+        max-width: 440px;
         font-size: 16px;
         font-weight: 700;
       }
@@ -97,7 +110,7 @@
         position: absolute;
         top: 0;
         left: 0;
-        width: 280px;
+        width: 440px;
         margin: 0;
         padding: 4px 6px 2px;
         page-break-after: auto;
@@ -142,11 +155,14 @@
           <table>
             <tr>
               <td class="lbl">To</td>
-              <td class="val">:&nbsp;{{ custName }}</td>
+              <td class="val" colspan="2">:&nbsp;{{ custName }}</td>
             </tr>
             <tr>
               <td class="lbl">Part No</td>
               <td class="val">:&nbsp;{{ partNo }}</td>
+              <td class="qr-cell" rowspan="8">
+                <img class="qr" src="/api/dispatch/{{ sdId }}/qr.png" alt="Dispatch {{ sdId }}" width="108" height="108" />
+              </td>
             </tr>
             <tr>
               <td class="lbl">Part&nbsp;Name</td>
@@ -186,7 +202,7 @@
         var PAPER_MM = 80;
         var GAP_MM = 12;
         var PX_PER_MM = 96 / 25.4;
-        var TAG_W = 360;
+        var TAG_W = 440;
         var landscape = false;
 
         function clearLandscape() {
@@ -232,6 +248,20 @@
           });
         }
 
+        function whenImages(done) {
+          var imgs = [].slice.call(document.images).filter(function (img) { return !img.complete; });
+          if (!imgs.length) { done(); return; }
+          var left = imgs.length;
+          imgs.forEach(function (img) {
+            var fin = function () {
+              left -= 1;
+              if (left === 0) done();
+            };
+            img.addEventListener("load", fin, { once: true });
+            img.addEventListener("error", fin, { once: true });
+          });
+        }
+
         function fitPhone() {
           if (landscape) return;
           var mq = window.matchMedia("screen and (max-width: 768px)");
@@ -257,18 +287,20 @@
         if (forceThermal) {
           document.documentElement.setAttribute("data-await-thermal", "1");
           var go = function () {
-            applyLandscape();
-            document.documentElement.setAttribute("data-thermal-ready", "1");
-            if ({{ "true" if autoprint else "false" }} && !window.OpsHubAndroid) {
-              window.print();
-            }
+            whenImages(function () {
+              applyLandscape();
+              document.documentElement.setAttribute("data-thermal-ready", "1");
+              if ({{ "true" if autoprint else "false" }} && !window.OpsHubAndroid) {
+                window.print();
+              }
+            });
           };
           if (document.readyState === "complete") go();
           else window.addEventListener("load", go);
         } else {
           fitPhone();
           if ({{ "true" if autoprint else "false" }}) {
-            window.addEventListener("load", function () { window.print(); });
+            window.addEventListener("load", function () { whenImages(function () { window.print(); }); });
           }
         }
       })();
