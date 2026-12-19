@@ -78,7 +78,7 @@
    - the bar hides;
    - the main action sits at the bottom edge.
    The result looks the same for the operator.
-4. **Haptic on a read** is `navigator.vibrate(12)` in `shop-floor-scan.js`. The APK's manifest has no `VIBRATE` permission, and the Android app is out of scope, so floor phones stay silent until the APK adds that permission. Browsers on HTTPS buzz.
+4. **Haptic on a read** is `navigator.vibrate(12)` in `shop-floor-scan.js`. The APK's manifest has no `VIBRATE` permission, and the Android app is out of scope, so floor phones stay silent until the APK adds that permission. Browsers on HTTPS buzz. The one-line APK edit is written up in `android/PENDING_APK_CHANGES.md`.
 5. **Laser welding's idle "Scan badge" bar goes on phones.** The bar's Scan does the same thing. The badge field reads "Scan a badge or a QA tag", and `#lwf-cam` scans either. Once an operator is on the device, the page's own action bar shows and the floor bar hides.
 6. **Station icons.** Weighing `scale`, Outward DC `send`, Inward `inbox`, Dispatch `truck`, Laser welding `flame`, Machine DPR `factory`, Track `route`, Scan `qr-finder`, Dashboard `grid`, Log out `log-out`, Sign in `log-in`. All are in the sprite today.
 7. **Coloured left borders** on Outward, Inward and Laser welding cards become a small status dot before the title, in the same tone. The neutral 1–2 px hairlines are not "coloured" and stay.
@@ -95,7 +95,7 @@ Nothing yet.
 - QR code payloads. The user decided on 2026-12-20 that printed codes stay as they are.
 - The office side (More groups, Overview, hub sections): phases 3 and 4.
 - Fonts (phase 1 Task 17, parked on the download).
-- The APK (`VIBRATE` permission, native haptics).
+- The APK (`VIBRATE` permission, native haptics). It's written up in `android/PENDING_APK_CHANGES.md`.
 
 ## Floor page checklist
 
@@ -311,7 +311,7 @@ def test_bar_hides_for_record_views():
     - wires `[data-sf-stations]` to `actions("Stations", SF_STATIONS…)`, with the current item's `sub` "You are here";
     - wires `[data-sf-scan]` to forward the click, or hides it when the target is missing;
     - sets `html.sf-kb-open` on `focusin` of a text-entry control (input types other than checkbox, radio, button, submit, range, file and color; textarea; select; `[contenteditable]`), and clears it on `focusout` after one frame when no such control has focus.
-  - `shop-floor-scan.js`: when `capture()` resolves with a non-empty text, call `navigator.vibrate && navigator.vibrate(12)` inside `try`.
+  - `shop-floor-scan.js`: when `capture()` resolves with a non-empty text, call `navigator.vibrate && navigator.vibrate(12)` inside `try`. Put this comment above it: `// The APK stays silent until it declares VIBRATE: see android/PENDING_APK_CHANGES.md ("Vibrate on a scan").`
 - [ ] **Step 6: Weighing.**
   - `{% set sf_station = 'weighing' %}{% set sf_scan_target = 'weigh-cam' %}{% include '_sf_shell.html' %}` before the page's scripts.
   - The station title button goes in `.sf-topbar`.
