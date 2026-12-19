@@ -386,6 +386,7 @@ def test_bar_hides_for_record_views():
 - [ ] **Step 2:** Shell with `sf_station='dispatch'` and `sf_scan_target='dsp-cam'`, then F2–F10.
   - **Day/Month toggle:** 48 px tall, the same as the date field (audit). Measure both at 375; they differ by no more than 1 px.
   - **Crowded rows** (audit): `.dsp-pick` gets 16 px padding, 4 px between its lines, 12 px between cards and a minimum height of 56. Meta joins with " · " on one muted 13 px line. The part number keeps the full width, as in Track's header fix.
+  - **Speed:** on the user's PC, the list load had a 176 ms long task and a 222 ms frame gap (`?perf=1`). Find the cause with the Performance panel, likely building every row at once, and bring the worst long task under 100 ms on the PC.
   - **F8:** the void reds (`#fef2f2`, `#fecaca`, `#fca5a5`, `#fee2e2`, `#fff5f5`) become `var(--m-bad)` and its 12 % / 24 % mixes.
   - **Sheets:** 420 / 280 ms, as on Outward.
 - [ ] **Step 3:** Tests pass. Bump `?v=`. Look step on the list and on a posted dispatch.
@@ -494,9 +495,13 @@ def test_bar_hides_for_record_views():
   - Every floor page is within call 8's budget; Machine DPR is lower.
   - Taps to Scan are ≤ the baseline: one tap from any list view.
   - Re-run phase 1's home and More checks: blocking ≤ 0.03 s, longest frame ≤ 0.19 s, 4 API requests, More ≤ 32 ms.
-- [ ] **Step 3: Landing.** Repeat Task 1, Step 6.
-- [ ] **Step 4: Console.** Clean on every page, apart from the known service-worker message.
-- [ ] **Step 5: Tests.** `python -m pytest tests -q`
+- [ ] **Step 3: An older phone.** Ask the user to open each floor page with `?perf=1` on the oldest floor phone, on the floor's Wi-Fi with no internet. They then screenshot the Speed panel and switch it off with `?perf=0` (see `static/js/perf-log.js`).
+  - **Expected:** no red cells. Red means paint > 1 s, ready > 1.5 s, load > 3 s, a long task > 200 ms, a tap > 200 ms or a frame gap > 100 ms.
+  - Any red cell is a finding, fixed before the plan closes.
+  - On the user's PC on 2026-12-20, Dispatch already showed a 176 ms long task and a 222 ms frame gap while loading. Task 6 looks at that first.
+- [ ] **Step 4: Landing.** Repeat Task 1, Step 6.
+- [ ] **Step 5: Console.** Clean on every page, apart from the known service-worker message.
+- [ ] **Step 6: Tests.** `python -m pytest tests -q`
   - **Expected:** all pass.
-- [ ] **Step 6: Tick the design doc's Audit checklist → Floor** items closed. Commit the design doc.
-- [ ] **Step 7: Close.** Report `## Decided` and the rulings with the result. Leave the branch unpushed.
+- [ ] **Step 7: Tick the design doc's Audit checklist → Floor** items closed. Commit the design doc.
+- [ ] **Step 8: Close.** Report `## Decided` and the rulings with the result. Leave the branch unpushed.
