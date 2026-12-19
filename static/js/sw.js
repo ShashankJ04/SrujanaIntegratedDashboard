@@ -1,5 +1,5 @@
 /* Operations Hub service worker — bump CACHE_VERSION when shell assets change. */
-const CACHE_VERSION = "ops-hub-v3";
+const CACHE_VERSION = "ops-hub-v4";
 const SHELL_CACHE = `shell-${CACHE_VERSION}`;
 const OFFLINE_URL = "/offline";
 

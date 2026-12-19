@@ -82,6 +82,7 @@ def _require_auth():
         or (path.startswith("/api/dpr/bin/") and path.endswith("/qr.png"))
         or (path.startswith("/api/outward/dc/") and path.endswith("/qr.png"))
         or (path.startswith("/api/inward/return/") and path.endswith("/qr.png"))
+        or (path.startswith("/api/dispatch/") and path.endswith("/qr.png"))
         or path.startswith("/api/dpr/version")
         or path == "/api/dpr/options"
     ):
@@ -2022,6 +2023,63 @@ def api_dispatch_posted() -> Any:
     except Exception:
         current_app.logger.exception("dispatch posted failed")
         return jsonify({"error": "Could not load posted dispatches"}), 500
+
+
+@api_bp.get("/dispatch/<int:sd_id>/qr.png")
+def api_dispatch_qr_png(sd_id: int) -> Any:
+    from .schedule_dispatch import build_dispatch_scan_url, dispatch_exists
+
+    if not dispatch_exists(sd_id):
+        return jsonify({"error": "Dispatch not found"}), 404
+    try:
+        import qrcode
+    except ImportError:
+        return jsonify({"error": "QR library is not installed"}), 500
+    qr = qrcode.QRCode(
+        error_correction=qrcode.constants.ERROR_CORRECT_M, box_size=8, border=2
+    )
+    qr.add_data(build_dispatch_scan_url(current_app.config, sd_id))
+    qr.make(fit=True)
+    img = qr.make_image(fill_color="black", back_color="white")
+    buf = BytesIO()
+    img.save(buf, format="PNG")
+    buf.seek(0)
+    return send_file(buf, mimetype="image/png")
+
+
+@api_bp.get("/dispatch/schedule/<int:cs_id>/qr.png")
+def api_dispatch_schedule_qr_png(cs_id: int) -> Any:
+    from .schedule_dispatch import build_schedule_scan_url, schedule_exists
+
+    if not schedule_exists(cs_id):
+        return jsonify({"error": "Schedule not found"}), 404
+    try:
+        import qrcode
+    except ImportError:
+        return jsonify({"error": "QR library is not installed"}), 500
+    qr = qrcode.QRCode(
+        error_correction=qrcode.constants.ERROR_CORRECT_M, box_size=8, border=2
+    )
+    qr.add_data(build_schedule_scan_url(current_app.config, cs_id))
+    qr.make(fit=True)
+    img = qr.make_image(fill_color="black", back_color="white")
+    buf = BytesIO()
+    img.save(buf, format="PNG")
+    buf.seek(0)
+    return send_file(buf, mimetype="image/png")
+
+
+@api_bp.get("/dispatch/schedule/<int:cs_id>")
+def api_dispatch_schedule(cs_id: int) -> Any:
+    from .schedule_dispatch import get_schedule_dispatches
+
+    try:
+        return jsonify(get_schedule_dispatches(cs_id))
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
+    except Exception:
+        current_app.logger.exception("dispatch schedule failed")
+        return jsonify({"error": "Could not load schedule"}), 500
 
 
 @api_bp.get("/dispatch/posted/<int:sd_id>")

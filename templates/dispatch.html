@@ -13,7 +13,7 @@
     <link rel="stylesheet" href="{{ url_for('static', filename='css/m-base.css', v='6') }}" />
     <link rel="stylesheet" href="{{ url_for('static', filename='css/m-toolbar.css', v='12') }}" />
     <link rel="stylesheet" href="{{ url_for('static', filename='css/shop-floor-tabs.css', v='19') }}" />
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/dispatch.css', v='18') }}" />
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/dispatch.css', v='24') }}" />
     <link rel="stylesheet" href="{{ url_for('static', filename='css/shop-floor.css', v='34') }}" />
     {% include '_phone_skin.html' %}
   </head>
@@ -195,6 +195,8 @@
               <select id="dsp-ss-full" required></select>
             </label>
           </div>
+
+          <section id="dsp-prior" class="dsp-nest-block" hidden aria-label="Dispatches on this schedule"></section>
         </div>
 
         <footer id="dsp-foot" class="dsp-foot" hidden>
@@ -275,10 +277,10 @@
       window.SF_MACHINE_DPR_PATH = {{ (machine_dpr_path or '')|tojson }};
     </script>
     <script src="{{ url_for('static', filename='js/sf-nav.js', v='1') }}"></script>
-    <script src="{{ url_for('static', filename='js/shop-floor-scan.js', v='24') }}"></script>
+    <script src="{{ url_for('static', filename='js/shop-floor-scan.js', v='25') }}"></script>
     <script src="{{ url_for('static', filename='js/api.js', v='45') }}"></script>
     <script src="{{ url_for('static', filename='js/phone-ui.js', v='phone-ui-31') }}"></script>
-    <script src="{{ url_for('static', filename='js/sf-ui.js', v='22') }}"></script>
-    <script src="{{ url_for('static', filename='js/dispatch.js', v='12') }}"></script>
+    <script src="{{ url_for('static', filename='js/sf-ui.js', v='23') }}"></script>
+    <script src="{{ url_for('static', filename='js/dispatch.js', v='21') }}"></script>
   </body>
 </html>

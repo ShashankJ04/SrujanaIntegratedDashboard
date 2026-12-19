@@ -2,7 +2,8 @@
 
 One place to follow material through the floor:
 
-    machine → bin card → lot → outward DC → inward receipt → QA QR (bin tags open weighing or the lot page)
+    machine → bin card → lot → outward DC → inward receipt → QA QR → customer dispatch
+    (bin tags open weighing or the lot page; a dispatch QR opens /sd/<id>)
 
 Every route here is a GET. Nothing in this module writes to the database; it only
 reads through helpers that already exist (bin cards, lot trail, DC report, return
@@ -449,6 +450,7 @@ def _dispatch_outs(lot_no: str, outs: List[Dict[str, Any]]) -> List[Dict[str, An
                 **o,
                 "kind": "dispatch",
                 "sdId": _int(hit.get("dispatchId")),
+                "path": hit.get("path") or f"/sd/{_int(hit.get('dispatchId'))}",
                 "invoiceNo": hit.get("invoiceNo") or "",
                 "customerName": hit.get("customerName") or "",
                 "pdirNo": hit.get("pdirNo") or "",
@@ -1002,6 +1004,7 @@ def _customer_dispatches(lot_no: str) -> List[Dict[str, Any]]:
         out.append(
             {
                 "dispatchId": _int(row.get("dispatchId")),
+                "path": f"/sd/{_int(row.get('dispatchId'))}",
                 "date": str(row.get("date") or "").strip(),
                 "invoiceNo": str(row.get("invoiceNo") or "").strip(),
                 "customerName": str(row.get("customerName") or "").strip(),
@@ -1290,6 +1293,63 @@ def track_qa(qd_id: int) -> Any:
     )
 
 
+@track_bp.get("/schedule/<int:cs_id>")
+def track_schedule(cs_id: int) -> Any:
+    """One customer schedule line: ERP schedule fields and every dispatch under it."""
+    from .schedule_dispatch import get_schedule_dispatches
+
+    try:
+        item = get_schedule_dispatches(cs_id)
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 404
+    except Exception:
+        current_app.logger.exception("track schedule failed")
+        return jsonify({"error": "Could not load this schedule"}), 500
+    return jsonify(
+        {
+            "kind": "schedule",
+            "schedule": item,
+            "paths": {
+                "track": item.get("path") or f"/cs/{int(cs_id)}",
+                "qr": item.get("qr") or f"/api/dispatch/schedule/{int(cs_id)}/qr.png",
+                "dispatch": (
+                    f"/dispatch?cs={int(cs_id)}&on={item.get('sdateIso')}"
+                    if item.get("sdateIso")
+                    else f"/dispatch?cs={int(cs_id)}"
+                ),
+            },
+        }
+    )
+
+
+@track_bp.get("/dispatch/<int:sd_id>")
+def track_dispatch(sd_id: int) -> Any:
+    """One customer dispatch: status, FG lots, and the QR that opens this page."""
+    from .schedule_dispatch import get_posted_dispatch
+
+    try:
+        item = get_posted_dispatch(sd_id)
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 404
+    except Exception:
+        current_app.logger.exception("track dispatch failed")
+        return jsonify({"error": "Could not load this dispatch"}), 500
+    cards = str(item.get("noCards") or "").strip()
+    has_cards = bool(cards and cards != "0")
+    return jsonify(
+        {
+            "kind": "dispatch",
+            "dispatch": item,
+            "paths": {
+                "track": item.get("path") or f"/sd/{int(sd_id)}",
+                "print": f"/dispatch/cards/{int(sd_id)}" if has_cards else "",
+                "qr": item.get("qr") or f"/api/dispatch/{int(sd_id)}/qr.png",
+                "dispatch": f"/dispatch?sd={int(sd_id)}",
+            },
+        }
+    )
+
+
 @track_bp.get("/lwbin/<string:code>")
 def track_lwbin(code: str) -> Any:
     """A laser welding bin QR: what is in it, where it came from, and every step after it."""
@@ -1443,6 +1503,57 @@ def track_search() -> Any:
             str(r.get("qaStatus") or ""),
         )
 
+    def dispatches() -> None:
+        id_exact = int(q) if q.isdigit() else 0
+        rows = fetch_all(
+            """
+            SELECT
+              scd.SD_ID AS sd_id,
+              scd.SD_STATUS AS status,
+              TRIM(COALESCE(cu.CU_Name, '')) AS cust_name,
+              TRIM(COALESCE(co.CO_PartNo, '')) AS part_no,
+              TRIM(COALESCE(scd.SD_INVOICE, '')) AS invoice,
+              DATE_FORMAT(COALESCE(scd.SD_DISPATCHDATE, sc.CS_DATE), '%%d-%%m-%%Y') AS ddate
+            FROM scheduled_customerdispatch scd
+            INNER JOIN scheduled_customer sc ON sc.CS_ID = scd.SD_CSID
+            INNER JOIN customer cu ON cu.CU_Id = sc.CS_CUSTID
+            INNER JOIN schedule_details det ON det.SC_Id = sc.CS_SCID
+            INNER JOIN components co ON co.CO_Id = det.SC_COMPID
+            WHERE (%s > 0 AND scd.SD_ID = %s)
+               OR co.CO_PartNo LIKE %s
+               OR cu.CU_Name LIKE %s
+               OR scd.SD_INVOICE LIKE %s
+               OR scd.SD_CONTROLNO LIKE %s
+            ORDER BY (scd.SD_ID = %s) DESC, scd.SD_ID DESC
+            LIMIT %s
+            """,
+            (id_exact, id_exact, like, like, like, like, id_exact, _SEARCH_LIMIT),
+        )
+        from .schedule_dispatch import _status_label
+
+        for r in rows or []:
+            sid = _int(r.get("sd_id"))
+            if sid <= 0:
+                continue
+            sub = " · ".join(
+                x
+                for x in [
+                    str(r.get("part_no") or "").strip(),
+                    str(r.get("cust_name") or "").strip(),
+                    str(r.get("invoice") or "").strip(),
+                    str(r.get("ddate") or "").strip(),
+                ]
+                if x
+            )
+            add(
+                "dispatch",
+                str(sid),
+                f"Dispatch {sid}",
+                sub or "Customer dispatch",
+                f"/sd/{sid}",
+                _status_label(_int(r.get("status"))),
+            )
+
     def bins() -> None:
         rows = fetch_all(
             """
@@ -1478,5 +1589,6 @@ def track_search() -> Any:
     run("qa", qa)
     run("lots", lots)
     run("dcs", dcs)
+    run("dispatches", dispatches)
     run("bins", bins)
     return jsonify({"query": q, "results": results})

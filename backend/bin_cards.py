@@ -762,6 +762,25 @@ def _card_matches_create_intent(
     )
 
 
+def _pick_issued_coil(
+    heats: List[Dict[str, Any]],
+    rd_id: Optional[int],
+    heat_no: str,
+) -> Dict[str, Any]:
+    """One inward line. An id never falls through to another coil with the same heat."""
+    if rd_id:
+        heat = next((h for h in heats if int(h["rdId"]) == int(rd_id)), None)
+        if not heat:
+            raise ValueError("RM batch is not issued for this part")
+        return heat
+    matches = [h for h in heats if h["heatNo"] == heat_no]
+    if len(matches) == 1:
+        return matches[0]
+    if len(matches) > 1:
+        raise ValueError("Select an RM batch")
+    raise ValueError("RM batch is not issued for this part")
+
+
 def create_bin_card(
     machine_id: str,
     production_date: str,
@@ -861,13 +880,7 @@ def create_bin_card(
         raise ValueError("Select a part from the list")
 
     batches = list_rm_batches_for_bin(mid, part, production_date)
-    heat_row = None
-    if rd > 0:
-        heat_row = next((h for h in batches["heats"] if int(h["rdId"]) == rd), None)
-    if heat_row is None and heat:
-        heat_row = next((h for h in batches["heats"] if h["heatNo"] == heat), None)
-    if not heat_row:
-        raise ValueError("RM batch is not issued for this part")
+    heat_row = _pick_issued_coil(batches["heats"], rd if rd > 0 else None, heat)
     if heat_row.get("rmId") is None:
         raise ValueError("RM batch has no material")
     heat = str(heat_row["heatNo"])
@@ -1464,15 +1477,7 @@ def post_bin_card(
             )
             comp_id = int(schedule["comp_id"])
             issued = _erp_production_entry_batches(plant_id, on, comp_id)
-            heat = None
-            if rd_id:
-                heat = next(
-                    (h for h in issued if int(h["rdId"]) == int(rd_id)), None
-                )
-            if heat is None:
-                heat = next((h for h in issued if h["heatNo"] == heat_no), None)
-            if not heat:
-                raise ValueError("RM batch is not issued for this part")
+            heat = _pick_issued_coil(issued, rd_id, heat_no)
             if heat.get("rmId") is None:
                 raise ValueError("RM batch has no material")
             heat_no = str(heat["heatNo"])
@@ -1770,6 +1775,7 @@ def post_bin_card(
                     wastage_kg = %s,
                     scrap_qty = %s,
                     heat_no = %s,
+                    rd_id = %s,
                     tool_id = %s,
                     comp_id = %s,
                     pd_id = %s,
@@ -1795,6 +1801,7 @@ def post_bin_card(
                     waste_kg,
                     scrap,
                     heat_no,
+                    rd_id,
                     tool_id,
                     comp_id,
                     pd_id,

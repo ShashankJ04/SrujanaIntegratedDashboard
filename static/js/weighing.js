@@ -1062,29 +1062,28 @@ window.WeighingPage = (() => {
       opt.textContent = tool.toolNo || String(tool.id);
       toolSel.appendChild(opt);
     });
-    // Prefer a tool whose RM matches the batch chosen at Add to bin.
-    if (card.heatNo || card.rdId) {
-      const heat = (payload.heats || []).find(
-        (h) =>
-          (card.rdId && Number(h.rdId) === Number(card.rdId)) ||
-          h.heatNo === card.heatNo
+    // Prefer a tool whose RM matches the coil chosen at Add to bin.
+    const chosenHeat = card.rdId
+      ? (payload.heats || []).find((h) => Number(h.rdId) === Number(card.rdId))
+      : (payload.heats || []).find((h) => h.heatNo === card.heatNo);
+    if (chosenHeat && chosenHeat.rmId != null) {
+      const match = (payload.tools || []).find(
+        (t) => t.rmId != null && Number(t.rmId) === Number(chosenHeat.rmId)
       );
-      if (heat && heat.rmId != null) {
-        const match = (payload.tools || []).find(
-          (t) => t.rmId != null && Number(t.rmId) === Number(heat.rmId)
-        );
-        if (match) toolSel.value = String(match.id);
-      }
+      if (match) toolSel.value = String(match.id);
     }
 
     function fillHeats() {
       const preferredRd = card.rdId != null ? String(card.rdId) : "";
-      const current = heatSel.value || preferredRd || "";
+      const previous = heatSel.value || "";
       heatSel.innerHTML = "";
       heatsForTool(payload, toolSel.value).forEach((heat) => {
         const opt = document.createElement("option");
-        opt.value = heat.heatNo;
-        opt.dataset.rdId = heat.rdId != null ? String(heat.rdId) : "";
+        const rd = heat.rdId != null ? String(heat.rdId) : "";
+        // Value is the inward line. Two coils can share a heat number.
+        opt.value = rd || heat.heatNo || "";
+        opt.dataset.rdId = rd;
+        opt.dataset.heatNo = heat.heatNo || "";
         const nos =
           heat.pieces != null && heat.pieces !== ""
             ? String(Math.round(Number(heat.pieces)))
@@ -1093,12 +1092,14 @@ window.WeighingPage = (() => {
         opt.textContent = [heat.heatNo, nos, kg].filter(Boolean).join("----");
         heatSel.appendChild(opt);
       });
-      if (preferredRd) {
-        const byRd = [...heatSel.options].find((o) => o.dataset.rdId === preferredRd);
-        if (byRd) heatSel.value = byRd.value;
-        else if (card.heatNo) heatSel.value = card.heatNo;
-      } else if (current) {
-        heatSel.value = current;
+      const options = [...heatSel.options];
+      if (previous && options.some((o) => o.value === previous)) {
+        heatSel.value = previous;
+      } else if (preferredRd && options.some((o) => o.value === preferredRd)) {
+        heatSel.value = preferredRd;
+      } else if (!preferredRd && card.heatNo) {
+        const byHeat = options.filter((o) => o.dataset.heatNo === card.heatNo);
+        if (byHeat.length === 1) heatSel.value = byHeat[0].value;
       }
       showAvail();
     }
@@ -1106,16 +1107,16 @@ window.WeighingPage = (() => {
     function selectedAvailability() {
       const sel = heatSel.selectedOptions[0];
       const rdId = sel?.dataset?.rdId || "";
+      const heatNo = sel?.dataset?.heatNo || "";
+      const matches = (row) =>
+        rdId
+          ? row.rdId != null && String(row.rdId) === rdId
+          : Boolean(heatNo) && row.heatNo === heatNo;
       const fromAvail = (payload.availability || []).find(
-        (row) =>
-          String(row.toolId) === toolSel.value &&
-          ((rdId && String(row.rdId) === rdId) || row.heatNo === heatSel.value)
+        (row) => String(row.toolId) === toolSel.value && matches(row)
       );
       if (fromAvail) return fromAvail;
-      return (payload.heats || []).find(
-        (row) =>
-          (rdId && String(row.rdId) === rdId) || row.heatNo === heatSel.value
-      );
+      return (payload.heats || []).find(matches);
     }
 
     function showAvail() {
@@ -1278,7 +1279,8 @@ window.WeighingPage = (() => {
       setStatus("Posting production entry…");
       try {
         const heatOpt = heatSel.selectedOptions[0];
-        const rdId = Number(heatOpt?.dataset?.rdId || card.rdId || 0) || undefined;
+        const rdId = Number(heatOpt?.dataset?.rdId || heatOpt?.value || card.rdId || 0) || undefined;
+        const heatNo = String(heatOpt?.dataset?.heatNo || "").trim();
         const saved = await ApiClient.postBinCard(card.id, {
           binsCount: Number(data.get("binsCount")),
           producedQty: Number(data.get("producedQty")),
@@ -1288,7 +1290,7 @@ window.WeighingPage = (() => {
           wastageKg: 0,
           scrapQty: Number(data.get("scrapQty")),
           toolId: Number(data.get("toolId")),
-          heatNo: data.get("heatNo"),
+          heatNo,
           rdId,
           ecsId: Number(data.get("ecsId")) || undefined,
           shiftCode: card.shiftCode,
