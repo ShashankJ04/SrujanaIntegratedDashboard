@@ -437,10 +437,8 @@
       <h2>Later: laser welding</h2>
       <p>A separate process. A lot enters it only after QA disposition has accepted it into finished goods or the next stage. Lots still on the machine, at the supplier, or rejected do not. It does not continue the supplier or dispatch line above.</p>
       <div class="call">
-        <strong>First slice built: <span class="mono">/lw</span></strong>
-        Operator badges (<span class="mono">/badge/&lt;OP_ID&gt;</span>, printed from <span class="mono">/lw/badges</span>). The tablet stays signed in with one LW login, and the badge only names the operator. Start and Finish work from a child-lot QR (an <span class="mono">LN</span> lot or <span class="mono">/return/&lt;QD_ID&gt;</span>) for three tasks: <strong>Inspection</strong>, <strong>QA Disposition</strong> and <strong>Packing</strong>. Each Start writes one <span class="mono">lw_activity</span> row and reuses or creates the task screen’s pending row. When one operator starts two lots of the same part on one day, both activities share that pending row, and the second Finish creates it again. Finish calls the same submit as the hub screen.<br />
-        <strong style="margin-top:8px">Not built yet</strong>
-        Sub-Assembly and Laser Welding: the BOM choice at Start is still open. SA Inspection, SA Re-Work, LW Cleaning, LW Inspection and LW Re-Work need printed SA and LW lot labels first.
+        <strong>Built on <span class="mono">/lw</span></strong>
+        Operator badges, then Start and Finish for Inspection, Sub-Assembly, SA Inspection, SA Re-Work, Laser Welding, LW Cleaning, LW Inspection, LW Re-Work, QA Disposition, and Packing. A scan that matches more than one task or BOM lists only those matches. The operator picks the task, the BOM, the sub-assembly part when the task is Sub-Assembly, and the machine when the task uses one. The bin scanned at Start stays the first component. The other child bins are scanned on the Finish sheet. Finish calls the same hub submits. New bins are <span class="mono">ip</span> (to inspect), <span class="mono">cl</span> (to clean), and <span class="mono">rw</span> (rework), signed the same way as OK, QA, and packed bins. Whitelist OK bins still go straight to Packing. Lot numbers stay refused.
       </div>
     <section id="badge">
       <h2>Laser welding badge <span class="pill design">Designed</span></h2>

@@ -8,18 +8,19 @@ operator and the duration filled in, then the activity is closed and its output 
 
 What the scan says → the task:
   supplier return QR (/return/<QD_ID>) or ERP LN lot → Inspection (first step)
-  OK bin from Inspection / QA Disposition         → Packing for parts in lw_non_lw_part;
+  OK bin from Inspection / QA Disposition         → Packing for whitelist parts and FG lots;
                                                      other parts go on to Sub-Assembly /
-                                                     Laser Welding through their BOM (hub for now)
-  QA bin (QA pieces put aside by Inspection or Packing) → QA Disposition
-  Packed bin (PCK lot)                              → finished goods, nothing to do here
+                                                     Laser Welding through their BOM
+  QA bin (QA pieces put aside)                    → QA Disposition
+  ip / cl / rw lot bins                           → SA Inspection, LW Cleaning, LW Inspection,
+                                                     SA Re-Work, LW Re-Work
+  Packed bin (PCK lot)                            → finished goods, nothing to do here
 
 Bin QRs need no table of their own: a bin code names the ``laser_welding_line`` row the step
-wrote (or the PCK lot) and is signed like a badge. After Finish, ``lw_activity.line_id``
+wrote (or the SA / LW / PCK lot) and is signed like a badge. After Finish, ``lw_activity.line_id``
 points at that written line so labels can be printed again.
 
 This module never writes stock, lots or QA itself; those stay in ``laser_welding``.
-Sub-Assembly, Laser Welding and the SA/LW lot tasks come later.
 """
 
 from __future__ import annotations
@@ -30,6 +31,7 @@ from datetime import date, datetime
 from typing import Any, Dict, List, Optional, Tuple
 
 from . import laser_welding as lw
+from . import lw_floor_steps as steps
 from .db import execute, execute_insert, fetch_all, fetch_one
 
 TASK_INSPECTION = "inspection"
@@ -40,12 +42,14 @@ TASK_LABELS = {
     TASK_INSPECTION: "Inspection",
     TASK_QA: "QA Disposition",
     TASK_PACKING: "Packing",
+    **steps.STEP_LABELS,
 }
 
 TASK_LINE_TYPES = {
     TASK_INSPECTION: lw.LINE_PART_INSPECTION,
     TASK_QA: lw.LINE_QA_DISPOSITION,
     TASK_PACKING: lw.LINE_PACKING,
+    **steps.STEP_LINE_TYPES,
 }
 
 _RETURN_RE = re.compile(r"(?:^|/)return/(\d+)/?$", re.I)
@@ -54,11 +58,15 @@ _BADGE_RE = re.compile(r"(?:^|/)badge/([^/?#\s]+)/?$", re.I)
 _BADGE_CODE_RE = re.compile(r"^(\d+)-([A-Z2-7]{10})$", re.I)
 _LN_BARE_RE = re.compile(r"^LN/[^/\s]+/[^/\s]+/[^/\s]+$", re.I)
 _BIN_RE = re.compile(r"(?:^|/)lwbin/([^/?#\s]+)/?$", re.I)
-_BIN_CODE_RE = re.compile(r"^(ok|qa|pk)-(\d+)-([A-Z2-7]{10})$", re.I)
+_BIN_CODE_RE = re.compile(r"^(ok|qa|pk|ip|cl|rw)-(\d+)-([A-Z2-7]{10})$", re.I)
 
 BIN_OK = "ok"
 BIN_QA = "qa"
 BIN_PACKED = "pk"
+BIN_INSPECT = steps.BIN_INSPECT
+BIN_CLEAN = steps.BIN_CLEAN
+BIN_REWORK = steps.BIN_REWORK
+LOT_BIN_KINDS = {BIN_PACKED, BIN_INSPECT, BIN_CLEAN, BIN_REWORK}
 
 
 # ── Badges ──────────────────────────────────────────────────────────────────
@@ -186,12 +194,25 @@ def list_badge_operators() -> List[Dict[str, Any]]:
 # ── Bin QRs ──────────────────────────────────────────────────────────────────
 #
 # "<kind>-<ref>-<signature>": kind ok / qa → ref is the laser_welding_line the step wrote;
-# kind pk → ref is the PCK lot. The quantities on the label are what that step put in the
-# bin; the task the scan opens always works on the lot's current quantities.
+# kind pk / ip / cl / rw → ref is the laser_welding_lot. The quantities on the label are
+# what that step put in the bin; the task the scan opens always works on the lot's current
+# quantities.
+
+_BIN_KIND_LABEL = {
+    BIN_OK: "OK",
+    BIN_QA: "QA hold",
+    BIN_PACKED: "Packed",
+    BIN_INSPECT: "To inspect",
+    BIN_CLEAN: "To clean",
+    BIN_REWORK: "Rework",
+}
 
 _BIN_NEXT = {
     BIN_QA: "QA Disposition",
     BIN_PACKED: "Finished goods",
+    BIN_INSPECT: "Inspection",
+    BIN_CLEAN: "LW Cleaning",
+    BIN_REWORK: "Re-Work",
 }
 
 
@@ -240,20 +261,24 @@ def _ok_qty_of_line(line: Dict[str, Any]) -> int:
     lt = str(line.get("line_type") or "")
     if lt == lw.LINE_QA_DISPOSITION:
         return int(line.get("qa_qty") or 0)  # QA passed is stored in qa_qty on this line
-    if lt == lw.LINE_PART_INSPECTION:
+    if lt in (lw.LINE_PART_INSPECTION, lw.LINE_ASSEMBLY_INSPECTION):
         return max(0, int(line.get("inspected_qty") or 0) - int(line.get("qa_qty") or 0) - int(line.get("scrap_qty") or 0))
     return 0
 
 
 def _qa_qty_of_line(line: Dict[str, Any]) -> int:
-    # Only Packing's QA pieces stay in laser welding (lot total_qa → QA Disposition).
-    # Inspection's QA pieces go back to the ERP's QA segregation, so they get no LW bin.
-    if str(line.get("line_type") or "") == lw.LINE_PACKING:
+    # Packing and SA / LW Inspection keep QA pieces in laser welding (lot total_qa).
+    # Child-part Inspection's QA pieces go back to the ERP's QA segregation, so they get no LW bin.
+    if str(line.get("line_type") or "") in (lw.LINE_PACKING, lw.LINE_ASSEMBLY_INSPECTION):
         return int(line.get("qa_qty") or 0)
     return 0
 
 
-def _ok_bin_next(part: str) -> str:
+def _ok_bin_next(part: str, lot: Optional[Dict[str, Any]] = None) -> str:
+    if lot and steps.is_fg_lot(lot):
+        return "Packing"
+    if lot and steps.is_sa_lot(lot):
+        return "Laser Welding"
     return "Packing" if lw._is_part_inspection_part(part) else "Sub-Assembly / Laser Welding"
 
 
@@ -279,7 +304,7 @@ def _process_of_line(line_type: Any) -> str:
 
 def _bin_out(kind: str, ref: int, *, part: str, part_name: str, lot_no: str, lot_id: int,
              qty: int, work_date: Any, operator_names: str = "", tag_id: Optional[int] = None,
-             process: str = "") -> Dict[str, Any]:
+             process: str = "", next_step: str = "", lot: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     code = bin_code(kind, ref)
     return {
         "process": process,
@@ -287,8 +312,8 @@ def _bin_out(kind: str, ref: int, *, part: str, part_name: str, lot_no: str, lot
         "code": code,
         "path": build_bin_path(code),
         "kind": kind,
-        "kindLabel": {BIN_OK: "OK", BIN_QA: "QA hold", BIN_PACKED: "Packed"}[kind],
-        "next": _ok_bin_next(part) if kind == BIN_OK else _BIN_NEXT[kind],
+        "kindLabel": _BIN_KIND_LABEL[kind],
+        "next": next_step or (_ok_bin_next(part, lot) if kind == BIN_OK else _BIN_NEXT[kind]),
         "partNo": part,
         "partName": part_name,
         "lotNo": lot_no,
@@ -301,7 +326,7 @@ def _bin_out(kind: str, ref: int, *, part: str, part_name: str, lot_no: str, lot
 
 _LINE_WITH_LOT = """
     SELECT ln.line_id, ln.line_type, ln.lot_id, ln.part_number, ln.inspected_qty, ln.qa_qty,
-           ln.scrap_qty, ln.production_date, ln.operator_ids, l.new_lot_no, l.part_number AS lot_part
+           ln.scrap_qty, ln.rework_qty, ln.production_date, ln.operator_ids, l.new_lot_no, l.part_number AS lot_part
     FROM laser_welding_line ln
     JOIN laser_welding_lot l ON l.lot_id = ln.lot_id
 """
@@ -323,6 +348,7 @@ def _bins_from_line(line: Dict[str, Any]) -> List[Dict[str, Any]]:
         "work_date": line.get("production_date"),
         "operator_names": lw._fetch_operators_csv(line.get("operator_ids") or ""),
         "process": _process_of_line(line.get("line_type")),
+        "lot": steps._lot(line.get("lot_id")),
     }
     out = []
     ok = _ok_qty_of_line(line)
@@ -347,18 +373,69 @@ def _packed_bin(lot: Dict[str, Any], tag_id: Optional[int] = None) -> Optional[D
     )
 
 
+def _lot_kind_bin(kind: str, lot: Dict[str, Any], tag_id: Optional[int] = None,
+                  process: str = "", next_step: str = "") -> Optional[Dict[str, Any]]:
+    if not lot or not lot.get("lot_id"):
+        return None
+    qty = steps.lot_bin_qty(kind, lot)
+    if qty <= 0:
+        pending = {
+            BIN_INSPECT: int(lot.get("inspection_pending") or 0),
+            BIN_CLEAN: int(lot.get("cleaning_pending") or 0),
+            BIN_REWORK: int(lot.get("rework_pending") or 0),
+        }.get(kind, 0)
+        qty = pending
+    if qty <= 0:
+        return None
+    part = str(lot.get("part_number") or "").strip()
+    if not next_step:
+        if kind == BIN_INSPECT:
+            next_step = "SA Inspection" if steps.is_sa_lot(lot) else "LW Inspection"
+        elif kind == BIN_CLEAN:
+            next_step = "LW Cleaning"
+        elif kind == BIN_REWORK:
+            next_step = "SA Re-Work" if steps.is_sa_lot(lot) else "LW Re-Work"
+    return _bin_out(
+        kind, int(lot["lot_id"]), part=part,
+        part_name=str(lot.get("product_name") or "") or lw._part_inspection_display_name(part) or "",
+        lot_no=str(lot.get("new_lot_no") or ""), lot_id=int(lot["lot_id"]),
+        qty=qty, work_date=lot.get("work_date"), tag_id=tag_id,
+        process=process, next_step=next_step,
+    )
+
+
+def _make_step_bin(kind: str, ref: int, *, qty: int, next_step: str = "", **common: Any) -> Dict[str, Any]:
+    return _bin_out(kind, ref, qty=qty, next_step=next_step, **common)
+
+
 def bins_for_activity(row: Dict[str, Any]) -> List[Dict[str, Any]]:
     """Output bins of a finished activity (empty while it is open)."""
-    if row.get("status") != "done" or not row.get("line_id"):
+    if row.get("status") != "done":
+        return []
+    task = str(row.get("task") or "")
+    tag_id = int(row["qd_id"]) if row.get("qd_id") else None
+    if task in steps.STEP_TASKS:
+        lot_id = int(row.get("target_lot_id") or 0)
+        line = fetch_one(_LINE_WITH_LOT + " WHERE ln.line_id = %s", (int(row["line_id"]),)) if row.get("line_id") else None
+        if not lot_id and line:
+            lot_id = int(line.get("lot_id") or 0)
+        return steps.bins_after_finish(task, lot_id, line, tag_id, _make_step_bin)
+    if not row.get("line_id"):
         return []
     line = fetch_one(_LINE_WITH_LOT + " WHERE ln.line_id = %s", (int(row["line_id"]),))
     out = _bins_from_line(line) if line else []
     ref = str(row.get("result_ref") or "")
-    if str(row.get("task")) == TASK_PACKING and ref.upper().startswith("PCK/"):
-        pk = _packed_bin(fetch_one("SELECT * FROM laser_welding_lot WHERE new_lot_no = %s", (ref,)) or {},
-                         int(row["qd_id"]) if row.get("qd_id") else None)
+    if task == TASK_PACKING and ref.upper().startswith("PCK/"):
+        pk = _packed_bin(fetch_one("SELECT * FROM laser_welding_lot WHERE new_lot_no = %s", (ref,)) or {}, tag_id)
         if pk:
             out.append(pk)
+    if task == TASK_QA and line:
+        lot = steps._lot(line.get("lot_id"))
+        rework = int(line.get("rework_qty") or 0)
+        if lot and rework > 0 and (steps.is_sa_lot(lot) or steps.is_fg_lot(lot)):
+            rw = _lot_kind_bin(BIN_REWORK, lot, tag_id, process="QA Disposition")
+            if rw:
+                out.append(rw)
     return out
 
 
@@ -371,9 +448,15 @@ def get_bin_for_print(code: str) -> Dict[str, Any]:
             (TASK_PACKING, lot.get("new_lot_no") or ""),
         ) if lot else None
         b = _packed_bin(lot, int(act["qd_id"]) if act and act.get("qd_id") else None)
+    elif kind in (BIN_INSPECT, BIN_CLEAN, BIN_REWORK):
+        lot = steps._lot(ref) or {}
+        b = _lot_kind_bin(kind, lot)
     else:
         line = fetch_one(_LINE_WITH_LOT + " WHERE ln.line_id = %s", (ref,))
         b = next((x for x in (_bins_from_line(line) if line else []) if x["kind"] == kind), None)
+        if not b and line and kind == BIN_QA:
+            # Parent QA written by apply_weld_inspection sits on an Assembly_Inspection line.
+            b = next((x for x in _bins_from_line(line) if x["kind"] == kind), None)
     if not b:
         raise ValueError("That bin no longer exists")
     return b
@@ -480,6 +563,8 @@ def _event_qty(task: str, line: Optional[Dict[str, Any]]) -> Dict[str, int]:
     scrap = int(line.get("scrap_qty") or 0)
     if task == TASK_QA:  # qa_qty holds the passed pieces on this line
         return {"in": insp, "ok": qa, "scrap": scrap, "rework": int(line.get("rework_qty") or 0)}
+    if task in steps.CONSUME_TASKS:
+        return {"in": insp, "ok": max(0, insp - qa - scrap), "qa": qa, "scrap": scrap}
     return {"in": insp, "ok": max(0, insp - qa - scrap), "qa": qa, "scrap": scrap}
 
 
@@ -547,17 +632,47 @@ def tag_track(qd_id: int, tag_qty: int) -> Optional[Dict[str, Any]]:
 
 def bin_remaining(bin_path: str, kind: str, qty: int) -> int:
     """Pieces still in a bin: its label qty less what finished tasks took out of it."""
+    consumed = steps.consumed_from_bin(bin_path)
+    if consumed:
+        if kind == BIN_QA:
+            return 0
+        return max(0, int(qty) - consumed)
     rows = fetch_all(
         "SELECT task, line_id FROM lw_activity WHERE scan_code = %s AND status = 'done'",
         (bin_path,),
     )
     if not rows:
+        if kind in (BIN_INSPECT, BIN_CLEAN, BIN_REWORK):
+            try:
+                kind2, ref = verify_bin_code(bin_path)
+                lot = steps._lot(ref) or {}
+                pending = {
+                    BIN_INSPECT: int(lot.get("inspection_pending") or 0),
+                    BIN_CLEAN: int(lot.get("cleaning_pending") or 0),
+                    BIN_REWORK: int(lot.get("rework_pending") or 0),
+                }.get(kind2, int(qty))
+                return max(0, pending)
+            except ValueError:
+                return int(qty)
         return int(qty)
     if kind == BIN_QA:  # QA Disposition decides the lot's whole QA quantity at once
         return 0
     lines = _lines_by_id([r.get("line_id") for r in rows])
     used = sum(int((lines.get(int(r.get("line_id") or 0)) or {}).get("inspected_qty") or 0) for r in rows)
-    return max(0, int(qty) - used)
+    left = max(0, int(qty) - used)
+    if kind in (BIN_INSPECT, BIN_CLEAN, BIN_REWORK):
+        try:
+            _k, ref = verify_bin_code(bin_path)
+            lot = steps._lot(ref) or {}
+            pending = {
+                BIN_INSPECT: int(lot.get("inspection_pending") or 0),
+                BIN_CLEAN: int(lot.get("cleaning_pending") or 0),
+                BIN_REWORK: int(lot.get("rework_pending") or 0),
+            }.get(kind, left)
+            return max(0, min(left, pending) if left else pending)
+        except ValueError:
+            return left
+    return left
 
 
 # ── Task dropdown ────────────────────────────────────────────────────────────
@@ -881,7 +996,7 @@ def _packing_task(l: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def _bin_tasks(lot: Dict[str, Any]) -> Tuple[List[Dict[str, Any]], str]:
-    """The one task a bin tag leads to, or a note saying why there is none here."""
+    """The tasks a bin tag can take right now, or a note saying why there is none here."""
     part, lot_no, lot_id, kind = lot["partNo"], lot["lotNo"], int(lot["lotId"]), lot["binKind"]
     left = int(lot.get("binRemaining") or 0)
     if kind == BIN_PACKED:
@@ -893,15 +1008,21 @@ def _bin_tasks(lot: Dict[str, Any]) -> Tuple[List[Dict[str, Any]], str]:
         if not match:
             return [], "QA Disposition is already done for this lot."
         return [_qa_task(match[0])], ""
-    # OK bin: parts in lw_non_lw_part go straight to Packing; the rest go on through their BOM.
-    if not lw._is_part_inspection_part(part):
-        return [], "Next step is Sub-Assembly / Laser Welding through the part's BOM — use the Laser Welding hub for now."
-    match = [l for l in _packing_lots(part, lot_no) if int(l["lotId"]) == lot_id]
-    if not match:
-        return [], "Nothing left to pack in this lot."
-    task = _packing_task(match[0])
-    task["qty"] = min(int(task["qty"]), left)
-    return [task], ""
+    row = steps._lot(lot_id) or {}
+    if kind in (BIN_INSPECT, BIN_CLEAN, BIN_REWORK):
+        return steps.tasks_for_lot_bin(kind, row, left)
+    # OK bin: whitelist parts and FG lots pack; child and SA lots go on through their BOM.
+    if lw._is_part_inspection_part(part) or steps.is_fg_lot(row):
+        pack_part = part if lw._is_part_inspection_part(part) else (steps._bom_no(row) or part)
+        match = [l for l in _packing_lots(pack_part, lot_no) if int(l["lotId"]) == lot_id]
+        if not match:
+            match = [l for l in _packing_lots(part, lot_no) if int(l["lotId"]) == lot_id]
+        if not match:
+            return [], "Nothing left to pack in this lot."
+        task = _packing_task(match[0])
+        task["qty"] = min(int(task["qty"]), left)
+        return [task], ""
+    return steps.tasks_for_ok_bin(row, left)
 
 
 def lot_tasks(raw_code: Any) -> Dict[str, Any]:
@@ -982,6 +1103,9 @@ def _activity_out(row: Dict[str, Any]) -> Dict[str, Any]:
         "partNo": row.get("part_number") or "",
         "supplierId": row.get("supplier_id"),
         "targetLotId": row.get("target_lot_id"),
+        "machineId": row.get("machine_id"),
+        "bomId": row.get("bom_id") or "",
+        "subAssemblyPartNo": row.get("sub_assembly_part_no") or "",
         "lineId": row.get("line_id"),
         "workDate": _iso(row.get("work_date")),
         "status": row.get("status") or "",
@@ -992,7 +1116,7 @@ def _activity_out(row: Dict[str, Any]) -> Dict[str, Any]:
         if row.get("status") == "open" else row.get("duration_minutes"),
         "resultRef": row.get("result_ref") or "",
         # Done activities keep the line the step wrote, so their bin labels can be printed again.
-        "hasBins": row.get("status") == "done" and bool(row.get("line_id")),
+        "hasBins": row.get("status") == "done" and (bool(row.get("line_id")) or str(row.get("task") or "") in steps.STEP_TASKS),
     }
 
 
@@ -1142,6 +1266,8 @@ def _ensure_draft(task: str, part: str, operator_id: int, work_date: str, create
         res = lw.create_pending_qa(part, ops_csv, work_date, created_by=created_by)
     elif task == TASK_PACKING:
         res = lw.create_pending_packing(part, ops_csv, work_date, created_by=created_by)
+    elif task in steps.STEP_TASKS:
+        raise ValueError("Unknown task")
     else:
         raise ValueError("Unknown task")
     line_id = int(res.get("draftLineId") or res.get("lineId") or 0)
@@ -1159,7 +1285,11 @@ def start_activity(
     task: str,
     supplier_id: Optional[int] = None,
     target_lot_id: Optional[int] = None,
+    bom_id: Optional[str] = None,
+    sub_assembly_part_no: Optional[str] = None,
+    machine_id: Optional[int] = None,
     created_by: Optional[int] = None,
+    scans: Optional[List[Dict[str, Any]]] = None,
 ) -> Dict[str, Any]:
     op = get_badge_operator(badge)
     if open_activities(op["id"]):
@@ -1174,40 +1304,93 @@ def start_activity(
 
     sid: Optional[int] = None
     tlid: Optional[int] = None
+    chosen: Dict[str, Any] = options[0]
+    mid: Optional[int] = int(machine_id) if machine_id else None
+    bid = str(bom_id or "").strip()
+    sa_part = str(sub_assembly_part_no or "").strip()
     if task == TASK_INSPECTION:
         opt = options[0]
         pool_ids = [p["supplierId"] for p in opt["pools"]]
         sid = int(supplier_id) if supplier_id is not None and str(supplier_id) != "" else opt["defaultSupplierId"]
         if sid not in pool_ids:
             raise ValueError("That supplier has no stock of this lot to inspect")
+    elif task in steps.STEP_TASKS:
+        matches = options
+        if bid:
+            matches = [t for t in matches if str(t.get("bomId") or "") == bid]
+        if sa_part:
+            matches = [t for t in matches if str(t.get("subAssemblyPartNo") or "") == sa_part]
+        if target_lot_id:
+            matches = [t for t in matches if int(t.get("targetLotId") or 0) == int(target_lot_id)]
+        if not matches:
+            raise ValueError("That BOM is not waiting on this bin")
+        if len(matches) > 1 and not bid:
+            raise ValueError("Pick the BOM for this bin")
+        chosen = matches[0]
+        tlid = int(chosen["targetLotId"])
+        bid = str(chosen.get("bomId") or bid)
+        sa_part = str(chosen.get("subAssemblyPartNo") or sa_part)
+        if chosen.get("needsMachine"):
+            ids = [int(m["id"]) for m in chosen.get("machines") or []]
+            if not mid or mid not in ids:
+                raise ValueError("Pick the machine")
+        else:
+            mid = None
     else:
         ids = [int(t["targetLotId"]) for t in options]
         tlid = int(target_lot_id) if target_lot_id else ids[0]
         if tlid not in ids:
             raise ValueError("That laser welding lot is not pending for this task")
 
+    kit: List[Dict[str, Any]] = []
+    if task in steps.CONSUME_TASKS:
+        def _resolve_ok(scan: str) -> Dict[str, Any]:
+            b = resolve_bin(scan)
+            if b.get("binKind") != BIN_OK:
+                raise ValueError("Scan an OK bin for that child part")
+            return b
+
+        kit = steps.validate_start_scans(
+            task, bid, sa_part, str(info.get("code") or code), str(info.get("partNo") or ""),
+            scans, _resolve_ok,
+        )
+
     work_date = date.today().strftime("%Y-%m-%d")
-    line_id, created = _ensure_draft(task, info["partNo"], op["id"], work_date, created_by)
+    if task in steps.STEP_TASKS:
+        line_id, created = steps.ensure_draft(
+            task, bom_id=bid, sa_part=sa_part, operator_id=op["id"],
+            machine_id=mid, work_date=work_date, created_by=created_by,
+        )
+    else:
+        line_id, created = _ensure_draft(task, info["partNo"], op["id"], work_date, created_by)
     try:
-        activity_id = _insert_activity(op, task, info, sid, tlid, line_id, created, work_date, created_by)
+        activity_id = _insert_activity(
+            op, task, info, sid, tlid, line_id, created, work_date, created_by,
+            machine_id=mid, bom_id=bid or None, sa_part=sa_part or None,
+        )
     except Exception:
         if created:  # do not leave an empty pending row on the task screen
             execute("DELETE FROM laser_welding_line WHERE line_id = %s AND lot_id IS NULL", (line_id,))
         raise
+    if kit:
+        steps.save_consumes(activity_id, kit)
     return _activity_out(_load_activity(activity_id))
 
 
-def _insert_activity(op, task, info, sid, tlid, line_id, created, work_date, created_by) -> int:
+def _insert_activity(op, task, info, sid, tlid, line_id, created, work_date, created_by,
+                     machine_id=None, bom_id=None, sa_part=None) -> int:
     return execute_insert(
         """
         INSERT INTO lw_activity (
             operator_id, task, scan_code, lot_no, qd_id, part_number,
-            supplier_id, target_lot_id, line_id, draft_created, work_date, status, started_at, created_by
-        ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, 'open', NOW(), %s)
+            supplier_id, target_lot_id, machine_id, bom_id, sub_assembly_part_no,
+            line_id, draft_created, work_date, status, started_at, created_by
+        ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, 'open', NOW(), %s)
         """,
         (
             op["id"], task, str(info.get("code") or "")[:160], info["lotNo"], info.get("qdId"),
-            info["partNo"], sid, tlid, line_id, 1 if created else 0, work_date, created_by,
+            info["partNo"], sid, tlid, machine_id, bom_id, sa_part,
+            line_id, 1 if created else 0, work_date, created_by,
         ),
     )
 
@@ -1241,6 +1424,27 @@ def activity_form(activity_id: int) -> Dict[str, Any]:
             b = resolve_bin(scan)
             form["lot"] = {**form["lot"], "totalOkayed": min(int(form["lot"]["totalOkayed"]), int(b["binRemaining"])),
                            "binQty": b["binQty"], "binRemaining": b["binRemaining"]}
+        elif form["lot"] is None and act.get("targetLotId"):
+            lot = steps._lot(act["targetLotId"])
+            if lot:
+                pack_part = steps._bom_no(lot) or part
+                match = [l for l in _packing_lots(pack_part, lot_no) if int(l["lotId"]) == int(act["targetLotId"])]
+                form["lot"] = match[0] if match else None
+                form["packMaterials"] = lw.get_packing_pack_materials(pack_part)
+                scan = str(row.get("scan_code") or "")
+                if form["lot"] and scan.startswith("/lwbin/"):
+                    b = resolve_bin(scan)
+                    form["lot"] = {**form["lot"], "totalOkayed": min(int(form["lot"]["totalOkayed"]), int(b["binRemaining"])),
+                                   "binQty": b["binQty"], "binRemaining": b["binRemaining"]}
+    elif act["task"] in steps.STEP_TASKS:
+        lot = steps._lot(act.get("targetLotId"))
+        scan = str(row.get("scan_code") or "")
+        remaining = resolve_bin(scan)["binRemaining"] if scan.startswith("/lwbin/") else 10**9
+        if lot:
+            form.update(steps.form_for(row, lot, remaining, resolve_bin=resolve_bin))
+        else:
+            form["lot"] = None
+            form["note"] = "This lot is no longer waiting for this task."
     if rec:
         tag = tag_log(int(row["qd_id"]), int(rec.get("receivedQty") or 0) or int(rec.get("qty") or 0))
         form["tag"] = tag
@@ -1291,7 +1495,14 @@ def finish_activity(activity_id: int, body: Dict[str, Any], user_id: Optional[in
     # A draft shared with an earlier activity is consumed by that finish; make it again.
     draft_id = _live_draft(row.get("line_id"), task)
     if not draft_id:
-        draft_id, created = _ensure_draft(task, part, operator_id, work_date, user_id)
+        if task in steps.STEP_TASKS:
+            draft_id, created = steps.ensure_draft(
+                task, bom_id=str(row.get("bom_id") or ""), sa_part=str(row.get("sub_assembly_part_no") or ""),
+                operator_id=operator_id, machine_id=row.get("machine_id"),
+                work_date=work_date, created_by=user_id,
+            )
+        else:
+            draft_id, created = _ensure_draft(task, part, operator_id, work_date, user_id)
         execute(
             "UPDATE lw_activity SET line_id = %s, draft_created = %s WHERE activity_id = %s",
             (draft_id, 1 if created else 0, int(activity_id)),
@@ -1370,6 +1581,10 @@ def finish_activity(activity_id: int, body: Dict[str, Any], user_id: Optional[in
     elif task == TASK_PACKING:
         match = [l for l in _packing_lots(part, lot_no) if int(l["lotId"]) == int(row.get("target_lot_id") or 0)]
         if not match:
+            lot = steps._lot(row.get("target_lot_id"))
+            pack_part = steps._bom_no(lot) if lot else part
+            match = [l for l in _packing_lots(pack_part, lot_no) if int(l["lotId"]) == int(row.get("target_lot_id") or 0)]
+        if not match:
             raise ValueError(f"Lot {lot_no} has nothing left to pack")
         avail = int(match[0]["totalOkayed"])
         scan = str(row.get("scan_code") or "")
@@ -1400,12 +1615,36 @@ def finish_activity(activity_id: int, body: Dict[str, Any], user_id: Optional[in
             carton_item_code=body.get("cartonItemCode"),
         )
         ref = str(result.get("packLotNo") or lot_no)
+    elif task in steps.STEP_TASKS:
+        def _resolve_ok(code: str) -> Dict[str, Any]:
+            b = resolve_bin(code)
+            if b.get("binKind") != BIN_OK:
+                raise ValueError("Scan an OK bin for that child part")
+            return b
+
+        def _left(code: str) -> int:
+            if not str(code or "").startswith("/lwbin/"):
+                return 10**9
+            return int(resolve_bin(code).get("binRemaining") or 0)
+
+        done = steps.finish_step(
+            row, body, draft_id=draft_id, minutes=minutes, user_id=user_id,
+            resolve_ok_bin=_resolve_ok, bin_remaining_of=_left,
+        )
+        result = done["result"]
+        ref = done["resultRef"]
+        written_lot = int(done["lotId"])
+        execute(
+            "UPDATE lw_activity SET target_lot_id = %s WHERE activity_id = %s",
+            (written_lot, int(activity_id)),
+        )
     else:
         raise ValueError("Unknown task")
 
     # The submit deleted the draft and wrote the real line: keep that line on the activity,
     # so the bins it filled get QR labels now and can be printed again later.
-    written_lot = int(result.get("lotId") or 0) if task == TASK_INSPECTION else int(row.get("target_lot_id") or 0)
+    if task not in steps.STEP_TASKS:
+        written_lot = int(result.get("lotId") or 0) if task == TASK_INSPECTION else int(row.get("target_lot_id") or 0)
     written = fetch_one(
         """
         SELECT line_id FROM laser_welding_line
@@ -1556,6 +1795,7 @@ def cancel_activity(activity_id: int, user_id: Optional[int]) -> Dict[str, Any]:
             """,
             (line_id, int(activity_id)),
         )
+    execute("DELETE FROM lw_activity_consume WHERE activity_id = %s", (int(activity_id),))
     _close(activity_id, "cancelled", None, "", user_id)
     return _activity_out(_load_activity(activity_id))
 
@@ -1567,8 +1807,7 @@ def ensure_lw_activity_table() -> None:
     path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "static", "sql", "lw_activity.sql")
     with open(path, encoding="utf-8") as fh:
         sql = "\n".join(line for line in fh.read().splitlines() if not line.strip().startswith("--"))
-    stmt = sql.strip().rstrip(";").strip()
-    if stmt:
+    for stmt in [s.strip() for s in sql.split(";") if s.strip()]:
         execute(stmt)
     # Tables made from an earlier version of the DDL: add the columns added since.
     have = {
@@ -1580,3 +1819,7 @@ def ensure_lw_activity_table() -> None:
     }
     if have and "draft_created" not in have:
         execute("ALTER TABLE lw_activity ADD COLUMN draft_created TINYINT(1) NOT NULL DEFAULT 0 AFTER line_id")
+    if have and "bom_id" not in have:
+        execute("ALTER TABLE lw_activity ADD COLUMN bom_id VARCHAR(36) NULL AFTER machine_id")
+    if have and "sub_assembly_part_no" not in have:
+        execute("ALTER TABLE lw_activity ADD COLUMN sub_assembly_part_no VARCHAR(100) NULL AFTER bom_id")

@@ -14,7 +14,7 @@
     <link rel="stylesheet" href="{{ url_for('static', filename='css/m-toolbar.css', v='12') }}" />
     <link rel="stylesheet" href="{{ url_for('static', filename='css/shop-floor-tabs.css', v='19') }}" />
     <link rel="stylesheet" href="{{ url_for('static', filename='css/shop-floor.css', v='34') }}" />
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/lw-floor.css', v='13') }}" />
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/lw-floor.css', v='15') }}" />
     {% include '_phone_skin.html' %}
   </head>
   <body class="lwf-body">
@@ -29,7 +29,7 @@
         <label class="m-cap-field" for="lwf-query">
           <span class="m-search-input-wrap">
             {{ icon('search') }}
-            <input id="lwf-query" name="query" type="search" enterkeyhint="go" placeholder="Scan a badge or a QA tag" aria-label="Scan a badge or the bin's QA tag, or type the tag number" />
+            <input id="lwf-query" name="query" type="search" enterkeyhint="go" placeholder="Scan a badge or a QA tag" aria-label="Scan a badge, a QA tag, or a part OK bin" />
           </span>
         </label>
         <button type="button" id="lwf-cam" class="m-icon-btn m-icon-btn--accent" aria-label="Scan a QR code">
@@ -82,8 +82,8 @@
       window.SF_PERMS = window.SF_PERMS || {{ (sf_perms or {})|tojson }};
     </script>
     <script src="{{ url_for('static', filename='js/sf-nav.js', v='1') }}"></script>
-    <script src="{{ url_for('static', filename='js/shop-floor-scan.js', v='23') }}"></script>
+    <script src="{{ url_for('static', filename='js/shop-floor-scan.js', v='24') }}"></script>
     <script src="{{ url_for('static', filename='js/sf-ui.js', v='22') }}"></script>
-    <script src="{{ url_for('static', filename='js/lw_floor.js', v='14') }}"></script>
+    <script src="{{ url_for('static', filename='js/lw_floor.js', v='16') }}"></script>
   </body>
 </html>

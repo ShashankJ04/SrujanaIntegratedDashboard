@@ -57,7 +57,7 @@
       if (machine && machine[1]) {
         return { kind: "machine", token: decodeURIComponent(machine[1]) };
       }
-      const lwbin = path.match(/^\/lwbin\/((?:ok|qa|pk)-[0-9]+-[A-Za-z2-7]{10})\/?$/i);
+      const lwbin = path.match(/^\/lwbin\/((?:ok|qa|pk|ip|cl|rw)-[0-9]+-[A-Za-z2-7]{10})\/?$/i);
       if (lwbin && lwbin[1]) {
         return { kind: "lwbin", code: lwbin[1] };
       }
@@ -100,7 +100,7 @@
         token: decodeURIComponent(pathOnly[2]),
       };
     }
-    const lwbinPath = text.match(/^\/?(?:lwbin\/)?((?:ok|qa|pk)-[0-9]+-[A-Za-z2-7]{10})\/?$/i);
+    const lwbinPath = text.match(/^\/?(?:lwbin\/)?((?:ok|qa|pk|ip|cl|rw)-[0-9]+-[A-Za-z2-7]{10})\/?$/i);
     if (lwbinPath && lwbinPath[1]) {
       return { kind: "lwbin", code: lwbinPath[1] };
     }

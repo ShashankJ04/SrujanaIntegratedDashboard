@@ -113,7 +113,11 @@ def start() -> Any:
             task=str(body.get("task") or ""),
             supplier_id=body.get("supplierId"),
             target_lot_id=body.get("targetLotId"),
+            bom_id=body.get("bomId"),
+            sub_assembly_part_no=body.get("subAssemblyPartNo"),
+            machine_id=body.get("machineId"),
             created_by=_user_id(),
+            scans=body.get("scans"),
         )
         return jsonify({"activity": act})
     except Exception as exc:  # noqa: BLE001
@@ -147,6 +151,20 @@ def finish(activity_id: int) -> Any:
 def cancel(activity_id: int) -> Any:
     try:
         return jsonify({"activity": lw_floor.cancel_activity(activity_id, _user_id())})
+    except Exception as exc:  # noqa: BLE001
+        return _err(exc)
+
+
+@lw_floor_bp.get("/consume-bin")
+@require_access("lw")
+@require_plus_access("lw_plus")
+def consume_bin() -> Any:
+    """An OK bin scanned for a Sub-Assembly / Laser Welding kit, at Start or Finish."""
+    try:
+        info = lw_floor.resolve_bin(request.args.get("code"))
+        if info.get("binKind") != lw_floor.BIN_OK:
+            return jsonify({"error": "Scan an OK bin for that child part"}), 400
+        return jsonify(info)
     except Exception as exc:  # noqa: BLE001
         return _err(exc)
 

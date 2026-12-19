@@ -1,6 +1,7 @@
 /** Shop-floor laser welding (/lw). Same layout as Weighing / Outward / Inward.
  *  Scan badge opens the running task straight away. With nothing running, scan the bin's
- *  QA tag (or a bin tag printed here) → Start. One task at a time: end it, then scan the next tag.
+ *  QA tag (or a bin tag printed here) → Start. Sub-Assembly and Laser Welding then scan
+ *  every required OK bin on the Start sheet. One task at a time: end it, then scan the next tag.
  *  Finish posts to /api/lw-floor/activity/<id>/finish, which calls the same submit the
  *  Laser Welding hub uses. Nothing here writes stock directly. */
 (() => {
@@ -58,9 +59,18 @@
 
   const TASKS = {
     inspection: { icon: "eye", tone: "insp" },
+    sub_assembly: { icon: "layers", tone: "sa" },
+    sa_inspection: { icon: "eye", tone: "sa" },
+    sa_rework: { icon: "refresh", tone: "rework" },
+    laser_welding: { icon: "zap", tone: "weld" },
+    lw_cleaning: { icon: "sun", tone: "clean" },
+    lw_inspection: { icon: "eye", tone: "weld" },
+    lw_rework: { icon: "refresh", tone: "rework" },
     qa_disposition: { icon: "alert-circle", tone: "qa" },
     packing: { icon: "boxes", tone: "pack" },
   };
+  const CONSUME_TASKS = { sub_assembly: 1, sa_rework: 1, laser_welding: 1, lw_rework: 1 };
+  const INSPECT_TASKS = { sa_inspection: 1, lw_inspection: 1 };
 
   // ── helpers ────────────────────────────────────────────────────────────────
   const esc = ui.esc;
@@ -483,8 +493,119 @@
     selectedId = null;
     markSelected();
     const first = (data.tasks || [])[0];
-    startCtx = { code, data, supplierId: first && first.task === "inspection" ? first.defaultSupplierId : null };
+    const onlyMachine = first && (first.machines || []).length === 1 ? first.machines[0].id : null;
+    startCtx = {
+      code, data, choice: 0, machineId: onlyMachine, scans: {},
+      supplierId: first && first.task === "inspection" ? first.defaultSupplierId : null,
+    };
     renderStart();
+  }
+
+  function consumeChoice(t) {
+    return !!(t && CONSUME_TASKS[t.task]);
+  }
+
+  function kitKids(t) {
+    return (t && t.children) || [];
+  }
+
+  function scanKids(t) {
+    return kitKids(t).filter((ch) => !ch.isBo);
+  }
+
+  function isReworkChoice(t) {
+    return t && (t.task === "sa_rework" || t.task === "lw_rework");
+  }
+
+  function seedStartKit() {
+    const t = chosenTask();
+    if (!startCtx) return;
+    startCtx.scans = startCtx.scans || {};
+    if (!consumeChoice(t)) return;
+    const allowed = new Set(scanKids(t).map((ch) => ch.partNo));
+    Object.keys(startCtx.scans).forEach((pn) => {
+      if (!allowed.has(pn)) delete startCtx.scans[pn];
+    });
+    const d = startCtx.data || {};
+    if (isReworkChoice(t) || d.kind !== "bin" || (d.binKind && d.binKind !== "ok")) return;
+    const part = String(d.partNo || "");
+    if (part && allowed.has(part) && !startCtx.scans[part]) {
+      startCtx.scans[part] = {
+        scanCode: d.code || startCtx.code,
+        lotId: d.lotId,
+        lotNo: d.lotNo,
+        binRemaining: d.binRemaining,
+        locked: true,
+      };
+    }
+  }
+
+  function kitReady(t) {
+    if (!consumeChoice(t)) return true;
+    return scanKids(t).every((ch) => startCtx.scans && startCtx.scans[ch.partNo]);
+  }
+
+  function kitSection(t) {
+    if (!consumeChoice(t)) return "";
+    const kids = kitKids(t);
+    if (!kids.length) return section("Parts", `<p class="lwf-muted">This BOM has no child lines.</p>`);
+    const left = scanKids(t).filter((ch) => !(startCtx.scans && startCtx.scans[ch.partNo])).length;
+    const hint = left ? `${left} still to scan` : "All required bins scanned";
+    const rows = kids.map((ch) => {
+      if (ch.isBo) {
+        return `<div class="lwf-child lwf-child--bo" data-kit-part="${esc(ch.partNo)}" data-bo="1">
+            <div class="lwf-child__top"><b>${esc(ch.partNo)}</b><span>${esc(ch.partName || "")}</span><small>×${esc(ch.bomQty)}</small></div>
+            <p class="lwf-child__bin">Bought-out — pick lot at Finish</p>
+          </div>`;
+      }
+      const hit = startCtx.scans && startCtx.scans[ch.partNo];
+      const bin = hit
+        ? `${hit.lotNo || "OK bin"} · ${hit.binRemaining == null ? "" : hit.binRemaining + " left"}`
+        : "Scan this part's OK bin";
+      const cls = hit ? " lwf-child--got" : " lwf-child--need";
+      return `<div class="lwf-child${cls}" data-kit-part="${esc(ch.partNo)}">
+          <div class="lwf-child__top"><b>${esc(ch.partNo)}</b><span>${esc(ch.partName || "")}</span><small>×${esc(ch.bomQty)}</small></div>
+          <p class="lwf-child__bin">${esc(bin)}</p>
+        </div>`;
+    }).join("");
+    return section("Parts to scan", rows, hint);
+  }
+
+  async function fillStartBin(code) {
+    const t = chosenTask();
+    if (!consumeChoice(t)) throw new Error("This task does not take part bins.");
+    const info = await call(`/consume-bin?code=${encodeURIComponent(code)}`);
+    const part = String(info.partNo || "");
+    const ch = scanKids(t).find((row) => row.partNo === part);
+    if (!ch) throw new Error(`${part} is not a child on this BOM`);
+    const path = info.code || code;
+    const taken = Object.entries(startCtx.scans || {}).find(([pn, hit]) =>
+      pn !== part && (hit.scanCode === path || Number(hit.lotId) === Number(info.lotId)));
+    if (taken) throw new Error("That bin is already scanned for another part");
+    const d = startCtx.data || {};
+    if (!isReworkChoice(t) && part === String(d.partNo || "") && path !== startCtx.code
+        && Number(info.lotId) !== Number(d.lotId)) {
+      throw new Error(`${part} must use the bin this task started from`);
+    }
+    startCtx.scans[part] = {
+      scanCode: path,
+      lotId: info.lotId,
+      lotNo: info.lotNo,
+      binRemaining: info.binRemaining,
+      locked: !isReworkChoice(t) && part === String(d.partNo || ""),
+    };
+    buzz(30);
+    setStatus(`Got ${part}`);
+    renderStart();
+  }
+
+  function choiceLabel(t) {
+    return [t.label, t.bomNo, t.subAssemblyPartNo].filter(Boolean).join(" · ");
+  }
+
+  function chosenTask() {
+    const tasks = (startCtx && startCtx.data && startCtx.data.tasks) || [];
+    return tasks[startCtx.choice || 0] || tasks[0] || null;
   }
 
   function sourceHead(d, chipHtml) {
@@ -524,9 +645,33 @@
         `<button type="button" class="sf-btn sf-btn--primary sf-btn--block" data-sf-sheet-close data-autofocus>OK</button>`, "info");
       return;
     }
-    const t = tasks[0];
+    const t = tasks[startCtx.choice || 0] || tasks[0];
+    seedStartKit();
     const meta = TASKS[t.task] || {};
-    const unit = t.task === "inspection" ? "Pcs to inspect" : t.task === "packing" ? "Ready to pack" : "Waiting for QA";
+    const unit = t.task === "inspection" ? "Pcs to inspect"
+      : t.task === "packing" ? "Ready to pack"
+        : t.task === "qa_disposition" ? "Waiting for QA"
+          : "From this bin";
+    const taskPick = tasks.length > 1 ? section("Task", `
+      <fieldset class="lwf-choice">
+        <legend class="lwf-sr">Task</legend>
+        ${tasks.map((row, i) => `
+          <label class="lwf-choice__opt">
+            <input type="radio" name="lwf-task" value="${i}"${i === (startCtx.choice || 0) ? " checked" : ""} />
+            <span>${esc(choiceLabel(row))}${row.productName ? `<small>${esc(row.productName)}</small>` : ""}</span>
+            <b class="lwf-mono">${esc(row.qty)}</b>
+          </label>`).join("")}
+      </fieldset>`) : "";
+    const machines = t.needsMachine ? (t.machines || []) : [];
+    const machinePick = machines.length ? section("Machine", `
+      <fieldset class="lwf-choice">
+        <legend class="lwf-sr">Machine</legend>
+        ${machines.map((m) => `
+          <label class="lwf-choice__opt">
+            <input type="radio" name="lwf-machine" value="${esc(m.id)}"${String(m.id) === String(startCtx.machineId) ? " checked" : ""} />
+            <span>${esc(m.name || m.label || m.code || ("Machine " + m.id))}</span>
+          </label>`).join("")}
+      </fieldset>`) : "";
     const pools = t.task === "inspection" && (t.pools || []).length > 1 ? section("Stock from", `
       <fieldset class="lwf-choice">
         <legend class="lwf-sr">Stock from</legend>
@@ -536,19 +681,41 @@
             <span>${esc(p.supplierName)}</span><b class="lwf-mono">${esc(p.availableQty)}</b>
           </label>`).join("")}
       </fieldset>`) : "";
+    const machineReady = !t.needsMachine || !!startCtx.machineId;
+    const startReady = machineReady && kitReady(t);
     openSheet("start", sourceHead(d, chip("pending", `Ready · ${t.label}`)),
-      `${sourceFacts(d, [["Task", esc(t.label)], [unit, `<span class="lwf-big">${esc(t.qty)}</span>`]])}${pools}${tagHtml}`,
+      `${sourceFacts(d, [["Task", esc(choiceLabel(t))], [unit, `<span class="lwf-big">${esc(t.qty)}</span>`]])}${taskPick}${machinePick}${kitSection(t)}${pools}${tagHtml}`,
       `<button type="button" class="sf-btn sf-btn--ghost" data-sf-sheet-close>Cancel</button>
-       <button type="button" class="sf-btn sf-btn--primary sf-btn--block" id="lwf-start" data-autofocus>${icon("play")}Start ${esc(t.label)}</button>`,
+       <button type="button" class="sf-btn sf-btn--primary sf-btn--block" id="lwf-start"${startReady ? " data-autofocus" : " disabled"}>${icon("play")}Start ${esc(t.label)}</button>`,
       meta.tone);
+    viewHost().querySelectorAll('input[name="lwf-task"]').forEach((el) => {
+      el.addEventListener("change", () => {
+        startCtx.choice = Number(el.value);
+        const next = chosenTask();
+        const only = next && (next.machines || []).length === 1 ? next.machines[0].id : null;
+        startCtx.machineId = only;
+        renderStart();
+      });
+    });
+    viewHost().querySelectorAll('input[name="lwf-machine"]').forEach((el) => {
+      el.addEventListener("change", () => { startCtx.machineId = el.value; renderStart(); });
+    });
   }
 
   async function doStart() {
-    const t = startCtx && (startCtx.data.tasks || [])[0];
+    const t = chosenTask();
     if (!t || !operator) return;
     if (openList.length) {
       await openFinish(openList[0].activityId);
       setStatus("End this task before scanning the next tag.", "error");
+      return;
+    }
+    if (t.needsMachine && !startCtx.machineId) {
+      setStatus("Pick the machine.", "error");
+      return;
+    }
+    if (consumeChoice(t) && !kitReady(t)) {
+      setStatus("Scan every required part before Start.", "error");
       return;
     }
     const partName = startCtx.data.partName || "";
@@ -557,6 +724,15 @@
       body.supplierId = startCtx.supplierId != null ? startCtx.supplierId : t.defaultSupplierId;
     } else {
       body.targetLotId = t.targetLotId;
+      if (t.bomId) body.bomId = t.bomId;
+      if (t.subAssemblyPartNo) body.subAssemblyPartNo = t.subAssemblyPartNo;
+      if (startCtx.machineId) body.machineId = Number(startCtx.machineId);
+      if (consumeChoice(t)) {
+        body.scans = scanKids(t).map((ch) => ({
+          partNo: ch.partNo,
+          scanCode: startCtx.scans[ch.partNo].scanCode,
+        }));
+      }
     }
     const data = await call("/start", { method: "POST", body });
     const a = { ...data.activity, partName: (data.activity && data.activity.partName) || partName };
@@ -602,6 +778,28 @@
       </div>`;
   }
 
+  function boLotSelect(ch, i) {
+    const lots = ch.lots || [];
+    const opts = [`<option value="">Pick lot…</option>`].concat(lots.map((lot) => {
+      const id = String(lot.lotId || "");
+      return `<option value="${esc(id)}">${esc(lot.newLotNo || id)} (ok ${esc(lot.totalOkayed || 0)})</option>`;
+    }));
+    return `<label class="lwf-field" for="lwf-c-${i}-lot"><span>Bought-out lot</span>
+        <select id="lwf-c-${i}-lot">${opts.join("")}</select></label>`;
+  }
+
+  function childBlock(ch, i) {
+    const bin = ch.isBo ? ""
+      : (ch.locked || ch.scanCode) ? `${ch.lotNo || "OK bin"} · ${ch.binRemaining == null ? "" : ch.binRemaining + " left"}`
+        : "Scan this part's OK bin";
+    return `<div class="lwf-child${ch.locked || ch.scanCode ? " lwf-child--got" : ""}${ch.isBo ? " lwf-child--bo" : ""}" data-child data-part="${esc(ch.partNo)}" data-bo="${ch.isBo ? 1 : 0}" data-locked="${ch.locked ? 1 : 0}" data-bom="${esc(ch.bomQty)}" data-scan="${esc(ch.scanCode || "")}" data-lot="${esc(ch.childLotId || "")}" data-left="${esc(ch.binRemaining == null ? "" : ch.binRemaining)}">
+        <div class="lwf-child__top"><b>${esc(ch.partNo)}</b><span>${esc(ch.partName || "")}</span><small>×${esc(ch.bomQty)}</small></div>
+        ${ch.isBo ? boLotSelect(ch, i) : `<p class="lwf-child__bin">${esc(bin)}</p>`}
+        <div class="lwf-grid">${qtyField(`lwf-c-${i}-used`, "Used")}${ch.isBo ? "" : qtyField(`lwf-c-${i}-qa`, "QA", "qa")}${qtyField(`lwf-c-${i}-scrap`, "Scrap", "bad")}</div>
+        ${ch.isBo ? "" : remarkField(`lwf-c-${i}-qa-remark`, "QA remark")}${remarkField(`lwf-c-${i}-scrap-remark`, "Scrap remark")}
+      </div>`;
+  }
+
   function renderFinish() {
     const a = finishCtx.activity;
     const lot = finishCtx.lot;
@@ -632,9 +830,26 @@
         <p class="lwf-split" id="lwf-split"></p>
         ${remarkField("lwf-qa-remark", "QA remark")}${remarkField("lwf-scrap-remark", "Scrap remark")}
         ${packSelect("tray", pm.trays, trayCode)}${showCarton ? packSelect("carton", pm.cartons, cartonCode) : ""}`;
+    } else if (CONSUME_TASKS[a.task]) {
+      const rework = a.task === "sa_rework" || a.task === "lw_rework";
+      const qtyName = rework ? "Rework qty" : (a.task === "laser_welding" || a.task === "lw_rework" ? "Weld qty" : "Assembly qty");
+      body = `
+        ${section("Components", (finishCtx.children || []).map(childBlock).join("") || `<p class="lwf-muted">This BOM has no child lines.</p>`)}
+        <div class="lwf-grid">${qtyField("lwf-weld", qtyName, "", lot.availableQty)}</div>
+        <div class="lwf-grid">${qtyField("lwf-qa", "Parent QA", "qa")}${qtyField("lwf-scrap", "Parent scrap", "bad")}</div>
+        <p class="lwf-split" id="lwf-split"></p>
+        ${remarkField("lwf-qa-remark", "QA remark")}${remarkField("lwf-scrap-remark", "Scrap remark")}`;
+    } else if (a.task === "lw_cleaning") {
+      body = `<div class="lwf-grid">${qtyField("lwf-insp", "Cleaned", "", lot.availableQty)}</div>`;
+    } else if (INSPECT_TASKS[a.task]) {
+      body = `
+        <div class="lwf-grid">${qtyField("lwf-insp", "Inspected", "", lot.availableQty)}${qtyField("lwf-qa", "QA", "qa")}${qtyField("lwf-scrap", "Scrap", "bad")}</div>
+        <p class="lwf-split" id="lwf-split"></p>
+        ${remarkField("lwf-qa-remark", "QA remark")}${remarkField("lwf-scrap-remark", "Scrap remark")}`;
     }
     const avail = !lot ? ""
-      : a.task === "inspection" ? `<b>${esc(lot.availableQty)}</b> available`
+      : a.task === "inspection" || INSPECT_TASKS[a.task] || a.task === "lw_cleaning" || CONSUME_TASKS[a.task]
+        ? `<b>${esc(lot.availableQty)}</b> from this bin`
         : a.task === "packing" ? `<b>${esc(lot.totalOkayed)}</b> ready`
           : `<b>${esc(lot.totalQa)}</b> to decide`;
     openSheet("finish", {
@@ -669,6 +884,7 @@
     wireSplit();
     wireMeter();
     wireCaps();
+    wireWeldFill();
     startTick(a.startedAt);
     const firstQty = viewHost().querySelector(".lwf-grid input");
     if (firstQty) setTimeout(() => firstQty.focus({ preventScroll: true }), 120);
@@ -679,8 +895,12 @@
     const a = finishCtx && finishCtx.activity;
     const lot = finishCtx && finishCtx.lot;
     if (!a || !lot || a.task === "qa_disposition") return;
+    if (CONSUME_TASKS[a.task]) {
+      watchCap("lwf-weld", Number(lot.availableQty), `Only ${lot.availableQty} can be processed`);
+      return;
+    }
     const cap = Number(a.task === "packing" ? lot.totalOkayed : lot.availableQty);
-    const word = a.task === "packing" ? "consumed" : "inspected";
+    const word = a.task === "packing" ? "consumed" : a.task === "lw_cleaning" ? "cleaned" : "inspected";
     watchCap("lwf-insp", cap, `Only ${cap} can be ${word}`);
   }
 
@@ -702,22 +922,82 @@
   }
 
   function wireRemarks() {
-    [["lwf-qa", "lwf-qa-remark"], ["lwf-scrap", "lwf-scrap-remark"], ["lwf-rework", "lwf-rework-remark"]].forEach(([q, r]) => {
-      const qEl = document.getElementById(q);
-      const wrap = document.getElementById(`${r}-wrap`);
-      if (!qEl || !wrap) return;
+    viewHost().querySelectorAll(".lwf-field--qa input, .lwf-field--bad input, #lwf-rework").forEach((qEl) => {
+      const wrap = document.getElementById(`${qEl.id}-remark-wrap`);
+      if (!wrap) return;
       const sync = () => { wrap.hidden = !(parseInt(qEl.value, 10) > 0); };
       qEl.addEventListener("input", sync);
       sync();
     });
   }
 
+  function wireWeldFill() {
+    const weld = document.getElementById("lwf-weld");
+    if (!weld) return;
+    const fill = () => {
+      const q = parseInt(weld.value, 10) || 0;
+      viewHost().querySelectorAll("[data-child]").forEach((row, i) => {
+        const used = document.getElementById(`lwf-c-${i}-used`);
+        if (!used || used.dataset.touched) return;
+        const bom = Number(row.dataset.bom) || 0;
+        used.value = bom && q ? String(bom * q) : "";
+      });
+    };
+    weld.addEventListener("input", fill);
+    viewHost().querySelectorAll("[id$='-used']").forEach((el) => {
+      el.addEventListener("input", () => { el.dataset.touched = "1"; });
+    });
+  }
+
+  function childConsumptions() {
+    return [...viewHost().querySelectorAll("[data-child]")].map((row, i) => {
+      const part = row.dataset.part;
+      const bo = row.dataset.bo === "1";
+      const qa = bo ? 0 : num(`lwf-c-${i}-qa`);
+      const scrap = num(`lwf-c-${i}-scrap`);
+      if (!bo && !row.dataset.scan) throw new Error(`Scan the OK bin for ${part}`);
+      const lotSel = document.getElementById(`lwf-c-${i}-lot`);
+      const childLotId = bo ? Number((lotSel && lotSel.value) || 0) : (row.dataset.lot ? Number(row.dataset.lot) : null);
+      if (bo && !childLotId) throw new Error(`Pick the bought-out lot for ${part}`);
+      if (qa > 0 && !val(`lwf-c-${i}-qa-remark`)) throw new Error(`QA remark is required for ${part}`);
+      if (scrap > 0 && !val(`lwf-c-${i}-scrap-remark`)) throw new Error(`Scrap remark is required for ${part}`);
+      const used = num(`lwf-c-${i}-used`);
+      if (used <= 0) throw new Error(`Enter the used quantity for ${part}`);
+      return {
+        partNo: part,
+        consumedQty: used,
+        qaQty: qa,
+        scrapQty: scrap,
+        qaRemark: val(`lwf-c-${i}-qa-remark`),
+        scrapRemark: val(`lwf-c-${i}-scrap-remark`),
+        scanCode: row.dataset.scan || "",
+        childLotId: childLotId || null,
+      };
+    });
+  }
+
+  async function fillChildBin(code) {
+    const info = await call(`/consume-bin?code=${encodeURIComponent(code)}`);
+    const rows = [...viewHost().querySelectorAll("[data-child]")];
+    const row = rows.find((r) => r.dataset.part === info.partNo && r.dataset.bo !== "1");
+    if (!row) throw new Error(`${info.partNo} is not a child on this BOM`);
+    if (row.dataset.locked === "1") throw new Error(`${info.partNo} was already scanned at Start`);
+    row.dataset.scan = info.code;
+    row.dataset.lot = String(info.lotId || "");
+    row.dataset.left = String(info.binRemaining);
+    const label = row.querySelector(".lwf-child__bin");
+    if (label) label.textContent = `${info.lotNo} · ${info.binRemaining} left`;
+    buzz(30);
+    setStatus(`Got ${info.partNo}`);
+  }
+
   function wireSplit() {
     const out = document.getElementById("lwf-split");
     if (!out) return;
+    const totalId = document.getElementById("lwf-weld") ? "lwf-weld" : "lwf-insp";
     const packing = finishCtx.activity.task === "packing";
     const sync = () => {
-      const total = num("lwf-insp");
+      const total = num(totalId);
       const qa = num("lwf-qa");
       const scrap = num("lwf-scrap");
       const ok = total - qa - scrap;
@@ -729,7 +1009,7 @@
         scrap ? `<span class="lwf-pill lwf-pill--bad">${scrap} scrap</span>` : "",
       ].join("");
     };
-    ["lwf-insp", "lwf-qa", "lwf-scrap"].forEach((id) => {
+    [totalId, "lwf-qa", "lwf-scrap"].forEach((id) => {
       const el = document.getElementById(id);
       if (el) el.addEventListener("input", sync);
     });
@@ -804,13 +1084,33 @@
       if (sum !== Number(finishCtx.lot.totalQa)) throw new Error(`Passed + Scrap + Rework must equal ${finishCtx.lot.totalQa} (now ${sum})`);
       return body;
     }
+    if (CONSUME_TASKS[a.task]) {
+      const qty = num("lwf-weld");
+      const cap = Number(finishCtx.lot.availableQty);
+      if (qty <= 0) throw new Error("Enter the quantity");
+      if (qty > cap) throw new Error(`Only ${cap} can be processed from this bin`);
+      body.qaQty = num("lwf-qa");
+      body.qaRemark = val("lwf-qa-remark");
+      if (body.qaQty + scrap > qty) throw new Error("QA and scrap are more than the quantity");
+      if (body.qaQty > 0 && !body.qaRemark) throw new Error("QA remark is required when QA > 0");
+      if (a.task === "sa_rework" || a.task === "lw_rework") body.reworkQty = qty;
+      else body.weldQty = qty;
+      body.inspectedQty = qty;
+      body.consumptions = childConsumptions();
+      return body;
+    }
     body.inspectedQty = num("lwf-insp");
     body.qaQty = num("lwf-qa");
     body.qaRemark = val("lwf-qa-remark");
-    const label = a.task === "packing" ? "Consumed" : "Inspected";
+    const label = a.task === "packing" ? "Consumed" : a.task === "lw_cleaning" ? "Cleaned" : "Inspected";
     const cap = a.task === "packing" ? finishCtx.lot.totalOkayed : finishCtx.lot.availableQty;
     if (body.inspectedQty <= 0) throw new Error(`Enter the ${label.toLowerCase()} quantity`);
     if (body.inspectedQty > Number(cap)) throw new Error(`Only ${cap} can be ${label.toLowerCase()}`);
+    if (a.task === "lw_cleaning") {
+      body.qaQty = 0;
+      body.scrapQty = 0;
+      return body;
+    }
     if (body.qaQty + scrap > body.inspectedQty) throw new Error(`QA and scrap are more than ${label.toLowerCase()}`);
     if (body.qaQty > 0 && !body.qaRemark) throw new Error("QA remark is required when QA > 0");
     if (a.task === "packing") {
@@ -1012,11 +1312,13 @@
   }
 
   function groupHtml(list, hint) {
-    const order = ["inspection", "qa_disposition", "packing"];
-    return order.map((task) => {
+    const order = ["inspection", "sub_assembly", "sa_inspection", "sa_rework", "laser_welding", "lw_cleaning", "lw_inspection", "lw_rework", "qa_disposition", "packing"];
+    const extra = [];
+    list.forEach((a) => { if (!order.includes(a.task) && !extra.includes(a.task)) extra.push(a.task); });
+    return order.concat(extra).map((task) => {
       const items = list.filter((a) => a.task === task);
       if (!items.length) return "";
-      const t = TASKS[task];
+      const t = TASKS[task] || { icon: "check-circle", tone: "insp" };
       return `<div class="lwf-group">
           <div class="lwf-group__head">
             <span class="lwf-group__name">${icon(t.icon, 16, `lwf-group__ico lwf-group__ico--${t.tone}`)}<h3>${esc(items[0].taskLabel)}</h3></span>
@@ -1071,6 +1373,8 @@
     try {
       const parsed = window.ShopFloorScan ? window.ShopFloorScan.parse(text) : null;
       if (parsed && parsed.kind === "badge") await onBadge(parsed.code);
+      else if (parsed && parsed.kind === "lwbin" && startCtx && sheetKind === "start" && consumeChoice(chosenTask())) await fillStartBin(`/lwbin/${parsed.code}`);
+      else if (parsed && parsed.kind === "lwbin" && finishCtx && sheetKind === "finish" && CONSUME_TASKS[finishCtx.activity.task]) await fillChildBin(`/lwbin/${parsed.code}`);
       else if (parsed && parsed.kind === "lwbin") await onTag(`/lwbin/${parsed.code}`);
       else if (parsed && parsed.kind === "return") await onTag(`/return/${parsed.qdId}`);
       else if (parsed && parsed.kind === "lot") setStatus("Lot numbers are not used here. Scan the QA tag on the bin.", "error");
@@ -1117,7 +1421,11 @@
     queryEl.value = "";
     handleCode(v);
   });
-  camBtn.addEventListener("click", () => openCamera("badge"));
+  camBtn.addEventListener("click", () => {
+    const kitOpen = startCtx && sheetKind === "start" && consumeChoice(chosenTask());
+    const finishKit = finishCtx && sheetKind === "finish" && CONSUME_TASKS[finishCtx.activity.task];
+    openCamera(kitOpen || finishKit ? "tag" : "badge");
+  });
   sheet.addEventListener("click", (e) => {
     const closer = e.target.closest(".m-sheet__backdrop, [data-sf-sheet-close]");
     if (!closer || !sheet.contains(closer) || desk.matches) return;
@@ -1208,7 +1516,7 @@
   const badgeParam = params.get("badge");
   const binParam = params.get("bin");
   const tagParam = params.get("tag");
-  if (binParam && /^(ok|qa|pk)-[0-9]+-[A-Za-z2-7]{10}$/i.test(binParam)) pendingTag = `/lwbin/${binParam}`;
+  if (binParam && /^(ok|qa|pk|ip|cl|rw)-[0-9]+-[A-Za-z2-7]{10}$/i.test(binParam)) pendingTag = `/lwbin/${binParam}`;
   else if (tagParam && /^[0-9]+$/.test(tagParam)) pendingTag = `/return/${tagParam}`;
   const bootBadge = badgeParam && /^[0-9]+(-[A-Za-z2-7]{10})?$/.test(badgeParam) ? badgeParam : recalledBadge();
   if (bootBadge) handleCode(`/badge/${bootBadge}`);

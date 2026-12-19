@@ -1161,7 +1161,7 @@
       }
       const when = String(e.endedAt || e.startedAt || "").replace("T", " ").slice(0, 16);
       return row({
-        icon: e.task === "packing" ? "boxes" : e.task === "qa_disposition" ? "alert-circle" : "eye",
+        icon: LW_TASK_ICON[e.task] || "factory",
         title: `${e.taskLabel}${e.fromBin ? " · from bin" : ""}`,
         sub: join([e.operatorName, when, e.minutes ? `${e.minutes} min` : ""]),
         val: bits.join(" · "),
@@ -1266,7 +1266,11 @@
   }
 
   // —— Laser welding bin QR ——————————————————————————————————————————————————
-  const LW_TASK_ICON = { inspection: "eye", qa_disposition: "alert-circle", packing: "boxes" };
+  const LW_TASK_ICON = {
+    inspection: "eye", qa_disposition: "alert-circle", packing: "boxes",
+    sub_assembly: "layers", sa_inspection: "eye", sa_rework: "refresh",
+    laser_welding: "zap", lw_cleaning: "sun", lw_inspection: "eye", lw_rework: "refresh",
+  };
 
   function lwQty(e) {
     if (!e || e.status === "open") return "";
