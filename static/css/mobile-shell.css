@@ -732,26 +732,28 @@ html[data-theme="dark"] .ti-dpr-shift-qty-pop .dpr-input-num {
     width: 100%;
     min-width: 0;
     height: auto;
-    max-height: min(72dvh, 580px);
+    /* Same size open and closed, so nothing reflows in the frame the slide starts. */
+    max-height: min(78dvh, 640px);
+    padding-bottom: max(12px, env(safe-area-inset-bottom, 0px));
     border-radius: 16px 16px 0 0;
     border-right: 0;
     background: var(--m-board);
     color: var(--m-ink);
-    z-index: 80;
+    z-index: 220;
     transform: translate3d(0, 110%, 0);
     visibility: hidden;
     pointer-events: none;
     overflow: hidden;
-    transition: transform 280ms var(--m-ease-out, cubic-bezier(0.22, 1, 0.36, 1));
+    will-change: transform;
+    /* Closing: slide down first, then hide (visibility waits for the slide). */
+    transition: transform var(--m-dur-exit) var(--m-ease-out), visibility 0s linear var(--m-dur-exit);
   }
 
   body[data-drawer="nav"] aside#sidebar.ti-sidebar {
     transform: none;
     visibility: visible;
     pointer-events: auto;
-    z-index: 220;
-    max-height: min(78dvh, 640px);
-    padding-bottom: max(12px, env(safe-area-inset-bottom, 0px));
+    transition: transform var(--m-dur-medium) var(--m-ease-out), visibility 0s;
   }
 
   aside#sidebar.ti-sidebar::before {
@@ -802,15 +804,24 @@ html[data-theme="dark"] .ti-dpr-shift-qty-pop .dpr-input-num {
   .ti-sidebar #ti-nav-reports-wrap .t-acc-panel { display: none; }
   .ti-sidebar #ti-nav-reports-wrap .ti-nav-row { display: block; }
 
-  .ti-mobile-overlay { display: none; }
-  body[data-drawer="nav"] .ti-mobile-overlay {
+  /* The backdrop stays laid out and fades, so it doesn't snap in or out. It sits over the
+     dock (200) and under the sheet (220); the dock no longer disappears when More opens. */
+  .ti-mobile-overlay {
     display: block;
     position: fixed;
     inset: 0;
-    z-index: 70;
+    z-index: 210;
     background: rgba(28, 25, 20, 0.4);
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transition: opacity var(--m-dur-exit) var(--m-ease-out), visibility 0s linear var(--m-dur-exit);
+  }
+  body[data-drawer="nav"] .ti-mobile-overlay {
     opacity: 1;
+    visibility: visible;
     pointer-events: auto;
+    transition: opacity var(--m-dur-fast) var(--m-ease-out), visibility 0s;
   }
 
   .ti-cmdpal-overlay:not(.open) {
@@ -833,7 +844,6 @@ html[data-theme="dark"] .ti-dpr-shift-qty-pop .dpr-input-num {
     border-radius: 0 0 18px 18px;
   }
 
-  body[data-drawer="nav"] .m-tabbar,
   body[data-drawer="search"] .m-tabbar,
   body.dpr-fullscreen-mode .m-tabbar,
   body.dpr-fullscreen-mode .ti-mobile-app-bar {
@@ -12554,7 +12564,8 @@ html[data-theme="dark"] .ti-dpr-shift-qty-pop .dpr-input-num {
     .m-tool-more-wrap,
     .m-more-chev,
     #section-dpr .m-dpr-more__chev,
-    aside#sidebar.ti-sidebar { transition: none; }
+    aside#sidebar.ti-sidebar,
+    body[data-drawer="nav"] aside#sidebar.ti-sidebar { transition: none; }
     .m-toast { transform: none; }
     .m-toast--ok .m-toast__tick { animation: none; stroke-dashoffset: 0; }
     .m-count.is-pop { animation: none; }
@@ -12576,7 +12587,6 @@ html[data-phone] .m-tabbar {
   margin: 0 !important;
 }
 
-html[data-phone] body[data-drawer="nav"] .m-tabbar,
 html[data-phone] body[data-drawer="search"] .m-tabbar,
 html[data-phone] body.dpr-fullscreen-mode .m-tabbar {
   display: none !important;

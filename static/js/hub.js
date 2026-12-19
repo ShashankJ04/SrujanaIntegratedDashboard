@@ -887,7 +887,8 @@ const Hub = (() => {
       sb?.classList.remove('collapsed');
       sb?.removeAttribute('inert');
       overlay?.classList.add('open');
-      if (!reportsTreeStarted) {
+      // Phones hide the Reports tree in More, so building it there only slows the sheet's slide.
+      if (!reportsTreeStarted && !isMobileViewport()) {
         reportsTreeStarted = true;
         loadReportsSidebarTree();
       }
