@@ -45,6 +45,9 @@
     --sf-accent: var(--m-accent);
     --sf-on-primary: var(--m-on-accent);
     --sf-ink: var(--m-ink);
+    --sf-font: var(--m-font);
+    --sf-font-title: var(--m-font);
+    --sf-font-mono: var(--m-mono);
     --sf-muted: var(--m-muted);
     --sf-faint: var(--m-faint);
     --sf-line: var(--m-line);

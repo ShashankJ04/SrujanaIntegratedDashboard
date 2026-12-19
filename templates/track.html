@@ -10,14 +10,14 @@
     {% include '_pwa_head.html' %}
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=PT+Sans:ital,wght@0,400;0,700;1,400&family=Spline+Sans+Mono:wght@500;600;700&family=Titillium+Web:wght@400;600;700&display=swap" rel="stylesheet" />
+    <link href="https://fonts.googleapis.com/css2?family=PT+Sans:ital,wght@0,400;0,700;1,400&family=Spline+Sans+Mono:wght@500;600;700&family=Titillium+Web:wght@400;600;700&display=swap" rel="stylesheet" media="(min-width: 769px)" />
     {% include '_shop_floor_fonts.html' %}
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/m-base.css', v='6') }}" />
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/m-base.css', v='7') }}" />
     <link rel="stylesheet" href="{{ url_for('static', filename='css/m-toolbar.css', v='12') }}" />
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/shop-floor-tabs.css', v='19') }}" />
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/shop-floor.css', v='35') }}" />
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/shop-floor-tabs.css', v='20') }}" />
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/shop-floor.css', v='36') }}" />
     {% if track_kind == 'qa' %}
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/inward.css', v='52') }}" />
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/inward.css', v='53') }}" />
     {% endif %}
     {% include '_phone_skin.html' %}
   </head>

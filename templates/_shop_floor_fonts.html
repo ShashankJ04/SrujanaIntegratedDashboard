@@ -1,1 +1,5 @@
-{# Self-hosted text fonts for the floor pages. Icons come from the sprite in _phone_icons.html. #}
+{# Self-hosted text fonts for the floor pages. Icons come from the sprite in _phone_icons.html.
+   Phones read IBM Plex (m-base.css); preload the two files every floor page draws first.
+   Desktop keeps its own families and skips these. #}
+<link rel="preload" href="{{ url_for('static', filename='fonts/ibm-plex-sans.woff2') }}" as="font" type="font/woff2" crossorigin media="(max-width: 768px)" />
+<link rel="preload" href="{{ url_for('static', filename='fonts/ibm-plex-mono-500.woff2') }}" as="font" type="font/woff2" crossorigin media="(max-width: 768px)" />

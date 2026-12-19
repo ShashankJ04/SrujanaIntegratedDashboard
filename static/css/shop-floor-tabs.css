@@ -64,7 +64,7 @@
   border-radius: var(--sf-radius-sm);
   background: transparent;
   color: var(--sf-muted);
-  font-family: "Titillium Web", "PT Sans", sans-serif;
+  font-family: var(--sf-font-title);
   font-size: 13px;
   font-weight: 600;
   letter-spacing: 0;
@@ -211,7 +211,7 @@
   border-radius: var(--sf-radius);
   background: #fff;
   color: var(--sf-ink);
-  font-family: "PT Sans", system-ui, sans-serif;
+  font-family: var(--sf-font);
   font-size: 16px;
   font-weight: 400;
   box-shadow: none;

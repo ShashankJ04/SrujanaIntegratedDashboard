@@ -55,13 +55,13 @@ body.outward-body {
   flex-direction: column;
   background: var(--out-canvas);
   color: var(--out-ink);
-  font-family: "PT Sans", system-ui, sans-serif;
+  font-family: var(--sf-font);
   -webkit-tap-highlight-color: transparent;
 }
 
 .out-mono,
 .out-mono-num {
-  font-family: "Spline Sans Mono", ui-monospace, monospace;
+  font-family: var(--sf-font-mono);
   font-variant-numeric: tabular-nums;
 }
 
@@ -156,7 +156,7 @@ body.outward-body {
   border-radius: var(--out-radius);
   background: transparent;
   color: var(--out-muted);
-  font-family: "Titillium Web", "PT Sans", sans-serif;
+  font-family: var(--sf-font-title);
   font-size: 14px;
   font-weight: 600;
   cursor: pointer;
@@ -236,7 +236,7 @@ body.outward-body {
   border-radius: var(--out-radius-sm);
   background: transparent;
   color: var(--sf-muted);
-  font-family: "PT Sans", system-ui, sans-serif;
+  font-family: var(--sf-font);
   font-size: 12px;
   font-weight: 600;
   cursor: pointer;
@@ -308,7 +308,7 @@ body.outward-body {
   border: 0 !important;
   border-radius: 0 !important;
   padding: 0 10px !important;
-  font-family: "Spline Sans Mono", ui-monospace, monospace !important;
+  font-family: var(--sf-font-mono) !important;
   font-size: 14px !important;
   font-weight: 600 !important;
   font-variant-numeric: tabular-nums;
@@ -461,7 +461,7 @@ body.outward-body .out-field > .m-date-ico {
   border-radius: 999px;
   background: transparent;
   color: var(--out-muted);
-  font-family: "Titillium Web", "PT Sans", sans-serif;
+  font-family: var(--sf-font-title);
   font-size: 12px;
   font-weight: 600;
   white-space: nowrap;
@@ -486,7 +486,7 @@ body.outward-body .out-field > .m-date-ico {
   padding: 0 5px;
   border-radius: 999px;
   background: color-mix(in srgb, var(--out-line) 70%, #fff);
-  font-family: "Spline Sans Mono", ui-monospace, monospace;
+  font-family: var(--sf-font-mono);
   font-size: 10px;
   font-weight: 500;
   font-variant-numeric: tabular-nums;
@@ -521,7 +521,7 @@ body.outward-body .out-field > .m-date-ico {
   border-radius: var(--out-radius);
   background: var(--out-primary);
   color: #fff;
-  font-family: "Titillium Web", "PT Sans", sans-serif;
+  font-family: var(--sf-font-title);
   font-size: 16px;
   font-weight: 500;
   box-shadow: var(--out-shadow);
@@ -740,7 +740,7 @@ body.outward-body .out-field > .m-date-ico {
   flex: 1 1 0;
   min-width: 0;
   overflow: hidden;
-  font-family: "Titillium Web", "PT Sans", sans-serif;
+  font-family: var(--sf-font-title);
   font-size: 16px;
   font-weight: 600;
   color: var(--sf-ink);
@@ -762,7 +762,7 @@ body.outward-body .out-field > .m-date-ico {
 .out-pick__date {
   flex: 0 0 auto;
   color: var(--out-muted);
-  font-family: "Spline Sans Mono", ui-monospace, monospace;
+  font-family: var(--sf-font-mono);
   font-size: 12px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
@@ -803,7 +803,7 @@ body.outward-body .out-field > .m-date-ico {
   min-width: 0;
   padding: 2px 7px;
   border-radius: var(--out-radius-sm);
-  font-family: "Spline Sans Mono", ui-monospace, monospace;
+  font-family: var(--sf-font-mono);
   font-size: 11px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
@@ -835,7 +835,7 @@ body.outward-body .out-field > .m-date-ico {
 
 /* Compact stage badge on posted list cards (pipeline/animation lives on DC detail) */
 .out-pick__chip--stage {
-  font-family: "Titillium Web", "PT Sans", sans-serif;
+  font-family: var(--sf-font-title);
   font-size: 12px;
   font-weight: 500;
   letter-spacing: normal;
@@ -936,7 +936,7 @@ body.outward-body.out-detail-open .out-back--header {
   border-radius: var(--out-radius-sm);
   background: transparent;
   color: var(--out-primary);
-  font-family: "Titillium Web", "PT Sans", sans-serif;
+  font-family: var(--sf-font-title);
   font-size: 14px;
   font-weight: 600;
   letter-spacing: 0.02em;
@@ -1179,7 +1179,7 @@ body.outward-body .out-posted-detail.weigh-detail--posted {
 .out-posted-desk__fact strong {
   display: block;
   margin-top: 2px;
-  font-family: "Spline Sans Mono", ui-monospace, monospace;
+  font-family: var(--sf-font-mono);
   font-size: 13px;
   line-height: 1.25;
   font-weight: 500;
@@ -1243,7 +1243,7 @@ body.outward-body .out-posted-detail.weigh-detail--posted {
   text-align: left;
 }
 .out-dc-lines--desk .out-dc-line__part {
-  font-family: "Spline Sans Mono", ui-monospace, monospace;
+  font-family: var(--sf-font-mono);
   font-size: 0.82rem;
   font-weight: 700;
   color: var(--out-primary, #1d4ed8);
@@ -1256,7 +1256,7 @@ body.outward-body .out-posted-detail.weigh-detail--posted {
   text-align: left;
 }
 .out-posted-desk__lot-sub {
-  font-family: "Spline Sans Mono", ui-monospace, monospace;
+  font-family: var(--sf-font-mono);
   font-size: 0.72rem;
   color: var(--out-muted, #64748b);
   text-align: left;
@@ -1265,7 +1265,7 @@ body.outward-body .out-posted-detail.weigh-detail--posted {
 .out-dc-lines--desk .out-dc-line__qty {
   flex: 0 0 auto;
   white-space: nowrap;
-  font-family: "Spline Sans Mono", ui-monospace, monospace;
+  font-family: var(--sf-font-mono);
   font-size: 0.82rem;
   font-weight: 500;
   color: var(--out-ink, var(--sf-ink));
@@ -1475,7 +1475,7 @@ body.outward-body .out-posted-detail.weigh-detail--posted {
 }
 .out-strip__title {
   margin: 0;
-  font-family: "Titillium Web", "PT Sans", sans-serif;
+  font-family: var(--sf-font-title);
   font-size: 16px;
   font-weight: 600;
   line-height: 22px;
@@ -1511,7 +1511,7 @@ body.outward-body .out-posted-detail.weigh-detail--posted {
   color: var(--out-primary);
 }
 .out-strip__meta--mono {
-  font-family: "Spline Sans Mono", ui-monospace, monospace;
+  font-family: var(--sf-font-mono);
   font-weight: 600;
   color: var(--out-ink);
   font-variant-numeric: tabular-nums;
@@ -1532,7 +1532,7 @@ body.outward-body .out-posted-detail.weigh-detail--posted {
   padding: 2px 8px;
   border-radius: 999px;
   border: 1px solid rgba(22, 163, 74, 0.3);
-  font-family: "Titillium Web", "PT Sans", sans-serif;
+  font-family: var(--sf-font-title);
   font-size: 11px;
   font-weight: 500;
   letter-spacing: normal;
@@ -1581,7 +1581,7 @@ body.outward-body .out-posted-detail.weigh-detail--posted {
   border-radius: 999px;
   background: var(--out-primary-soft);
   color: var(--out-primary-strong);
-  font-family: "Titillium Web", "PT Sans", sans-serif;
+  font-family: var(--sf-font-title);
   font-size: 12px;
   font-weight: 500;
   cursor: pointer;
@@ -1596,7 +1596,7 @@ body.outward-body .out-posted-detail.weigh-detail--posted {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-family: "Titillium Web", "PT Sans", sans-serif;
+  font-family: var(--sf-font-title);
   font-size: 16px;
   font-weight: 600;
   line-height: 22px;
@@ -1635,7 +1635,7 @@ body.outward-body .out-posted-detail.weigh-detail--posted {
   border-radius: 999px;
   background: var(--out-primary-soft);
   color: var(--out-primary-strong);
-  font-family: "Spline Sans Mono", ui-monospace, monospace;
+  font-family: var(--sf-font-mono);
   font-weight: 500;
   font-size: 12px;
   line-height: 16px;
@@ -1665,7 +1665,7 @@ body.outward-body .out-posted-detail.weigh-detail--posted {
 }
 .out-empty__title {
   margin: 0;
-  font-family: "Titillium Web", "PT Sans", sans-serif;
+  font-family: var(--sf-font-title);
   font-size: 17px;
   font-weight: 500;
   line-height: 22px;
@@ -1719,7 +1719,7 @@ body.outward-body .out-posted-detail.weigh-detail--posted {
   box-shadow: var(--out-shadow);
 }
 .out-empty__path strong {
-  font-family: "Titillium Web", "PT Sans", sans-serif;
+  font-family: var(--sf-font-title);
   font-size: 14px;
   font-weight: 500;
   color: var(--out-ink);
@@ -1787,7 +1787,7 @@ body.outward-body .out-posted-detail.weigh-detail--posted {
 }
 .out-line__body { flex: 1; min-width: 0; }
 .out-line__part {
-  font-family: "Titillium Web", "PT Sans", sans-serif;
+  font-family: var(--sf-font-title);
   font-size: 15px;
   font-weight: 500;
   line-height: 1.25;
@@ -1914,7 +1914,7 @@ body.outward-body .out-posted-detail.weigh-detail--posted {
   border-radius: var(--out-radius-sm);
   background: var(--out-subtle);
   color: var(--out-muted);
-  font-family: "Titillium Web", "PT Sans", sans-serif;
+  font-family: var(--sf-font-title);
   font-size: 10px;
   font-weight: 500;
   letter-spacing: normal;
@@ -1958,7 +1958,7 @@ body.outward-body .out-posted-detail.weigh-detail--posted {
 .out-field .out-date-wrap input.out-date-input {
   min-height: 40px;
   padding: 0;
-  font-family: "Spline Sans Mono", ui-monospace, monospace;
+  font-family: var(--sf-font-mono);
   font-weight: 600;
 }
 .out-field input:focus,
@@ -1979,7 +1979,7 @@ body.outward-body .out-posted-detail.weigh-detail--posted {
 .out-field input[readonly] {
   background: var(--out-subtle);
   color: var(--out-ink);
-  font-family: "Spline Sans Mono", ui-monospace, monospace;
+  font-family: var(--sf-font-mono);
   font-weight: 500;
   text-align: center;
   cursor: default;
@@ -2023,7 +2023,7 @@ body.outward-body .out-posted-detail.weigh-detail--posted {
   text-align: center;
   font-size: 20px !important;
   font-weight: 500 !important;
-  font-family: "Spline Sans Mono", ui-monospace, monospace !important;
+  font-family: var(--sf-font-mono) !important;
 }
 
 .out-foot {
@@ -2062,7 +2062,7 @@ body.outward-body .out-posted-detail.weigh-detail--posted {
 }
 .out-totals strong {
   color: var(--out-ink);
-  font-family: "Spline Sans Mono", ui-monospace, monospace;
+  font-family: var(--sf-font-mono);
   font-variant-numeric: tabular-nums;
 }
 .out-confirm {
@@ -2074,7 +2074,7 @@ body.outward-body .out-posted-detail.weigh-detail--posted {
   border-radius: var(--out-radius);
   background: var(--out-primary);
   color: #fff;
-  font-family: "Titillium Web", "PT Sans", sans-serif;
+  font-family: var(--sf-font-title);
   font-size: 16px;
   font-weight: 500;
   display: inline-flex;
@@ -2161,7 +2161,7 @@ body.out-dc-card .out-main {
 }
 .out-dc-meta-line {
   margin: 0;
-  font-family: "Spline Sans Mono", ui-monospace, monospace;
+  font-family: var(--sf-font-mono);
   font-size: 0.72rem;
   font-weight: 600;
   line-height: 1.35;
@@ -2180,7 +2180,7 @@ body.out-dc-card .out-main {
   border: 1px solid color-mix(in srgb, var(--stage-accent, var(--sf-ok)) 35%, var(--sf-line));
   background: var(--stage-soft, var(--sf-ok-soft));
   color: var(--stage-ink, #166534);
-  font-family: "Titillium Web", "PT Sans", sans-serif;
+  font-family: var(--sf-font-title);
   font-size: 0.72rem;
   font-weight: 500;
   line-height: 1.15;
@@ -2231,7 +2231,7 @@ body.out-dc-card .out-main {
 }
 .out-dc-id {
   margin: 0;
-  font-family: "Spline Sans Mono", ui-monospace, monospace;
+  font-family: var(--sf-font-mono);
   font-size: 1.15rem;
   font-weight: 500;
   letter-spacing: -0.02em;
@@ -2265,7 +2265,7 @@ body.out-dc-card .out-main {
 .out-dc-pill--lot {
   background: #f4f7fb;
   color: var(--sf-ink);
-  font-family: "Spline Sans Mono", ui-monospace, monospace;
+  font-family: var(--sf-font-mono);
   font-size: 0.72rem;
 }
 
@@ -2337,7 +2337,7 @@ body.out-dc-card .out-main {
   line-height: 1.2;
 }
 .out-dc-stage__label {
-  font-family: "Titillium Web", "PT Sans", sans-serif;
+  font-family: var(--sf-font-title);
   font-size: 14px;
   font-weight: 500;
   line-height: 1.2;
@@ -2443,7 +2443,7 @@ body.out-dc-card .out-main {
 .out-dc-fact dd {
   margin: 0;
   color: var(--sf-ink);
-  font-family: "Spline Sans Mono", ui-monospace, monospace;
+  font-family: var(--sf-font-mono);
   font-size: 0.82rem;
   font-weight: 500;
   line-height: 1.25;
@@ -2591,7 +2591,7 @@ body.out-dc-card .out-main {
   border-radius: 10px;
   background: transparent;
   color: var(--out-muted);
-  font-family: "Titillium Web", "PT Sans", sans-serif;
+  font-family: var(--sf-font-title);
   font-size: 13px;
   font-weight: 500;
   cursor: pointer;
@@ -2648,7 +2648,7 @@ body.out-dc-card .out-main {
   gap: 2px;
 }
 .out-add-scan-cta__copy strong {
-  font-family: "Titillium Web", "PT Sans", sans-serif;
+  font-family: var(--sf-font-title);
   font-size: 15px;
   font-weight: 500;
   color: var(--out-ink);
@@ -2687,7 +2687,7 @@ body.out-dc-card .out-main {
   border-radius: var(--out-radius);
   background: var(--out-primary);
   color: #fff;
-  font-family: "Titillium Web", "PT Sans", sans-serif;
+  font-family: var(--sf-font-title);
   font-size: 15px;
   font-weight: 500;
   display: inline-flex;
@@ -2719,7 +2719,7 @@ body.out-dc-card .out-main {
 }
 .out-browse-avail[hidden] { display: none !important; }
 .out-browse-avail .out-mono {
-  font-family: "Spline Sans Mono", ui-monospace, monospace;
+  font-family: var(--sf-font-mono);
 }
 
 /* Filterable Stage/Part/Lot picker (PhoneUI anchored menu; outward has no mobile-shell). */
@@ -2850,7 +2850,7 @@ body.out-dc-card .out-main {
 }
 .out-sheet__copy h3 {
   margin: 0;
-  font-family: "Titillium Web", "PT Sans", sans-serif;
+  font-family: var(--sf-font-title);
   font-size: 20px;
   font-weight: 600;
   line-height: 1.2;
@@ -2872,7 +2872,7 @@ body.out-dc-card .out-main {
   content: none;
 }
 #out-line-sheet-lot.out-sheet__hint {
-  font-family: "Spline Sans Mono", ui-monospace, monospace;
+  font-family: var(--sf-font-mono);
 }
 .out-sheet__x {
   width: 36px;
@@ -2912,7 +2912,7 @@ body.out-dc-card .out-main {
   border-radius: var(--out-radius);
   background: var(--out-primary);
   color: #fff;
-  font-family: "Titillium Web", "PT Sans", sans-serif;
+  font-family: var(--sf-font-title);
   font-size: 16px;
   font-weight: 500;
   display: inline-flex;
@@ -2931,7 +2931,7 @@ body.out-dc-card .out-main {
   border-radius: var(--out-radius);
   background: transparent;
   color: var(--out-danger);
-  font-family: "Titillium Web", "PT Sans", sans-serif;
+  font-family: var(--sf-font-title);
   font-size: 16px;
   font-weight: 500;
   display: inline-flex;
@@ -3000,7 +3000,7 @@ body.m-sheet-open {
 }
 .out-dc-lines .mono,
 .out-dc-pill--lot {
-  font-family: "Spline Sans Mono", ui-monospace, monospace;
+  font-family: var(--sf-font-mono);
 }
 
 @media (min-width: 768px) {

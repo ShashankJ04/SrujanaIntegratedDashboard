@@ -672,7 +672,7 @@ body.weighing-body.weigh-detail-open .weigh-back--header {
   border-radius: 6px;
   background: transparent;
   color: var(--sf-primary);
-  font-family: "Titillium Web", "PT Sans", sans-serif;
+  font-family: var(--sf-font-title);
   font-size: 14px;
   font-weight: 600;
   letter-spacing: 0.02em;
@@ -1891,7 +1891,7 @@ label.weigh-field { display: flex; flex-direction: column; gap: 4px; font-size: 
 /* ── Stitch mobile native (Queue + Production Entry) ── */
 @media (max-width: 768px) {
   body {
-    font-family: "PT Sans", "IBM Plex Sans", "Segoe UI", sans-serif;
+    font-family: var(--sf-font);
     background: var(--paper);
   }
 
@@ -1921,7 +1921,7 @@ label.weigh-field { display: flex; flex-direction: column; gap: 4px; font-size: 
   .weigh-field select,
   .weigh-reason input,
   .weigh-bins-stepper input {
-    font-family: "Spline Sans Mono", ui-monospace, monospace;
+    font-family: var(--sf-font-mono);
   }
 
   /* Top bar stays visible when a card is open (kit owns chrome). */
@@ -2227,7 +2227,7 @@ label.weigh-field { display: flex; flex-direction: column; gap: 4px; font-size: 
   }
 
   .weigh-pick-op {
-    font-family: "PT Sans", "IBM Plex Sans", sans-serif;
+    font-family: var(--sf-font);
     font-size: 14px;
     color: var(--muted);
   }
@@ -2481,7 +2481,7 @@ label.weigh-field { display: flex; flex-direction: column; gap: 4px; font-size: 
     border-left: 1px solid var(--line);
     background: var(--soft, color-mix(in srgb, var(--ink) 4%, var(--card)));
     color: var(--muted);
-    font-family: "PT Sans", "IBM Plex Sans", sans-serif;
+    font-family: var(--sf-font);
     font-size: 12px;
     font-weight: 700;
   }
@@ -2713,7 +2713,7 @@ label.weigh-field { display: flex; flex-direction: column; gap: 4px; font-size: 
     --danger: var(--sf-danger) !important;
     background: var(--sf-canvas) !important;
     color: var(--sf-ink) !important;
-    font-family: "PT Sans", sans-serif !important;
+    font-family: var(--sf-font) !important;
   }
 
   body.weighing-body .m-ico {
@@ -2769,7 +2769,7 @@ body.weighing-body .weigh-ot-ico {
     align-items: center;
     gap: 4px;
     color: var(--sf-primary) !important;
-    font-family: "Titillium Web", sans-serif !important;
+    font-family: var(--sf-font-title) !important;
     font-size: 11px !important;
     font-weight: 700 !important;
     letter-spacing: 0.08em !important;
@@ -2781,7 +2781,7 @@ body.weighing-body .weigh-ot-ico {
   body.weighing-body .weigh-pick-title,
   body.weighing-body .weigh-group-name,
   body.weighing-body .weigh-post button[type="submit"] {
-    font-family: "Titillium Web", sans-serif !important;
+    font-family: var(--sf-font-title) !important;
     color: var(--sf-ink) !important;
   }
 
@@ -2809,7 +2809,7 @@ body.weighing-body .weigh-ot-ico {
   }
 
   body.weighing-body .weigh-list-tab {
-    font-family: "Titillium Web", sans-serif !important;
+    font-family: var(--sf-font-title) !important;
     color: #64748b !important;
   }
 
@@ -2832,7 +2832,7 @@ body.weighing-body .weigh-ot-ico {
 
   body.weighing-body .weigh-list-tab .weigh-count {
     display: inline-flex !important;
-    font-family: "Titillium Web", sans-serif !important;
+    font-family: var(--sf-font-title) !important;
   }
 
   body.weighing-body .weigh-count--wait {
@@ -2853,7 +2853,7 @@ body.weighing-body .weigh-ot-ico {
   }
 
   body.weighing-body .weigh-date-field #weigh-date {
-    font-family: "Spline Sans Mono", ui-monospace, monospace !important;
+    font-family: var(--sf-font-mono) !important;
     font-size: 14px !important;
     border: 0 !important;
     border-radius: 0 !important;
@@ -2874,7 +2874,7 @@ body.weighing-body .weigh-ot-ico {
   }
 
   body.weighing-body .weigh-group-name {
-    font-family: "Titillium Web", sans-serif !important;
+    font-family: var(--sf-font-title) !important;
     font-size: 14px !important;
     font-weight: 600 !important;
     letter-spacing: 0.5px !important;
@@ -2897,7 +2897,7 @@ body.weighing-body .weigh-ot-ico {
     background: var(--sf-ok-soft) !important;
     border: 1px solid rgba(22, 163, 74, 0.3) !important;
     color: var(--sf-ink) !important;
-    font-family: "Titillium Web", sans-serif !important;
+    font-family: var(--sf-font-title) !important;
     font-size: 11px !important;
     font-weight: 700 !important;
     letter-spacing: 0.08em !important;
@@ -2938,14 +2938,14 @@ body.weighing-body .weigh-ot-ico {
     flex: 0 0 auto;
     margin-top: 2px;
     color: #64748b !important;
-    font-family: "Spline Sans Mono", ui-monospace, monospace !important;
+    font-family: var(--sf-font-mono) !important;
     font-size: 11px !important;
     font-weight: 600 !important;
     white-space: nowrap;
   }
 
   body.weighing-body .weigh-pick-partno {
-    font-family: "Spline Sans Mono", ui-monospace, monospace !important;
+    font-family: var(--sf-font-mono) !important;
     font-size: 16px !important;
     font-weight: 700 !important;
     letter-spacing: -0.02em;
@@ -2958,7 +2958,7 @@ body.weighing-body .weigh-ot-ico {
   }
 
   body.weighing-body .weigh-head-partno {
-    font-family: "Spline Sans Mono", ui-monospace, monospace !important;
+    font-family: var(--sf-font-mono) !important;
     font-size: 22px !important;
     font-weight: 700 !important;
     letter-spacing: -0.02em;
@@ -2968,7 +2968,7 @@ body.weighing-body .weigh-ot-ico {
   body.weighing-body .weigh-head-partname {
     margin: 2px 0 0 !important;
     color: var(--sf-muted) !important;
-    font-family: "PT Sans", sans-serif !important;
+    font-family: var(--sf-font) !important;
     font-size: 14px !important;
     font-weight: 400 !important;
   }
@@ -3001,7 +3001,7 @@ body.weighing-body .weigh-ot-ico {
   body.weighing-body .weigh-pick-part {
     background: var(--sf-subtle) !important;
     color: var(--sf-ink) !important;
-    font-family: "Spline Sans Mono", ui-monospace, monospace !important;
+    font-family: var(--sf-font-mono) !important;
   }
 
   body.weighing-body .weigh-pick-part .m-ico,
@@ -3011,7 +3011,7 @@ body.weighing-body .weigh-ot-ico {
 
   body.weighing-body .weigh-pick-qty {
     color: var(--sf-primary) !important;
-    font-family: "Spline Sans Mono", ui-monospace, monospace !important;
+    font-family: var(--sf-font-mono) !important;
     font-weight: 600 !important;
   }
 
@@ -3049,7 +3049,7 @@ body.weighing-body .weigh-ot-ico {
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    font-family: "Titillium Web", sans-serif !important;
+    font-family: var(--sf-font-title) !important;
   }
 
   body.weighing-body .weigh-section--output h3 {

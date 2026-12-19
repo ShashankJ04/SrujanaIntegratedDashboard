@@ -1,5 +1,4 @@
-﻿@import url("https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=Outfit:wght@500;600;700&family=PT+Sans:ital,wght@0,400;0,700&family=Spline+Sans+Mono:wght@600;700&family=Titillium+Web:wght@600;700&display=swap");
-
+﻿
 /* Floorboard phone theme. Desktop (769px+) is unchanged.
    Spec: design-system/floorboard/pages/mobile.md */
 
@@ -326,7 +325,7 @@ html[data-theme="dark"] .ti-dpr-shift-qty-pop .dpr-input-num {
   html[data-theme="light"],
   html[data-theme="dark"] {
     --m-appbar-height: 0px;
-    --ti-font: "IBM Plex Sans", "Segoe UI", sans-serif;
+    --ti-font: var(--m-font);
     --ti-bg: var(--m-canvas);
     --ti-bg-subtle: var(--m-board);
     --ti-surface: var(--m-board);
@@ -356,7 +355,7 @@ html[data-theme="dark"] .ti-dpr-shift-qty-pop .dpr-input-num {
   html[data-m-skin="light"],
   html[data-m-skin="light"][data-theme="light"],
   html[data-m-skin="light"][data-theme="dark"] {
-    --ti-font: "IBM Plex Sans", "Segoe UI", sans-serif;
+    --ti-font: var(--m-font);
     --ti-bg: #f4f4f5;
     --ti-bg-subtle: #ffffff;
     --ti-surface: #ffffff;
@@ -6426,7 +6425,7 @@ html[data-theme="dark"] .ti-dpr-shift-qty-pop .dpr-input-num {
     align-items: stretch;
     padding: 0;
     background: color-mix(in srgb, var(--m-ink) 55%, transparent);
-    font-family: "PT Sans", var(--ti-font), sans-serif;
+    font-family: var(--m-font);
   }
 
   #dprLineSheet.m-nl-sheet .m-sheet__panel {
@@ -6700,7 +6699,7 @@ html[data-theme="dark"] .ti-dpr-shift-qty-pop .dpr-input-num {
     border: 0;
     min-height: 36px;
     text-align: center;
-    font-family: "Spline Sans Mono", ui-monospace, monospace;
+    font-family: var(--m-mono);
   }
 
   #dpr-qr-modal,
@@ -11772,7 +11771,7 @@ html[data-theme="dark"] .ti-dpr-shift-qty-pop .dpr-input-num {
   body.machine-dpr-body {
     --nl-display: "Titillium Web", var(--m-display), sans-serif;
     --nl-mono: "Spline Sans Mono", ui-monospace, monospace;
-    font-family: "PT Sans", var(--ti-font), sans-serif !important;
+    font-family: var(--m-font) !important;
     background: var(--m-canvas) !important;
     color: var(--m-ink);
   }
@@ -12057,7 +12056,7 @@ html[data-theme="dark"] .ti-dpr-shift-qty-pop .dpr-input-num {
     letter-spacing: 0;
     text-transform: uppercase;
     color: var(--m-ink);
-    font-family: "PT Sans", var(--ti-font), sans-serif;
+    font-family: var(--m-font);
     font-size: 14px;
     font-weight: 700;
   }
@@ -12091,7 +12090,7 @@ html[data-theme="dark"] .ti-dpr-shift-qty-pop .dpr-input-num {
   }
 
   body.machine-dpr-body .mdpr-stat-card--produced .mdpr-stat-value {
-    font-family: "PT Sans", var(--ti-font), sans-serif;
+    font-family: var(--m-font);
     font-size: 16px;
     color: var(--m-faint);
   }
@@ -12718,7 +12717,7 @@ html[data-phone] body.dpr-fullscreen-mode .m-tabbar {
     gap: 10px;
     overflow: hidden !important;
     min-height: 0;
-    font-family: "PT Sans", var(--ti-font), sans-serif;
+    font-family: var(--m-font);
     color: var(--m-ink);
   }
 
@@ -12726,7 +12725,7 @@ html[data-phone] body.dpr-fullscreen-mode .m-tabbar {
   #section-dpr .ti-dpr-kpi-label,
   #section-dpr .m-dpr-qty-label,
   #section-dpr .m-dpr-res__label {
-    font-family: "Titillium Web", var(--m-display), sans-serif;
+    font-family: var(--m-display);
   }
 
   #section-dpr .ti-dpr-toolbar {
@@ -12754,7 +12753,7 @@ html[data-phone] body.dpr-fullscreen-mode .m-tabbar {
     background-color: color-mix(in srgb, var(--m-ink) 4%, var(--m-canvas));
     background-image: none;
     color: var(--m-ink);
-    font-family: "Spline Sans Mono", ui-monospace, monospace;
+    font-family: var(--m-mono);
     font-size: 12px;
     font-weight: 700;
     font-variant-numeric: tabular-nums;
@@ -12784,7 +12783,7 @@ html[data-phone] body.dpr-fullscreen-mode .m-tabbar {
     background: var(--m-accent);
     border-color: transparent;
     color: var(--m-on-accent);
-    font-family: "Titillium Web", var(--m-display), sans-serif;
+    font-family: var(--m-display);
     font-size: 12px;
     font-weight: 700;
     white-space: nowrap;
@@ -12964,7 +12963,7 @@ html[data-phone] body.dpr-fullscreen-mode .m-tabbar {
   }
 
   #section-dpr .ti-dpr-kpi-card--daily .ti-dpr-kpi-value {
-    font-family: "Spline Sans Mono", ui-monospace, monospace;
+    font-family: var(--m-mono);
     font-size: 20px;
     font-weight: 700;
   }
@@ -13055,7 +13054,7 @@ html[data-phone] body.dpr-fullscreen-mode .m-tabbar {
   #section-dpr .ti-dpr-kpi-card--monthly .ti-dpr-kpi-value,
   #section-dpr .ti-dpr-kpi-card--yesterday .ti-dpr-kpi-value,
   #section-dpr .m-dpr-res__value {
-    font-family: "Spline Sans Mono", ui-monospace, monospace;
+    font-family: var(--m-mono);
   }
 
   #dprPhoneList:not([hidden]) {
@@ -13090,7 +13089,7 @@ html[data-phone] body.dpr-fullscreen-mode .m-tabbar {
     border: 1px solid color-mix(in srgb, var(--m-accent) 38%, transparent);
     background: color-mix(in srgb, var(--m-accent) 11%, var(--m-board));
     color: var(--m-accent);
-    font-family: "Titillium Web", var(--m-display), sans-serif;
+    font-family: var(--m-display);
     font-size: 10px;
     font-weight: 700;
     letter-spacing: 0.08em;
@@ -13198,7 +13197,7 @@ html[data-phone] body.dpr-fullscreen-mode .m-tabbar {
   }
 
   #dprPhoneList .m-dpr-card .m-tool-row__id {
-    font-family: "Titillium Web", var(--m-display), sans-serif;
+    font-family: var(--m-display);
     font-size: 16px;
     letter-spacing: -0.01em;
   }
@@ -13217,7 +13216,7 @@ html[data-phone] body.dpr-fullscreen-mode .m-tabbar {
 
   #dprPhoneList .m-dpr-meta__chip {
     border: 1px solid var(--m-line);
-    font-family: "Spline Sans Mono", ui-monospace, monospace;
+    font-family: var(--m-mono);
     font-size: 11px;
   }
 

@@ -55,13 +55,13 @@ body.inward-body {
   flex-direction: column;
   background: var(--in-canvas);
   color: var(--in-ink);
-  font-family: "PT Sans", system-ui, sans-serif;
+  font-family: var(--sf-font);
   -webkit-tap-highlight-color: transparent;
 }
 
 .in-mono,
 .in-mono-num {
-  font-family: "Spline Sans Mono", ui-monospace, monospace;
+  font-family: var(--sf-font-mono);
   font-variant-numeric: tabular-nums;
 }
 
@@ -92,7 +92,7 @@ body.inward-body.in-detail-open .in-back--header {
   border-radius: var(--in-radius-sm);
   background: transparent;
   color: var(--in-primary);
-  font-family: "Titillium Web", "PT Sans", sans-serif;
+  font-family: var(--sf-font-title);
   font-size: 14px;
   font-weight: 600;
   letter-spacing: 0.02em;
@@ -172,7 +172,7 @@ body.inward-body.in-detail-open .in-back--header:hover {
   border-radius: var(--in-radius);
   background: transparent;
   color: var(--in-muted);
-  font-family: "Titillium Web", "PT Sans", sans-serif;
+  font-family: var(--sf-font-title);
   font-size: 14px;
   font-weight: 600;
   cursor: pointer;
@@ -202,7 +202,7 @@ body.inward-body.in-detail-open .in-back--header:hover {
   padding: 2px 8px;
   border: 1px solid transparent;
   border-radius: 999px;
-  font-family: "Spline Sans Mono", ui-monospace, monospace;
+  font-family: var(--sf-font-mono);
   font-size: 11px;
   font-weight: 500;
   letter-spacing: 0.04em;
@@ -251,7 +251,7 @@ body.inward-body.in-detail-open .in-back--header:hover {
   border-radius: var(--in-radius-sm);
   background: transparent;
   color: var(--sf-muted);
-  font-family: "PT Sans", system-ui, sans-serif;
+  font-family: var(--sf-font);
   font-size: 12px;
   font-weight: 600;
   cursor: pointer;
@@ -317,7 +317,7 @@ body.inward-body.in-detail-open .in-back--header:hover {
   border: 0 !important;
   border-radius: 0 !important;
   padding: 0 4px !important;
-  font-family: "Spline Sans Mono", ui-monospace, monospace !important;
+  font-family: var(--sf-font-mono) !important;
   font-size: 14px !important;
   font-weight: 600 !important;
   font-variant-numeric: tabular-nums;
@@ -436,7 +436,7 @@ body.inward-body .in-date-field > .m-date-ico {
   min-height: 22px;
   padding: 2px 6px;
   border-radius: 4px;
-  font-family: "Spline Sans Mono", ui-monospace, monospace;
+  font-family: var(--sf-font-mono);
   font-size: 0.68rem;
   font-weight: 500;
   letter-spacing: 0.02em;
@@ -481,7 +481,7 @@ body.inward-body .in-date-field > .m-date-ico {
   flex: 1 1 0;
   min-width: 0;
   overflow: hidden;
-  font-family: "Titillium Web", "PT Sans", sans-serif;
+  font-family: var(--sf-font-title);
   font-size: 16px;
   font-weight: 600;
   line-height: 1.25;
@@ -507,7 +507,7 @@ body.inward-body .in-date-field > .m-date-ico {
 .in-pick__date {
   flex: 0 0 auto;
   color: var(--in-muted);
-  font-family: "Spline Sans Mono", ui-monospace, monospace;
+  font-family: var(--sf-font-mono);
   font-size: 12px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
@@ -564,7 +564,7 @@ body.inward-body .in-date-field > .m-date-ico {
   max-width: 100%;
   padding: 1px 6px;
   border-radius: var(--in-radius-sm);
-  font-family: "Spline Sans Mono", ui-monospace, monospace;
+  font-family: var(--sf-font-mono);
   font-size: 11px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
@@ -575,7 +575,7 @@ body.inward-body .in-date-field > .m-date-ico {
 }
 .in-pick__chip--status {
   flex: 0 0 auto;
-  font-family: "Titillium Web", "PT Sans", sans-serif;
+  font-family: var(--sf-font-title);
   font-size: 10px;
   font-weight: 500;
   letter-spacing: 0.01em;
@@ -657,7 +657,7 @@ body.inward-body .in-date-field > .m-date-ico {
   border-radius: 999px;
   background: transparent;
   color: var(--in-muted);
-  font-family: "Titillium Web", "PT Sans", sans-serif;
+  font-family: var(--sf-font-title);
   font-size: 12px;
   font-weight: 600;
   white-space: nowrap;
@@ -681,7 +681,7 @@ body.inward-body .in-date-field > .m-date-ico {
   margin-bottom: 6px;
 }
 .in-filter-axis__label {
-  font-family: "Spline Sans Mono", ui-monospace, monospace;
+  font-family: var(--sf-font-mono);
   font-size: 0.62rem;
   font-weight: 500;
   letter-spacing: normal;
@@ -696,7 +696,7 @@ body.inward-body .in-date-field > .m-date-ico {
   padding: 0 5px;
   border-radius: 999px;
   background: color-mix(in srgb, var(--in-line) 70%, #fff);
-  font-family: "Spline Sans Mono", ui-monospace, monospace;
+  font-family: var(--sf-font-mono);
   font-size: 10px;
   font-weight: 500;
   font-variant-numeric: tabular-nums;
@@ -978,7 +978,7 @@ main.in-detail.is-open,
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-family: "Titillium Web", "PT Sans", sans-serif;
+  font-family: var(--sf-font-title);
   font-size: 16px;
   font-weight: 600;
   line-height: 22px;
@@ -994,7 +994,7 @@ main.in-detail.is-open,
   gap: 4px;
   padding: 2px 8px;
   border-radius: 999px;
-  font-family: "Titillium Web", "PT Sans", sans-serif;
+  font-family: var(--sf-font-title);
   font-size: 11px;
   font-weight: 500;
   letter-spacing: normal;
@@ -1027,7 +1027,7 @@ main.in-detail.is-open,
   color: var(--in-muted);
 }
 .in-summary__meta-item--date {
-  font-family: "Spline Sans Mono", ui-monospace, monospace;
+  font-family: var(--sf-font-mono);
   font-weight: 600;
   color: var(--in-ink);
   font-variant-numeric: tabular-nums;
@@ -1049,7 +1049,7 @@ main.in-detail.is-open,
   border-radius: var(--in-radius-sm);
   background: var(--in-primary-soft);
   color: var(--in-primary-strong);
-  font-family: "Titillium Web", "PT Sans", sans-serif;
+  font-family: var(--sf-font-title);
   font-size: 12px;
   font-weight: 500;
   text-decoration: none;
@@ -1103,7 +1103,7 @@ main.in-detail.is-open,
   border: 0;
   padding: 0;
   background: transparent;
-  font-family: "Spline Sans Mono", ui-monospace, monospace;
+  font-family: var(--sf-font-mono);
   font-size: 12px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
@@ -1133,7 +1133,7 @@ main.in-detail.is-open,
   gap: 4px;
   flex-shrink: 0;
   color: var(--in-primary);
-  font-family: "Titillium Web", "PT Sans", sans-serif;
+  font-family: var(--sf-font-title);
   font-size: 12px;
   font-weight: 500;
 }
@@ -1173,7 +1173,7 @@ main.in-detail.is-open,
   align-items: center;
   gap: 6px;
   margin: 0;
-  font-family: "Titillium Web", "PT Sans", sans-serif;
+  font-family: var(--sf-font-title);
   font-size: 11px;
   font-weight: 500;
   letter-spacing: normal;
@@ -1218,7 +1218,7 @@ main.in-detail.is-open,
   border: 1px solid var(--in-line);
   border-radius: var(--in-radius);
   background: var(--in-surface);
-  font-family: "PT Sans", system-ui, sans-serif;
+  font-family: var(--sf-font);
   font-size: 14px;
   color: var(--in-ink);
   outline: none;
@@ -1309,7 +1309,7 @@ main.in-detail.is-open,
   transition: background 120ms ease-out, border-color 120ms ease-out, color 120ms ease-out, transform 120ms ease-out, box-shadow 120ms ease-out;
 }
 .in-part__check-hint {
-  font-family: "Titillium Web", system-ui, sans-serif;
+  font-family: var(--sf-font-title);
   font-size: 10px;
   font-weight: 500;
   letter-spacing: normal;
@@ -1391,7 +1391,7 @@ main.in-detail.is-open,
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-family: "Spline Sans Mono", ui-monospace, monospace;
+  font-family: var(--sf-font-mono);
   font-size: 15px;
   font-weight: 500;
   font-variant-numeric: tabular-nums;
@@ -1423,7 +1423,7 @@ main.in-detail.is-open,
   border-radius: var(--in-radius-sm);
   border: 1px solid var(--in-line);
   background: var(--in-subtle);
-  font-family: "Spline Sans Mono", ui-monospace, monospace;
+  font-family: var(--sf-font-mono);
   font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.02em;
@@ -1449,7 +1449,7 @@ main.in-detail.is-open,
   padding: 2px 6px;
   border-radius: var(--in-radius-sm);
   border: 1px solid transparent;
-  font-family: "Titillium Web", system-ui, sans-serif;
+  font-family: var(--sf-font-title);
   font-size: 11px;
   font-weight: 500;
   letter-spacing: 0.02em;
@@ -1500,7 +1500,7 @@ main.in-detail.is-open,
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-family: "Spline Sans Mono", ui-monospace, monospace;
+  font-family: var(--sf-font-mono);
   font-size: 12px;
   color: var(--in-muted);
   transition: opacity 140ms ease-out;
@@ -1619,7 +1619,7 @@ main.in-detail.is-open,
 }
 .in-sheet__copy h3 {
   margin: 0;
-  font-family: "Titillium Web", "PT Sans", sans-serif;
+  font-family: var(--sf-font-title);
   font-size: 22px;
   font-weight: 600;
   line-height: 1.2;
@@ -1631,7 +1631,7 @@ main.in-detail.is-open,
   padding: 2px 6px;
   border-radius: var(--in-radius-sm);
   background: var(--in-primary-soft);
-  font-family: "Spline Sans Mono", ui-monospace, monospace;
+  font-family: var(--sf-font-mono);
   font-size: 11px;
   font-weight: 500;
   color: var(--in-primary-strong);
@@ -1648,7 +1648,7 @@ main.in-detail.is-open,
   background: var(--in-primary-soft);
 }
 .in-sheet__balance-label {
-  font-family: "Titillium Web", system-ui, sans-serif;
+  font-family: var(--sf-font-title);
   font-size: 13px;
   font-weight: 600;
   letter-spacing: 0.02em;
@@ -1657,7 +1657,7 @@ main.in-detail.is-open,
   flex-shrink: 0;
 }
 .in-sheet__balance-qty {
-  font-family: "Spline Sans Mono", ui-monospace, monospace;
+  font-family: var(--sf-font-mono);
   font-size: 20px;
   font-weight: 600;
   line-height: 1.2;
@@ -1676,7 +1676,7 @@ main.in-detail.is-open,
 }
 .in-sheet__hint.in-mono,
 .in-mono {
-  font-family: "Spline Sans Mono", ui-monospace, monospace;
+  font-family: var(--sf-font-mono);
 }
 .in-sheet__x {
   width: 36px;
@@ -1703,7 +1703,7 @@ main.in-detail.is-open,
 }
 .in-sheet__process {
   margin: 0;
-  font-family: "Spline Sans Mono", ui-monospace, monospace;
+  font-family: var(--sf-font-mono);
   font-size: 13px;
   color: var(--in-muted);
   line-height: 1.4;
@@ -1719,7 +1719,7 @@ main.in-detail.is-open,
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  font-family: "Titillium Web", system-ui, sans-serif;
+  font-family: var(--sf-font-title);
   font-size: 13px;
   font-weight: 600;
   letter-spacing: normal;
@@ -1736,7 +1736,7 @@ main.in-detail.is-open,
   border-radius: 999px;
   background: var(--in-primary-soft);
   color: var(--in-primary-strong);
-  font-family: "Spline Sans Mono", ui-monospace, monospace;
+  font-family: var(--sf-font-mono);
   font-size: 11px;
   font-weight: 500;
   font-variant-numeric: tabular-nums;
@@ -1829,7 +1829,7 @@ main.in-detail.is-open,
   border: 1px solid var(--in-line);
   border-radius: var(--in-radius-sm);
   background: var(--in-surface);
-  font-family: "Spline Sans Mono", ui-monospace, monospace;
+  font-family: var(--sf-font-mono);
   font-size: 17px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
@@ -1837,13 +1837,13 @@ main.in-detail.is-open,
   outline: none;
 }
 .in-sheet__field select {
-  font-family: "PT Sans", system-ui, sans-serif;
+  font-family: var(--sf-font);
   font-weight: 600;
   font-size: 16px;
 }
 #in-sheet-remarks,
 #in-sheet-qa-remarks {
-  font-family: "PT Sans", system-ui, sans-serif;
+  font-family: var(--sf-font);
   font-size: 16px;
   font-weight: 500;
 }
@@ -1906,7 +1906,7 @@ main.in-detail.is-open,
   border-radius: var(--in-radius-sm);
   background: var(--in-surface);
   color: var(--in-muted);
-  font-family: "Titillium Web", system-ui, sans-serif;
+  font-family: var(--sf-font-title);
   font-size: 15px;
   font-weight: 600;
   line-height: 1.2;
@@ -1968,7 +1968,7 @@ main.in-detail.is-open,
   border-radius: var(--in-radius-sm);
   background: var(--in-subtle);
   color: var(--in-ink);
-  font-family: "Titillium Web", system-ui, sans-serif;
+  font-family: var(--sf-font-title);
   font-size: 14px;
   font-weight: 500;
   cursor: pointer;
@@ -1985,7 +1985,7 @@ main.in-detail.is-open,
   border-radius: var(--in-radius-sm);
   background: var(--in-primary);
   color: #fff;
-  font-family: "Titillium Web", system-ui, sans-serif;
+  font-family: var(--sf-font-title);
   font-size: 15px;
   font-weight: 500;
   box-shadow: var(--in-shadow);
@@ -2013,7 +2013,7 @@ main.in-detail.is-open,
   padding: 6px 4px;
   font-size: 12px;
   color: var(--in-muted);
-  font-family: "Spline Sans Mono", ui-monospace, monospace;
+  font-family: var(--sf-font-mono);
 }
 
 /* Sticky footer */
@@ -2050,7 +2050,7 @@ main.in-detail.is-open,
   color: var(--in-primary);
 }
 .in-foot__line strong {
-  font-family: "Spline Sans Mono", ui-monospace, monospace;
+  font-family: var(--sf-font-mono);
   font-variant-numeric: tabular-nums;
   color: var(--in-ink);
 }
@@ -2063,7 +2063,7 @@ main.in-detail.is-open,
   border-radius: var(--in-radius);
   background: var(--in-primary);
   color: #fff;
-  font-family: "Titillium Web", "PT Sans", sans-serif;
+  font-family: var(--sf-font-title);
   font-size: 16px;
   font-weight: 500;
   display: inline-flex;
@@ -2330,7 +2330,7 @@ body.inward-body {
   .in-posted-desk__fact strong {
     display: block;
     margin-top: 2px;
-    font-family: "Spline Sans Mono", ui-monospace, monospace;
+    font-family: var(--sf-font-mono);
     font-size: 13px;
     line-height: 1.25;
     font-weight: 500;
@@ -2410,7 +2410,7 @@ body.inward-body {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-family: "Titillium Web", "PT Sans", sans-serif;
+  font-family: var(--sf-font-title);
   font-size: 16px;
   font-weight: 600;
   line-height: 22px;
@@ -2492,7 +2492,7 @@ body.inward-body {
 }
 .out-dc-meta-line {
   margin: 0;
-  font-family: "Spline Sans Mono", ui-monospace, monospace;
+  font-family: var(--sf-font-mono);
   font-size: 0.72rem;
   font-weight: 600;
   line-height: 1.35;
@@ -2509,7 +2509,7 @@ body.inward-body {
 }
 .out-dc-id {
   margin: 0;
-  font-family: "Spline Sans Mono", ui-monospace, monospace;
+  font-family: var(--sf-font-mono);
   font-size: 1.15rem;
   font-weight: 500;
   letter-spacing: -0.02em;
@@ -2550,7 +2550,7 @@ body.inward-body {
 .out-dc-pill--lot {
   background: #f4f7fb;
   color: var(--sf-ink);
-  font-family: "Spline Sans Mono", ui-monospace, monospace;
+  font-family: var(--sf-font-mono);
   font-size: 0.72rem;
 }
 
@@ -2621,7 +2621,7 @@ body.inward-body {
   line-height: 1.2;
 }
 .out-dc-stage__label {
-  font-family: "Titillium Web", "PT Sans", sans-serif;
+  font-family: var(--sf-font-title);
   font-size: 14px;
   font-weight: 500;
   line-height: 1.2;
@@ -2640,7 +2640,7 @@ body.inward-body {
   gap: 6px;
   min-width: 0;
   color: var(--stage-ink);
-  font-family: "Titillium Web", "PT Sans", sans-serif;
+  font-family: var(--sf-font-title);
   font-size: 13px;
   font-weight: 500;
   line-height: 1.2;
@@ -2657,7 +2657,7 @@ body.inward-body {
   border: 1px solid color-mix(in srgb, var(--stage-accent, var(--sf-warn)) 35%, var(--sf-line));
   background: var(--stage-soft, #fff7ed);
   color: var(--stage-ink, #92400e);
-  font-family: "Titillium Web", "PT Sans", sans-serif;
+  font-family: var(--sf-font-title);
   font-size: 0.72rem;
   font-weight: 500;
   line-height: 1.15;
@@ -2794,7 +2794,7 @@ body.inward-body {
 .out-dc-fact dd {
   margin: 0;
   color: var(--sf-ink);
-  font-family: "Spline Sans Mono", ui-monospace, monospace;
+  font-family: var(--sf-font-mono);
   font-size: 0.82rem;
   font-weight: 500;
   line-height: 1.25;
@@ -2915,7 +2915,7 @@ body.inward-body {
   gap: 4px;
   min-width: 0;
   color: var(--sf-primary-strong);
-  font-family: "Spline Sans Mono", ui-monospace, monospace;
+  font-family: var(--sf-font-mono);
   font-size: 0.72rem;
   font-weight: 500;
 }
@@ -2959,7 +2959,7 @@ body.inward-body {
   padding: 4px 10px;
   border-radius: 4px;
   border: 1px solid var(--in-line);
-  font-family: "Spline Sans Mono", ui-monospace, monospace;
+  font-family: var(--sf-font-mono);
   font-size: 0.75rem;
   font-weight: 500;
 }
@@ -3045,7 +3045,7 @@ body.inward-body {
   flex-wrap: wrap;
   gap: 6px 8px;
   min-width: 0;
-  font-family: "Titillium Web", "PT Sans", sans-serif;
+  font-family: var(--sf-font-title);
   font-size: 0.95rem;
   color: var(--in-ink);
 }
@@ -3060,12 +3060,12 @@ body.inward-body {
   transform: rotate(180deg);
 }
 .in-day__title strong {
-  font-family: "Spline Sans Mono", ui-monospace, monospace;
+  font-family: var(--sf-font-mono);
   font-weight: 500;
   letter-spacing: 0.01em;
 }
 .in-day__meta {
-  font-family: "Spline Sans Mono", ui-monospace, monospace;
+  font-family: var(--sf-font-mono);
   font-size: 0.72rem;
   font-weight: 600;
   color: var(--in-muted);
@@ -3111,7 +3111,7 @@ body.inward-body {
 .in-qr-rail__qty {
   display: inline-flex;
   align-items: center;
-  font-family: "Spline Sans Mono", ui-monospace, monospace;
+  font-family: var(--sf-font-mono);
   font-size: 0.72rem;
   font-weight: 600;
   color: var(--in-muted);
@@ -3133,7 +3133,7 @@ body.inward-body {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-family: "Titillium Web", "PT Sans", sans-serif;
+  font-family: var(--sf-font-title);
   font-size: 0.88rem;
   font-weight: 500;
   color: #92400e;
@@ -3158,7 +3158,7 @@ body.inward-body {
   color: var(--in-ink);
 }
 .in-open-strip__lot {
-  font-family: "Spline Sans Mono", ui-monospace, monospace;
+  font-family: var(--sf-font-mono);
   font-size: 0.72rem;
   font-weight: 500;
   color: var(--in-primary-strong);
@@ -3169,7 +3169,7 @@ body.inward-body {
 }
 .in-open-strip__qty {
   margin-left: auto;
-  font-family: "Spline Sans Mono", ui-monospace, monospace;
+  font-family: var(--sf-font-mono);
   font-size: 0.72rem;
   font-weight: 500;
   color: #92400e;
@@ -3211,7 +3211,7 @@ body.inward-body {
   border-radius: 4px;
   background: transparent;
   color: var(--in-ink);
-  font-family: "Titillium Web", "PT Sans", sans-serif;
+  font-family: var(--sf-font-title);
   font-size: 0.88rem;
   font-weight: 500;
   text-align: left;
@@ -3284,7 +3284,7 @@ body.inward-body {
   align-items: center;
   gap: 4px;
   min-width: 0;
-  font-family: "Spline Sans Mono", ui-monospace, monospace;
+  font-family: var(--sf-font-mono);
   font-size: 0.78rem;
   font-weight: 500;
   color: var(--in-ink);
@@ -3315,7 +3315,7 @@ body.inward-body {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  font-family: "Titillium Web", "PT Sans", sans-serif;
+  font-family: var(--sf-font-title);
   font-size: 0.88rem;
   font-weight: 500;
   letter-spacing: 0.01em;
@@ -3328,7 +3328,7 @@ body.inward-body {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  font-family: "Spline Sans Mono", ui-monospace, monospace;
+  font-family: var(--sf-font-mono);
   font-size: 0.82rem;
   font-weight: 500;
   color: var(--in-primary-strong);
@@ -3350,7 +3350,7 @@ body.inward-body {
   border-radius: 4px;
   background: var(--in-primary);
   color: #fff;
-  font-family: "Titillium Web", "PT Sans", sans-serif;
+  font-family: var(--sf-font-title);
   font-size: 0.92rem;
   font-weight: 500;
   cursor: pointer;

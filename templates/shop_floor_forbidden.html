@@ -6,12 +6,12 @@
     <title>No access</title>
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     {% include '_pwa_head.html' %}
-    <link href="https://fonts.googleapis.com/css2?family=PT+Sans:wght@400;700&family=Spline+Sans+Mono:wght@500;600&family=Titillium+Web:wght@600;700&display=swap" rel="stylesheet" />
+    <link href="https://fonts.googleapis.com/css2?family=PT+Sans:wght@400;700&family=Spline+Sans+Mono:wght@500;600&family=Titillium+Web:wght@600;700&display=swap" rel="stylesheet" media="(min-width: 769px)" />
     {% include '_shop_floor_fonts.html' %}
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/m-base.css', v='6') }}" />
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/m-base.css', v='7') }}" />
     <link rel="stylesheet" href="{{ url_for('static', filename='css/m-toolbar.css', v='12') }}" />
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/shop-floor-tabs.css', v='19') }}" />
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/shop-floor.css', v='35') }}" />
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/shop-floor-tabs.css', v='20') }}" />
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/shop-floor.css', v='36') }}" />
     {% include '_phone_skin.html' %}
     <style>body { margin: 0; min-height: 100dvh; background: var(--sf-canvas); }</style>
   </head>

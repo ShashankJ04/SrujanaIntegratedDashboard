@@ -220,7 +220,7 @@ Baseline from 2026-12-15 (built-in browser on the dev PC, phone emulation at 375
 ## Audit checklist
 
 Foundation:
-- [ ] Six font families → the Plex pair
+- [x] Six font families → the Plex pair
 - [x] Two icon sets → the sprite
 - [x] Two sheets → one
 - [x] Red, blue and orange accents → one accent plus meaning colours

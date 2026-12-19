@@ -40,12 +40,12 @@ body.dispatch-body {
   flex-direction: column;
   background: var(--dsp-canvas);
   color: var(--dsp-ink);
-  font-family: "PT Sans", system-ui, sans-serif;
+  font-family: var(--sf-font);
   -webkit-tap-highlight-color: transparent;
 }
 
 .dsp-mono {
-  font-family: "Spline Sans Mono", ui-monospace, monospace;
+  font-family: var(--sf-font-mono);
   font-variant-numeric: tabular-nums;
 }
 
@@ -129,7 +129,7 @@ body.dispatch-body {
   border-radius: var(--dsp-radius);
   background: transparent;
   color: var(--dsp-muted);
-  font-family: "Titillium Web", "PT Sans", sans-serif;
+  font-family: var(--sf-font-title);
   font-size: 14px;
   font-weight: 600;
   cursor: pointer;
@@ -160,7 +160,7 @@ body.dispatch-body {
   padding: 2px 8px;
   border: 1px solid transparent;
   border-radius: 999px;
-  font-family: "Spline Sans Mono", ui-monospace, monospace;
+  font-family: var(--sf-font-mono);
   font-size: 11px;
   font-weight: 500;
   letter-spacing: 0.04em;
@@ -210,7 +210,7 @@ body.dispatch-body {
   border-radius: var(--dsp-radius-sm);
   background: transparent;
   color: var(--dsp-muted);
-  font-family: "Titillium Web", "PT Sans", sans-serif;
+  font-family: var(--sf-font-title);
   font-size: 11px;
   font-weight: 600;
   white-space: nowrap;
@@ -260,7 +260,7 @@ body.dispatch-body {
   border-radius: var(--dsp-radius-sm);
   background: transparent;
   color: var(--dsp-muted);
-  font-family: "Titillium Web", "PT Sans", sans-serif;
+  font-family: var(--sf-font-title);
   font-size: 11px;
   font-weight: 600;
   cursor: pointer;
@@ -328,7 +328,7 @@ body.dispatch-body {
   padding: 0;
   background: transparent;
   box-shadow: none;
-  font-family: "Spline Sans Mono", ui-monospace, monospace;
+  font-family: var(--sf-font-mono);
   font-size: 12px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
@@ -390,7 +390,7 @@ body.dispatch-body {
 }
 .dsp-list-empty strong {
   color: var(--dsp-ink);
-  font-family: "Titillium Web", "PT Sans", sans-serif;
+  font-family: var(--sf-font-title);
 }
 
 .dsp-pick {
@@ -447,7 +447,7 @@ body.dispatch-body {
   border-radius: 8px;
   background: var(--dsp-danger);
   color: #fff;
-  font-family: "Titillium Web", "PT Sans", sans-serif;
+  font-family: var(--sf-font-title);
   font-size: 13px;
   line-height: 18px;
   font-weight: 700;
@@ -482,7 +482,7 @@ body.dispatch-body {
   gap: 8px;
 }
 .dsp-pick__cust {
-  font-family: "Titillium Web", "PT Sans", sans-serif;
+  font-family: var(--sf-font-title);
   font-weight: 700;
   font-size: 14px;
   line-height: 18px;
@@ -492,7 +492,7 @@ body.dispatch-body {
 }
 .dsp-pick__date {
   flex: 0 0 auto;
-  font-family: "Spline Sans Mono", ui-monospace, monospace;
+  font-family: var(--sf-font-mono);
   font-size: 12px;
   line-height: 16px;
   color: var(--dsp-muted);
@@ -509,7 +509,7 @@ body.dispatch-body {
 }
 .dsp-pick__part b {
   color: var(--dsp-ink);
-  font-family: "Spline Sans Mono", ui-monospace, monospace;
+  font-family: var(--sf-font-mono);
   font-weight: 600;
 }
 .dsp-pick__kpis {
@@ -532,7 +532,7 @@ body.dispatch-body {
   gap: 1px;
 }
 .dsp-pick__kpi-l {
-  font-family: "Titillium Web", "PT Sans", sans-serif;
+  font-family: var(--sf-font-title);
   font-size: 11px;
   line-height: 14px;
   font-weight: 600;
@@ -540,7 +540,7 @@ body.dispatch-body {
   color: var(--dsp-faint);
 }
 .dsp-pick__kpi-v {
-  font-family: "Spline Sans Mono", ui-monospace, monospace;
+  font-family: var(--sf-font-mono);
   font-size: 14px;
   line-height: 20px;
   font-weight: 600;
@@ -591,7 +591,7 @@ body.dispatch-body {
 }
 .dsp-pick__chip b {
   color: var(--dsp-ink);
-  font-family: "Spline Sans Mono", ui-monospace, monospace;
+  font-family: var(--sf-font-mono);
 }
 .dsp-pick__chip--status {
   background: var(--dsp-ok-soft);
@@ -669,7 +669,7 @@ body.dispatch-body .dsp-back--header { display: none; }
     border-radius: var(--dsp-radius-sm);
     background: transparent;
     color: var(--dsp-primary);
-    font-family: "Titillium Web", "PT Sans", sans-serif;
+    font-family: var(--sf-font-title);
     font-size: 14px;
     font-weight: 600;
     letter-spacing: 0.02em;
@@ -723,7 +723,7 @@ body.dispatch-body .dsp-back--header { display: none; }
 .dsp-identity__cust {
   margin: 0;
   min-width: 0;
-  font-family: "Titillium Web", "PT Sans", sans-serif;
+  font-family: var(--sf-font-title);
   font-size: 15px;
   line-height: 20px;
   font-weight: 700;
@@ -773,7 +773,7 @@ body.dispatch-body .dsp-back--header { display: none; }
   text-align: center;
 }
 .dsp-kpi__l {
-  font-family: "Titillium Web", "PT Sans", sans-serif;
+  font-family: var(--sf-font-title);
   font-size: 11px;
   line-height: 14px;
   font-weight: 600;
@@ -814,7 +814,7 @@ body.dispatch-body .dsp-back--header { display: none; }
 .dsp-strip__ico { color: var(--dsp-primary); }
 .dsp-strip__title {
   margin: 0;
-  font-family: "Titillium Web", sans-serif;
+  font-family: var(--sf-font-title);
   font-size: 1.15rem;
   font-weight: 700;
 }
@@ -832,7 +832,7 @@ body.dispatch-body .dsp-back--header { display: none; }
   min-height: 24px;
   padding: 2px 8px;
   border-radius: var(--dsp-radius-sm);
-  font-family: "Titillium Web", "PT Sans", sans-serif;
+  font-family: var(--sf-font-title);
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.02em;
@@ -937,14 +937,14 @@ body.dispatch-body .dsp-back--header { display: none; }
   align-items: center;
   gap: 6px;
   font-size: 1rem;
-  font-family: "Titillium Web", sans-serif;
+  font-family: var(--sf-font-title);
 }
 .dsp-lots-head .dsp-count {
   min-width: 1.5rem;
   padding: 2px 8px;
   border-radius: 999px;
   background: var(--dsp-subtle);
-  font-family: "Spline Sans Mono", ui-monospace, monospace;
+  font-family: var(--sf-font-mono);
   font-size: 12px;
   font-weight: 600;
 }
@@ -958,7 +958,7 @@ body.dispatch-body .dsp-back--header { display: none; }
   border-radius: var(--dsp-radius);
   background: var(--dsp-surface);
   color: var(--dsp-primary);
-  font-family: "Titillium Web", "PT Sans", sans-serif;
+  font-family: var(--sf-font-title);
   font-size: 13px;
   font-weight: 600;
   cursor: pointer;
@@ -982,7 +982,7 @@ body.dispatch-body .dsp-back--header { display: none; }
 .dsp-empty__copy { display: flex; flex-direction: column; align-items: center; gap: 4px; }
 .dsp-empty__title {
   margin: 0;
-  font-family: "Titillium Web", "PT Sans", sans-serif;
+  font-family: var(--sf-font-title);
   font-size: 16px;
   font-weight: 600;
   color: var(--dsp-ink);
@@ -1037,7 +1037,7 @@ body.dispatch-body .dsp-back--header { display: none; }
   color: var(--dsp-muted);
 }
 .dsp-empty__path strong {
-  font-family: "Titillium Web", "PT Sans", sans-serif;
+  font-family: var(--sf-font-title);
   font-size: 14px;
   font-weight: 500;
   color: var(--dsp-ink);
@@ -1062,7 +1062,7 @@ body.dispatch-body .dsp-back--header { display: none; }
 }
 .dsp-lot-row__meta { min-width: 0; }
 .dsp-lot-row__lot {
-  font-family: "Spline Sans Mono", ui-monospace, monospace;
+  font-family: var(--sf-font-mono);
   font-weight: 700;
   font-size: 0.82rem;
   line-height: 1.3;
@@ -1202,7 +1202,7 @@ body.dispatch-body .dsp-back--header { display: none; }
   gap: 1px;
 }
 .dsp-uplink__k {
-  font-family: "Titillium Web", "PT Sans", sans-serif;
+  font-family: var(--sf-font-title);
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.06em;
@@ -1267,7 +1267,7 @@ body.dispatch-body .dsp-back--header { display: none; }
   background: var(--dsp-subtle);
 }
 .dsp-fact span {
-  font-family: "Titillium Web", "PT Sans", sans-serif;
+  font-family: var(--sf-font-title);
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.04em;
@@ -1327,11 +1327,11 @@ body.dispatch-body .dsp-back--header { display: none; }
 }
 .dsp-nest__date,
 .dsp-nest__qty {
-  font-family: "Spline Sans Mono", ui-monospace, monospace;
+  font-family: var(--sf-font-mono);
   font-weight: 600;
 }
 .dsp-nest__status {
-  font-family: "Titillium Web", "PT Sans", sans-serif;
+  font-family: var(--sf-font-title);
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.02em;
@@ -1351,7 +1351,7 @@ body.dispatch-body .dsp-back--header { display: none; }
   color: var(--dsp-muted);
 }
 .dsp-nest__lots {
-  font-family: "Spline Sans Mono", ui-monospace, monospace;
+  font-family: var(--sf-font-mono);
   font-weight: 600;
 }
 .dsp-nest__acts {
@@ -1373,7 +1373,7 @@ body.dispatch-body .dsp-back--header { display: none; }
   border: 1px solid var(--dsp-line);
   border-radius: 10px;
   background: var(--dsp-subtle);
-  font-family: "Spline Sans Mono", ui-monospace, monospace;
+  font-family: var(--sf-font-mono);
   font-weight: 600;
 }
 
@@ -1570,7 +1570,7 @@ body.dispatch-body .dsp-back--header { display: none; }
 .dsp-sheet__copy { min-width: 0; }
 .dsp-sheet__copy h3 {
   margin: 0;
-  font-family: "Titillium Web", "PT Sans", sans-serif;
+  font-family: var(--sf-font-title);
   font-size: 20px;
   font-weight: 600;
   line-height: 1.2;
@@ -1620,7 +1620,7 @@ body.dispatch-body .dsp-back--header { display: none; }
   border-radius: var(--dsp-radius);
   background: var(--dsp-primary);
   color: #fff;
-  font-family: "Titillium Web", "PT Sans", sans-serif;
+  font-family: var(--sf-font-title);
   font-size: 15px;
   font-weight: 500;
   display: inline-flex;
@@ -1658,7 +1658,7 @@ body.dispatch-body .dsp-back--header { display: none; }
   border-radius: 10px;
   background: transparent;
   color: var(--dsp-muted);
-  font-family: "Titillium Web", "PT Sans", sans-serif;
+  font-family: var(--sf-font-title);
   font-size: 13px;
   font-weight: 500;
   cursor: pointer;
@@ -1713,7 +1713,7 @@ body.dispatch-body .dsp-back--header { display: none; }
   gap: 2px;
 }
 .dsp-add-scan-cta__copy strong {
-  font-family: "Titillium Web", "PT Sans", sans-serif;
+  font-family: var(--sf-font-title);
   font-size: 15px;
   font-weight: 500;
   color: var(--dsp-ink);
@@ -1746,7 +1746,7 @@ body.dispatch-body .dsp-back--header { display: none; }
 }
 .dsp-browse-avail[hidden] { display: none !important; }
 .dsp-browse-avail .dsp-mono {
-  font-family: "Spline Sans Mono", ui-monospace, monospace;
+  font-family: var(--sf-font-mono);
 }
 
 @media (min-width: 769px) {
