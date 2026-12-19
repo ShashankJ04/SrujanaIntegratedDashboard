@@ -671,6 +671,15 @@ body.sf-track-body {
   white-space: nowrap;
 }
 .sf-id__part b { color: var(--sf-ink); font-weight: 700; }
+/* The part number stays whole; a long route slot (Track puts the customer there) gives way. */
+.sf-id__part > b { flex: 0 0 auto; }
+.sf-id__part > .sf-plant-route {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 45%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .sf-plant-route {
   flex: 0 0 auto;
   margin: 0 0 0 auto;
