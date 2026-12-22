@@ -1089,13 +1089,6 @@
     }
   }
 
-  function plantIdFromLotText(raw) {
-    const m = String(raw || "").trim().match(/LN\/(\d+)\/\d{2}-\d{2}\/\d+/i);
-    if (!m) return null;
-    const pid = Number(m[1]);
-    return Number.isFinite(pid) && pid > 0 ? pid : null;
-  }
-
   function applySuggestedPlant(suggestedPlantId) {
     if (!plantEl) return;
     const pid = Number(suggestedPlantId);
@@ -1771,14 +1764,12 @@
 
     if (!draft) {
       setStatus("Looking up lot…");
-      const lotPlant = plantIdFromLotText(text);
       try {
-        let checkPlant = lotPlant || null;
-        let resolved = await ApiClient.resolveOutwardLot(text, null, checkPlant, kind);
-        if (!checkPlant && resolved.plantId) {
-          checkPlant = Number(resolved.plantId);
-          resolved = await ApiClient.resolveOutwardLot(text, null, checkPlant, kind);
-        }
+        // No issuing unit is chosen on the list. Let the server use the unit
+        // where the lot currently has stock; the unit digit in the lot number
+        // can be the unit it was created in before an internal transfer.
+        const resolved = await ApiClient.resolveOutwardLot(text, null, null, kind);
+        const checkPlant = resolved.plantId ? Number(resolved.plantId) : null;
         const { stages, available } = outwardStockAtPlant(resolved);
         if (available <= 0 && !stages.length) {
           throw new Error(`No available stock for ${resolved.lotNo || "that lot"}`);

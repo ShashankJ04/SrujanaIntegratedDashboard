@@ -280,6 +280,25 @@ def _lot_stage_offsets(stage_id: int) -> Tuple[int, int, int, int]:
     return (sid, sid + 100, sid + 200, sid + 300)
 
 
+# ERP InventoryDaoImpl.getComponentLotStock subtracts quantity held by scheduled
+# customer dispatch in status 2 (pre-Dispatch), 3 (PDIR Drafted),
+# 4 (PDIR Submitted) and 5 (PDIR Approval). Statuses 6 and 7 are already
+# recorded as outward movements in comp_transaction.
+_RESERVED_DISPATCH_SQL = """
+SELECT COALESCE(SUM(dl.DL_QTY), 0) AS qty
+FROM scheduled_dispatchedlot dl
+LEFT JOIN scheduled_customerdispatch sd ON dl.DL_SDID = sd.SD_ID
+WHERE dl.DL_LOTNO = %s
+  AND dl.DL_ACTIVEYN = 'Y'
+  AND sd.SD_Status IN (2, 3, 4, 5)
+"""
+
+
+def _reserved_dispatch_qty(lot_no: str) -> float:
+    row = fetch_one(_RESERVED_DISPATCH_SQL, (lot_no,))
+    return float(row.get("qty") or 0) if row else 0.0
+
+
 def lot_available_qty(comp_id: int, plant_id: int, stage_id: int, lot_no: str) -> int:
     """Mirror InventoryDaoImpl.getComponentLotStock (unlocked / read-only)."""
     stages = _lot_stage_offsets(stage_id)
@@ -299,7 +318,10 @@ def lot_available_qty(comp_id: int, plant_id: int, stage_id: int, lot_no: str) -
         """,
         (lot_no, comp_id, plant_id, *stages),
     )
-    return max(0, int(float(row.get("qty") or 0))) if row else 0
+    balance = float(row.get("qty") or 0) if row else 0.0
+    if not row:
+        return 0
+    return max(0, int(balance - _reserved_dispatch_qty(lot_no)))
 
 
 def _lot_available_qty_locked(
@@ -331,11 +353,32 @@ def _lot_available_qty_locked(
     total = 0.0
     for row in rows:
         total += float(row.get("net_qty") or 0)
-    return max(0, int(total))
+
+    # Read the scheduled-dispatch hold inside the same transaction and lock
+    # those reservation rows, so the final check uses the ERP availability.
+    cursor.execute(
+        """
+        SELECT dl.DL_QTY AS qty
+        FROM scheduled_dispatchedlot dl
+        LEFT JOIN scheduled_customerdispatch sd ON dl.DL_SDID = sd.SD_ID
+        WHERE dl.DL_LOTNO = %s
+          AND dl.DL_ACTIVEYN = 'Y'
+          AND sd.SD_Status IN (2, 3, 4, 5)
+        FOR UPDATE
+        """,
+        (lot_no,),
+    )
+    reserved = sum(float(row.get("qty") or 0) for row in (cursor.fetchall() or []))
+    return max(0, int(total - reserved))
 
 
 def _stages_with_qty_for_lot(
-    comp_id: int, plant_id: int, lot_no: str, *, allow_fg: bool = False
+    comp_id: int,
+    plant_id: int,
+    lot_no: str,
+    *,
+    allow_fg: bool = False,
+    subtract_reservations: bool = False,
 ) -> List[Dict[str, Any]]:
     rows = fetch_all(
         """
@@ -366,10 +409,11 @@ def _stages_with_qty_for_lot(
         int(s["id"]): str(s.get("name") or "")
         for s in list_outward_options(include_fg=allow_fg)["stages"]
     }
+    reserved = _reserved_dispatch_qty(lot_no) if subtract_reservations else 0.0
     out: List[Dict[str, Any]] = []
     for row in rows:
         sid = int(row.get("stage_id") or 0)
-        qty = int(float(row.get("qty") or 0))
+        qty = int(float(row.get("qty") or 0) - reserved)
         if sid <= 0 or qty <= 0:
             continue
         if sid == FG_STAGE_ID and not allow_fg:
@@ -537,9 +581,44 @@ def resolve_lot(
 
     stock_plant = requested_plant or int(info["plantId"])
     stages = _stages_with_qty_for_lot(
-        info["compId"], stock_plant, lot_no, allow_fg=allow_fg
+        info["compId"],
+        stock_plant,
+        lot_no,
+        allow_fg=allow_fg,
+        subtract_reservations=True,
     )
+    if not requested_plant and not stages:
+        # No issuing unit has been chosen yet (scan from the list). The unit
+        # digit in the lot number is where the lot was created, and the stock
+        # can since have moved to another unit. Use the unit that holds it.
+        plants = fetch_all(
+            """
+            SELECT CT_PLANTID AS plant_id, MAX(CT_ID) AS last_id
+            FROM comp_transaction
+            WHERE CT_LOT_DC = %s AND CT_COMPID = %s AND CT_PLANTID <> %s
+            GROUP BY CT_PLANTID
+            ORDER BY last_id DESC
+            """,
+            (lot_no, info["compId"], stock_plant),
+        )
+        for candidate in plants:
+            candidate_plant = int(candidate.get("plant_id") or 0)
+            if candidate_plant <= 0:
+                continue
+            candidate_stages = _stages_with_qty_for_lot(
+                info["compId"],
+                candidate_plant,
+                lot_no,
+                allow_fg=allow_fg,
+                subtract_reservations=True,
+            )
+            if candidate_stages:
+                stock_plant = candidate_plant
+                stages = candidate_stages
+                break
     if requested_plant and not stages:
+        raise ValueError(f"No available stock for {lot_no}")
+    if not requested_plant and not stages:
         raise ValueError(f"No available stock for {lot_no}")
 
     grade = _grade_value(info["compId"])
