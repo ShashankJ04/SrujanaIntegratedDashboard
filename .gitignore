@@ -53,3 +53,5 @@ certs/*.crt
 
 # Personal Obsidian vault (local documentation only)
 obsidian/
+
+claude/

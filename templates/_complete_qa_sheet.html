@@ -41,6 +41,16 @@
             <span>Disposition</span>
           </button>
         </div>
+        <div class="in-sheet__field in-sheet__field--full" id="in-qa-sheet-received-wrap" hidden>
+          <label class="in-sheet__field" for="in-qa-sheet-received-qty">
+            <span class="in-sheet__label">Received Qty (Nos)</span>
+            <input id="in-qa-sheet-received-qty" type="number" min="0" step="1" inputmode="numeric" />
+          </label>
+          <label class="in-sheet__field" for="in-qa-sheet-received-kg">
+            <span class="in-sheet__label">Received Qty (Kg)</span>
+            <input id="in-qa-sheet-received-kg" type="number" min="0" step="any" inputmode="decimal" />
+          </label>
+        </div>
         <label class="in-sheet__field in-sheet__field--full" id="in-qa-sheet-stage-wrap" hidden>
           <span class="in-sheet__label">
             {{ icon('layers', 16) }}

@@ -17,7 +17,7 @@
     <link rel="stylesheet" href="{{ url_for('static', filename='css/shop-floor-tabs.css', v='20') }}" />
     <link rel="stylesheet" href="{{ url_for('static', filename='css/shop-floor.css', v='37') }}" />
     {% if track_kind == 'qa' %}
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/inward.css', v='53') }}" />
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/inward.css', v='54') }}" />
     {% endif %}
     {% include '_phone_skin.html' %}
   </head>
@@ -70,9 +70,9 @@
       window.SF_TRACK = { kind: {{ track_kind|tojson }}, code: {{ (track_code or '')|tojson }} };
     </script>
     <script src="{{ url_for('static', filename='js/sf-nav.js', v='1') }}"></script>
-    <script src="{{ url_for('static', filename='js/api.js', v='45') }}"></script>
-    <script src="{{ url_for('static', filename='js/shop-floor-scan.js', v='25') }}"></script>
-    <script src="{{ url_for('static', filename='js/sf-ui.js', v='23') }}"></script>
-    <script src="{{ url_for('static', filename='js/track.js', v='38') }}"></script>
+    <script src="{{ url_for('static', filename='js/api.js', v='46') }}"></script>
+    <script src="{{ url_for('static', filename='js/shop-floor-scan.js', v='26') }}"></script>
+    <script src="{{ url_for('static', filename='js/sf-ui.js', v='25') }}"></script>
+    <script src="{{ url_for('static', filename='js/track.js', v='41') }}"></script>
   </body>
 </html>

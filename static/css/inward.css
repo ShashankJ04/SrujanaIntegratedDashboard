@@ -149,6 +149,56 @@ body.inward-body.in-detail-open .in-back--header:hover {
   background: transparent;
   border-bottom: 0;
 }
+.in-switch-row {
+  display: grid;
+  grid-template-columns: minmax(0, 0.82fr) minmax(0, 1.18fr);
+  gap: 8px;
+  align-items: stretch;
+  min-width: 0;
+}
+.in-switch-row > * {
+  min-width: 0;
+}
+.in-switch-row .in-kind-btn,
+.in-switch-row .in-list-tab {
+  padding-left: 4px;
+  padding-right: 4px;
+  white-space: nowrap;
+}
+.in-switch-row .in-list-tab {
+  gap: 4px;
+}
+.in-switch-row .in-list-tab .in-count {
+  min-width: 1.25rem;
+  padding: 2px 5px;
+}
+.in-kind-switch {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  margin: 0;
+  padding: 4px;
+  border: 1px solid var(--in-line);
+  border-radius: var(--in-radius-md);
+  background: var(--in-subtle);
+}
+.in-kind-btn {
+  height: 36px;
+  min-height: 36px;
+  border: 0;
+  border-radius: var(--in-radius);
+  background: transparent;
+  color: var(--in-muted);
+  font-family: var(--sf-font-title);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.in-kind-btn.is-on {
+  background: #fff;
+  color: var(--in-ink);
+  border: 1px solid var(--in-line);
+}
 .in-list-tabs {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -768,6 +818,32 @@ body.inward-body .in-date-field > .m-date-ico {
 }
 @media (max-width: 380px) {
   .in-status-filter__txt { display: none; }
+}
+@media (max-width: 340px) {
+  .in-switch-row {
+    grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+    gap: 6px;
+  }
+  .in-switch-row .in-kind-switch,
+  .in-switch-row .in-list-tabs {
+    gap: 2px;
+    padding: 3px;
+  }
+  .in-switch-row .in-kind-btn,
+  .in-switch-row .in-list-tab {
+    font-size: 12px;
+    padding-left: 2px;
+    padding-right: 2px;
+  }
+  .in-switch-row .in-list-tab {
+    gap: 3px;
+  }
+  .in-switch-row .in-section-ico {
+    display: none !important;
+  }
+  .in-switch-row .in-list-tab .in-count {
+    padding: 2px 4px;
+  }
 }
 
 .in-pick__chip--partial {
@@ -1754,6 +1830,7 @@ main.in-detail.is-open,
   gap: 6px;
   min-width: 0;
 }
+.in-sheet__field[hidden] { display: none !important; }
 .in-sheet__field--full { grid-column: 1 / -1; }
 .in-sheet__mandatory {
   margin-left: 6px;

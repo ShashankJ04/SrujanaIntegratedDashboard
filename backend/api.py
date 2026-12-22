@@ -1445,8 +1445,9 @@ def api_component_stock() -> Any:
 def api_outward_options() -> Any:
     from .outward_dc import list_outward_options
 
+    kind = str(request.args.get("kind") or "").strip().lower()
     try:
-        return jsonify(list_outward_options())
+        return jsonify(list_outward_options(include_fg=kind == "internal"))
     except Exception:
         current_app.logger.exception("outward options failed")
         return jsonify({"error": "Could not load outward options"}), 500
@@ -1461,7 +1462,12 @@ def api_outward_resolve_lot() -> Any:
     stage_id = payload.get("stageId")
     plant_id = payload.get("plantId")
     try:
-        return jsonify(resolve_lot(scan, stage_id=stage_id, plant_id=plant_id))
+        allow_fg = str(payload.get("kind") or "").strip().lower() == "internal"
+        return jsonify(
+            resolve_lot(
+                scan, stage_id=stage_id, plant_id=plant_id, allow_fg=allow_fg
+            )
+        )
     except ValueError as exc:
         return jsonify({"error": str(exc)}), 400
     except Exception:
@@ -1475,7 +1481,8 @@ def api_outward_stock_stages() -> Any:
 
     plant_id = request.args.get("plantId")
     try:
-        return jsonify({"stages": list_stock_stages(plant_id)})
+        allow_fg = str(request.args.get("kind") or "").strip().lower() == "internal"
+        return jsonify({"stages": list_stock_stages(plant_id, allow_fg=allow_fg)})
     except ValueError as exc:
         return jsonify({"error": str(exc)}), 400
     except Exception:
@@ -1494,6 +1501,8 @@ def api_outward_stock_parts() -> Any:
                     request.args.get("plantId"),
                     request.args.get("stageId"),
                     q=str(request.args.get("q") or ""),
+                    allow_fg=str(request.args.get("kind") or "").strip().lower()
+                    == "internal",
                 )
             }
         )
@@ -1515,6 +1524,8 @@ def api_outward_stock_lots() -> Any:
                     request.args.get("plantId"),
                     request.args.get("stageId"),
                     request.args.get("compId"),
+                    allow_fg=str(request.args.get("kind") or "").strip().lower()
+                    == "internal",
                 )
             }
         )
@@ -1528,7 +1539,7 @@ def api_outward_stock_lots() -> Any:
 @api_bp.post("/outward/dc")
 def api_outward_create_dc() -> Any:
     from .auth import get_current_user
-    from .outward_dc import create_outward_dc
+    from .outward_dc import create_internal_outward, create_outward_dc
 
     payload = request.get_json(silent=True) or {}
     user = getattr(g, "current_user", None) or get_current_user() or {}
@@ -1536,15 +1547,27 @@ def api_outward_create_dc() -> Any:
         user_id = int(user.get("userId") or 0)
     except (TypeError, ValueError):
         user_id = 0
+    kind = str(payload.get("kind") or "").strip().lower()
+    internal = kind == "internal" or int(payload.get("supplierId") or 0) == 0
     try:
-        result = create_outward_dc(
-            plant_id=payload.get("plantId"),
-            supplier_id=payload.get("supplierId"),
-            deliver_plant_id=payload.get("deliverPlantId"),
-            lines=payload.get("lines") or [],
-            user_id=user_id,
-            cm_date=payload.get("date"),
-        )
+        if internal:
+            result = create_internal_outward(
+                plant_id=payload.get("plantId"),
+                receive_plant_id=payload.get("receivePlantId")
+                or payload.get("deliverPlantId"),
+                lines=payload.get("lines") or [],
+                user_id=user_id,
+                cm_date=payload.get("date"),
+            )
+        else:
+            result = create_outward_dc(
+                plant_id=payload.get("plantId"),
+                supplier_id=payload.get("supplierId"),
+                deliver_plant_id=payload.get("deliverPlantId"),
+                lines=payload.get("lines") or [],
+                user_id=user_id,
+                cm_date=payload.get("date"),
+            )
     except ValueError as exc:
         return jsonify({"error": str(exc)}), 400
     except Exception:
@@ -1569,8 +1592,11 @@ def api_outward_list_drafts() -> Any:
 
     date_s = str(request.args.get("date") or "").strip() or None
     month_scope = str(request.args.get("range") or "").strip().lower() == "month"
+    kind = str(request.args.get("kind") or "supplier").strip().lower() or "supplier"
     try:
-        return jsonify(list_outward_drafts(date_s, month_scope=month_scope))
+        return jsonify(
+            list_outward_drafts(date_s, month_scope=month_scope, kind=kind)
+        )
     except Exception:
         current_app.logger.exception("outward list drafts failed")
         return jsonify({"error": "Could not load drafts"}), 500
@@ -1582,10 +1608,15 @@ def api_outward_create_draft() -> Any:
 
     payload = request.get_json(silent=True) or {}
     try:
+        kind = str(payload.get("kind") or "").strip().lower()
+        supplier_id = payload.get("supplierId")
+        if kind == "internal":
+            supplier_id = 0
         draft = create_outward_draft(
             plant_id=payload.get("plantId"),
-            supplier_id=payload.get("supplierId"),
-            deliver_plant_id=payload.get("deliverPlantId"),
+            supplier_id=supplier_id,
+            deliver_plant_id=payload.get("deliverPlantId")
+            or payload.get("receivePlantId"),
             user_id=_outward_user_id(),
             dc_date=payload.get("date"),
             lines=payload.get("lines") or [],
@@ -1667,8 +1698,11 @@ def api_outward_list_posted() -> Any:
 
     date_s = str(request.args.get("date") or "").strip() or None
     month_scope = str(request.args.get("range") or "").strip().lower() == "month"
+    kind = str(request.args.get("kind") or "supplier").strip().lower() or "supplier"
     try:
-        return jsonify(list_posted_outward_dcs(date_s, month_scope=month_scope))
+        return jsonify(
+            list_posted_outward_dcs(date_s, month_scope=month_scope, kind=kind)
+        )
     except Exception:
         current_app.logger.exception("outward list posted failed")
         return jsonify({"error": "Could not load posted DCs"}), 500
@@ -1715,12 +1749,22 @@ def api_outward_get_dc(report_no: str) -> Any:
 
 @api_bp.get("/inward/pending")
 def api_inward_pending() -> Any:
-    from .inward_dc import list_pending_inward_lines
+    from .inward_dc import list_pending_internal_lines, list_pending_inward_lines
 
     date_s = str(request.args.get("date") or "").strip() or None
     month_scope = str(request.args.get("range") or "").strip().lower() == "month"
     report_no = str(request.args.get("dc") or "").strip() or None
+    kind = str(request.args.get("kind") or "supplier").strip().lower() or "supplier"
     try:
+        if kind == "internal":
+            return jsonify(
+                list_pending_internal_lines(
+                    date_s,
+                    month_scope=month_scope,
+                    report_no=report_no,
+                    plant_id=request.args.get("plantId", type=int),
+                )
+            )
         return jsonify(
             list_pending_inward_lines(
                 date_s, month_scope=month_scope, report_no=report_no
@@ -1733,11 +1777,16 @@ def api_inward_pending() -> Any:
 
 @api_bp.get("/inward/posted")
 def api_inward_posted() -> Any:
-    from .inward_dc import list_posted_inward_receipts
+    from .inward_dc import list_posted_internal_receipts, list_posted_inward_receipts
 
     date_s = str(request.args.get("date") or "").strip() or None
     month_scope = str(request.args.get("range") or "").strip().lower() == "month"
+    kind = str(request.args.get("kind") or "supplier").strip().lower() or "supplier"
     try:
+        if kind == "internal":
+            return jsonify(
+                list_posted_internal_receipts(date_s, month_scope=month_scope)
+            )
         return jsonify(
             list_posted_inward_receipts(date_s, month_scope=month_scope)
         )
@@ -1830,40 +1879,53 @@ def api_inward_receive_batch() -> Any:
 
     from .inward_dc import receive_dc_batch
 
-    raw_lines = request.form.get("lines") or request.form.get("linesJson") or "[]"
-    try:
-        lines = json.loads(raw_lines)
-    except json.JSONDecodeError:
-        return jsonify({"error": "Invalid lines payload"}), 400
+    payload = request.get_json(silent=True) if request.is_json else None
+    if isinstance(payload, dict):
+        lines = payload.get("lines") or []
+        recv_date = payload.get("date")
+        supplier_dc_no = payload.get("supplierDcNo") or payload.get("cmReportNo")
+        part_reports: dict[int, tuple[bytes, str]] = {}
+        legacy_bytes = None
+        legacy_name = ""
+    else:
+        raw_lines = request.form.get("lines") or request.form.get("linesJson") or "[]"
+        try:
+            lines = json.loads(raw_lines)
+        except json.JSONDecodeError:
+            return jsonify({"error": "Invalid lines payload"}), 400
+        recv_date = request.form.get("date")
+        supplier_dc_no = request.form.get("supplierDcNo") or request.form.get(
+            "cmReportNo"
+        )
+        part_reports = {}
+        legacy_bytes = None
+        legacy_name = ""
     if not isinstance(lines, list):
         return jsonify({"error": "lines must be a list"}), 400
 
-    part_reports: dict[int, tuple[bytes, str]] = {}
-    for key, upload in request.files.items():
-        if not key.startswith("supplierReport_"):
-            continue
-        suffix = key[len("supplierReport_") :]
-        try:
-            comp_id = int(suffix)
-        except ValueError:
-            continue
-        if comp_id <= 0 or not getattr(upload, "filename", None):
-            continue
-        part_reports[comp_id] = (upload.read(), str(upload.filename or ""))
+    if not request.is_json:
+        for key, upload in request.files.items():
+            if not key.startswith("supplierReport_"):
+                continue
+            suffix = key[len("supplierReport_") :]
+            try:
+                comp_id = int(suffix)
+            except ValueError:
+                continue
+            if comp_id <= 0 or not getattr(upload, "filename", None):
+                continue
+            part_reports[comp_id] = (upload.read(), str(upload.filename or ""))
 
-    legacy = request.files.get("supplierReport") or request.files.get("custDrw1")
-    legacy_bytes: bytes | None = None
-    legacy_name = ""
-    if legacy is not None and getattr(legacy, "filename", None):
-        legacy_bytes = legacy.read()
-        legacy_name = str(legacy.filename or "")
+        legacy = request.files.get("supplierReport") or request.files.get("custDrw1")
+        if legacy is not None and getattr(legacy, "filename", None):
+            legacy_bytes = legacy.read()
+            legacy_name = str(legacy.filename or "")
 
     try:
         result = receive_dc_batch(
             lines=lines,
-            recv_date=request.form.get("date"),
-            supplier_dc_no=request.form.get("supplierDcNo")
-            or request.form.get("cmReportNo"),
+            recv_date=recv_date,
+            supplier_dc_no=supplier_dc_no,
             user_id=_outward_user_id(),
             part_reports=part_reports or None,
             supplier_report_bytes=legacy_bytes,
@@ -1903,6 +1965,8 @@ def api_inward_complete_qa(qd_id: int) -> Any:
             next_stage=payload.get("nextStage") or payload.get("qdNextStage"),
             qa_remarks=payload.get("qaRemarks") or payload.get("qdRemarks") or "",
             user_id=_outward_user_id(),
+            qa_received_qty=payload.get("qaReceivedQty", payload.get("qdReceivedQty")),
+            qa_received_kg=payload.get("qaReceivedKg", payload.get("qdQtyKg")),
         )
     except ValueError as exc:
         msg = str(exc)

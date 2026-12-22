@@ -31,6 +31,7 @@ track_bp = Blueprint("track", __name__, url_prefix="/api/track")
 
 _LOT_RE = re.compile(r"^LN/\d+/\d{2}-\d{2}/\d+$", re.IGNORECASE)
 _DC_RE = re.compile(r"^DC/\d+/\d{2}-\d{2}/\d+$", re.IGNORECASE)
+_INT_RE = re.compile(r"^INT/\d+/\d{2}-\d{2}/\d+$", re.IGNORECASE)
 _SEARCH_LIMIT = 8
 
 
@@ -1406,6 +1407,9 @@ def track_search() -> Any:
         if _DC_RE.match(q):
             dc = f"DC/{tail}"
             add("dc", dc, dc, "Delivery challan", f"/dc/{dc}")
+        if _INT_RE.match(q):
+            dc = f"INT/{tail}"
+            add("dc", dc, dc, "Internal transfer", f"/dc/{dc}")
         if "/" not in q and " " not in q and len(q) >= 16:
             from .bin_cards import bin_qr_href, get_bin_card_by_token
 
@@ -1481,6 +1485,44 @@ def track_search() -> Any:
                 if x
             )
             add("dc", rn, rn, sub or "Delivery challan", f"/dc/{rn}")
+
+    def internals() -> None:
+        rows = fetch_all(
+            """
+            SELECT m.CM_REPORTNO AS report_no,
+                   DATE_FORMAT(m.CM_DATE, '%%d-%%m-%%Y') AS date_disp,
+                   TRIM(fr.PM_Name) AS from_name,
+                   TRIM(sh.PM_Name) AS to_name
+            FROM comp_inwardmaster m
+            LEFT JOIN plantmaster fr ON fr.PM_Id = m.CM_PLANT
+            LEFT JOIN plantmaster sh ON sh.PM_Id = m.CM_RECEIVEPLANT
+            WHERE m.CM_MOVEMENT = 'O'
+              AND m.CM_SUPPLIERID = 0
+              AND m.CM_REPORTNO LIKE 'INT/%%'
+              AND (
+                m.CM_REPORTNO LIKE %s
+                OR fr.PM_Name LIKE %s
+                OR sh.PM_Name LIKE %s
+              )
+            ORDER BY m.CM_ID DESC
+            LIMIT %s
+            """,
+            (like, like, like, _SEARCH_LIMIT),
+        )
+        for r in rows or []:
+            rn = str(r.get("report_no") or "").strip()
+            route = " → ".join(
+                x
+                for x in [
+                    str(r.get("from_name") or "").strip(),
+                    str(r.get("to_name") or "").strip(),
+                ]
+                if x
+            )
+            sub = " · ".join(
+                x for x in [route, str(r.get("date_disp") or "").strip()] if x
+            )
+            add("dc", rn, rn, sub or "Internal transfer", f"/dc/{rn}")
 
     def qa() -> None:
         if not q.isdigit():
@@ -1629,6 +1671,7 @@ def track_search() -> Any:
     run("lw lots", lw_lots)
     run("lw bins", lw_bins)
     run("dcs", dcs)
+    run("internals", internals)
     run("dispatches", dispatches)
     run("bins", bins)
     return jsonify({"query": q, "results": results})

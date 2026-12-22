@@ -118,6 +118,7 @@
     eway: ["pending", "E-Way pending"],
     security: ["pending", "At the gate"],
     dispatched: ["transit", "At supplier"],
+    ready: ["transit", "Ready to receive"],
     partial: ["partial", "Partly back"],
     received: ["done", "All back"],
   };
@@ -589,7 +590,9 @@
     const got = lines.reduce((n, ln) => n + num(ln.receivedQty), 0);
     const openNos = lines.reduce((n, ln) => n + num(ln.openQty), 0);
     const hasOpen = lines.some((ln) => num(ln.openQty) > 0);
-    const out = String(report.dispatchStage || "").toLowerCase() === "dispatched";
+    const internal = !!report.internal || String(no).toUpperCase().startsWith("INT/");
+    const out =
+      internal || String(report.dispatchStage || "").toLowerCase() === "dispatched";
     const printPath = report.printPath || sf.paths.dcPrint(no);
     const weight = has(report.totalWt) && num(report.totalWt) ? num(report.totalWt) : lines.reduce((n, ln) => n + num(ln.kgQty), 0);
     const sentSub = join([fmtDate(report.date), report.supplierName]);
@@ -623,14 +626,14 @@
         kids.push(
           row({
             icon: "clock",
-            title: "Still at supplier",
+            title: internal ? "Still in transit" : "Still at supplier",
             sub: join([x.partNo, x.process]),
             val: nos(x.open),
             child: true,
           }),
         );
       }
-      const stageKey = x.received <= 0 ? (out || x.open > 0 ? "dispatched" : "eway") : x.open > 0 ? "partial" : "received";
+      const stageKey = x.received <= 0 ? (out || x.open > 0 ? (internal ? "ready" : "dispatched") : "eway") : x.open > 0 ? "partial" : "received";
       const head = row({
         href: x.lot ? sf.paths.lot(x.lot) : "",
         icon: KIND_META.lot.icon,
@@ -648,12 +651,13 @@
       eway: "Waiting for the E-Way bill. Nothing has left yet.",
       security: "Waiting at the gate. Nothing has left yet.",
       dispatched: "At the supplier. Nothing received yet.",
+      ready: "Ready to receive. Nothing received yet.",
     }[stage.key];
 
     const canReceive = !!perms.inward && hasOpen && out;
     paint(`
       ${identity({
-        kicker: "DC",
+        kicker: internal ? "Transfer" : "DC",
         code: no,
         chip: dcChip(stage.key),
         name: report.supplierName,
@@ -685,7 +689,7 @@
       </section>
       <section class="sf-where" id="sec-where" aria-label="Where the quantity is">
         <div class="sf-where__card sf-where__card--static${out && openNos > 0 ? " has-tag" : ""}">
-          ${out && openNos > 0 ? `<span class="sf-where__tag">${esc("At supplier")}</span>` : ""}
+          ${out && openNos > 0 ? `<span class="sf-where__tag">${esc(internal ? "In transit" : "At supplier")}</span>` : ""}
           <span class="sf-where__label">Open</span>
           <b class="sf-where__val">${esc(fmtNum(openNos))}</b>
           <span class="sf-where__unit">nos</span>
@@ -847,6 +851,16 @@
     }
     if (stageEl) stageEl.innerHTML = qaStageOptionsHtml();
     if (remarksEl) remarksEl.value = "";
+    const receivedWrap = document.getElementById("in-qa-sheet-received-wrap");
+    const receivedQtyEl = document.getElementById("in-qa-sheet-received-qty");
+    const receivedKgEl = document.getElementById("in-qa-sheet-received-kg");
+    const internalQa = !!receipt.internal || String(receipt.supplierDcNo || receipt.reportNo || "").toUpperCase().startsWith("INT/");
+    if (receivedWrap) receivedWrap.hidden = !internalQa;
+    if (receivedQtyEl) {
+      receivedQtyEl.value = String(qty);
+      receivedQtyEl.max = String(qty);
+    }
+    if (receivedKgEl) receivedKgEl.value = String(kgQty);
     setQaChoice("");
     qaSheetEl.hidden = false;
     document.body.classList.add("m-sheet-open");
@@ -876,15 +890,44 @@
       setQaStatus("QA remarks are required", remarksEl);
       return;
     }
+    const payload = {
+      qaStatus: qaChoice,
+      nextStage: qaChoice === "A" ? nextStage : 0,
+      qaRemarks,
+    };
+    const receivedWrap = document.getElementById("in-qa-sheet-received-wrap");
+    if (receivedWrap && !receivedWrap.hidden) {
+      const receivedQtyEl = document.getElementById("in-qa-sheet-received-qty");
+      const receivedKgEl = document.getElementById("in-qa-sheet-received-kg");
+      const receivedQtyRaw = String(receivedQtyEl?.value ?? "").trim();
+      const receivedKgRaw = String(receivedKgEl?.value ?? "").trim();
+      if (receivedQtyRaw === "" || receivedKgRaw === "") {
+        setQaStatus("Enter received quantity in nos and kg", receivedQtyRaw === "" ? receivedQtyEl : receivedKgEl);
+        return;
+      }
+      const receivedQty = Number(receivedQtyRaw);
+      const receivedKg = Number(receivedKgRaw);
+      const offered = Number(qaReceipt.offeredQty || qaReceipt.qty) || 0;
+      if (!Number.isFinite(receivedQty) || receivedQty < 0 || !Number.isInteger(receivedQty)) {
+        setQaStatus("Received quantity must be a whole number", receivedQtyEl);
+        return;
+      }
+      if (receivedQty > offered) {
+        setQaStatus(`Received quantity cannot exceed offered quantity (${offered})`, receivedQtyEl);
+        return;
+      }
+      if (!Number.isFinite(receivedKg) || receivedKg < 0) {
+        setQaStatus("Received kg cannot be negative", receivedKgEl);
+        return;
+      }
+      payload.qaReceivedQty = receivedQty;
+      payload.qaReceivedKg = receivedKg;
+    }
     qaBusy = true;
     setQaStatus("Saving QA…");
     const savedChoice = qaChoice;
     try {
-      await ApiClient.completeInwardQa(qdId, {
-        qaStatus: savedChoice,
-        nextStage: savedChoice === "A" ? nextStage : 0,
-        qaRemarks,
-      });
+      await ApiClient.completeInwardQa(qdId, payload);
       closeCompleteQa();
       if (typeof qaReload === "function") await qaReload();
       setStatus(savedChoice === "A" ? `QR ${qdId} accepted` : `QR ${qdId} sent to disposition`);

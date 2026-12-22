@@ -19,8 +19,10 @@ from .dpr_qr_util import get_app_port_for_qr, get_machine_ip_for_qr
 
 FG_STAGE_ID = 6
 CT_SOURCE_SUPPLIER_DC = 3
+CT_SOURCE_INTERNAL = 18
 _LN_RE = re.compile(r"^LN/\d+/\d{2}-\d{2}/\d+$", re.IGNORECASE)
 _DC_RE = re.compile(r"^DC/\d+/\d{2}-\d{2}/\d+$", re.IGNORECASE)
+_INT_RE = re.compile(r"^INT/\d+/\d{2}-\d{2}/\d+$", re.IGNORECASE)
 _BIN_PATH_RE = re.compile(r"/bin/([^/?#]+)", re.IGNORECASE)
 
 
@@ -43,11 +45,68 @@ def normalize_dc_report_no(raw: Any) -> str:
         # Preserve ERP casing: DC/...
         parts = text.split("/")
         return f"DC/{parts[1]}/{parts[2]}/{parts[3]}"
+    if _INT_RE.match(text):
+        parts = text.split("/")
+        return f"INT/{parts[1]}/{parts[2]}/{parts[3]}"
     return text
 
 
 def is_dc_report_no(raw: Any) -> bool:
     return bool(_DC_RE.match(normalize_dc_report_no(raw)))
+
+
+def is_internal_report_no(raw: Any) -> bool:
+    return bool(_INT_RE.match(normalize_dc_report_no(raw)))
+
+
+def is_transfer_report_no(raw: Any) -> bool:
+    """Supplier DC or internal stock-transfer number."""
+    return is_dc_report_no(raw) or is_internal_report_no(raw)
+
+
+def resolve_internal_outward_no(raw: Any) -> str:
+    """Map an internal inward receipt number to the outward transfer it received.
+
+    Internal receipts get their own INT number at the receiving unit. That
+    number has movement 'I', and its detail points at the outward line through
+    CD_OUTWARDID. Outward INT numbers and other numbers are returned unchanged.
+    """
+    rn = normalize_dc_report_no(raw)
+    if not rn or not is_internal_report_no(rn):
+        return rn
+
+    outward = fetch_one(
+        """
+        SELECT CM_REPORTNO AS report_no
+        FROM comp_inwardmaster
+        WHERE CM_REPORTNO = %s AND CM_MOVEMENT = 'O' AND CM_SUPPLIERID = 0
+        LIMIT 1
+        """,
+        (rn,),
+    )
+    if outward:
+        return rn
+    linked = fetch_one(
+        """
+        SELECT om.CM_REPORTNO AS report_no
+        FROM comp_inwardmaster im
+        INNER JOIN comp_inwarddetails i ON i.CD_CMID = im.CM_ID
+        INNER JOIN comp_inwarddetails od ON od.CD_ID = i.CD_OUTWARDID
+        INNER JOIN comp_inwardmaster om
+          ON om.CM_ID = od.CD_CMID AND om.CM_MOVEMENT = 'O'
+        WHERE im.CM_REPORTNO = %s
+          AND im.CM_MOVEMENT = 'I'
+          AND im.CM_SUPPLIERID = 0
+          AND om.CM_SUPPLIERID = 0
+          AND om.CM_REPORTNO LIKE 'INT/%%'
+        ORDER BY od.CD_ID
+        LIMIT 1
+        """,
+        (rn,),
+    )
+    if linked and linked.get("report_no"):
+        return normalize_dc_report_no(linked["report_no"])
+    return rn
 
 
 def build_dc_scan_url(config: Any, report_no: str) -> str:
@@ -107,13 +166,11 @@ def _round_dc_value(value: float) -> int:
     return int(Decimal(str(value)).quantize(Decimal("1"), rounding=ROUND_HALF_UP))
 
 
-def list_outward_options() -> Dict[str, Any]:
-    """Suppliers, plants, stages for the compose form (FG stage 6 excluded).
+def list_outward_options(*, include_fg: bool = False) -> Dict[str, Any]:
+    """Suppliers, plants, stages for the compose form.
 
-    Matches ERP `compOutwardForm.htm`:
-    - suppliers: `Supplier where ssActiveYN='Y' order by ssName`
-    - plants: `PlantMaster where pmActiveYN='Y'`
-    - stages: `OperationStage where osActiveYN='Y'` (JSP also hides FG stage 6)
+    Supplier DC matches ERP `compOutwardForm.htm` (FG stage 6 hidden).
+    Internal stock transfer matches `compStockOutwardForm.htm` and includes FG.
     """
     suppliers = fetch_all(
         """
@@ -136,16 +193,27 @@ def list_outward_options() -> Dict[str, Any]:
     )
     if not plants:
         plants = [{"id": 1, "name": "Unit 1"}, {"id": 2, "name": "Unit 2"}]
-    stages = fetch_all(
-        """
-        SELECT OS_ID AS id, TRIM(OS_NAME) AS name
-        FROM comp_opstages
-        WHERE OS_ID IS NOT NULL AND OS_ID <> %s
-          AND OS_ActiveYN = 'Y'
-        ORDER BY OS_ID
-        """,
-        (FG_STAGE_ID,),
-    )
+    if include_fg:
+        stages = fetch_all(
+            """
+            SELECT OS_ID AS id, TRIM(OS_NAME) AS name
+            FROM comp_opstages
+            WHERE OS_ID IS NOT NULL
+              AND OS_ActiveYN = 'Y'
+            ORDER BY OS_ID
+            """
+        )
+    else:
+        stages = fetch_all(
+            """
+            SELECT OS_ID AS id, TRIM(OS_NAME) AS name
+            FROM comp_opstages
+            WHERE OS_ID IS NOT NULL AND OS_ID <> %s
+              AND OS_ActiveYN = 'Y'
+            ORDER BY OS_ID
+            """,
+            (FG_STAGE_ID,),
+        )
     return {
         "suppliers": [
             {"id": int(r["id"]), "name": str(r.get("name") or "").strip()}
@@ -267,7 +335,7 @@ def _lot_available_qty_locked(
 
 
 def _stages_with_qty_for_lot(
-    comp_id: int, plant_id: int, lot_no: str
+    comp_id: int, plant_id: int, lot_no: str, *, allow_fg: bool = False
 ) -> List[Dict[str, Any]]:
     rows = fetch_all(
         """
@@ -296,13 +364,15 @@ def _stages_with_qty_for_lot(
     )
     stage_names = {
         int(s["id"]): str(s.get("name") or "")
-        for s in list_outward_options()["stages"]
+        for s in list_outward_options(include_fg=allow_fg)["stages"]
     }
     out: List[Dict[str, Any]] = []
     for row in rows:
         sid = int(row.get("stage_id") or 0)
         qty = int(float(row.get("qty") or 0))
-        if sid <= 0 or sid == FG_STAGE_ID or qty <= 0:
+        if sid <= 0 or qty <= 0:
+            continue
+        if sid == FG_STAGE_ID and not allow_fg:
             continue
         out.append(
             {
@@ -442,6 +512,7 @@ def resolve_lot(
     *,
     stage_id: Optional[int] = None,
     plant_id: Optional[Any] = None,
+    allow_fg: bool = False,
 ) -> Dict[str, Any]:
     """Resolve lot identity + available qty.
 
@@ -465,7 +536,9 @@ def resolve_lot(
         info = _component_for_lot(lot_no, None)
 
     stock_plant = requested_plant or int(info["plantId"])
-    stages = _stages_with_qty_for_lot(info["compId"], stock_plant, lot_no)
+    stages = _stages_with_qty_for_lot(
+        info["compId"], stock_plant, lot_no, allow_fg=allow_fg
+    )
     if requested_plant and not stages:
         raise ValueError(f"No available stock for {lot_no}")
 
@@ -529,33 +602,37 @@ def _as_plant_id(plant_id: Any) -> int:
     return pid
 
 
-def list_stock_stages(plant_id: Any) -> List[Dict[str, Any]]:
+def list_stock_stages(plant_id: Any, *, allow_fg: bool = False) -> List[Dict[str, Any]]:
     """Stages with positive plant stock (ERP ``comp_stock`` / getAllStageStockList)."""
     pid = _as_plant_id(plant_id)
+    fg_sql = "" if allow_fg else "AND CS_StageId <> %s"
+    params: Tuple[Any, ...] = (pid,) if allow_fg else (pid, FG_STAGE_ID)
     rows = fetch_all(
-        """
+        f"""
         SELECT
             CS_StageId AS stage_id,
             COALESCE(SUM(CS_QTY), 0) AS qty
         FROM comp_stock
         WHERE CS_PlantId = %s
           AND CS_StageId IS NOT NULL
-          AND CS_StageId <> %s
+          {fg_sql}
           AND CS_QTY > 0
         GROUP BY CS_StageId
         ORDER BY CS_StageId
         """,
-        (pid, FG_STAGE_ID),
+        params,
     )
     stage_names = {
         int(s["id"]): str(s.get("name") or "")
-        for s in list_outward_options()["stages"]
+        for s in list_outward_options(include_fg=allow_fg)["stages"]
     }
     out: List[Dict[str, Any]] = []
     for row in rows:
         sid = int(row.get("stage_id") or 0)
         qty = int(float(row.get("qty") or 0))
-        if sid <= 0 or sid == FG_STAGE_ID or qty <= 0:
+        if sid <= 0 or qty <= 0:
+            continue
+        if sid == FG_STAGE_ID and not allow_fg:
             continue
         if sid not in stage_names:
             continue
@@ -570,7 +647,12 @@ def list_stock_stages(plant_id: Any) -> List[Dict[str, Any]]:
 
 
 def list_stock_parts(
-    plant_id: Any, stage_id: Any, *, q: str = "", limit: int = 80
+    plant_id: Any,
+    stage_id: Any,
+    *,
+    q: str = "",
+    limit: int = 80,
+    allow_fg: bool = False,
 ) -> List[Dict[str, Any]]:
     """Parts with positive ``comp_stock`` at plant+stage (ERP getAllStageStockList)."""
     pid = _as_plant_id(plant_id)
@@ -580,7 +662,7 @@ def list_stock_parts(
         sid = 0
     if sid <= 0:
         raise ValueError("stageId is required")
-    if sid == FG_STAGE_ID:
+    if sid == FG_STAGE_ID and not allow_fg:
         raise ValueError("Finished-goods stage cannot be sent on this DC")
 
     needle = str(q or "").strip()
@@ -631,7 +713,12 @@ def list_stock_parts(
 
 
 def list_stock_lots(
-    plant_id: Any, stage_id: Any, comp_id: Any, *, limit: int = 100
+    plant_id: Any,
+    stage_id: Any,
+    comp_id: Any,
+    *,
+    limit: int = 100,
+    allow_fg: bool = False,
 ) -> List[Dict[str, Any]]:
     """Lots with positive stock for plant+stage+part (ERP getComponentLotList)."""
     pid = _as_plant_id(plant_id)
@@ -643,7 +730,7 @@ def list_stock_lots(
         cid = 0
     if sid <= 0:
         raise ValueError("stageId is required")
-    if sid == FG_STAGE_ID:
+    if sid == FG_STAGE_ID and not allow_fg:
         raise ValueError("Finished-goods stage cannot be sent on this DC")
     if cid <= 0:
         raise ValueError("compId is required")
@@ -717,16 +804,17 @@ def list_stock_lots(
     ]
 
 
-def _allocate_dc_report_no(cursor: Any, plant_id: int, on: date) -> str:
+def _allocate_report_no(cursor: Any, plant_id: int, on: date, rn_type: str) -> str:
     fiscal = fiscal_year_label(on)
+    kind = str(rn_type or "DC").strip().upper() or "DC"
     cursor.execute(
         """
         SELECT RN_ID, RN_NUMBER
         FROM rm_inventorynumber
-        WHERE RN_YEAR = %s AND RN_PLANT = %s AND RN_TYPE = 'DC'
+        WHERE RN_YEAR = %s AND RN_PLANT = %s AND RN_TYPE = %s
         FOR UPDATE
         """,
-        (fiscal, plant_id),
+        (fiscal, plant_id, kind),
     )
     inv = cursor.fetchone()
     if inv:
@@ -740,11 +828,15 @@ def _allocate_dc_report_no(cursor: Any, plant_id: int, on: date) -> str:
         cursor.execute(
             """
             INSERT INTO rm_inventorynumber (RN_NUMBER, RN_PLANT, RN_TYPE, RN_YEAR)
-            VALUES (%s, %s, 'DC', %s)
+            VALUES (%s, %s, %s, %s)
             """,
-            (rn_number, plant_id, fiscal),
+            (rn_number, plant_id, kind, fiscal),
         )
-    return f"DC/{plant_id}/{fiscal}/{rn_number}"
+    return f"{kind}/{plant_id}/{fiscal}/{rn_number}"
+
+
+def _allocate_dc_report_no(cursor: Any, plant_id: int, on: date) -> str:
+    return _allocate_report_no(cursor, plant_id, on, "DC")
 
 
 def _reduce_stage_stock(
@@ -775,6 +867,7 @@ def _prepare_outward_lines(
     lines: Sequence[Dict[str, Any]],
     *,
     plant_id: int,
+    internal: bool = False,
 ) -> Tuple[List[Dict[str, Any]], float, float]:
     """Validate + normalize lines (soft lot check). Final stock check is under locks."""
     cleaned: List[Dict[str, Any]] = []
@@ -785,7 +878,7 @@ def _prepare_outward_lines(
         stage_id = _as_int(raw.get("stageId") or raw.get("cdOpStage") or 0, name="operation")
         if stage_id == 0:
             continue
-        if stage_id == FG_STAGE_ID:
+        if stage_id == FG_STAGE_ID and not internal:
             raise ValueError("Finished-goods stage cannot be sent on this DC")
         comp_id = _as_int(raw.get("compId") or raw.get("cdCompId") or 0, name="part")
         lot_no = str(raw.get("lotNo") or raw.get("cdLotNo") or "").strip()
@@ -823,9 +916,11 @@ def _prepare_outward_lines(
             value = _round_dc_value(kg * grade)
         else:
             value = _round_dc_value(_as_float(value, name="value"))
-        target = _as_date(raw.get("targetDate") or raw.get("targetDt"), default=_today())
-        if target < _today():
-            raise ValueError(f"Target date cannot be in the past for lot {lot_no}")
+        target = None
+        if not internal:
+            target = _as_date(raw.get("targetDate") or raw.get("targetDt"), default=_today())
+            if target < _today():
+                raise ValueError(f"Target date cannot be in the past for lot {lot_no}")
         remarks = str(raw.get("remarks") or raw.get("cdRemarks") or "").strip()
         mtype = _as_int(
             raw.get("materialType") or raw.get("cdMType") or _material_type(comp_id),
@@ -866,6 +961,8 @@ def _create_outward_dc_on_cursor(
     total_val: float,
     on: date,
     user_id: int = 0,
+    internal: bool = False,
+    receive_plant_id: int = 0,
 ) -> Dict[str, Any]:
     """Insert DC + txn + stock under the caller's transaction.
 
@@ -889,36 +986,67 @@ def _create_outward_dc_on_cursor(
         if int(line["qty"]) > avail:
             raise ValueError(f"Lot Stock Not Available for {line['lotNo']}.")
 
-    report_no = _allocate_dc_report_no(cursor, plant_id, on)
-    cursor.execute(
-        """
-        INSERT INTO comp_inwardmaster (
-            CM_REPORTNO, CM_DATE, CM_SUPPLIERID, CM_PO, CM_PLANT,
-            CM_RECEIVEPLANT, CM_MOVEMENT, CM_INSPECTIONYN,
-            CM_TOTALDCVALUE, CM_TOTALDCWT, CM_EWAYBILLSTATUS,
-            CM_SECURITYID, CM_CREATEDBY, CM_CREATEDDATE, CM_LASTUPDATEDBY,
-            CM_DISPATCHPLANT, CM_DELIVERPLANT
-        ) VALUES (
-            %s, %s, %s, NULL, %s,
-            0, 'O', 'N',
-            %s, %s, 'AP',
-            0, %s, %s, %s,
-            0, %s
+    src = CT_SOURCE_INTERNAL if internal else CT_SOURCE_SUPPLIER_DC
+    report_no = _allocate_report_no(cursor, plant_id, on, "INT" if internal else "DC")
+    if internal:
+        cursor.execute(
+            """
+            INSERT INTO comp_inwardmaster (
+                CM_REPORTNO, CM_DATE, CM_SUPPLIERID, CM_PO, CM_PLANT,
+                CM_RECEIVEPLANT, CM_MOVEMENT, CM_INSPECTIONYN,
+                CM_TOTALDCVALUE, CM_TOTALDCWT, CM_EWAYBILLSTATUS,
+                CM_SECURITYID, CM_CREATEDBY, CM_CREATEDDATE, CM_LASTUPDATEDBY,
+                CM_DISPATCHPLANT, CM_DELIVERPLANT
+            ) VALUES (
+                %s, %s, 0, NULL, %s,
+                %s, 'O', 'N',
+                %s, %s, NULL,
+                0, %s, %s, %s,
+                0, 0
+            )
+            """,
+            (
+                report_no,
+                on,
+                plant_id,
+                receive_plant_id,
+                _money(total_val),
+                _money(total_wt),
+                uid,
+                on,
+                uid,
+            ),
         )
-        """,
-        (
-            report_no,
-            on,
-            supplier_id,
-            plant_id,
-            _money(total_val),
-            _money(total_wt),
-            uid,
-            on,
-            uid,
-            deliver_plant_id,
-        ),
-    )
+    else:
+        cursor.execute(
+            """
+            INSERT INTO comp_inwardmaster (
+                CM_REPORTNO, CM_DATE, CM_SUPPLIERID, CM_PO, CM_PLANT,
+                CM_RECEIVEPLANT, CM_MOVEMENT, CM_INSPECTIONYN,
+                CM_TOTALDCVALUE, CM_TOTALDCWT, CM_EWAYBILLSTATUS,
+                CM_SECURITYID, CM_CREATEDBY, CM_CREATEDDATE, CM_LASTUPDATEDBY,
+                CM_DISPATCHPLANT, CM_DELIVERPLANT
+            ) VALUES (
+                %s, %s, %s, NULL, %s,
+                0, 'O', 'N',
+                %s, %s, 'AP',
+                0, %s, %s, %s,
+                0, %s
+            )
+            """,
+            (
+                report_no,
+                on,
+                supplier_id,
+                plant_id,
+                _money(total_val),
+                _money(total_wt),
+                uid,
+                on,
+                uid,
+                deliver_plant_id,
+            ),
+        )
     cm_id = int(cursor.lastrowid)
 
     for line in cleaned:
@@ -944,13 +1072,15 @@ def _create_outward_dc_on_cursor(
                 line["kgQtyValue"],
                 line["stageId"],
                 line["materialType"],
-                CT_SOURCE_SUPPLIER_DC,
+                src,
                 line["remarks"] or None,
                 uid,
             ),
         )
         cd_id = int(cursor.lastrowid)
-        next_stage = 100 + int(line["stageId"])
+        # Internal transfer keeps the same stage; supplier DC parks stock at 100+stage.
+        next_stage = int(line["stageId"]) if internal else 100 + int(line["stageId"])
+        fg_flag = "Y" if int(line["stageId"]) == FG_STAGE_ID else "N"
         cursor.execute(
             """
             INSERT INTO comp_transaction (
@@ -960,7 +1090,7 @@ def _create_outward_dc_on_cursor(
                 CT_DATE, CT_LASTUPDATEDBY, CT_LASTUPDATED
             ) VALUES (
                 %s, %s, 'O', %s,
-                %s, %s, 'N', %s,
+                %s, %s, %s, %s,
                 %s, %s, 0, 0, 0,
                 %s, %s, %s
             )
@@ -971,7 +1101,8 @@ def _create_outward_dc_on_cursor(
                 line["qty"],
                 line["stageId"],
                 next_stage,
-                CT_SOURCE_SUPPLIER_DC,
+                fg_flag if internal else "N",
+                src,
                 line["lotNo"],
                 cd_id,
                 now,
@@ -1031,6 +1162,48 @@ def create_outward_dc(
         )
 
 
+def create_internal_outward(
+    *,
+    plant_id: int,
+    receive_plant_id: int,
+    lines: Sequence[Dict[str, Any]],
+    user_id: int = 0,
+    cm_date: Any = None,
+) -> Dict[str, Any]:
+    """Persist one internal stock transfer (ERP updateOutwardComponentDetails, supplier 0)."""
+    plant_id = _as_int(plant_id, name="plant")
+    receive_plant_id = _as_int(receive_plant_id, name="to unit")
+    if plant_id <= 0:
+        raise ValueError("Issue plant is required")
+    if receive_plant_id <= 0:
+        raise ValueError("To unit is required")
+    if receive_plant_id == plant_id:
+        raise ValueError("To unit must be a different unit")
+
+    on = _as_date(cm_date, default=_today())
+    if on > _today():
+        raise ValueError("Transfer date cannot be in the future")
+
+    cleaned, total_wt, total_val = _prepare_outward_lines(
+        lines, plant_id=plant_id, internal=True
+    )
+
+    with get_cursor() as cursor:
+        return _create_outward_dc_on_cursor(
+            cursor,
+            plant_id=plant_id,
+            supplier_id=0,
+            deliver_plant_id=0,
+            cleaned=cleaned,
+            total_wt=total_wt,
+            total_val=total_val,
+            on=on,
+            user_id=user_id,
+            internal=True,
+            receive_plant_id=receive_plant_id,
+        )
+
+
 def _amount_in_words(amount: float) -> str:
     """Indian-rupee words matching ERP NumberToWords (truncate int + 'and')."""
     ones = [
@@ -1084,8 +1257,13 @@ def get_dc_report(report_no: str) -> Dict[str, Any]:
     rn = normalize_dc_report_no(report_no)
     if not rn:
         raise ValueError("DC number is required")
+    if is_internal_report_no(rn):
+        rn = resolve_internal_outward_no(rn)
+    internal = is_internal_report_no(rn)
+    dest_join = "CM_RECEIVEPLANT" if internal else "CM_DELIVERPLANT"
+    supplier_join = "LEFT JOIN supplier s ON s.SS_Id = CM_SUPPLIERID" if internal else "INNER JOIN supplier s ON s.SS_Id = CM_SUPPLIERID"
     header = fetch_one(
-        """
+        f"""
         SELECT
             CM_ID AS cm_id,
             CM_REPORTNO AS report_no,
@@ -1094,6 +1272,7 @@ def get_dc_report(report_no: str) -> Dict[str, Any]:
             CM_PLANT AS plant_id,
             CM_SUPPLIERID AS supplier_id,
             CM_DELIVERPLANT AS deliver_plant_id,
+            CM_RECEIVEPLANT AS receive_plant_id,
             CM_TOTALDCVALUE AS total_value,
             CM_TOTALDCWT AS total_wt,
             IF(CM_EWAYBILLNO IS NULL OR CM_EWAYBILLNO = '', 'NA', CM_EWAYBILLNO) AS eway_no,
@@ -1110,15 +1289,17 @@ def get_dc_report(report_no: str) -> Dict[str, Any]:
             TRIM(s.SS_Name) AS supplier_name,
             TRIM(CONCAT(COALESCE(s.SS_Address, ''), '\\n GSTIN : ', COALESCE(s.SS_GSTIN, ''))) AS supplier_address
         FROM comp_inwardmaster
-        INNER JOIN supplier s ON s.SS_Id = CM_SUPPLIERID
+        {supplier_join}
         INNER JOIN plantmaster fr ON fr.PM_Id = CM_PLANT
-        INNER JOIN plantmaster sh ON sh.PM_Id = CM_DELIVERPLANT
+        INNER JOIN plantmaster sh ON sh.PM_Id = {dest_join}
         WHERE CM_REPORTNO = %s AND CM_MOVEMENT = 'O'
         LIMIT 1
         """,
         (rn,),
     )
     if not header:
+        raise ValueError(f"DC {rn} not found")
+    if internal and int(header.get("supplier_id") or 0) != 0:
         raise ValueError(f"DC {rn} not found")
 
     lines = fetch_all(
@@ -1192,22 +1373,37 @@ def get_dc_report(report_no: str) -> Dict[str, Any]:
 
     total_value = float(header.get("total_value") or 0)
     total_wt = float(header.get("total_wt") or 0)
-    stage = _posted_dispatch_stage(header.get("eway_status"))
+    if internal:
+        received_qty = sum(int(ln.get("receivedQty") or 0) for ln in line_rows)
+        open_qty = sum(int(ln.get("openQty") or 0) for ln in line_rows)
+        stage = _internal_receipt_stage(received_qty, open_qty)
+        deliver_plant_id = int(header.get("receive_plant_id") or 0)
+    else:
+        stage = _posted_dispatch_stage(header.get("eway_status"))
+        deliver_plant_id = int(header.get("deliver_plant_id") or 0)
+    from_name = str(header.get("from_plant_name") or "").strip()
+    to_name = str(header.get("return_plant_name") or "").strip()
+    supplier_name = str(header.get("supplier_name") or "").strip()
+    if internal:
+        supplier_name = f"{from_name} → {to_name}".strip(" →")
     return {
         "reportNo": str(header.get("report_no") or rn),
         "cmId": int(header["cm_id"]),
         "date": str(header.get("rdate") or ""),
         "plantId": int(header.get("plant_id") or 0),
         "supplierId": int(header.get("supplier_id") or 0),
-        "deliverPlantId": int(header.get("deliver_plant_id") or 0),
+        "deliverPlantId": deliver_plant_id,
+        "receivePlantId": int(header.get("receive_plant_id") or 0),
+        "internal": internal,
+        "kind": "internal" if internal else "supplier",
         "eWayBillNo": str(header.get("eway_no") or "NA"),
         "eWayDate": str(header.get("eway_date") or "NA"),
-        "fromPlantName": str(header.get("from_plant_name") or "").strip(),
+        "fromPlantName": from_name,
         "fromPlantAddress": str(header.get("from_plant_address") or "").strip(),
-        "returnPlantName": str(header.get("return_plant_name") or "").strip(),
+        "returnPlantName": to_name,
         "returnPlantAddress": str(header.get("return_plant_address") or "").strip(),
-        "supplierName": str(header.get("supplier_name") or "").strip(),
-        "supplierAddress": str(header.get("supplier_address") or "").strip(),
+        "supplierName": supplier_name,
+        "supplierAddress": "" if internal else str(header.get("supplier_address") or "").strip(),
         "totalValue": total_value,
         "totalWt": total_wt,
         "amountInWords": _amount_in_words(total_value),
@@ -1311,6 +1507,7 @@ def _draft_row(row: Dict[str, Any], *, plants: Dict[int, str], suppliers: Dict[i
     plant_id = int(row.get("plant_id") or 0)
     supplier_id = int(row.get("supplier_id") or 0)
     deliver_id = int(row.get("deliver_plant_id") or 0)
+    internal = supplier_id == 0
     dc_date = row.get("dc_date")
     if hasattr(dc_date, "isoformat"):
         date_iso = dc_date.isoformat()
@@ -1331,8 +1528,14 @@ def _draft_row(row: Dict[str, Any], *, plants: Dict[int, str], suppliers: Dict[i
         "supplierId": supplier_id,
         "deliverPlantId": deliver_id,
         "plantName": plants.get(plant_id) or f"Unit {plant_id}",
-        "supplierName": suppliers.get(supplier_id) or f"Supplier {supplier_id}",
+        "supplierName": (
+            f"{plants.get(plant_id) or f'Unit {plant_id}'} → {plants.get(deliver_id) or f'Unit {deliver_id}'}"
+            if internal
+            else (suppliers.get(supplier_id) or f"Supplier {supplier_id}")
+        ),
         "deliverPlantName": plants.get(deliver_id) or f"Unit {deliver_id}",
+        "internal": internal,
+        "kind": "internal" if internal else "supplier",
         "lineCount": len(lines),
         "totalWt": wt,
         "totalValue": val,
@@ -1352,37 +1555,52 @@ def _enrich_drafts(rows: Sequence[Dict[str, Any]]) -> List[Dict[str, Any]]:
     return [_draft_row(r, plants=plants, suppliers=suppliers) for r in rows]
 
 
+def _draft_kind_sql(kind: Optional[str]) -> str:
+    key = str(kind or "supplier").strip().lower()
+    if key == "internal":
+        return " AND supplier_id = 0"
+    if key == "all":
+        return ""
+    return " AND supplier_id <> 0"
+
+
 def list_outward_drafts(
     dc_date: Optional[str] = None,
     *,
     month_scope: bool = False,
+    kind: str = "supplier",
 ) -> List[Dict[str, Any]]:
     ensure_outward_dc_drafts_table()
+    kind_sql = _draft_kind_sql(kind)
     if dc_date:
         day = date.fromisoformat(str(dc_date)[:10])
         if month_scope:
             start, end = _date_window(day, month_scope=True)
             rows = fetch_all(
-                """
+                f"""
                 SELECT * FROM outward_dc_drafts
                 WHERE dc_date >= %s AND dc_date < %s
+                {kind_sql}
                 ORDER BY dc_date DESC, id DESC
                 """,
                 (start.isoformat(), end.isoformat()),
             )
         else:
             rows = fetch_all(
-                """
+                f"""
                 SELECT * FROM outward_dc_drafts
                 WHERE dc_date = %s
+                {kind_sql}
                 ORDER BY id DESC
                 """,
                 (day.isoformat(),),
             )
     else:
         rows = fetch_all(
-            """
+            f"""
             SELECT * FROM outward_dc_drafts
+            WHERE 1=1
+            {kind_sql}
             ORDER BY dc_date DESC, id DESC
             LIMIT 100
             """
@@ -1409,9 +1627,14 @@ def create_outward_draft(
 ) -> Dict[str, Any]:
     ensure_outward_dc_drafts_table()
     pid = _as_int(plant_id, name="plantId")
-    sid = _as_int(supplier_id, name="supplierId")
+    sid = _as_int(supplier_id or 0, name="supplierId")
     did = _as_int(deliver_plant_id, name="deliverPlantId")
-    if pid <= 0 or sid <= 0 or did <= 0:
+    if pid <= 0 or did <= 0:
+        raise ValueError("Issue plant and receiving unit are required")
+    if sid <= 0:
+        if did == pid:
+            raise ValueError("To unit must be a different unit")
+    elif sid <= 0 or did <= 0:
         raise ValueError("Plant, supplier, and receiving plant are required")
     on = _as_date(dc_date)
     if on > _today():
@@ -1440,11 +1663,20 @@ def update_outward_draft(
     ensure_outward_dc_drafts_table()
     current = get_outward_draft(draft_id)
     pid = _as_int(plant_id if plant_id is not None else current["plantId"], name="plantId")
-    sid = _as_int(supplier_id if supplier_id is not None else current["supplierId"], name="supplierId")
+    sid = _as_int(
+        supplier_id if supplier_id is not None else current["supplierId"],
+        name="supplierId",
+    )
     did = _as_int(
         deliver_plant_id if deliver_plant_id is not None else current["deliverPlantId"],
         name="deliverPlantId",
     )
+    if int(current.get("supplierId") or 0) == 0:
+        sid = 0
+        if pid <= 0 or did <= 0 or did == pid:
+            raise ValueError("Issue plant and a different to unit are required")
+    elif sid <= 0 or pid <= 0 or did <= 0:
+        raise ValueError("Plant, supplier, and receiving plant are required")
     on = _as_date(dc_date if dc_date is not None else current["date"])
     if lines is None:
         line_list = current["lines"]
@@ -1498,29 +1730,57 @@ def create_dc_from_draft(draft_id: int, *, user_id: int = 0) -> Dict[str, Any]:
             raise ValueError("Draft already posted or not found")
 
         plant_id = _as_int(row.get("plant_id"), name="plantId")
-        supplier_id = _as_int(row.get("supplier_id"), name="supplierId")
+        supplier_id = _as_int(row.get("supplier_id") or 0, name="supplierId")
         deliver_plant_id = _as_int(row.get("deliver_plant_id"), name="deliverPlantId")
+        internal = supplier_id == 0
         # Posted DC date is always the transaction day, not the draft's saved header date.
         on = _today()
         lines = _parse_lines_json(row.get("lines_json"))
         if not lines:
             raise ValueError("Add at least one line before creating the DC")
+        if internal and (deliver_plant_id <= 0 or deliver_plant_id == plant_id):
+            raise ValueError("To unit must be a different unit")
 
-        cleaned, total_wt, total_val = _prepare_outward_lines(lines, plant_id=plant_id)
+        cleaned, total_wt, total_val = _prepare_outward_lines(
+            lines, plant_id=plant_id, internal=internal
+        )
         result = _create_outward_dc_on_cursor(
             cursor,
             plant_id=plant_id,
             supplier_id=supplier_id,
-            deliver_plant_id=deliver_plant_id,
+            deliver_plant_id=0 if internal else deliver_plant_id,
             cleaned=cleaned,
             total_wt=total_wt,
             total_val=total_val,
             on=on,
             user_id=user_id,
+            internal=internal,
+            receive_plant_id=deliver_plant_id if internal else 0,
         )
         cursor.execute("DELETE FROM outward_dc_drafts WHERE id = %s", (did,))
         result["draftId"] = did
         return result
+
+
+def _internal_receipt_stage(received_qty: int, open_qty: int) -> Dict[str, str]:
+    """Internal transfers skip E-Way/gate; receipt qty decides Ready / Partial / Inwarded."""
+    if received_qty > 0 and open_qty > 0:
+        return {
+            "dispatchStage": "partial",
+            "dispatchStageLabel": "Partial inward",
+            "ewayBillStatus": "",
+        }
+    if received_qty > 0:
+        return {
+            "dispatchStage": "received",
+            "dispatchStageLabel": "Inwarded",
+            "ewayBillStatus": "",
+        }
+    return {
+        "dispatchStage": "ready",
+        "dispatchStageLabel": "Ready to receive",
+        "ewayBillStatus": "",
+    }
 
 
 def _posted_dispatch_stage(status: Any) -> Dict[str, str]:
@@ -1552,12 +1812,122 @@ def _posted_dispatch_stage(status: Any) -> Dict[str, str]:
     }
 
 
-def list_posted_outward_dcs(
+def list_posted_internal_transfers(
     cm_date: Optional[str] = None,
     *,
     month_scope: bool = False,
     limit: int = 80,
 ) -> List[Dict[str, Any]]:
+    """Posted internal stock transfers (CM_SUPPLIERID = 0, INT/…)."""
+    params: List[Any] = []
+    sql = """
+        SELECT
+            CM_ID AS cm_id,
+            CM_REPORTNO AS report_no,
+            CM_DATE AS cm_date,
+            DATE_FORMAT(CM_DATE, '%%d-%%m-%%Y') AS date_disp,
+            CM_PLANT AS plant_id,
+            CM_SUPPLIERID AS supplier_id,
+            CM_RECEIVEPLANT AS deliver_plant_id,
+            CM_TOTALDCVALUE AS total_value,
+            CM_TOTALDCWT AS total_wt,
+            CM_EWAYBILLSTATUS AS eway_status,
+            TRIM(fr.PM_Name) AS plant_name,
+            TRIM(sh.PM_Name) AS deliver_plant_name
+        FROM comp_inwardmaster
+        INNER JOIN plantmaster fr ON fr.PM_Id = CM_PLANT
+        INNER JOIN plantmaster sh ON sh.PM_Id = CM_RECEIVEPLANT
+        WHERE CM_MOVEMENT = 'O'
+          AND CM_SUPPLIERID = 0
+          AND CM_REPORTNO LIKE 'INT/%%'
+    """
+    if cm_date:
+        day = date.fromisoformat(str(cm_date)[:10])
+        if month_scope:
+            start, end = _date_window(day, month_scope=True)
+            sql += " AND CM_DATE >= %s AND CM_DATE < %s"
+            params.extend([start.isoformat(), end.isoformat()])
+        else:
+            sql += " AND CM_DATE = %s"
+            params.append(day.isoformat())
+        sql += " ORDER BY CM_DATE DESC, CM_ID DESC"
+    else:
+        sql += " ORDER BY CM_DATE DESC, CM_ID DESC LIMIT %s"
+        params.append(int(limit))
+    rows = fetch_all(sql, tuple(params)) or []
+    receipt_by_cm: Dict[int, Tuple[int, int]] = {}
+    cm_ids = [int(r.get("cm_id") or 0) for r in rows if int(r.get("cm_id") or 0) > 0]
+    if cm_ids:
+        from .dc_consumed import consumed_by_outward_ids
+
+        ph = ", ".join(["%s"] * len(cm_ids))
+        details = fetch_all(
+            f"""
+            SELECT CD_ID AS cd_id, CD_CMID AS cm_id, CD_QTY AS qty
+            FROM comp_inwarddetails
+            WHERE CD_CMID IN ({ph})
+            """,
+            tuple(cm_ids),
+        ) or []
+        consumed = consumed_by_outward_ids(
+            [int(d.get("cd_id") or 0) for d in details]
+        )
+        for d in details:
+            cm_id = int(d.get("cm_id") or 0)
+            sent = int(float(d.get("qty") or 0))
+            recv = consumed.get(int(d.get("cd_id") or 0), (0, 0.0))[0]
+            prev_recv, prev_open = receipt_by_cm.get(cm_id, (0, 0))
+            receipt_by_cm[cm_id] = (
+                prev_recv + recv,
+                prev_open + max(0, sent - recv),
+            )
+    out: List[Dict[str, Any]] = []
+    for r in rows:
+        rn = str(r.get("report_no") or "").strip()
+        cm_d = r.get("cm_date")
+        date_iso = cm_d.isoformat() if hasattr(cm_d, "isoformat") else str(cm_d or "")[:10]
+        plant_name = str(r.get("plant_name") or "").strip()
+        to_name = str(r.get("deliver_plant_name") or "").strip()
+        cm_id = int(r.get("cm_id") or 0)
+        received_qty, open_qty = receipt_by_cm.get(cm_id, (0, 0))
+        stage = _internal_receipt_stage(received_qty, open_qty)
+        out.append(
+            {
+                "reportNo": rn,
+                "cmId": cm_id,
+                "date": date_iso,
+                "dateDisplay": str(r.get("date_disp") or ""),
+                "plantId": int(r.get("plant_id") or 0),
+                "supplierId": 0,
+                "deliverPlantId": int(r.get("deliver_plant_id") or 0),
+                "plantName": plant_name,
+                "deliverPlantName": to_name,
+                "supplierName": f"{plant_name} → {to_name}".strip(" →"),
+                "totalValue": float(r.get("total_value") or 0),
+                "totalWt": float(r.get("total_wt") or 0),
+                "path": build_dc_path(rn),
+                "printPath": f"{build_dc_path(rn)}/print",
+                "internal": True,
+                "kind": "internal",
+                "receivedQty": received_qty,
+                "openQty": open_qty,
+                **stage,
+            }
+        )
+    return out
+
+
+def list_posted_outward_dcs(
+    cm_date: Optional[str] = None,
+    *,
+    month_scope: bool = False,
+    limit: int = 80,
+    kind: str = "supplier",
+) -> List[Dict[str, Any]]:
+    if str(kind or "").strip().lower() == "internal":
+        return list_posted_internal_transfers(
+            cm_date, month_scope=month_scope, limit=limit
+        )
     if cm_date:
         day = date.fromisoformat(str(cm_date)[:10])
         if month_scope:

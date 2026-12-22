@@ -1,6 +1,7 @@
 /** Shared QR parse for login / Machine DPR / Weighing / Outward / Inward / Dispatch / LW — bin, machine, DC, return, lot, dispatch, badge, LW bin. */
 (function (global) {
   const DC_BARE = /^DC\/\d+\/\d{2}-\d{2}\/\d+$/i;
+  const INT_BARE = /^INT\/\d+\/\d{2}-\d{2}\/\d+$/i;
   const LN_BARE = /^LN\/\d+\/\d{2}-\d{2}\/\d+$/i;
 
   function normalizeDcReportNo(raw) {
@@ -15,6 +16,10 @@
     if (DC_BARE.test(text)) {
       const parts = text.split("/");
       return `DC/${parts[1]}/${parts[2]}/${parts[3]}`;
+    }
+    if (INT_BARE.test(text)) {
+      const parts = text.split("/");
+      return `INT/${parts[1]}/${parts[2]}/${parts[3]}`;
     }
     return text;
   }
@@ -39,7 +44,7 @@
     const text = String(raw || "").trim();
     if (!text) return null;
 
-    if (DC_BARE.test(text)) {
+    if (DC_BARE.test(text) || INT_BARE.test(text)) {
       return { kind: "dc", reportNo: normalizeDcReportNo(text) };
     }
     if (LN_BARE.test(text)) {

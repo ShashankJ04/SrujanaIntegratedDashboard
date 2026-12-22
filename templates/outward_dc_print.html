@@ -328,17 +328,23 @@
         <div class="logo">
           <img src="{{ url_for('static', filename='images/logo.jpg') }}" alt="SE" />
         </div>
-        <div class="title">JOB ORDER CUM DELIVERY CHALLAN</div>
+        <div class="title">{% if report.internal %}STOCK TRANSFER{% else %}JOB ORDER CUM DELIVERY CHALLAN{% endif %}</div>
         <div class="eway">
+          {% if report.internal %}
+          <div><span class="k">From Unit:</span><span class="v">{{ report.fromPlantName }}</span></div>
+          <div><span class="k">To Unit:</span><span class="v">{{ report.returnPlantName }}</span></div>
+          <div><span class="k">DATE :</span><span class="v">{{ report.date }}</span></div>
+          {% else %}
           <div><span class="k">HSN Code:</span><span class="v">{{ hsn_code }}</span></div>
           <div><span class="k">EWay No:</span><span class="v">{{ report.eWayBillNo }}</span></div>
           <div><span class="k">DATE :</span><span class="v">{{ report.eWayDate }}</span></div>
+          {% endif %}
         </div>
         <div class="dcmeta">
           <div class="copy-label">{{ copy_label }}</div>
           <div class="dc-no-row">
             <div class="dc-no-text">
-              <span class="dc-no-lbl">DC NO :</span>
+              <span class="dc-no-lbl">{% if report.internal %}INT NO :{% else %}DC NO :{% endif %}</span>
               <span class="dc-no-val">{{ report.reportNo }}</span>
             </div>
             <span class="qr-wrap"><img src="{{ qr_src }}" alt="DC QR {{ report.reportNo }}" /></span>
@@ -355,16 +361,23 @@
         </div>
         <div class="party">
           <h3>To,</h3>
+          {% if report.internal %}
+          <p>SRUJANA ENTERPRISES
+{{ report.returnPlantName }}  {{ report.returnPlantAddress }}</p>
+          {% else %}
           <p>{{ report.supplierName }}
 {{ report.supplierAddress }}</p>
+          {% endif %}
         </div>
       </div>
 
+      {% if not report.internal %}
       <div class="return">
         <div class="lbl">After Processing Return back Address,</div>
         <div class="val">SRUJANA ENTERPRISES
 {{ report.returnPlantName }} {{ report.returnPlantAddress }}</div>
       </div>
+      {% endif %}
 
       <table class="lines">
         <thead>
@@ -406,9 +419,11 @@
         <div>Total Wt : {{ "%.1f"|format(report.totalWt|float) }} Kgs</div>
         <div>Total Value Rs: {{ "%.1f"|format(report.totalValue|float) }}</div>
       </div>
+      {% if not report.internal %}
       <div class="note">
         Note: Batch Quantity to be returned batch to batch, Packaging/Transportation at your risk, Terms and condition as per PO
       </div>
+      {% endif %}
       <div class="sign-block">
         <div class="sign-left">
           Received all the above in good condition

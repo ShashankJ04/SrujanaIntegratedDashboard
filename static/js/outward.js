@@ -66,6 +66,8 @@
   let pendingRange = "month";
   /** @type {"all"|"eway"|"security"|"dispatched"} */
   let postedStageFilter = "all";
+  let kind = "supplier";
+  const KIND_KEY = "sf-outward-kind";
   let submitting = false;
   let editIdx = -1;
   let hdrMode = "create"; // create | edit
@@ -232,6 +234,66 @@
   const POSTED_STAGES = window.SFUI.DC_STAGES.slice(0, 3);
 
   /** ERP CM_EWAYBILLSTATUS → card highlight (AP e-way, SP security, SS dispatched). */
+  function isInternal() {
+    return kind === "internal";
+  }
+
+  function applyKindUi() {
+    document.querySelectorAll(".out-kind-btn").forEach((btn) => {
+      const on = btn.getAttribute("data-kind") === kind;
+      btn.classList.toggle("is-on", on);
+      btn.setAttribute("aria-selected", on ? "true" : "false");
+    });
+    const supplierField = supplierEl?.closest(".out-field");
+    if (supplierField) supplierField.hidden = isInternal();
+    if (supplierEl) supplierEl.required = !isInternal();
+    const deliverLabel = document.querySelector('label[for="out-deliver"] .out-field__label span:last-child');
+    if (deliverLabel) deliverLabel.textContent = isInternal() ? "To unit" : "Receiving plant";
+    const plantLabel = document.querySelector('label[for="out-plant"] .out-field__label span:last-child');
+    if (plantLabel) plantLabel.textContent = isInternal() ? "From unit" : "Issue plant";
+    const targetField = lineTargetEl?.closest(".out-field");
+    if (targetField) targetField.hidden = isInternal();
+    if (lineTargetEl) lineTargetEl.required = !isInternal();
+    const newBtn = document.getElementById("out-new");
+    const newLabel = newBtn?.querySelector("span");
+    if (newLabel) newLabel.textContent = isInternal() ? "New transfer" : "New DC";
+    if (newBtn) newBtn.setAttribute("aria-label", isInternal() ? "New stock transfer" : "New delivery challan");
+    const confirmLabel = confirmBtn?.querySelector("span");
+    if (confirmLabel) confirmLabel.textContent = isInternal() ? "Create transfer" : "Create DC";
+    const hdrHint = document.querySelector("#out-hdr-sheet .out-sheet__hint");
+    if (hdrHint) hdrHint.textContent = isInternal() ? "Set from unit and to unit" : "Set plants and supplier";
+    const stripTitle = document.querySelector(".out-strip__title");
+    if (stripTitle) stripTitle.textContent = isInternal() ? "Stock transfer" : "Delivery challan";
+  }
+
+  async function setKind(next, { reload = true } = {}) {
+    const wanted = next === "internal" ? "internal" : "supplier";
+    if (kind === wanted && reload) {
+      applyKindUi();
+      return;
+    }
+    kind = wanted;
+    try {
+      localStorage.setItem(KIND_KEY, kind);
+    } catch (_) {
+      /* private mode */
+    }
+    applyKindUi();
+    if (!reload) return;
+    draft = null;
+    openReportNo = null;
+    showList();
+    try {
+      options = await ApiClient.getOutwardOptions(kind);
+      fillSelect(plantEl, options.plants, "-- select --");
+      fillSelect(supplierEl, options.suppliers, "-- select --");
+      fillSelect(deliverEl, options.plants, "-- select --");
+    } catch (err) {
+      setStatus(err.message || "Could not load options", true);
+    }
+    await refreshLists();
+  }
+
   function postedDispatchStage(p) {
     return window.SFUI.dcStage(p);
   }
@@ -274,7 +336,7 @@
 
   function updateStageFilterUi() {
     const filterEl = document.getElementById("out-stage-filter");
-    const show = listTab === "posted";
+    const show = listTab === "posted" && !isInternal();
     if (filterEl) filterEl.hidden = !show;
     const counts = postedStageCounts();
     const setN = (id, n) => {
@@ -551,7 +613,7 @@
           ${ico("arrow-right", 16)}
           <span>${ico("inbox", 16)}Recv: ${esc(report.returnPlantName || "—")}</span>
         </div>
-        <div class="sf-rec__steps" aria-label="Stage: ${esc(stage.label)}">${steps}</div>
+        ${report.internal ? "" : `<div class="sf-rec__steps" aria-label="Stage: ${esc(stage.label)}">${steps}</div>`}
       </section>
       <section class="sf-rec__kpis" aria-label="Challan totals">
         ${kpi("scale", "Weight", hasNum(report.totalWt) ? report.totalWt : "—", hasNum(report.totalWt) ? "kg" : "")}
@@ -677,7 +739,7 @@
             </div>
           </div>
         </header>
-        <div class="out-posted-desk__stage">${block.rail}</div>
+        ${report.internal ? "" : `<div class="out-posted-desk__stage">${block.rail}</div>`}
         <div class="out-posted-desk__facts" aria-label="Challan totals">${entryStats
           .map(([l, v]) => postedFact(l, v))
           .join("")}</div>
@@ -799,7 +861,10 @@
             <div class="out-line__part">${esc(line.partNo)}</div>
             <div class="out-line__name">${esc(line.partName || "")}</div>
             <div class="out-line__lot out-mono">${esc(line.lotNo)}</div>
-            <span class="out-line__chip">${esc(stageName(line))}</span>
+            <div class="out-line__stage-row">
+              <span class="out-line__chip">${esc(stageName(line))}</span>
+              <span class="out-line__kg out-mono">${esc(money(line.kgQty))} kg</span>
+            </div>
           </div>
           <div class="out-line__metrics">
             <button type="button" class="out-line__trash" data-remove="${idx}" aria-label="Remove line">
@@ -964,8 +1029,8 @@
     setStatus("Loading…");
     try {
       const [d, p] = await Promise.all([
-        ApiClient.getOutwardDrafts(dateFilter, range),
-        ApiClient.getOutwardPosted(dateFilter, range),
+        ApiClient.getOutwardDrafts(dateFilter, range, kind),
+        ApiClient.getOutwardPosted(dateFilter, range, kind),
       ]);
       drafts = Array.isArray(d) ? d : [];
       posted = Array.isArray(p) ? p : [];
@@ -1058,14 +1123,54 @@
     plantEl.closest(".out-field")?.classList.toggle("out-field--locked", locked);
   }
 
+  function showHeaderError(msg) {
+    const el = document.getElementById("out-hdr-error");
+    if (!el) {
+      setStatus(msg, true);
+      return;
+    }
+    el.textContent = msg || "";
+    el.hidden = !msg;
+  }
+
+  function unitOptions(select) {
+    return [...(select?.options || [])].filter((opt) => opt.value !== "");
+  }
+
+  /**
+   * Internal transfers go between two different units.
+   * When one side changes, the other side moves to a different unit
+   * if it is empty or matches the unit that was just chosen.
+   * Every unit stays selectable, so either side can change direction.
+   */
+  function syncInternalUnits(changed) {
+    if (!plantEl || !deliverEl) return;
+    for (const select of [plantEl, deliverEl]) {
+      for (const opt of unitOptions(select)) opt.disabled = false;
+    }
+    if (!isInternal()) return;
+
+    const source = changed === "deliver" ? deliverEl : plantEl;
+    const target = source === plantEl ? deliverEl : plantEl;
+    if (!source.value && target.value) {
+      return syncInternalUnits(target === plantEl ? "plant" : "deliver");
+    }
+    if (source.value && (!target.value || target.value === source.value)) {
+      const other = unitOptions(target).find((opt) => opt.value !== source.value);
+      if (other) target.value = other.value;
+    }
+  }
+
   function openHdrCreate(suggestedPlantId) {
     hdrMode = "create";
     if (!pendingScanQuery) lockIssuePlant = false;
-    if (hdrTitle) hdrTitle.textContent = "New delivery challan";
+    if (hdrTitle) hdrTitle.textContent = isInternal() ? "New stock transfer" : "New delivery challan";
     setHdrCta("Continue", true);
     if (dateEl) dateEl.value = todayIso();
     applySuggestedPlant(suggestedPlantId);
     syncHdrPlantLock();
+    showHeaderError("");
+    syncInternalUnits("plant");
     openSheet(hdrSheet);
   }
 
@@ -1087,13 +1192,15 @@
   function openHdrEdit() {
     if (!draft) return;
     hdrMode = "edit";
-    if (hdrTitle) hdrTitle.textContent = "Delivery challan";
+    if (hdrTitle) hdrTitle.textContent = isInternal() ? "Stock transfer" : "Delivery challan";
     setHdrCta("Save", false);
     if (dateEl) dateEl.value = draft.date || todayIso();
     if (plantEl) plantEl.value = String(draft.plantId || "");
     if (supplierEl) supplierEl.value = String(draft.supplierId || "");
     if (deliverEl) deliverEl.value = String(draft.deliverPlantId || "");
     syncHdrPlantLock();
+    showHeaderError("");
+    syncInternalUnits("plant");
     openSheet(hdrSheet);
   }
 
@@ -1110,7 +1217,7 @@
   }
 
   async function assertOutwardLotAtPlant(scanText, plantId) {
-    const resolved = await ApiClient.resolveOutwardLot(scanText, null, plantId);
+    const resolved = await ApiClient.resolveOutwardLot(scanText, null, plantId, kind);
     const { stages, available } = outwardStockAtPlant(resolved);
     if (available <= 0 && !stages.length) {
       throw new Error(`No available stock for ${resolved.lotNo || "that lot"}`);
@@ -1151,11 +1258,16 @@
     const payload = {
       date: dcDate,
       plantId: Number(plantEl?.value),
-      supplierId: Number(supplierEl?.value),
+      supplierId: isInternal() ? 0 : Number(supplierEl?.value),
       deliverPlantId: Number(deliverEl?.value),
+      kind,
     };
-    if (!payload.plantId || !payload.supplierId || !payload.deliverPlantId) {
-      setStatus("Plants and supplier are required.", true);
+    if (!payload.plantId || !payload.deliverPlantId || (!isInternal() && !payload.supplierId)) {
+      showHeaderError(isInternal() ? "From unit and to unit are required." : "Plants and supplier are required.");
+      return;
+    }
+    if (isInternal() && payload.plantId === payload.deliverPlantId) {
+      showHeaderError("To unit must be a different unit.");
       return;
     }
     try {
@@ -1187,7 +1299,7 @@
         setStatus("Header updated.");
       }
     } catch (err) {
-      setStatus(err.message || "Could not save header", true);
+      showHeaderError(err.message || "Could not save header");
     }
   }
 
@@ -1345,7 +1457,7 @@
     browseStageSel.disabled = true;
     fillBrowseSelect(browseStageSel, [], "Loading stages…", () => "");
     try {
-      const res = await ApiClient.getOutwardStockStages(draft.plantId);
+      const res = await ApiClient.getOutwardStockStages(draft.plantId, kind);
       if (req !== browseReq) return;
       browseStages = res.stages || [];
       fillBrowseSelect(
@@ -1383,7 +1495,7 @@
     browsePartSel.disabled = true;
     fillBrowseSelect(browsePartSel, [], "Loading parts…", () => "");
     try {
-      const res = await ApiClient.getOutwardStockParts(draft.plantId, stage.id, "");
+      const res = await ApiClient.getOutwardStockParts(draft.plantId, stage.id, "", kind);
       if (req !== browseReq) return;
       browseParts = res.parts || [];
       fillBrowseSelect(
@@ -1421,7 +1533,8 @@
       const res = await ApiClient.getOutwardStockLots(
         draft.plantId,
         stage.id,
-        part.compId
+        part.compId,
+        kind
       );
       if (req !== browseReq) return;
       browseLots = res.lots || [];
@@ -1465,7 +1578,7 @@
     setStatus("Resolving lot…");
     try {
       const plantId = draft.plantId ? Number(draft.plantId) : null;
-      const resolved = await ApiClient.resolveOutwardLot(lotNo, stage.id, plantId);
+      const resolved = await ApiClient.resolveOutwardLot(lotNo, stage.id, plantId, kind);
       const resolvedStage =
         resolved.stages?.find((s) => Number(s.id) === Number(stage.id)) ||
         resolved.stages?.find((s) => s.id === resolved.stageId) ||
@@ -1539,14 +1652,16 @@
       setStatus("Kg cannot be negative.", true);
       return false;
     }
-    if (!line.targetDate) {
-      setStatus("Target date is required.", true);
-      return false;
-    }
-    const today = todayIso();
-    if (line.targetDate < today) {
-      setStatus("Target date cannot be in the past.", true);
-      return false;
+    if (!isInternal()) {
+      if (!line.targetDate) {
+        setStatus("Target date is required.", true);
+        return false;
+      }
+      const today = todayIso();
+      if (line.targetDate < today) {
+        setStatus("Target date cannot be in the past.", true);
+        return false;
+      }
     }
     const dup = (draft?.lines || []).find(
       (l, idx) =>
@@ -1577,6 +1692,10 @@
         try {
           await persistLines();
           setStatus(`Added ${draft.lines[draft.lines.length - 1].lotNo}`);
+          const added = linesEl?.querySelector(".out-line:last-child");
+          if (added && typeof added.scrollIntoView === "function") {
+            added.scrollIntoView({ block: "nearest", behavior: "smooth" });
+          }
         } catch (err) {
           draft.lines.pop();
           setStatus(err.message || "Could not save line", true);
@@ -1610,7 +1729,8 @@
       const resolved = await ApiClient.resolveOutwardLot(
         line.lotNo,
         line.stageId,
-        plantId
+        plantId,
+        kind
       );
       line.availableQty = Number(resolved.availableQty) || 0;
       line.stages = resolved.stages || line.stages;
@@ -1636,7 +1756,16 @@
       return;
     }
     if (hit.parsed?.kind === "dc") {
-      void openPosted(hit.parsed.reportNo);
+      const rn = String(hit.parsed.reportNo || "");
+      if (/^INT\//i.test(rn) && !isInternal()) {
+        void setKind("internal").then(() => openPosted(rn));
+        return;
+      }
+      if (/^DC\//i.test(rn) && isInternal()) {
+        void setKind("supplier").then(() => openPosted(rn));
+        return;
+      }
+      void openPosted(rn);
       return;
     }
 
@@ -1645,10 +1774,10 @@
       const lotPlant = plantIdFromLotText(text);
       try {
         let checkPlant = lotPlant || null;
-        let resolved = await ApiClient.resolveOutwardLot(text, null, checkPlant);
+        let resolved = await ApiClient.resolveOutwardLot(text, null, checkPlant, kind);
         if (!checkPlant && resolved.plantId) {
           checkPlant = Number(resolved.plantId);
-          resolved = await ApiClient.resolveOutwardLot(text, null, checkPlant);
+          resolved = await ApiClient.resolveOutwardLot(text, null, checkPlant, kind);
         }
         const { stages, available } = outwardStockAtPlant(resolved);
         if (available <= 0 && !stages.length) {
@@ -1706,15 +1835,17 @@
         setStatus(`Kg qty is required for ${line.lotNo}.`, true);
         return;
       }
-      if (!line.targetDate) {
-        markLineErrors([i]);
-        setStatus(`Target date is required for ${line.lotNo}.`, true);
-        return;
-      }
-      if (String(line.targetDate) < todayIso()) {
-        markLineErrors([i]);
-        setStatus(`Target date cannot be in the past for lot ${line.lotNo}`, true);
-        return;
+      if (!isInternal()) {
+        if (!line.targetDate) {
+          markLineErrors([i]);
+          setStatus(`Target date is required for ${line.lotNo}.`, true);
+          return;
+        }
+        if (String(line.targetDate) < todayIso()) {
+          markLineErrors([i]);
+          setStatus(`Target date cannot be in the past for lot ${line.lotNo}`, true);
+          return;
+        }
       }
       const avail = Number(line.availableQty);
       const qty = Number(line.qty);
@@ -1730,19 +1861,19 @@
     const sf = window.SFUI;
     const ok = sf?.confirm
       ? await sf.confirm({
-          title: "Post delivery challan?",
+          title: isInternal() ? "Post stock transfer?" : "Post delivery challan?",
           message: supplier
-            ? `Post ${lineCount} line${lineCount === 1 ? "" : "s"} for ${supplier}. This creates the DC.`
-            : `Post ${lineCount} line${lineCount === 1 ? "" : "s"} and create the DC.`,
-          okLabel: "Post DC",
+            ? `Post ${lineCount} line${lineCount === 1 ? "" : "s"} for ${supplier}. This creates the ${isInternal() ? "transfer" : "DC"}.`
+            : `Post ${lineCount} line${lineCount === 1 ? "" : "s"} and create the ${isInternal() ? "transfer" : "DC"}.`,
+          okLabel: isInternal() ? "Post transfer" : "Post DC",
           cancelLabel: "Cancel",
         })
-      : window.confirm("Post this delivery challan?");
+      : window.confirm(isInternal() ? "Post this stock transfer?" : "Post this delivery challan?");
     if (!ok) return;
     submitting = true;
     recomputeDetail();
     if (confirmBtn) confirmBtn.disabled = true;
-    setStatus("Creating DC…");
+    setStatus(isInternal() ? "Creating transfer…" : "Creating DC…");
     const draftId = draft.id;
     try {
       const result = await ApiClient.createOutwardDcFromDraft(draftId);
@@ -1800,6 +1931,11 @@
   }
 
   function wireLists() {
+    document.querySelectorAll(".out-kind-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        void setKind(btn.getAttribute("data-kind") || "supplier");
+      });
+    });
     document.getElementById("out-tab-drafts")?.addEventListener("click", () => {
       setListTab("drafts");
     });
@@ -1916,6 +2052,14 @@
       closeSheet(hdrSheet);
     });
     hdrDone?.addEventListener("click", () => void saveHeader());
+    plantEl?.addEventListener("change", () => {
+      showHeaderError("");
+      syncInternalUnits("plant");
+    });
+    deliverEl?.addEventListener("change", () => {
+      showHeaderError("");
+      syncInternalUnits("deliver");
+    });
 
     document.getElementById("out-add-backdrop")?.addEventListener("click", () => closeAddSheet());
     document.getElementById("out-add-close")?.addEventListener("click", () => closeAddSheet());
@@ -2128,7 +2272,17 @@
     }
 
     try {
-      options = await ApiClient.getOutwardOptions();
+      let savedKind = "supplier";
+      try {
+        savedKind = localStorage.getItem(KIND_KEY) || "supplier";
+      } catch (_) {
+        savedKind = "supplier";
+      }
+      if (openDc && /^INT\//i.test(openDc)) savedKind = "internal";
+      if (openDc && /^DC\//i.test(openDc)) savedKind = "supplier";
+      kind = savedKind === "internal" ? "internal" : "supplier";
+      applyKindUi();
+      options = await ApiClient.getOutwardOptions(kind);
       fillSelect(plantEl, options.plants, "-- select --");
       fillSelect(supplierEl, options.suppliers, "-- select --");
       fillSelect(deliverEl, options.plants, "-- select --");

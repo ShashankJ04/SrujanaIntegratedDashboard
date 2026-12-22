@@ -26,17 +26,47 @@
   ];
   const DISPATCH_STAGES = DC_STAGES.slice(0, 3);
 
+  function receiptProgress(report) {
+    const lines = report?.lines || [];
+    if (lines.length) {
+      return {
+        hasOpen: lines.some((ln) => Number(ln.openQty) > 0),
+        hasRecv: lines.some((ln) => Number(ln.receivedQty) > 0),
+      };
+    }
+    if (report && (report.receivedQty != null || report.openQty != null)) {
+      return {
+        hasRecv: Number(report.receivedQty) > 0,
+        hasOpen: Number(report.openQty) > 0,
+      };
+    }
+    return null;
+  }
+
   /** Dispatch stage from ERP dispatchStage; with withInward, line qty promotes to Partial / Inwarded. */
   function dcStage(report, opts) {
-    const withInward = !!(opts && opts.withInward);
+    const withInward = !!(opts && opts.withInward) || !!report?.internal;
     if (withInward) {
-      const lines = report?.lines || [];
-      const hasOpen = lines.some((ln) => Number(ln.openQty) > 0);
-      const hasRecv = lines.some((ln) => Number(ln.receivedQty) > 0);
-      if (hasRecv && hasOpen) return { key: "partial", label: "Partial inward", icon: "inbox", index: 3 };
-      if (hasRecv && !hasOpen) return { key: "received", label: "Inwarded", icon: "inbox", index: 3 };
+      const prog = receiptProgress(report);
+      if (prog?.hasRecv && prog.hasOpen) return { key: "partial", label: "Partial inward", icon: "inbox", index: 3 };
+      if (prog?.hasRecv && !prog.hasOpen) return { key: "received", label: "Inwarded", icon: "inbox", index: 3 };
     }
     const key = String(report?.dispatchStage || "").toLowerCase();
+    if (key === "received") {
+      return { key: "received", label: report?.dispatchStageLabel || "Inwarded", icon: "inbox", short: "In", index: 3 };
+    }
+    if (key === "partial") {
+      return { key: "partial", label: report?.dispatchStageLabel || "Partial inward", icon: "inbox", short: "Partial", index: 3 };
+    }
+    if (key === "ready" || report?.internal) {
+      return {
+        key: "ready",
+        label: report?.dispatchStageLabel || "Ready to receive",
+        icon: "inbox",
+        short: "Ready",
+        index: 2,
+      };
+    }
     const hit = DISPATCH_STAGES.find((s) => s.key === key) || DISPATCH_STAGES[0];
     const label =
       hit.key === "dispatched" ? hit.label : report?.dispatchStageLabel || hit.label;

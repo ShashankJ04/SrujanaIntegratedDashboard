@@ -13,7 +13,7 @@
     <link rel="stylesheet" href="{{ url_for('static', filename='css/m-base.css', v='7') }}" />
     <link rel="stylesheet" href="{{ url_for('static', filename='css/m-toolbar.css', v='12') }}" />
     <link rel="stylesheet" href="{{ url_for('static', filename='css/shop-floor-tabs.css', v='20') }}" />
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/outward.css', v='58') }}" />
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/outward.css', v='63') }}" />
     <link rel="stylesheet" href="{{ url_for('static', filename='css/shop-floor.css', v='36') }}" />
     {% include '_phone_skin.html' %}
   </head>
@@ -52,6 +52,11 @@
     <div id="out-layout" class="out-layout">
       <aside id="out-rail" class="out-rail">
         <div class="out-rail-chrome">
+          <div class="out-switch-row">
+          <div class="out-kind-switch" role="tablist" aria-label="Outward type">
+            <button type="button" class="out-kind-btn is-on" id="out-kind-supplier" role="tab" data-kind="supplier" aria-selected="true">Supplier</button>
+            <button type="button" class="out-kind-btn" id="out-kind-internal" role="tab" data-kind="internal" aria-selected="false">Internal</button>
+          </div>
           <div class="out-list-tabs" role="tablist" aria-label="Outward lists">
             <button type="button" class="out-list-tab is-on" id="out-tab-drafts" role="tab" data-list="drafts" aria-selected="true" aria-controls="out-drafts">
               {{ icon('pencil', 16, 'out-section-ico out-section-ico--draft') }}
@@ -63,6 +68,7 @@
               <span>Posted</span>
               <span id="out-posted-count" class="out-count out-count--posted">0</span>
             </button>
+          </div>
           </div>
           <div class="out-rail-head">
             <div class="out-range-toggle" role="group" aria-label="Date range">
@@ -225,6 +231,7 @@
               <option value="">-- select --</option>
             </select>
           </label>
+          <p id="out-hdr-error" class="out-hdr-error" role="alert" hidden></p>
         </div>
         <footer class="out-sheet__foot">
           <button type="button" class="out-sheet__cta" id="out-hdr-done">
@@ -432,10 +439,10 @@
       window.SF_MACHINE_DPR_PATH = {{ (machine_dpr_path or '')|tojson }};
     </script>
     <script src="{{ url_for('static', filename='js/sf-nav.js', v='1') }}"></script>
-    <script src="{{ url_for('static', filename='js/shop-floor-scan.js', v='25') }}"></script>
-    <script src="{{ url_for('static', filename='js/api.js', v='45') }}"></script>
+    <script src="{{ url_for('static', filename='js/shop-floor-scan.js', v='26') }}"></script>
+    <script src="{{ url_for('static', filename='js/api.js', v='46') }}"></script>
     <script src="{{ url_for('static', filename='js/phone-ui.js', v='phone-ui-31') }}"></script>
-    <script src="{{ url_for('static', filename='js/sf-ui.js', v='23') }}"></script>
-    <script src="{{ url_for('static', filename='js/outward.js', v='59') }}"></script>
+    <script src="{{ url_for('static', filename='js/sf-ui.js', v='25') }}"></script>
+    <script src="{{ url_for('static', filename='js/outward.js', v='64') }}"></script>
   </body>
 </html>

@@ -13,7 +13,7 @@
     <link rel="stylesheet" href="{{ url_for('static', filename='css/m-base.css', v='7') }}" />
     <link rel="stylesheet" href="{{ url_for('static', filename='css/m-toolbar.css', v='12') }}" />
     <link rel="stylesheet" href="{{ url_for('static', filename='css/shop-floor-tabs.css', v='20') }}" />
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/inward.css', v='53') }}" />
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/inward.css', v='57') }}" />
     <link rel="stylesheet" href="{{ url_for('static', filename='css/shop-floor.css', v='36') }}" />
     {% include '_phone_skin.html' %}
   </head>
@@ -52,6 +52,11 @@
     <div id="in-layout" class="in-layout">
       <aside id="in-rail" class="in-rail">
         <div class="in-rail-chrome">
+          <div class="in-switch-row">
+          <div class="in-kind-switch" role="tablist" aria-label="Inward type">
+            <button type="button" class="in-kind-btn is-on" id="in-kind-supplier" role="tab" data-kind="supplier" aria-selected="true">Supplier</button>
+            <button type="button" class="in-kind-btn" id="in-kind-internal" role="tab" data-kind="internal" aria-selected="false">Internal</button>
+          </div>
           <div class="in-list-tabs" role="tablist" aria-label="Inward lists">
             <button type="button" class="in-list-tab is-on" id="in-tab-pending" role="tab" data-list="pending" aria-selected="true" aria-controls="in-pending">
               {{ icon('clock', 16, 'in-section-ico in-section-ico--wait') }}
@@ -63,6 +68,7 @@
               <span>Posted</span>
               <span id="in-posted-count" class="in-count in-count--posted">0</span>
             </button>
+          </div>
           </div>
           <div class="in-rail-head">
             <div class="in-range-toggle" role="group" aria-label="Date range">
@@ -258,9 +264,9 @@
       window.SF_MACHINE_DPR_PATH = {{ (machine_dpr_path or '')|tojson }};
     </script>
     <script src="{{ url_for('static', filename='js/sf-nav.js', v='1') }}"></script>
-    <script src="{{ url_for('static', filename='js/api.js', v='45') }}"></script>
-    <script src="{{ url_for('static', filename='js/shop-floor-scan.js', v='25') }}"></script>
-    <script src="{{ url_for('static', filename='js/sf-ui.js', v='23') }}"></script>
-    <script src="{{ url_for('static', filename='js/inward.js', v='64') }}"></script>
+    <script src="{{ url_for('static', filename='js/api.js', v='46') }}"></script>
+    <script src="{{ url_for('static', filename='js/shop-floor-scan.js', v='26') }}"></script>
+    <script src="{{ url_for('static', filename='js/sf-ui.js', v='25') }}"></script>
+    <script src="{{ url_for('static', filename='js/inward.js', v='66') }}"></script>
   </body>
 </html>

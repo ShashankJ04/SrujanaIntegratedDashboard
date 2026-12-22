@@ -84,7 +84,7 @@ def _receipts_by_outward_line(line_ids: Sequence[int]) -> Dict[int, List[Dict[st
         LEFT JOIN qa_details q
             ON q.QD_CMID = im.CM_ID
            AND q.QD_CRID = 0
-           AND q.QD_SOURCE = 3
+           AND q.QD_SOURCE IN (3, 18)
         WHERE im.CM_MOVEMENT = 'I'
           AND i.CD_SOURCE = 'C'
           AND i.CD_OutwardId IN ({ph})
@@ -99,7 +99,11 @@ def _receipts_by_outward_line(line_ids: Sequence[int]) -> Dict[int, List[Dict[st
             continue
         qd_id = _as_int(row.get("qd_id"))
         receipt: Dict[str, Any] = {
-            "kind": "supplier_receipt",
+            "kind": (
+                "internal_receipt"
+                if str(row.get("report_no") or "").strip().upper().startswith("INT/")
+                else "supplier_receipt"
+            ),
             "reportNo": str(row.get("report_no") or "").strip(),
             "date": str(row.get("recv_date") or "").strip(),
             "qty": _as_int(row.get("qty")),

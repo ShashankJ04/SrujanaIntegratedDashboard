@@ -220,15 +220,18 @@ const ApiClient = (() => {
     return handleResponse(res);
   }
 
-  async function getOutwardOptions() {
-    const res = await fetch(`${BASE}/outward/options`);
+  async function getOutwardOptions(kind) {
+    const qs = buildQuery({ kind: kind || undefined });
+    const suffix = qs ? `?${qs}` : "";
+    const res = await fetch(`${BASE}/outward/options${suffix}`);
     return handleResponse(res);
   }
 
-  async function resolveOutwardLot(scan, stageId, plantId) {
+  async function resolveOutwardLot(scan, stageId, plantId, kind) {
     const body = { scan };
     if (stageId != null && stageId !== "") body.stageId = stageId;
     if (plantId != null && plantId !== "") body.plantId = plantId;
+    if (kind) body.kind = kind;
     const res = await fetch(`${BASE}/outward/resolve-lot`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -249,20 +252,20 @@ const ApiClient = (() => {
     return handleResponse(res);
   }
 
-  async function getOutwardStockStages(plantId) {
-    const qs = buildQuery({ plantId });
+  async function getOutwardStockStages(plantId, kind) {
+    const qs = buildQuery({ plantId, kind: kind || undefined });
     const res = await fetch(`${BASE}/outward/stock/stages?${qs}`);
     return handleResponse(res);
   }
 
-  async function getOutwardStockParts(plantId, stageId, q) {
-    const qs = buildQuery({ plantId, stageId, q: q || undefined });
+  async function getOutwardStockParts(plantId, stageId, q, kind) {
+    const qs = buildQuery({ plantId, stageId, q: q || undefined, kind: kind || undefined });
     const res = await fetch(`${BASE}/outward/stock/parts?${qs}`);
     return handleResponse(res);
   }
 
-  async function getOutwardStockLots(plantId, stageId, compId) {
-    const qs = buildQuery({ plantId, stageId, compId });
+  async function getOutwardStockLots(plantId, stageId, compId, kind) {
+    const qs = buildQuery({ plantId, stageId, compId, kind: kind || undefined });
     const res = await fetch(`${BASE}/outward/stock/lots?${qs}`);
     return handleResponse(res);
   }
@@ -281,24 +284,26 @@ const ApiClient = (() => {
     return handleResponse(res);
   }
 
-  async function getOutwardDrafts(date, range) {
+  async function getOutwardDrafts(date, range, kind) {
     const params = {};
     if (date) {
       params.date = date;
       if (range === "month") params.range = "month";
     }
+    if (kind) params.kind = kind;
     const qs = buildQuery(params);
     const suffix = qs ? `?${qs}` : "";
     const res = await fetch(`${BASE}/outward/drafts${suffix}`);
     return handleResponse(res);
   }
 
-  async function getOutwardPosted(date, range) {
+  async function getOutwardPosted(date, range, kind) {
     const params = {};
     if (date) {
       params.date = date;
       if (range === "month") params.range = "month";
     }
+    if (kind) params.kind = kind;
     const qs = buildQuery(params);
     const suffix = qs ? `?${qs}` : "";
     const res = await fetch(`${BASE}/outward/posted${suffix}`);

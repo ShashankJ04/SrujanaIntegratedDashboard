@@ -26,6 +26,8 @@ window.InwardPage = (() => {
   let showSelectedOnly = false;
   let postedStatusFilter = "all";
   let postedNeedsQaOnly = false;
+  let kind = "supplier";
+  const KIND_KEY = "sf-inward-kind";
   let activePartCard = null;
   let activeSheetQa = "";
   let activeQaReceipt = null;
@@ -303,7 +305,7 @@ window.InwardPage = (() => {
 
     for (const row of checked) {
       const entry = cardEntry(row);
-      if (!entry.filled || (entry.recvNos === 0 && entry.scrapNos === 0)) {
+      if (!entry.filled || (isInternal() ? entry.recvNos === 0 : entry.recvNos === 0 && entry.scrapNos === 0)) {
         return { message: "Please enter a Qty", card: row };
       }
       if (!(entry.binsCount >= 1)) {
@@ -679,7 +681,11 @@ window.InwardPage = (() => {
     const qaRemarks = qaRemarksEl?.value || "";
     const nextStage = Number(stageEl?.value || 0) || 0;
 
-    if (recvNos <= 0 && scrapNos <= 0) {
+    if (isInternal() && recvNos <= 0) {
+      setSheetStatus("Enter receive qty", recvNosEl);
+      return;
+    }
+    if (!isInternal() && recvNos <= 0 && scrapNos <= 0) {
       setSheetStatus("Enter receive or scrap qty", recvNosEl || scrapNosEl);
       return;
     }
@@ -706,8 +712,8 @@ window.InwardPage = (() => {
 
     card.dataset.recvNos = String(recvNos);
     card.dataset.recvKg = String(recvKg);
-    card.dataset.scrapNos = String(scrapNos);
-    card.dataset.scrapKg = String(scrapKg);
+    card.dataset.scrapNos = String(isInternal() ? 0 : scrapNos);
+    card.dataset.scrapKg = String(isInternal() ? 0 : scrapKg);
     card.dataset.binsCount = String(binsCount);
     card.dataset.remarks = remarks;
     card.dataset.qa = activeSheetQa;
@@ -783,8 +789,41 @@ window.InwardPage = (() => {
     );
   }
 
+  function isInternal() {
+    return kind === "internal";
+  }
+
+  function applyKindUi() {
+    document.querySelectorAll(".in-kind-btn").forEach((btn) => {
+      const on = btn.getAttribute("data-kind") === kind;
+      btn.classList.toggle("is-on", on);
+      btn.setAttribute("aria-selected", on ? "true" : "false");
+    });
+    const scrapNos = document.getElementById("in-sheet-scrap-nos")?.closest(".in-sheet__field");
+    const scrapKg = document.getElementById("in-sheet-scrap-kg")?.closest(".in-sheet__field");
+    if (scrapNos) scrapNos.hidden = isInternal();
+    if (scrapKg) scrapKg.hidden = isInternal();
+    const reportWrap = document.getElementById("in-sheet-report-wrap");
+    if (reportWrap) reportWrap.hidden = isInternal();
+  }
+
+  async function setKind(next, { reload = true } = {}) {
+    const wanted = next === "internal" ? "internal" : "supplier";
+    kind = wanted;
+    try {
+      localStorage.setItem(KIND_KEY, kind);
+    } catch (_) {
+      /* private mode */
+    }
+    applyKindUi();
+    if (!reload) return;
+    openReportNo = "";
+    backToList();
+    await refreshLists();
+  }
+
   function listParams() {
-    const params = { date: dateFilter || todayIso() };
+    const params = { date: dateFilter || todayIso(), kind };
     if (listRange === "month") params.range = "month";
     return params;
   }
@@ -813,11 +852,19 @@ window.InwardPage = (() => {
       const p = text.split("/");
       return `DC/${p[1]}/${p[2]}/${p[3]}`;
     }
+    if (/^INT\/\d+\/\d{2}-\d{2}\/\d+$/i.test(text)) {
+      const p = text.split("/");
+      return `INT/${p[1]}/${p[2]}/${p[3]}`;
+    }
     return text;
   }
 
   function isPlantDcReportNo(raw) {
-    return /^DC\/\d+\/\d{2}-\d{2}\/\d+$/i.test(collapseReportKey(raw));
+    const text = collapseReportKey(raw);
+    return (
+      /^DC\/\d+\/\d{2}-\d{2}\/\d+$/i.test(text) ||
+      /^INT\/\d+\/\d{2}-\d{2}\/\d+$/i.test(text)
+    );
   }
 
   /** When the outward DC is missing (supplier invoice / messy report no), still show receipts. */
@@ -1070,7 +1117,11 @@ window.InwardPage = (() => {
     const query = listQuery();
     const dcs = all.filter((dc) => dcMatches(dc, query));
     if (!all.length) {
-      pendingEl.innerHTML = `<p class="in-empty">No open dispatched DCs for this range.</p>`;
+      pendingEl.innerHTML = `<p class="in-empty">${
+        isInternal()
+          ? "No pending internal transfers for this range."
+          : "No open dispatched DCs for this range."
+      }</p>`;
       return;
     }
     if (!dcs.length) {
@@ -1247,7 +1298,7 @@ window.InwardPage = (() => {
       const receiveQty = entry.recvNos;
       const scrapQty = entry.scrapNos;
       // ERP Inward Components has receive + scrap only (no SF rejection).
-      if (receiveQty === 0 && scrapQty === 0) return;
+      if (isInternal() ? receiveQty === 0 : receiveQty === 0 && scrapQty === 0) return;
       const qaStatus = entry.qa === "A" || entry.qa === "R" ? entry.qa : "P";
       lines.push({
         cdId: Number(card.getAttribute("data-cd")) || 0,
@@ -1404,14 +1455,14 @@ window.InwardPage = (() => {
       clearPartIssueHighlights(form);
       const supplierDcEl = document.getElementById("in-supplier-dc");
       const supplierDcNo = String(supplierDcEl?.value || "").trim();
-      if (!supplierDcNo) {
+      if (!isInternal() && !supplierDcNo) {
         setStatus("Enter the supplier DC number", true);
         supplierDcEl?.focus();
         return;
       }
       const body = new FormData();
       body.append("date", document.getElementById("in-recv-date")?.value || todayIso());
-      body.append("supplierDcNo", supplierDcNo);
+      if (!isInternal()) body.append("supplierDcNo", supplierDcNo);
       body.append("lines", JSON.stringify(lines));
       for (const compId of compIds) {
         const file = partReportFiles.get(compId);
@@ -1533,7 +1584,7 @@ window.InwardPage = (() => {
             </div>
             <a class="in-print-btn" href="/dc/${esc(dc.reportNo)}/print">
               ${ico("printer", 16)}
-              <span>DC print</span>
+              <span>${isInternal() ? "Print" : "DC print"}</span>
             </a>
           </div>
         </section>
@@ -1578,7 +1629,7 @@ window.InwardPage = (() => {
             </div>
             <a class="in-print-btn" href="/dc/${esc(dc.reportNo)}/print">
               ${ico("printer", 16)}
-              <span>DC print</span>
+              <span>${isInternal() ? "Print" : "DC print"}</span>
             </a>
           </div>
         </section>
@@ -1594,7 +1645,10 @@ window.InwardPage = (() => {
               <input id="in-recv-date" name="date" type="date" value="${esc(todayIso())}" required />
             </div>
           </div>
-          <div>
+          ${
+            isInternal()
+              ? ""
+              : `<div>
             <label class="in-field-label" for="in-supplier-dc">
               ${ico("file-text", 16)}
               <span>Supplier DC number</span>
@@ -1604,7 +1658,8 @@ window.InwardPage = (() => {
               <input id="in-supplier-dc" name="supplierDcNo" type="text" maxlength="45"
                 placeholder="As on supplier challan" required autocomplete="off" />
             </div>
-          </div>
+          </div>`
+          }
         </section>
 
         <section class="in-parts-block">
@@ -1660,6 +1715,13 @@ window.InwardPage = (() => {
     if (!rn) {
       setStatus("Enter or scan a DC number", true);
       return;
+    }
+    if (/^INT\//i.test(rn) && !isInternal()) {
+      await setKind("internal", { reload: false });
+      await refreshLists();
+    } else if (/^DC\//i.test(rn) && isInternal()) {
+      await setKind("supplier", { reload: false });
+      await refreshLists();
     }
     setStatus(`Loading ${rn}…`);
     try {
@@ -2226,6 +2288,16 @@ window.InwardPage = (() => {
     }
     if (stageEl) stageEl.innerHTML = stageOptionsHtml("");
     if (remarksEl) remarksEl.value = "";
+    const receivedWrap = document.getElementById("in-qa-sheet-received-wrap");
+    const receivedQtyEl = document.getElementById("in-qa-sheet-received-qty");
+    const receivedKgEl = document.getElementById("in-qa-sheet-received-kg");
+    const internalQa = !!receipt.internal || String(receipt.supplierDcNo || receipt.reportNo || "").toUpperCase().startsWith("INT/");
+    if (receivedWrap) receivedWrap.hidden = !internalQa;
+    if (receivedQtyEl) {
+      receivedQtyEl.value = String(qty);
+      receivedQtyEl.max = String(qty);
+    }
+    if (receivedKgEl) receivedKgEl.value = String(kg);
     setCompleteQa("");
     qaSheetEl.hidden = false;
     document.body.classList.add("m-sheet-open");
@@ -2255,14 +2327,43 @@ window.InwardPage = (() => {
       setCompleteQaStatus("QA remarks are required", remarksEl);
       return;
     }
+    const payload = {
+      qaStatus: activeCompleteQa,
+      nextStage: activeCompleteQa === "A" ? nextStage : 0,
+      qaRemarks,
+    };
+    const receivedWrap = document.getElementById("in-qa-sheet-received-wrap");
+    if (receivedWrap && !receivedWrap.hidden) {
+      const receivedQtyEl = document.getElementById("in-qa-sheet-received-qty");
+      const receivedKgEl = document.getElementById("in-qa-sheet-received-kg");
+      const receivedQtyRaw = String(receivedQtyEl?.value ?? "").trim();
+      const receivedKgRaw = String(receivedKgEl?.value ?? "").trim();
+      if (receivedQtyRaw === "" || receivedKgRaw === "") {
+        setCompleteQaStatus("Enter received quantity in nos and kg", receivedQtyRaw === "" ? receivedQtyEl : receivedKgEl);
+        return;
+      }
+      const receivedQty = Number(receivedQtyRaw);
+      const receivedKg = Number(receivedKgRaw);
+      const offered = Number(activeQaReceipt.offeredQty || activeQaReceipt.qty) || 0;
+      if (!Number.isFinite(receivedQty) || receivedQty < 0 || !Number.isInteger(receivedQty)) {
+        setCompleteQaStatus("Received quantity must be a whole number", receivedQtyEl);
+        return;
+      }
+      if (receivedQty > offered) {
+        setCompleteQaStatus(`Received quantity cannot exceed offered quantity (${offered})`, receivedQtyEl);
+        return;
+      }
+      if (!Number.isFinite(receivedKg) || receivedKg < 0) {
+        setCompleteQaStatus("Received kg cannot be negative", receivedKgEl);
+        return;
+      }
+      payload.qaReceivedQty = receivedQty;
+      payload.qaReceivedKg = receivedKg;
+    }
     busy = true;
     setCompleteQaStatus("Saving QA…");
     try {
-      await ApiClient.completeInwardQa(qdId, {
-        qaStatus: activeCompleteQa,
-        nextStage: activeCompleteQa === "A" ? nextStage : 0,
-        qaRemarks,
-      });
+      await ApiClient.completeInwardQa(qdId, payload);
       closeCompleteQaSheet();
       setStatus(
         activeCompleteQa === "A" ? `QR ${qdId} accepted` : `QR ${qdId} sent to disposition`,
@@ -2281,6 +2382,11 @@ window.InwardPage = (() => {
     if (!rn) {
       setStatus("DC number required", true);
       return;
+    }
+    if (/^INT\//i.test(rn) && !isInternal()) {
+      await setKind("internal", { reload: false });
+    } else if (/^DC\//i.test(rn) && isInternal()) {
+      await setKind("supplier", { reload: false });
     }
     setStatus(`Loading ${rn}…`);
     try {
@@ -2401,6 +2507,19 @@ window.InwardPage = (() => {
     dateFilter = saved?.date || todayIso();
     dateEl.value = dateFilter;
     setRange(saved?.range || "month");
+    let savedKind = "supplier";
+    try {
+      savedKind = localStorage.getItem(KIND_KEY) || "supplier";
+    } catch (_) {
+      savedKind = "supplier";
+    }
+    kind = savedKind === "internal" ? "internal" : "supplier";
+    applyKindUi();
+    document.querySelectorAll(".in-kind-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        void setKind(btn.getAttribute("data-kind") || "supplier");
+      });
+    });
     if (saved?.status) postedStatusFilter = saved.status;
     postedNeedsQaOnly = !!saved?.needsQa;
     if (queryEl && saved?.query) queryEl.value = saved.query;
@@ -2526,6 +2645,10 @@ window.InwardPage = (() => {
       : null;
     const posted = start?.posted || null;
     const dc = posted ? null : start?.dc || null;
+    const bootNo = String(posted || dc || "");
+    if (/^INT\//i.test(bootNo)) kind = "internal";
+    else if (/^DC\//i.test(bootNo)) kind = "supplier";
+    applyKindUi();
     // Opening straight onto a DC: show its shell at once (no list flash).
     if (posted || dc) {
       setListTab(posted ? "posted" : "pending");
