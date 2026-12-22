@@ -1554,6 +1554,44 @@ def track_search() -> Any:
                 _status_label(_int(r.get("status"))),
             )
 
+    def lw_lots() -> None:
+        rows = fetch_all(
+            """
+            SELECT TRIM(new_lot_no) AS lot_no,
+                   TRIM(COALESCE(part_number, '')) AS part_no,
+                   TRIM(COALESCE(product_name, '')) AS product_name
+            FROM laser_welding_lot
+            WHERE new_lot_no IS NOT NULL AND new_lot_no <> ''
+              AND (new_lot_no LIKE %s OR part_number LIKE %s)
+            ORDER BY lot_id DESC
+            LIMIT %s
+            """,
+            (like, like, _SEARCH_LIMIT),
+        )
+        for r in rows or []:
+            lot = str(r.get("lot_no") or "").strip()
+            sub = " · ".join(
+                x for x in [str(r.get("part_no") or "").strip(), str(r.get("product_name") or "").strip()] if x
+            )
+            add("lot", lot, lot, sub or "Laser welding lot", f"/lot/{lot}")
+
+    def lw_bins() -> None:
+        from . import lw_floor
+
+        raw = q
+        if raw.lower().startswith("/lwbin/"):
+            raw = raw.rsplit("/", 1)[-1]
+        if not lw_floor._BIN_CODE_RE.match(raw):
+            return
+        try:
+            b = lw_floor.get_bin_for_print(raw)
+        except ValueError:
+            return
+        sub = " · ".join(
+            x for x in [str(b.get("partNo") or "").strip(), str(b.get("lotNo") or "").strip(), f"{b.get('kindLabel') or 'LW'} bin"] if x
+        )
+        add("bin", str(b.get("code") or raw), str(b.get("partNo") or "LW bin"), sub, str(b.get("path") or f"/lwbin/{raw}"))
+
     def bins() -> None:
         rows = fetch_all(
             """
@@ -1588,6 +1626,8 @@ def track_search() -> Any:
     run("exact", exact)
     run("qa", qa)
     run("lots", lots)
+    run("lw lots", lw_lots)
+    run("lw bins", lw_bins)
     run("dcs", dcs)
     run("dispatches", dispatches)
     run("bins", bins)

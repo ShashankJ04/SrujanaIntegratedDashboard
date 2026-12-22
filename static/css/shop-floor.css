@@ -2492,3 +2492,6 @@ body.inward-body .sf-inr__filter.is-on {
 .sf-lw-head__nums b { color: var(--sf-ink); font: 700 22px/1 var(--sf-font-mono); }
 .sf-lw-bar { display: block; height: 6px; border-radius: 3px; background: var(--sf-subtle); overflow: hidden; }
 .sf-lw-bar span { display: block; height: 100%; background: var(--sf-primary); border-radius: 3px; }
+.sf-bin-progress { display: grid; gap: 6px; margin-top: 12px; }
+.sf-bin-progress__nums { margin: 0; color: var(--sf-muted); font-size: 13px; text-align: right; }
+.sf-bin-progress__nums b { color: var(--sf-ink); font: 700 15px/1 var(--sf-font-mono); }

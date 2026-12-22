@@ -7,7 +7,7 @@ card with the same writes as ERP ``insertProductionEntry``.
 from __future__ import annotations
 
 import secrets
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from typing import Any, Dict, List, Optional, Sequence
 
 from pymysql.err import IntegrityError
@@ -798,6 +798,7 @@ def create_bin_card(
     ecs_id: Any = None,
     review_id: Any = None,
     qr_token: Any = None,
+    allow_previous_day: bool = False,
 ) -> Dict[str, Any]:
     mid = str(machine_id or "").strip()
     part = str(part_no or "").strip()
@@ -810,7 +811,12 @@ def create_bin_card(
     except (TypeError, ValueError):
         raise ValueError("Invalid production date")
     live_date = current_shift_context()["reviewDate"]
-    if production_date not in (date.today().isoformat(), live_date):
+    allowed_dates = {date.today().isoformat(), live_date}
+    if allow_previous_day:
+        # DPR+: one extra day, the production day before the earliest current date.
+        earliest = min(allowed_dates)
+        allowed_dates.add((date.fromisoformat(earliest) - timedelta(days=1)).isoformat())
+    if production_date not in allowed_dates:
         raise ValueError("Bin cards can only be started for the current shift date")
     qty = None
     if machine_qty not in (None, ""):

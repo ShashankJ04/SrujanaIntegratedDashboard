@@ -28,6 +28,8 @@ CREATE TABLE IF NOT EXISTS lw_activity (
   result_ref         VARCHAR(100) NULL,             -- lot / PCK lot the submit returned
   created_by         INT NULL,
   finished_by        INT NULL,
+  finish_state       VARCHAR(16) NULL,              -- posting | welded | inspecting | posted: how far Finish got, so a retry never posts twice
+  finish_payload     MEDIUMTEXT NULL,               -- result saved with finish_state, used to complete an interrupted Finish
   created_at         DATETIME DEFAULT CURRENT_TIMESTAMP,
   updated_at         DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   INDEX idx_lwa_operator_open (operator_id, status, started_at),

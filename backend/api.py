@@ -1067,7 +1067,7 @@ def dpr_machine_rm_batches(token: str) -> Any:
 
 @api_bp.post("/dpr/machine/<path:token>/bin-cards")
 def dpr_machine_bin_card_create(token: str) -> Any:
-    from .auth import get_current_user
+    from .auth import get_current_user, is_dpr_editor
     # Floor scan: valid machine QR token is enough (no login / edit_dpr).
     tok = str(token or "").strip()
     qr_row = fetch_dpr_machine_by_qr_token(tok)
@@ -1118,6 +1118,7 @@ def dpr_machine_bin_card_create(token: str) -> Any:
             else payload.get("category"),
             review_id=payload.get("reviewId"),
             qr_token=payload.get("qrToken"),
+            allow_previous_day=bool(user) and is_dpr_editor(user),
             losses={
                 "sfRejectKg": payload.get("sfRejectKg"),
                 "wastageNos": payload.get("wastageNos"),

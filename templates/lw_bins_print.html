@@ -55,9 +55,24 @@
       .tag td.c { padding-right: 4px; }
       .tag td.v { overflow-wrap: anywhere; padding-right: 8px; }
       .tag td.qr-cell { width: 140px; text-align: right; }
-      .tag .aside {
-        text-align: right;
-        font-weight: 700;
+      .tag table.qty-block {
+        width: 100%;
+        margin: 3px 0;
+        border: 1px solid #111;
+        table-layout: fixed;
+      }
+      .tag table.qty-block td {
+        width: auto;
+        padding: 2px 4px;
+        border-right: 1px solid #111;
+        text-align: center;
+        vertical-align: middle;
+        line-height: 1.2;
+      }
+      .tag table.qty-block td:last-child { border-right: none; }
+      .tag .qty-label {
+        display: block;
+        font-size: 10px;
       }
       @media screen and (max-width: 768px) {
         html { --canvas: #ebe6dc; --ink: #1c1914; --accent: #c4511a; --on-accent: #fff; }
@@ -70,15 +85,6 @@
           font-family: Arial, Helvetica, sans-serif;
         }
       }
-      .tag .kind {
-        display: inline-block;
-        padding: 0 5px;
-        border: 1.5px solid #111;
-        font-size: 13px;
-        letter-spacing: 0.04em;
-      }
-      .tag .kind--qa, .tag .kind--rw { background: #111; color: #fff; }
-      .tag .kind--ip, .tag .kind--cl { background: #fff; color: #111; }
       .tag .qr-code {
         margin-top: 2px;
         font-size: 8px;
@@ -140,10 +146,61 @@
     {% include '_phone_icons.html' %}
     {% set sf_print_fallback = '/lw' %}
     {% include '_sf_print_bar.html' %}
+    <script>
+      (function () {
+        var back = document.getElementById("sf-print-back");
+        if (!back) return;
+
+        function sameOriginPath(url) {
+          try {
+            if (!url) return "";
+            var u = new URL(url, location.href);
+            if (u.origin !== location.origin) return "";
+            var path = u.pathname + u.search;
+            if (u.pathname === "/lw/bins") return "";
+            return path;
+          } catch (_) {
+            return "";
+          }
+        }
+
+        back.addEventListener("click", function (e) {
+          e.stopImmediatePropagation();
+          var source = sameOriginPath(document.referrer);
+          var openedSeparately = history.length <= 1;
+
+          // View opens this tag in a new tab. Closing it returns to the tab and card it came from.
+          if (openedSeparately && (window.opener || source)) {
+            window.close();
+            if (!window.closed && source) {
+              location.replace(source);
+              return;
+            }
+            if (!window.closed) location.replace("/lw");
+            return;
+          }
+
+          if (window.SFNav && window.SFNav.cameFromShopFloor()) {
+            history.back();
+            return;
+          }
+          if (source) {
+            location.replace(source);
+            return;
+          }
+          if (history.length > 1 && !openedSeparately) {
+            history.back();
+            return;
+          }
+          location.replace("/lw");
+        }, true);
+      })();
+    </script>
     {% if error %}<p class="tag-error">{{ error }}</p>{% endif %}
     {% if not bins and not error %}<p class="tag-error">No bin tags to print for this step.</p>{% endif %}
     {% for b in bins %}
     {% set d = (b.workDate or '')[:10] %}
+    {% set qr_rows = 8 if b.tagId else 7 %}
     <div class="tag-slot">
       <div class="tag">
         <table>
@@ -152,9 +209,8 @@
               <div class="tag-doc">STR-F-03<br />Rev.00 DT 01/01/2022</div>
               <div class="tag-title">SRUJANA ENTERPRISES, Bengaluru<br /><u>IN PROCESS IDENTIFICATION TAG</u></div>
             </td>
-            <td class="qr-cell" rowspan="6">
-              <img class="qr" src="/api/lw-floor/bin-qr/{{ b.code }}.png" alt="Bin QR {{ b.code }}" width="264" height="264" />
-              <div class="qr-code">{{ b.code }}</div>
+            <td class="qr-cell" rowspan="{{ qr_rows }}">
+              <img class="qr" src="/api/lw-floor/bin-qr/{{ b.code }}.png" alt="Bin QR for {{ b.lotNo }}" width="264" height="264" />
             </td>
           </tr>
           <tr>
@@ -168,16 +224,6 @@
             <td class="v">{{ b.partNo or "" }}</td>
           </tr>
           <tr>
-            <td class="k">Quantity</td>
-            <td class="c">:</td>
-            <td class="v">{{ b.qty }}</td>
-          </tr>
-          <tr>
-            <td class="k">Bin</td>
-            <td class="c">:</td>
-            <td class="v"><span class="kind kind--{{ b.kind }}">{{ b.kindLabel|upper }}</span></td>
-          </tr>
-          <tr>
             <td class="k">Process</td>
             <td class="c">:</td>
             <td class="v">{{ b.process or "" }}</td>
@@ -189,7 +235,7 @@
           </tr>
           {% if b.tagId %}
           <tr>
-            <td class="k">QA Tag</td>
+            <td class="k">Tag No</td>
             <td class="c">:</td>
             <td class="v" colspan="2">#{{ b.tagId }}</td>
           </tr>
@@ -205,11 +251,18 @@
             <td class="v" colspan="2">{% if d|length == 10 %}{{ d[8:10] }}-{{ d[5:7] }}-{{ d[0:4] }}{% endif %}</td>
           </tr>
           <tr>
-            <td class="v" colspan="4">
-              <div class="aside">
-                {{ loop.index }} / {{ loop.length }}<br />
-                Bin
-              </div>
+            <td colspan="4">
+              <table class="qty-block">
+                <tr>
+                  <td><span class="qty-label">Inspected</span>{{ b.inspectedQty if b.inspectedQty is not none else 0 }}</td>
+                  <td><span class="qty-label">OK</span>{{ b.okQty if b.okQty is not none else 0 }}</td>
+                  <td><span class="qty-label">QA</span>{{ b.qaQty if b.qaQty is not none else 0 }}</td>
+                  <td><span class="qty-label">Scrap</span>{{ b.scrapQty if b.scrapQty is not none else 0 }}</td>
+                  {% if b.reworkQty %}
+                  <td><span class="qty-label">Rework</span>{{ b.reworkQty }}</td>
+                  {% endif %}
+                </tr>
+              </table>
             </td>
           </tr>
         </table>

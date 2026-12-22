@@ -5,7 +5,7 @@
     <meta charset="utf-8" />
     {% set kind_titles = {'search': 'Track', 'lot': 'Lot', 'dc': 'DC', 'qa': 'QA QR', 'lwbin': 'LW bin', 'dispatch': 'Dispatch', 'schedule': 'Schedule'} %}
     {% set kind_title = kind_titles.get(track_kind, 'Track') %}
-    <title>{{ kind_title }}{% if track_code %} {{ track_code }}{% endif %}</title>
+    <title>{{ kind_title }}{% if track_code and track_kind != 'lwbin' %} {{ track_code }}{% endif %}</title>
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     {% include '_pwa_head.html' %}
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -15,7 +15,7 @@
     <link rel="stylesheet" href="{{ url_for('static', filename='css/m-base.css', v='7') }}" />
     <link rel="stylesheet" href="{{ url_for('static', filename='css/m-toolbar.css', v='12') }}" />
     <link rel="stylesheet" href="{{ url_for('static', filename='css/shop-floor-tabs.css', v='20') }}" />
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/shop-floor.css', v='36') }}" />
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/shop-floor.css', v='37') }}" />
     {% if track_kind == 'qa' %}
     <link rel="stylesheet" href="{{ url_for('static', filename='css/inward.css', v='53') }}" />
     {% endif %}
@@ -73,6 +73,6 @@
     <script src="{{ url_for('static', filename='js/api.js', v='45') }}"></script>
     <script src="{{ url_for('static', filename='js/shop-floor-scan.js', v='25') }}"></script>
     <script src="{{ url_for('static', filename='js/sf-ui.js', v='23') }}"></script>
-    <script src="{{ url_for('static', filename='js/track.js', v='33') }}"></script>
+    <script src="{{ url_for('static', filename='js/track.js', v='38') }}"></script>
   </body>
 </html>

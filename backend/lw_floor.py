@@ -25,14 +25,19 @@ This module never writes stock, lots or QA itself; those stay in ``laser_welding
 
 from __future__ import annotations
 
+import contextlib
+import functools
+import json
 import math
 import re
 from datetime import date, datetime
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, Iterator, List, Optional, Tuple
+
+import pymysql
 
 from . import laser_welding as lw
 from . import lw_floor_steps as steps
-from .db import execute, execute_insert, fetch_all, fetch_one
+from .db import _connect_from_config, _load_db_config, execute, execute_insert, fetch_all, fetch_one
 
 TASK_INSPECTION = "inspection"
 TASK_QA = "qa_disposition"
@@ -67,6 +72,91 @@ BIN_INSPECT = steps.BIN_INSPECT
 BIN_CLEAN = steps.BIN_CLEAN
 BIN_REWORK = steps.BIN_REWORK
 LOT_BIN_KINDS = {BIN_PACKED, BIN_INSPECT, BIN_CLEAN, BIN_REWORK}
+
+# Activities whose stock write has committed count toward bin and QA-tag quantities,
+# even if the activity row has not been closed yet.
+_POSTED_ACTIVITY = (
+    "(a.status = 'done' OR (a.status = 'open' AND a.finish_state IN ('welded', 'inspecting', 'posted')))"
+)
+_LOCK_WAIT_SECONDS = 20
+_INTERRUPTED = (
+    "This finish was interrupted while it was being saved. "
+    "Check the laser welding records for this lot before doing anything else with this task."
+)
+
+
+@contextlib.contextmanager
+def lw_floor_lock() -> Iterator[None]:
+    """Serialize /lw Start, Finish and Cancel across threads and server processes.
+
+    The lock lives on its own connection, so the pooled connections used by the
+    stock writes are free and row updates on lw_activity are not blocked by it.
+    MySQL releases the lock if that connection drops.
+    """
+    cfg = _load_db_config()
+    name = f"lw_floor_mutations:{cfg.db}"[:64]
+    conn = _connect_from_config(cfg)
+    acquired = False
+    try:
+        conn.autocommit(True)
+        with conn.cursor() as cursor:
+            cursor.execute("SELECT GET_LOCK(%s, %s) AS got", (name, _LOCK_WAIT_SECONDS))
+            row = cursor.fetchone() or {}
+            acquired = row.get("got") == 1
+        if not acquired:
+            raise ValueError("Another laser welding entry is still being saved. Try again in a moment.")
+        yield
+    finally:
+        try:
+            if acquired:
+                with conn.cursor() as cursor:
+                    cursor.execute("SELECT RELEASE_LOCK(%s)", (name,))
+        except Exception:  # noqa: BLE001 - closing the connection releases the lock
+            pass
+        finally:
+            conn.close()
+
+
+def _serialized(fn):
+    @functools.wraps(fn)
+    def wrapper(*args, **kwargs):
+        with lw_floor_lock():
+            return fn(*args, **kwargs)
+
+    return wrapper
+
+
+def _json_default(value: Any) -> Any:
+    if hasattr(value, "isoformat"):
+        return value.isoformat()
+    if isinstance(value, (bytes, bytearray)):
+        return value.decode("utf-8", "replace")
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return str(value)
+
+
+def _save_finish_progress(activity_id: int, state: Optional[str], payload: Optional[Dict[str, Any]] = None) -> None:
+    execute(
+        "UPDATE lw_activity SET finish_state = %s, finish_payload = %s WHERE activity_id = %s",
+        (
+            state,
+            json.dumps(payload, default=_json_default) if payload is not None else None,
+            int(activity_id),
+        ),
+    )
+
+
+def _load_finish_progress(row: Dict[str, Any]) -> Dict[str, Any]:
+    raw = row.get("finish_payload")
+    if not raw:
+        return {}
+    try:
+        data = json.loads(raw)
+    except (TypeError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
 
 
 # ── Badges ──────────────────────────────────────────────────────────────────
@@ -297,9 +387,51 @@ _LINE_PROCESS = {
 }
 
 
-def _process_of_line(line_type: Any) -> str:
+def _process_of_line(line_type: Any, lot: Optional[Dict[str, Any]] = None) -> str:
     t = str(line_type or "").strip()
+    if t == lw.LINE_ASSEMBLY_INSPECTION:
+        return "SA Inspection" if lot and steps.is_sa_lot(lot) else "LW Inspection"
     return _LINE_PROCESS.get(t) or t.replace("_", " ")
+
+
+def _display_part_name(part: str, lot: Optional[Dict[str, Any]] = None) -> str:
+    """Component name, otherwise the BOM or sub-assembly name. A name that is only the part number is ignored."""
+    part = str(part or "").strip()
+    if not part:
+        return ""
+    name = lw._part_inspection_display_name(part) or ""
+    if name and name != part:
+        return name
+    if lot:
+        # An SA lot's BOM name is the finished assembly. The lot's own product name is the sub-assembly.
+        keys = ("product_name",) if steps.is_sa_lot(lot) else ("bom_name", "product_name")
+        for key in keys:
+            lot_name = str(lot.get(key) or "").strip()
+            if lot_name and lot_name != part:
+                return lot_name
+    bom = fetch_one(
+        """
+        SELECT TRIM(product_name) AS product_name
+        FROM bom
+        WHERE TRIM(bom_no) = %s AND is_latest_version = 'Y'
+        ORDER BY bom_id DESC
+        LIMIT 1
+        """,
+        (part,),
+    )
+    bom_name = str((bom or {}).get("product_name") or "").strip()
+    if bom_name and bom_name != part:
+        return bom_name
+    sa = fetch_one(
+        """
+        SELECT TRIM(PART_NAME) AS part_name
+        FROM bom_lin_item
+        WHERE TRIM(PART_NO) = %s AND TRIM(COALESCE(PART_NAME, '')) <> ''
+        LIMIT 1
+        """,
+        (part,),
+    )
+    return str((sa or {}).get("part_name") or "").strip()
 
 
 def _bin_out(kind: str, ref: int, *, part: str, part_name: str, lot_no: str, lot_id: int,
@@ -333,22 +465,31 @@ _LINE_WITH_LOT = """
 
 
 def _tag_of_line(line_id: int) -> Optional[int]:
-    row = fetch_one("SELECT qd_id FROM lw_activity WHERE line_id = %s AND status = 'done' LIMIT 1", (int(line_id),))
-    return int(row["qd_id"]) if row and row.get("qd_id") else None
+    row = fetch_one(
+        "SELECT qd_id, task FROM lw_activity WHERE line_id = %s AND status = 'done' LIMIT 1",
+        (int(line_id),),
+    )
+    if not row or not row.get("qd_id"):
+        return None
+    # Step bins trace to the assembly, not the child part's inspection tag copied onto the activity.
+    if str(row.get("task") or "") not in (TASK_INSPECTION, TASK_QA, TASK_PACKING):
+        return None
+    return int(row["qd_id"])
 
 
 def _bins_from_line(line: Dict[str, Any]) -> List[Dict[str, Any]]:
     part = str(line.get("lot_part") or line.get("part_number") or "").strip()
+    lot = steps._lot(line.get("lot_id"))
     common = {
         "tag_id": _tag_of_line(int(line["line_id"])),
         "part": part,
-        "part_name": lw._part_inspection_display_name(part) or "",
+        "part_name": _display_part_name(part, lot),
         "lot_no": str(line.get("new_lot_no") or ""),
         "lot_id": int(line["lot_id"]),
         "work_date": line.get("production_date"),
         "operator_names": lw._fetch_operators_csv(line.get("operator_ids") or ""),
-        "process": _process_of_line(line.get("line_type")),
-        "lot": steps._lot(line.get("lot_id")),
+        "process": _process_of_line(line.get("line_type"), lot),
+        "lot": lot,
     }
     out = []
     ok = _ok_qty_of_line(line)
@@ -360,16 +501,18 @@ def _bins_from_line(line: Dict[str, Any]) -> List[Dict[str, Any]]:
     return out
 
 
-def _packed_bin(lot: Dict[str, Any], tag_id: Optional[int] = None) -> Optional[Dict[str, Any]]:
+def _packed_bin(lot: Dict[str, Any], tag_id: Optional[int] = None,
+                operator_names: str = "") -> Optional[Dict[str, Any]]:
     if not lot or not lot.get("lot_id"):
         return None
     part = str(lot.get("part_number") or "").strip()
+    product_name = str(lot.get("product_name") or "").strip()
     return _bin_out(
         BIN_PACKED, int(lot["lot_id"]), part=part,
-        part_name=str(lot.get("product_name") or "") or lw._part_inspection_display_name(part) or "",
+        part_name=(product_name if product_name and product_name != part else "") or _display_part_name(part, lot),
         lot_no=str(lot.get("new_lot_no") or ""), lot_id=int(lot["lot_id"]),
         qty=int(lot.get("total_okayed") or 0), work_date=lot.get("work_date"), tag_id=tag_id,
-        process=_LINE_PROCESS[lw.LINE_PACKING],
+        operator_names=operator_names, process=_LINE_PROCESS[lw.LINE_PACKING],
     )
 
 
@@ -395,9 +538,10 @@ def _lot_kind_bin(kind: str, lot: Dict[str, Any], tag_id: Optional[int] = None,
             next_step = "LW Cleaning"
         elif kind == BIN_REWORK:
             next_step = "SA Re-Work" if steps.is_sa_lot(lot) else "LW Re-Work"
+    product_name = str(lot.get("product_name") or "").strip()
     return _bin_out(
         kind, int(lot["lot_id"]), part=part,
-        part_name=str(lot.get("product_name") or "") or lw._part_inspection_display_name(part) or "",
+        part_name=(product_name if product_name and product_name != part else "") or _display_part_name(part, lot),
         lot_no=str(lot.get("new_lot_no") or ""), lot_id=int(lot["lot_id"]),
         qty=qty, work_date=lot.get("work_date"), tag_id=tag_id,
         process=process, next_step=next_step,
@@ -406,6 +550,66 @@ def _lot_kind_bin(kind: str, lot: Dict[str, Any], tag_id: Optional[int] = None,
 
 def _make_step_bin(kind: str, ref: int, *, qty: int, next_step: str = "", **common: Any) -> Dict[str, Any]:
     return _bin_out(kind, ref, qty=qty, next_step=next_step, **common)
+
+
+def _step_output_qty(row: Dict[str, Any], line: Optional[Dict[str, Any]]) -> int:
+    """Parent pieces this finished step put into its output bin."""
+    saved = _load_finish_progress(row)
+    task = str(row.get("task") or "")
+    if task in steps.CONSUME_TASKS:
+        qty = int(saved.get("inspectedQty") or saved.get("qty") or 0)
+        return max(0, qty - int(saved.get("parentQa") or 0) - int(saved.get("parentScrap") or 0))
+    if saved.get("inspectedQty") is not None:
+        return max(0, int(saved.get("inspectedQty") or 0))
+    if line:
+        return max(0, int(line.get("inspected_qty") or 0))
+    return 0
+
+
+def _inspect_leftover(row: Dict[str, Any]) -> int:
+    """Pieces left in the inspect bin this inspection scanned, as of this step."""
+    task = str(row.get("task") or "")
+    if task not in (steps.TASK_SA_INSPECTION, steps.TASK_LW_INSPECTION):
+        return 0
+    lot_id = int(row.get("target_lot_id") or 0)
+    scan = str(row.get("scan_code") or "")
+    ended = row.get("ended_at")
+    if not lot_id or not scan.startswith("/lwbin/") or not ended:
+        return 0
+    fill_tasks = (
+        (steps.TASK_SUB_ASSEMBLY, steps.TASK_SA_REWORK)
+        if task == steps.TASK_SA_INSPECTION
+        else (steps.TASK_LW_CLEANING,)
+    )
+    marks = ", ".join(["%s"] * len(fill_tasks))
+    fillers = fetch_all(
+        f"""
+        SELECT line_id, finish_payload, task
+        FROM lw_activity
+        WHERE status = 'done' AND target_lot_id = %s AND task IN ({marks}) AND ended_at <= %s
+        """,
+        (lot_id, *fill_tasks, ended),
+    ) or []
+    filled = 0
+    for filler in fillers:
+        line = None
+        if str(filler.get("task") or "") == steps.TASK_LW_CLEANING and filler.get("line_id"):
+            line = fetch_one(
+                "SELECT inspected_qty FROM laser_welding_line WHERE line_id = %s",
+                (int(filler["line_id"]),),
+            )
+        filled += _step_output_qty(filler, line)
+    consumed = 0
+    for done in fetch_all(
+        """
+        SELECT finish_payload
+        FROM lw_activity
+        WHERE status = 'done' AND scan_code = %s AND task = %s AND ended_at <= %s
+        """,
+        (scan, task, ended),
+    ) or []:
+        consumed += int(_load_finish_progress(done).get("inspectedQty") or 0)
+    return max(0, filled - consumed)
 
 
 def bins_for_activity(row: Dict[str, Any]) -> List[Dict[str, Any]]:
@@ -419,38 +623,162 @@ def bins_for_activity(row: Dict[str, Any]) -> List[Dict[str, Any]]:
         line = fetch_one(_LINE_WITH_LOT + " WHERE ln.line_id = %s", (int(row["line_id"]),)) if row.get("line_id") else None
         if not lot_id and line:
             lot_id = int(line.get("lot_id") or 0)
-        return steps.bins_after_finish(task, lot_id, line, tag_id, _make_step_bin)
+        # Output bins of these steps are not the child inspection tag.
+        return steps.bins_after_finish(
+            task, lot_id, line, None, _make_step_bin,
+            produced_qty=_step_output_qty(row, line),
+            leftover_qty=_inspect_leftover(row),
+        )
     if not row.get("line_id"):
         return []
     line = fetch_one(_LINE_WITH_LOT + " WHERE ln.line_id = %s", (int(row["line_id"]),))
     out = _bins_from_line(line) if line else []
     ref = str(row.get("result_ref") or "")
+    operator_names = str(row.get("operator_name") or "")
+    if not operator_names and line:
+        operator_names = lw._fetch_operators_csv(line.get("operator_ids") or "")
     if task == TASK_PACKING and ref.upper().startswith("PCK/"):
-        pk = _packed_bin(fetch_one("SELECT * FROM laser_welding_lot WHERE new_lot_no = %s", (ref,)) or {}, tag_id)
+        pk = _packed_bin(
+            fetch_one("SELECT * FROM laser_welding_lot WHERE new_lot_no = %s", (ref,)) or {},
+            tag_id,
+            operator_names,
+        )
         if pk:
             out.append(pk)
     if task == TASK_QA and line:
         lot = steps._lot(line.get("lot_id"))
         rework = int(line.get("rework_qty") or 0)
         if lot and rework > 0 and (steps.is_sa_lot(lot) or steps.is_fg_lot(lot)):
-            rw = _lot_kind_bin(BIN_REWORK, lot, tag_id, process="QA Disposition")
-            if rw:
-                out.append(rw)
+            part = str(lot.get("part_number") or "").strip()
+            out.append(_bin_out(
+                BIN_REWORK, int(lot["lot_id"]), part=part,
+                part_name=_display_part_name(part, lot),
+                lot_no=str(lot.get("new_lot_no") or ""), lot_id=int(lot["lot_id"]),
+                qty=rework, work_date=line.get("production_date") or lot.get("work_date"),
+                operator_names=lw._fetch_operators_csv(line.get("operator_ids") or "") or operator_names,
+                tag_id=tag_id, process="QA Disposition",
+                next_step="SA Re-Work" if steps.is_sa_lot(lot) else "LW Re-Work",
+                lot=lot,
+            ))
     return out
+
+
+_CONSUME_LINE_TYPES = (
+    lw.LINE_SUB_ASSEMBLY_CONSUME,
+    lw.LINE_SUB_ASSEMBLY_REWORK,
+    lw.LINE_WELDING_CONSUME,
+    lw.LINE_WELDING_REWORK,
+)
+
+
+def _consume_parent_qa_scrap(line: Dict[str, Any]) -> Tuple[int, int]:
+    """Parent QA / scrap written just after a Sub-Assembly or Laser Welding consume line."""
+    lot_id = int(line.get("lot_id") or 0)
+    line_id = int(line.get("line_id") or 0)
+    if not lot_id or not line_id:
+        return 0, 0
+    row = fetch_one(
+        """
+        SELECT inspected_qty, qa_qty, scrap_qty
+        FROM laser_welding_line
+        WHERE lot_id = %s AND line_type = %s AND line_id > %s
+        ORDER BY line_id ASC
+        LIMIT 1
+        """,
+        (lot_id, lw.LINE_ASSEMBLY_INSPECTION, line_id),
+    )
+    if not row:
+        return 0, 0
+    qa = int(row.get("qa_qty") or 0)
+    scrap = int(row.get("scrap_qty") or 0)
+    # apply_weld_inspection records only the rejected pieces: inspected = QA + scrap.
+    if int(row.get("inspected_qty") or 0) != qa + scrap:
+        return 0, 0
+    return qa, scrap
+
+
+def _print_qtys(line: Optional[Dict[str, Any]]) -> Dict[str, int]:
+    """Inspected / OK / QA / scrap of the step that filled a bin, for the printed tag."""
+    empty = {"inspectedQty": 0, "okQty": 0, "qaQty": 0, "scrapQty": 0, "reworkQty": 0}
+    if not line:
+        return empty
+    insp = int(line.get("inspected_qty") or 0)
+    qa = int(line.get("qa_qty") or 0)
+    scrap = int(line.get("scrap_qty") or 0)
+    lt = str(line.get("line_type") or "")
+    if lt == lw.LINE_QA_DISPOSITION:
+        # On this line qa_qty holds the pieces that passed.
+        return {
+            "inspectedQty": insp, "okQty": qa, "qaQty": 0, "scrapQty": scrap,
+            "reworkQty": int(line.get("rework_qty") or 0),
+        }
+    if lt in _CONSUME_LINE_TYPES:
+        qa, scrap = _consume_parent_qa_scrap(line)
+    return {
+        "inspectedQty": insp,
+        "okQty": max(0, insp - qa - scrap),
+        "qaQty": qa,
+        "scrapQty": scrap,
+        "reworkQty": 0,
+    }
+
+
+def _activity_print_qtys(row: Dict[str, Any], line: Optional[Dict[str, Any]]) -> Dict[str, int]:
+    """Tag quantities for the step that filled the bin. Consume steps use the parent quantity."""
+    if str(row.get("task") or "") in steps.CONSUME_TASKS:
+        q = _event_qty(str(row["task"]), line, row)
+        return {
+            "inspectedQty": int(q.get("in") or 0),
+            "okQty": int(q.get("ok") or 0),
+            "qaQty": int(q.get("qa") or 0),
+            "scrapQty": int(q.get("scrap") or 0),
+            "reworkQty": 0,
+        }
+    return _print_qtys(line)
+
+
+def _source_line_for_print(b: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    kind, ref = verify_bin_code(b.get("code"))
+    if kind in (BIN_OK, BIN_QA):
+        return fetch_one(_LINE_WITH_LOT + " WHERE ln.line_id = %s", (int(ref),))
+    if kind == BIN_PACKED:
+        src = fetch_one(
+            "SELECT line_id FROM lw_activity WHERE task = %s AND result_ref = %s AND status = 'done'"
+            " ORDER BY activity_id DESC LIMIT 1",
+            (TASK_PACKING, str(b.get("lotNo") or "")),
+        )
+    else:
+        src = _activity_that_made_lot_bin(b)
+    if not src or not src.get("line_id"):
+        return None
+    return fetch_one(_LINE_WITH_LOT + " WHERE ln.line_id = %s", (int(src["line_id"]),))
+
+
+def _with_print_qtys(b: Dict[str, Any], line: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    return {**b, **_print_qtys(line if line is not None else _source_line_for_print(b))}
 
 
 def get_bin_for_print(code: str) -> Dict[str, Any]:
     kind, ref = verify_bin_code(code)
+    line = None
+    src = None
     if kind == BIN_PACKED:
         lot = fetch_one("SELECT * FROM laser_welding_lot WHERE lot_id = %s", (ref,)) or {}
-        act = fetch_one(
-            "SELECT qd_id FROM lw_activity WHERE task = %s AND result_ref = %s AND status = 'done' LIMIT 1",
+        src = fetch_one(
+            _ACTIVITY_SELECT + " WHERE a.task = %s AND a.result_ref = %s AND a.status = 'done'"
+            " ORDER BY a.activity_id DESC LIMIT 1",
             (TASK_PACKING, lot.get("new_lot_no") or ""),
         ) if lot else None
-        b = _packed_bin(lot, int(act["qd_id"]) if act and act.get("qd_id") else None)
+        b = _packed_bin(
+            lot,
+            int(src["qd_id"]) if src and src.get("qd_id") else None,
+            str((src or {}).get("operator_name") or ""),
+        )
     elif kind in (BIN_INSPECT, BIN_CLEAN, BIN_REWORK):
         lot = steps._lot(ref) or {}
         b = _lot_kind_bin(kind, lot)
+        if b:
+            src = _activity_that_made_lot_bin(b)
     else:
         line = fetch_one(_LINE_WITH_LOT + " WHERE ln.line_id = %s", (ref,))
         b = next((x for x in (_bins_from_line(line) if line else []) if x["kind"] == kind), None)
@@ -459,7 +787,14 @@ def get_bin_for_print(code: str) -> Dict[str, Any]:
             b = next((x for x in _bins_from_line(line) if x["kind"] == kind), None)
     if not b:
         raise ValueError("That bin no longer exists")
-    return b
+    if src:
+        if not b.get("operators"):
+            b = {**b, "operators": str(src.get("operator_name") or "")}
+        if kind in (BIN_INSPECT, BIN_CLEAN, BIN_REWORK) and not b.get("process"):
+            b = {**b, "process": TASK_LABELS.get(str(src.get("task") or ""), str(src.get("task") or ""))}
+        src_line = _lines_by_id([src.get("line_id")]).get(int(src.get("line_id") or 0))
+        return {**b, **_activity_print_qtys(src, src_line or line)}
+    return _with_print_qtys(b, line)
 
 
 def resolve_bin(raw: Any) -> Dict[str, Any]:
@@ -555,7 +890,14 @@ def _lines_by_id(line_ids: List[int]) -> Dict[int, Dict[str, Any]]:
     return {int(r["line_id"]): r for r in rows}
 
 
-def _event_qty(task: str, line: Optional[Dict[str, Any]]) -> Dict[str, int]:
+def _event_qty(task: str, line: Optional[Dict[str, Any]], row: Optional[Dict[str, Any]] = None) -> Dict[str, int]:
+    if task in steps.CONSUME_TASKS and row:
+        saved = _load_finish_progress(row)
+        qty = int(saved.get("inspectedQty") or saved.get("qty") or 0)
+        if qty:
+            qa = int(saved.get("parentQa") or 0)
+            scrap = int(saved.get("parentScrap") or 0)
+            return {"in": qty, "ok": max(0, qty - qa - scrap), "qa": qa, "scrap": scrap}
     if not line:
         return {}
     insp = int(line.get("inspected_qty") or 0)
@@ -574,17 +916,27 @@ def tag_log(qd_id: int, tag_qty: int) -> Dict[str, Any]:
         _ACTIVITY_SELECT + " WHERE a.qd_id = %s ORDER BY a.started_at, a.activity_id",
         (int(qd_id),),
     )
-    lines = _lines_by_id([r.get("line_id") for r in rows if r.get("status") == "done"])
+    lines = _lines_by_id([
+        r.get("line_id") for r in rows
+        if r.get("status") == "done" or r.get("finish_state") in ("welded", "inspecting", "posted")
+    ])
     events = []
     inspected = 0
     in_progress = 0
     for r in rows:
         if r.get("status") == "cancelled":
             continue
-        line = lines.get(int(r.get("line_id") or 0)) if r.get("status") == "done" else None
-        q = _event_qty(str(r["task"]), line)
+        posted = r.get("status") == "done" or (
+            r.get("status") == "open" and r.get("finish_state") in ("welded", "inspecting", "posted")
+        )
+        line = lines.get(int(r.get("line_id") or 0)) if posted else None
+        if posted and (not line or line.get("lot_id") is None):
+            saved = _load_finish_progress(r)
+            if saved.get("inspectedQty") is not None:
+                line = {"inspected_qty": int(saved.get("inspectedQty") or 0), "qa_qty": 0, "scrap_qty": 0, "lot_id": 1}
+        q = _event_qty(str(r["task"]), line, r)
         if r["task"] == TASK_INSPECTION:
-            if r.get("status") == "done":
+            if posted:
                 inspected += q.get("in", 0)
             else:
                 in_progress += 1
@@ -638,7 +990,7 @@ def bin_remaining(bin_path: str, kind: str, qty: int) -> int:
             return 0
         return max(0, int(qty) - consumed)
     rows = fetch_all(
-        "SELECT task, line_id FROM lw_activity WHERE scan_code = %s AND status = 'done'",
+        "SELECT task, line_id, finish_payload FROM lw_activity a WHERE scan_code = %s AND " + _POSTED_ACTIVITY,
         (bin_path,),
     )
     if not rows:
@@ -658,7 +1010,14 @@ def bin_remaining(bin_path: str, kind: str, qty: int) -> int:
     if kind == BIN_QA:  # QA Disposition decides the lot's whole QA quantity at once
         return 0
     lines = _lines_by_id([r.get("line_id") for r in rows])
-    used = sum(int((lines.get(int(r.get("line_id") or 0)) or {}).get("inspected_qty") or 0) for r in rows)
+    used = 0
+    for r in rows:
+        line = lines.get(int(r.get("line_id") or 0)) or {}
+        if line.get("lot_id") is None:
+            saved = _load_finish_progress(r)
+            used += int(saved.get("inspectedQty") or 0)
+        else:
+            used += int(line.get("inspected_qty") or 0)
     left = max(0, int(qty) - used)
     if kind in (BIN_INSPECT, BIN_CLEAN, BIN_REWORK):
         try:
@@ -1182,19 +1541,118 @@ def _tag_supplier_names(qd_ids: List[Any]) -> Dict[int, str]:
     }
 
 
+SA_DISPLAY_TASKS = {"sub_assembly", "sa_rework", "sa_inspection"}
+
+
+def _sa_details(rows: List[Dict[str, Any]]) -> Dict[Tuple[str, str], Dict[str, str]]:
+    """(bom id, sub-assembly part) → the sub-assembly name and its BOM number."""
+    keys = sorted({
+        (str(r.get("bom_id") or "").strip(), str(r.get("sub_assembly_part_no") or "").strip())
+        for r in rows
+        if str(r.get("task") or "") in SA_DISPLAY_TASKS and str(r.get("sub_assembly_part_no") or "").strip()
+    })
+    if not keys:
+        return {}
+    clauses = " OR ".join(["(sa.bom_id = %s AND TRIM(sa.PART_NO) = %s)"] * len(keys))
+    params: List[str] = [lw.SUB_ASSEMBLY_CATEGORY_CODE]
+    for bom_id, sa_part in keys:
+        params.extend([bom_id, sa_part])
+    try:
+        found = fetch_all(
+            f"""
+            SELECT sa.bom_id, TRIM(sa.PART_NO) AS sa_part, TRIM(sa.PART_NAME) AS sa_name,
+                   TRIM(b.bom_no) AS bom_no, TRIM(b.product_name) AS product_name
+            FROM bom_lin_item sa
+            INNER JOIN bom b ON b.bom_id = sa.bom_id
+            WHERE UPPER(TRIM(sa.CATEGORY_CODE)) = %s AND ({clauses})
+            """,
+            tuple(params),
+        )
+    except Exception:  # noqa: BLE001 - the name is only shown
+        return {}
+    out: Dict[Tuple[str, str], Dict[str, str]] = {}
+    for r in found or []:
+        key = (str(r.get("bom_id") or "").strip(), str(r.get("sa_part") or "").strip())
+        out.setdefault(key, {
+            "subAssemblyPartName": str(r.get("sa_name") or "").strip(),
+            "bomNo": str(r.get("bom_no") or "").strip(),
+            "productName": str(r.get("product_name") or "").strip(),
+        })
+    return out
+
+
+LW_DISPLAY_TASKS = {"laser_welding", "lw_rework"}
+
+
+def _lw_bom_details(rows: List[Dict[str, Any]]) -> Dict[str, Dict[str, str]]:
+    """BOM id → the BOM number and product name of the laser-welded assembly."""
+    ids = sorted({
+        str(r.get("bom_id") or "").strip()
+        for r in rows
+        if str(r.get("task") or "") in LW_DISPLAY_TASKS and str(r.get("bom_id") or "").strip()
+    })
+    if not ids:
+        return {}
+    marks = ", ".join(["%s"] * len(ids))
+    try:
+        found = fetch_all(
+            f"""
+            SELECT bom_id, TRIM(bom_no) AS bom_no, TRIM(product_name) AS product_name
+            FROM bom
+            WHERE bom_id IN ({marks})
+            """,
+            tuple(ids),
+        )
+    except Exception:  # noqa: BLE001 - the name is only shown
+        return {}
+    return {
+        str(r.get("bom_id") or "").strip(): {
+            "bomNo": str(r.get("bom_no") or "").strip(),
+            "productName": str(r.get("product_name") or "").strip(),
+        }
+        for r in found or []
+    }
+
+
+def _apply_sa_details(act: Dict[str, Any], details: Dict[Tuple[str, str], Dict[str, str]]) -> Dict[str, Any]:
+    if act.get("task") in LW_DISPLAY_TASKS:
+        info = _lw_bom_details([{"task": act.get("task"), "bom_id": act.get("bomId")}]).get(str(act.get("bomId") or "").strip(), {})
+        act["bomNo"] = info.get("bomNo", "")
+        act["productName"] = info.get("productName", "")
+        return act
+    if act.get("task") not in SA_DISPLAY_TASKS:
+        return act
+    sa_part = str(act.get("subAssemblyPartNo") or "").strip()
+    if not sa_part:
+        return act
+    info = details.get((str(act.get("bomId") or "").strip(), sa_part), {})
+    act["subAssemblyPartName"] = info.get("subAssemblyPartName", "")
+    act["bomNo"] = info.get("bomNo", "")
+    act["productName"] = info.get("productName", "")
+    return act
+
+
 def _fill_cards(rows: List[Dict[str, Any]], lines: Optional[Dict[int, Dict[str, Any]]] = None) -> List[Dict[str, Any]]:
     part_names = _part_names([r.get("part_number") for r in rows])
     suppliers = _tag_supplier_names(
         [r.get("qd_id") for r in rows if str(r.get("task") or "") == TASK_INSPECTION]
     )
+    sa_details = _sa_details(rows)
+    lw_details = _lw_bom_details(rows)
     out = []
     for r in rows:
         a = _activity_out(r)
         a["partName"] = part_names.get(str(a["partNo"] or "").strip(), "")
+        if a["task"] in LW_DISPLAY_TASKS:
+            info = lw_details.get(str(a.get("bomId") or "").strip(), {})
+            a["bomNo"] = info.get("bomNo", "")
+            a["productName"] = info.get("productName", "")
+        else:
+            _apply_sa_details(a, sa_details)
         if a["task"] == TASK_INSPECTION and a.get("qdId"):
             a["supplierName"] = suppliers.get(int(a["qdId"]), "")
         if lines is not None and r.get("status") == "done":
-            a["qty"] = _event_qty(str(r["task"]), lines.get(int(r.get("line_id") or 0)))
+            a["qty"] = _event_qty(str(r["task"]), lines.get(int(r.get("line_id") or 0)), r)
         out.append(a)
     return out
 
@@ -1278,6 +1736,7 @@ def _ensure_draft(task: str, part: str, operator_id: int, work_date: str, create
     return line_id, True
 
 
+@_serialized
 def start_activity(
     *,
     badge: str,
@@ -1402,6 +1861,7 @@ def activity_form(activity_id: int) -> Dict[str, Any]:
     part = act["partNo"]
     lot_no = act["lotNo"]
     act["partName"] = _part_names([part]).get(part, "")
+    _apply_sa_details(act, _sa_details([row]))
     rec = _receipt(row.get("qd_id"))
     if rec:
         act["supplierName"] = str(rec.get("supplierName") or "").strip()
@@ -1477,10 +1937,55 @@ def _live_draft(line_id: Any, task: str) -> Optional[int]:
     return int(row["line_id"]) if row else None
 
 
+def _finished_response(row: Dict[str, Any]) -> Dict[str, Any]:
+    """Reply for a Finish that was already saved, so a repeated request does not post again."""
+    saved = _load_finish_progress(row)
+    out = {
+        "activity": _activity_out(row),
+        "result": saved.get("result") or {},
+        "resultRef": row.get("result_ref") or saved.get("resultRef") or "",
+        "bins": bins_for_activity(row),
+        "erpQa": int(saved.get("erpQa") or 0),
+        "alreadyFinished": True,
+    }
+    if row.get("qd_id"):
+        from .inward_dc import get_return_receipt
+
+        rec = get_return_receipt(int(row["qd_id"]))
+        out["tag"] = tag_log(int(row["qd_id"]), int(rec.get("receivedQty") or 0) or int(rec.get("qty") or 0))
+    return out
+
+
+@_serialized
 def finish_activity(activity_id: int, body: Dict[str, Any], user_id: Optional[int]) -> Dict[str, Any]:
     row = _load_activity(activity_id)
+    if row.get("status") == "done":
+        return _finished_response(row)
     if row.get("status") != "open":
         raise ValueError("This activity is already closed")
+    state = str(row.get("finish_state") or "")
+    if state in ("posting", "inspecting"):
+        raise ValueError(_INTERRUPTED)
+    resume = _load_finish_progress(row) if state in ("posted", "welded") else None
+    if resume is not None:
+        resume["state"] = state
+    try:
+        return _finish_activity(row, body, user_id, resume)
+    except Exception as exc:
+        current = _load_activity(activity_id)
+        if isinstance(exc, ValueError) and str(current.get("finish_state") or "") == "posting":
+            # The stock submit rolls back when it rejects the entry, so it can be corrected and sent again.
+            _save_finish_progress(activity_id, None, None)
+        raise
+
+
+def _finish_activity(
+    row: Dict[str, Any],
+    body: Dict[str, Any],
+    user_id: Optional[int],
+    resume: Optional[Dict[str, Any]],
+) -> Dict[str, Any]:
+    activity_id = int(row["activity_id"])
     task = str(row["task"])
     part = str(row["part_number"])
     work_date = _iso(row["work_date"])
@@ -1492,9 +1997,19 @@ def finish_activity(activity_id: int, body: Dict[str, Any], user_id: Optional[in
         minutes = _elapsed_minutes(row.get("started_at"))
     ot_flag = body.get("otFlag")
 
+    def _checkpoint(state: str, payload: Dict[str, Any]) -> None:
+        data = dict(payload)
+        data["state"] = state
+        data.setdefault("minutes", minutes)
+        _save_finish_progress(activity_id, state, data)
+
+    resuming_posted = bool(resume and resume.get("state") == "posted")
+    if resume and resume.get("minutes"):
+        minutes = int(resume["minutes"])
+
     # A draft shared with an earlier activity is consumed by that finish; make it again.
-    draft_id = _live_draft(row.get("line_id"), task)
-    if not draft_id:
+    draft_id = None if resume else _live_draft(row.get("line_id"), task)
+    if not draft_id and not resume:
         if task in steps.STEP_TASKS:
             draft_id, created = steps.ensure_draft(
                 task, bom_id=str(row.get("bom_id") or ""), sa_part=str(row.get("sub_assembly_part_no") or ""),
@@ -1514,7 +2029,12 @@ def finish_activity(activity_id: int, body: Dict[str, Any], user_id: Optional[in
     qa_remark = str(body.get("qaRemark") or "").strip() or None
     scrap_remark = str(body.get("scrapRemark") or "").strip() or None
 
-    if task == TASK_INSPECTION:
+    if resuming_posted and task not in steps.STEP_TASKS:
+        result = resume.get("result") or {}
+        ref = str(resume.get("resultRef") or lot_no)
+        insp = int(resume.get("inspectedQty") or 0)
+        qa = int(resume.get("erpQa") or 0)
+    elif task == TASK_INSPECTION:
         rec = _receipt(row.get("qd_id"))
         sid = int((rec or {}).get("supplierId") or 0) or int(row.get("supplier_id") or 0)
         pool = _inspection_pool(part, lot_no, sid) if sid else None
@@ -1543,6 +2063,7 @@ def finish_activity(activity_id: int, body: Dict[str, Any], user_id: Optional[in
         }
         if pool.get("plantId") is not None:
             line["plantId"] = pool["plantId"]
+        _checkpoint("posting", {"inspectedQty": insp, "erpQa": qa})
         result = lw.inspect_production(
             draft_line_id=draft_id,
             work_date=work_date,
@@ -1552,6 +2073,7 @@ def finish_activity(activity_id: int, body: Dict[str, Any], user_id: Optional[in
             ot_flag=ot_flag,
         )
         ref = str(result.get("newLotNo") or ((result.get("lots") or [{}])[0] or {}).get("newLotNo") or lot_no)
+        _checkpoint("posted", {"result": result, "resultRef": ref, "inspectedQty": insp, "erpQa": qa})
     elif task == TASK_QA:
         passed = int(body.get("qaPassed") or 0)
         rework = int(body.get("reworkQty") or 0)
@@ -1561,6 +2083,7 @@ def finish_activity(activity_id: int, body: Dict[str, Any], user_id: Optional[in
         total = int(match[0]["totalQa"])
         if passed + scrap + rework != total:
             raise ValueError(f"Passed + Scrap + Rework must equal the QA quantity ({total})")
+        _checkpoint("posting", {"inspectedQty": passed + scrap + rework})
         result = lw.inspect_qa(
             draft_line_id=draft_id,
             work_date=work_date,
@@ -1578,6 +2101,7 @@ def finish_activity(activity_id: int, body: Dict[str, Any], user_id: Optional[in
             processed_by=user_id,
         )
         ref = lot_no
+        _checkpoint("posted", {"result": result, "resultRef": ref, "inspectedQty": passed + scrap + rework})
     elif task == TASK_PACKING:
         match = [l for l in _packing_lots(part, lot_no) if int(l["lotId"]) == int(row.get("target_lot_id") or 0)]
         if not match:
@@ -1595,6 +2119,19 @@ def finish_activity(activity_id: int, body: Dict[str, Any], user_id: Optional[in
             raise ValueError("Enter the consumed quantity")
         if insp > avail:
             raise ValueError(f"Consumed cannot exceed available ({avail})")
+        tray_qty = int(body.get("trayQty") or 0)
+        carton_qty = int(body.get("cartonQty") or 0)
+        if tray_qty > 0:
+            tray_code = str(body.get("trayItemCode") or "").strip()
+            tray_avail = lw._pack_material_available_qty(tray_code)
+            if tray_qty > tray_avail:
+                raise ValueError(f"Only {tray_avail} of {tray_code or 'the tray'} available")
+        if carton_qty > 0:
+            carton_code = str(body.get("cartonItemCode") or "").strip()
+            carton_avail = lw._pack_material_available_qty(carton_code)
+            if carton_qty > carton_avail:
+                raise ValueError(f"Only {carton_avail} of {carton_code or 'the carton'} available")
+        _checkpoint("posting", {"inspectedQty": insp})
         result = lw.inspect_packing(
             draft_line_id=draft_id,
             work_date=work_date,
@@ -1615,6 +2152,7 @@ def finish_activity(activity_id: int, body: Dict[str, Any], user_id: Optional[in
             carton_item_code=body.get("cartonItemCode"),
         )
         ref = str(result.get("packLotNo") or lot_no)
+        _checkpoint("posted", {"result": result, "resultRef": ref, "inspectedQty": insp})
     elif task in steps.STEP_TASKS:
         def _resolve_ok(code: str) -> Dict[str, Any]:
             b = resolve_bin(code)
@@ -1628,8 +2166,9 @@ def finish_activity(activity_id: int, body: Dict[str, Any], user_id: Optional[in
             return int(resolve_bin(code).get("binRemaining") or 0)
 
         done = steps.finish_step(
-            row, body, draft_id=draft_id, minutes=minutes, user_id=user_id,
+            row, body, draft_id=draft_id or 0, minutes=minutes, user_id=user_id,
             resolve_ok_bin=_resolve_ok, bin_remaining_of=_left,
+            checkpoint=_checkpoint, resume=resume,
         )
         result = done["result"]
         ref = done["resultRef"]
@@ -1638,6 +2177,8 @@ def finish_activity(activity_id: int, body: Dict[str, Any], user_id: Optional[in
             "UPDATE lw_activity SET target_lot_id = %s WHERE activity_id = %s",
             (written_lot, int(activity_id)),
         )
+        saved = _load_finish_progress(_load_activity(activity_id))
+        _checkpoint("posted", {**saved, "result": result, "resultRef": ref, "lotId": written_lot})
     else:
         raise ValueError("Unknown task")
 
@@ -1686,7 +2227,7 @@ def _event_of(row: Dict[str, Any], line: Optional[Dict[str, Any]]) -> Dict[str, 
         "endedAt": _iso(row.get("ended_at")),
         "minutes": row.get("duration_minutes"),
         "resultRef": row.get("result_ref") or "",
-        **_event_qty(str(row["task"]), line),
+        **_event_qty(str(row["task"]), line, row),
     }
 
 
@@ -1714,6 +2255,9 @@ def bin_track(code: Any) -> Dict[str, Any]:
             " ORDER BY a.activity_id DESC LIMIT 1",
             (TASK_PACKING, b["lotNo"]),
         )
+    elif kind in LOT_BIN_KINDS:
+        # To inspect / To clean / Rework bins are named by their lot, not by a line.
+        src = _activity_that_made_lot_bin(b)
     else:
         src = fetch_one(
             _ACTIVITY_SELECT + " WHERE a.line_id = %s AND a.status = 'done' ORDER BY a.activity_id DESC LIMIT 1",
@@ -1725,6 +2269,16 @@ def bin_track(code: Any) -> Dict[str, Any]:
         line = _lines_by_id([src.get("line_id")]).get(int(src.get("line_id") or 0))
         source = {**_event_of(src, line), "scanCode": src.get("scan_code") or ""}
         siblings = [_with_left(x) for x in bins_for_activity(src) if x["code"] != b["code"]]
+
+    # A lot bin can be filled more than once, for example Sub-Assembly and later SA Re-Work.
+    makers = _activities_that_made_lot_bin(b) if kind in (BIN_INSPECT, BIN_CLEAN, BIN_REWORK) else ([src] if src else [])
+    fills = []
+    for row in makers:
+        fill_line = _lines_by_id([row.get("line_id")]).get(int(row.get("line_id") or 0))
+        fills.append({
+            "source": {**_event_of(row, fill_line), "scanCode": row.get("scan_code") or ""},
+            "inputs": _inputs_of(row, b),
+        })
 
     # Later steps that took pieces out of this bin, and the bins they filled.
     rows = fetch_all(
@@ -1753,19 +2307,82 @@ def bin_track(code: Any) -> Dict[str, Any]:
         "state": state,
         "stateLabel": label,
         "source": source,
+        "inputs": _inputs_of(src, b),
+        "fills": fills,
         "siblings": siblings,
         "downstream": downstream,
     }
 
 
+def _activities_that_made_lot_bin(b: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """Finished steps whose output includes this lot bin, oldest first."""
+    lot_id = int(b.get("lotId") or 0)
+    rows = fetch_all(
+        _ACTIVITY_SELECT + " WHERE a.status = 'done' AND (a.target_lot_id = %s OR a.result_ref = %s)"
+        " ORDER BY a.activity_id ASC",
+        (lot_id, str(b.get("lotNo") or "")),
+    ) or []
+    return [row for row in rows if any(x.get("code") == b.get("code") for x in bins_for_activity(row))]
+
+
+def _activity_that_made_lot_bin(b: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """The latest finished step whose output includes this lot bin."""
+    rows = _activities_that_made_lot_bin(b)
+    return rows[-1] if rows else None
+
+
+def _inputs_of(src: Optional[Dict[str, Any]], b: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """The LW bin QRs and lots the step that filled this bin took its pieces from."""
+    if not src:
+        return []
+    used = fetch_all(
+        """
+        SELECT scan_code, lot_id, part_number, consumed_qty
+        FROM lw_activity_consume
+        WHERE activity_id = %s
+        ORDER BY consume_id
+        """,
+        (int(src["activity_id"]),),
+    ) or []
+    scans = [str(r.get("scan_code") or "") for r in used]
+    if not scans and str(src.get("scan_code") or "").startswith("/lwbin/"):
+        used = [{"scan_code": src.get("scan_code"), "part_number": src.get("part_number"), "consumed_qty": 0}]
+        scans = [str(src.get("scan_code"))]
+    out: List[Dict[str, Any]] = []
+    seen = set()
+    for r, scan in zip(used, scans):
+        path = steps._norm_bin_path(scan) if scan else ""
+        if not path.startswith("/lwbin/") or path in seen or path == b.get("path"):
+            continue
+        seen.add(path)
+        try:
+            src_bin = _with_left(get_bin_for_print(path.rsplit("/lwbin/", 1)[-1]))
+        except ValueError:
+            continue
+        out.append({
+            **src_bin,
+            "consumedQty": int(r.get("consumed_qty") or 0),
+        })
+    return out
+
+
 def activity_bins(activity_id: int) -> List[Dict[str, Any]]:
-    return bins_for_activity(_load_activity(activity_id))
+    row = _load_activity(activity_id)
+    line = fetch_one(_LINE_WITH_LOT + " WHERE ln.line_id = %s", (int(row["line_id"]),)) if row.get("line_id") else None
+    qtys = _activity_print_qtys(row, line)
+    return [{**b, **qtys} for b in bins_for_activity(row)]
 
 
+@_serialized
 def cancel_activity(activity_id: int, user_id: Optional[int]) -> Dict[str, Any]:
     row = _load_activity(activity_id)
     if row.get("status") != "open":
         raise ValueError("This activity is already closed")
+    if row.get("finish_state"):
+        raise ValueError(
+            "This task has already started saving its finish, so it cannot be cancelled. "
+            "Check the laser welding records for this lot before changing this task."
+        )
     line_id = row.get("line_id")
     shared = fetch_one(
         """
@@ -1823,3 +2440,7 @@ def ensure_lw_activity_table() -> None:
         execute("ALTER TABLE lw_activity ADD COLUMN bom_id VARCHAR(36) NULL AFTER machine_id")
     if have and "sub_assembly_part_no" not in have:
         execute("ALTER TABLE lw_activity ADD COLUMN sub_assembly_part_no VARCHAR(100) NULL AFTER bom_id")
+    if have and "finish_state" not in have:
+        execute("ALTER TABLE lw_activity ADD COLUMN finish_state VARCHAR(16) NULL AFTER finished_by")
+    if have and "finish_payload" not in have:
+        execute("ALTER TABLE lw_activity ADD COLUMN finish_payload MEDIUMTEXT NULL AFTER finish_state")

@@ -789,9 +789,22 @@ window.MachineDprPage = (() => {
     return !!(window.MACHINE_BIN_ALLOWED || window.DPR_EDIT_ALLOWED);
   }
 
+  function previousIsoDate(iso) {
+    const parts = String(iso || "").split("-").map(Number);
+    if (parts.length !== 3 || parts.some((n) => !Number.isFinite(n))) return "";
+    const dt = new Date(parts[0], parts[1] - 1, parts[2]);
+    dt.setDate(dt.getDate() - 1);
+    const y = dt.getFullYear();
+    const m = String(dt.getMonth() + 1).padStart(2, "0");
+    const day = String(dt.getDate()).padStart(2, "0");
+    return `${y}-${m}-${day}`;
+  }
+
   function canStartBin(res) {
     const d = String(res.date || "");
-    return d === todayIso() || (liveReviewDate && d === liveReviewDate);
+    if (d === todayIso() || (liveReviewDate && d === liveReviewDate)) return true;
+    // DPR+ can still add to a bin on the previous production day, for one extra day.
+    return !!window.DPR_EDIT_ALLOWED && d === previousIsoDate(earliestEditableDate());
   }
 
   async function ensureEditLists() {
@@ -1968,7 +1981,9 @@ window.MachineDprPage = (() => {
       return;
     }
     if (String(res.date || "") < earliestEditableDate()) {
-      setStatus("View only — past dates stay as they were.");
+      setStatus(
+        canBin() && canStartBin(res) ? "" : "View only — past dates stay as they were."
+      );
     } else if (!canStartBin(res)) {
       setStatus("You can update this date. Bins can be added on today’s date.");
     } else {

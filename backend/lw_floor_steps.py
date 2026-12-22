@@ -97,15 +97,16 @@ def machines_for(task: str) -> List[Dict[str, Any]]:
 def _sa_matches_for_child(part: str) -> List[Dict[str, Any]]:
     rows = fetch_all(
         """
-        SELECT DISTINCT b.bom_id, b.bom_no, b.product_name,
+        SELECT DISTINCT b.bom_id, b.bom_no, b.product_name, TRIM(COALESCE(cu.CU_Name, '')) AS customer_name,
                TRIM(sa.PART_NO) AS sa_part, TRIM(sa.PART_NAME) AS sa_name
         FROM bom b
+        LEFT JOIN customer cu ON cu.CU_Id = b.CUST_ID
         INNER JOIN bom_lin_item sa
           ON sa.bom_id = b.bom_id AND UPPER(TRIM(sa.CATEGORY_CODE)) = %s
         INNER JOIN bom_lin_item ch
           ON ch.bom_id = b.bom_id AND ch.PARENT_ITEM_ID = sa.ITEM_ID
         WHERE b.is_latest_version = 'Y' AND TRIM(ch.PART_NO) = %s
-        ORDER BY b.bom_no, sa.PART_NO
+        ORDER BY b.bom_no, sa_part
         """,
         (lw.SUB_ASSEMBLY_CATEGORY_CODE, part),
     )
@@ -116,6 +117,7 @@ def _sa_matches_for_child(part: str) -> List[Dict[str, Any]]:
             "productName": str(r.get("product_name") or ""),
             "subAssemblyPartNo": str(r.get("sa_part") or ""),
             "subAssemblyPartName": str(r.get("sa_name") or ""),
+            "customerName": str(r.get("customer_name") or "").strip(),
         }
         for r in rows or []
         if r.get("bom_id") and r.get("sa_part")
@@ -126,8 +128,9 @@ def _weld_boms_for_part(part: str, *, sa_lot: bool) -> List[Dict[str, Any]]:
     if sa_lot:
         rows = fetch_all(
             """
-            SELECT DISTINCT b.bom_id, b.bom_no, b.product_name
+            SELECT DISTINCT b.bom_id, b.bom_no, b.product_name, TRIM(COALESCE(cu.CU_Name, '')) AS customer_name
             FROM bom b
+            LEFT JOIN customer cu ON cu.CU_Id = b.CUST_ID
             INNER JOIN bom_lin_item sa
               ON sa.bom_id = b.bom_id AND UPPER(TRIM(sa.CATEGORY_CODE)) = %s
             WHERE b.is_latest_version = 'Y' AND TRIM(sa.PART_NO) = %s
@@ -138,8 +141,9 @@ def _weld_boms_for_part(part: str, *, sa_lot: bool) -> List[Dict[str, Any]]:
     else:
         rows = fetch_all(
             """
-            SELECT DISTINCT b.bom_id, b.bom_no, b.product_name
+            SELECT DISTINCT b.bom_id, b.bom_no, b.product_name, TRIM(COALESCE(cu.CU_Name, '')) AS customer_name
             FROM bom b
+            LEFT JOIN customer cu ON cu.CU_Id = b.CUST_ID
             INNER JOIN bom_lin_item ch ON ch.bom_id = b.bom_id
             WHERE b.is_latest_version = 'Y'
               AND TRIM(ch.PART_NO) = %s
@@ -165,6 +169,7 @@ def _weld_boms_for_part(part: str, *, sa_lot: bool) -> List[Dict[str, Any]]:
             "bomId": str(r["bom_id"]),
             "bomNo": str(r.get("bom_no") or ""),
             "productName": str(r.get("product_name") or ""),
+            "customerName": str(r.get("customer_name") or "").strip(),
         }
         for r in rows or []
         if r.get("bom_id")
@@ -207,17 +212,20 @@ def tasks_for_ok_bin(lot: Dict[str, Any], remaining: int) -> Tuple[List[Dict[str
                 TASK_SUB_ASSEMBLY, okayed, lot_id,
                 bomId=m["bomId"], bomNo=m["bomNo"], productName=m["productName"],
                 subAssemblyPartNo=m["subAssemblyPartNo"], subAssemblyPartName=m["subAssemblyPartName"],
+                customerName=m.get("customerName", ""),
             ))
         for m in _weld_boms_for_part(part, sa_lot=False):
             tasks.append(_choice(
                 TASK_LASER_WELDING, okayed, lot_id,
                 bomId=m["bomId"], bomNo=m["bomNo"], productName=m["productName"],
+                customerName=m.get("customerName", ""),
             ))
     elif is_sa_lot(lot):
         for m in _weld_boms_for_part(part, sa_lot=True):
             tasks.append(_choice(
                 TASK_LASER_WELDING, okayed, lot_id,
                 bomId=m["bomId"], bomNo=m["bomNo"], productName=m["productName"],
+                customerName=m.get("customerName", ""),
             ))
     elif is_fg_lot(lot):
         return [], ""  # caller offers Packing
@@ -311,6 +319,7 @@ def start_kit_children(task: str, bom_id: str, sa_part: str = "") -> List[Dict[s
             "partName": ch["partName"],
             "bomQty": ch["bomQty"],
             "isBo": ch["isBo"],
+            "availableQty": ch["availableQty"],
         }
         for ch in children_for(task, bom_id, sa_part)
     ]
@@ -534,6 +543,7 @@ def form_for(
                     try:
                         info = resolve_bin(scan)
                         left = int(info.get("binRemaining") or 0)
+                        ch["binQty"] = int(info.get("binQty") or 0)
                         lot_no = info.get("lotNo") or lot_no
                     except Exception:  # noqa: BLE001 - form still shows the stored scan
                         pass
@@ -588,7 +598,9 @@ def consumed_from_bin(bin_path: str) -> int:
         SELECT COALESCE(SUM(c.consumed_qty), 0) AS n
         FROM lw_activity_consume c
         JOIN lw_activity a ON a.activity_id = c.activity_id
-        WHERE c.scan_code = %s AND a.status = 'done'
+        WHERE c.scan_code = %s
+          AND (a.status = 'done'
+               OR (a.status = 'open' AND a.finish_state IN ('welded', 'inspecting', 'posted')))
         """,
         (bin_path,),
     )
@@ -607,13 +619,59 @@ def _consumptions_from_body(
     qty = int(body.get("weldQty") or body.get("reworkQty") or 0)
     if qty <= 0:
         raise ValueError("Enter the quantity")
-    incoming = {str(c.get("partNo") or "").strip(): c for c in (body.get("consumptions") or []) if c.get("partNo")}
+    incoming_rows: Dict[str, List[Dict[str, Any]]] = {}
+    for c in body.get("consumptions") or []:
+        key = str(c.get("partNo") or "").strip()
+        if key:
+            incoming_rows.setdefault(key, []).append(c)
+    incoming = {key: rows[0] for key, rows in incoming_rows.items()}
     consumptions: List[Dict[str, Any]] = []
     stored: List[Dict[str, Any]] = []
     start_part = str(start_lot.get("part_number") or "").strip()
     for ch in children:
         pn = ch["partNo"]
         need_ok = int(ch["bomQty"]) * qty
+        if ch["isBo"] and len(incoming_rows.get(pn) or []) > 1:
+            lots = ch.get("lots") or lw.get_sub_assembly_child_lots(pn)
+            seen_lots = set()
+            good_total = 0
+            for row in incoming_rows[pn]:
+                scrap = int(row.get("scrapQty") or 0)
+                consumed = int(row.get("consumedQty") or 0)
+                child_lot_id = int(row.get("childLotId") or 0)
+                if consumed <= 0 and not child_lot_id and scrap <= 0:
+                    continue
+                if not child_lot_id:
+                    raise ValueError(f"Pick the bought-out lot for {pn}")
+                if child_lot_id in seen_lots:
+                    raise ValueError(f"Duplicate bought-out lot for {pn}")
+                seen_lots.add(child_lot_id)
+                if consumed <= 0:
+                    raise ValueError(f"Enter the used quantity for {pn}")
+                if scrap > consumed:
+                    raise ValueError(f"{pn}: scrap cannot exceed qty taken")
+                if scrap > 0 and not str(row.get("scrapRemark") or "").strip():
+                    raise ValueError(f"Scrap remark is required for {pn}")
+                match = next((x for x in lots if int(x.get("lotId") or 0) == child_lot_id), None)
+                if not match:
+                    raise ValueError(f"That lot is not a bought-out lot for {pn}")
+                okayed = int(match.get("totalOkayed") or 0)
+                if consumed > okayed:
+                    raise ValueError(f"Only {okayed} okayed in that lot of {pn}")
+                good_total += consumed - scrap
+                consumptions.append({
+                    "partNumber": pn,
+                    "childLotId": child_lot_id,
+                    "consumedQty": consumed,
+                    "qaQty": 0,
+                    "scrapQty": scrap,
+                    "qaRemark": None,
+                    "scrapRemark": str(row.get("scrapRemark") or "").strip() or None,
+                })
+                stored.append({"scanCode": "", "lotId": child_lot_id, "partNo": pn, "consumedQty": consumed})
+            if good_total != need_ok:
+                raise ValueError(f"{pn}: need {need_ok} good pieces for this quantity")
+            continue
         row = incoming.get(pn) or {}
         scrap = int(row.get("scrapQty") or 0)
         qa = 0 if ch["isBo"] else int(row.get("qaQty") or 0)
@@ -677,8 +735,15 @@ def finish_step(
     user_id: Optional[int],
     resolve_ok_bin,
     bin_remaining_of,
+    checkpoint=None,
+    resume: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     task = str(activity["task"])
+
+    def _mark(state: str, payload: Dict[str, Any]) -> None:
+        if checkpoint:
+            checkpoint(state, payload)
+
     work_date = str(activity.get("work_date") or "")[:10]
     operator_id = int(activity["operator_id"])
     ops_csv = lw._resolve_operator_ids(str(operator_id))
@@ -696,79 +761,152 @@ def finish_step(
 
     if task in CONSUME_TASKS:
         qty = int(body.get("weldQty") or body.get("reworkQty") or 0)
-        cap = int(form["lot"]["availableQty"])
-        if qty <= 0:
-            raise ValueError("Enter the quantity")
-        if qty > cap:
-            raise ValueError(f"Only {cap} can be processed from these bins")
-        consumptions, stored = _consumptions_from_body(
-            task, body, form["children"], lot, scan, remaining, resolve_ok_bin,
-        )
-        if task == TASK_SUB_ASSEMBLY:
-            result = lw.weld_sub_assembly(draft_id, work_date, qty, minutes, consumptions, ops_csv, user_id, ot_flag)
-        elif task == TASK_LASER_WELDING:
-            result = lw.weld_assembly(draft_id, work_date, qty, minutes, consumptions, ops_csv, user_id, ot_flag)
-        elif task == TASK_SA_REWORK:
-            result = lw.weld_rework_sub_assembly(
-                draft_id, work_date, int(lot["lot_id"]), qty, minutes, consumptions, ops_csv, user_id, ot_flag,
-            )
+        if resume and resume.get("state") in ("welded", "inspecting", "posted"):
+            result = resume.get("result") or {}
+            stored = list(resume.get("stored") or [])
+            qty = int(resume.get("qty") or qty)
+            parent_qa = int(resume.get("parentQa") or 0)
+            parent_scrap = int(resume.get("parentScrap") or 0)
+            qa_remark = resume.get("qaRemark")
+            scrap_remark = resume.get("scrapRemark")
         else:
-            result = lw.weld_rework_assembly(
-                draft_id, work_date, int(lot["lot_id"]), qty, minutes, consumptions, ops_csv, user_id, ot_flag,
-            )
-        if parent_qa or parent_scrap:
+            cap = int(form["lot"]["availableQty"])
+            if qty <= 0:
+                raise ValueError("Enter the quantity")
+            if qty > cap:
+                raise ValueError(f"Only {cap} can be processed from these bins")
+            # Check the parent QA / scrap before the weld is written, so a rejected
+            # follow-up cannot leave a weld behind that a retry would write again.
             if parent_qa + parent_scrap > qty:
                 raise ValueError("QA + Scrap cannot exceed the quantity")
-            lw.apply_weld_inspection(
-                lot_id=int(result.get("lotId") or lot["lot_id"]),
-                work_date=work_date,
-                qa_qty=parent_qa,
-                scrap_qty=parent_scrap,
-                operator_ids=ops_csv,
-                time_taken_minutes=minutes,
-                scrap_remark=scrap_remark,
-                qa_remark=qa_remark,
-                processed_by=user_id,
-                ot_flag=ot_flag,
+            if parent_scrap > 0 and not scrap_remark:
+                raise ValueError("Scrap remark is required when scrap > 0")
+            if parent_qa > 0 and not qa_remark:
+                raise ValueError("QA remark is required when QA > 0")
+            consumptions, stored = _consumptions_from_body(
+                task, body, form["children"], lot, scan, remaining, resolve_ok_bin,
             )
+            _mark("posting", {"qty": qty})
+            result = _weld(
+                task, draft_id, work_date, lot, qty, minutes, consumptions, ops_csv, user_id, ot_flag,
+            )
+            progress = {
+                "state": "welded",
+                "result": result,
+                "stored": stored,
+                "qty": qty,
+                "inspectedQty": qty,
+                "parentQa": parent_qa,
+                "parentScrap": parent_scrap,
+                "qaRemark": qa_remark,
+                "scrapRemark": scrap_remark,
+                "minutes": minutes,
+            }
+            if parent_qa or parent_scrap:
+                _mark("welded", progress)
+            else:
+                _mark("posted", {**progress, "state": "posted"})
+        if parent_qa or parent_scrap:
+            if not (resume and resume.get("state") == "posted"):
+                if resume and resume.get("state") == "inspecting":
+                    raise ValueError(
+                        "This finish was interrupted while QA and scrap were being saved. "
+                        "Check the laser welding records for this lot before doing anything else with this task."
+                    )
+                _mark("inspecting", {
+                    **(resume or {}),
+                    "state": "inspecting",
+                    "result": result,
+                    "stored": stored,
+                    "qty": qty,
+                    "inspectedQty": qty,
+                    "parentQa": parent_qa,
+                    "parentScrap": parent_scrap,
+                    "qaRemark": qa_remark,
+                    "scrapRemark": scrap_remark,
+                    "minutes": minutes,
+                })
+                try:
+                    lw.apply_weld_inspection(
+                        lot_id=int(result.get("lotId") or lot["lot_id"]),
+                        work_date=work_date,
+                        qa_qty=parent_qa,
+                        scrap_qty=parent_scrap,
+                        operator_ids=ops_csv,
+                        time_taken_minutes=minutes,
+                        scrap_remark=scrap_remark,
+                        qa_remark=qa_remark,
+                        processed_by=user_id,
+                        ot_flag=ot_flag,
+                    )
+                except ValueError:
+                    _mark("welded", {
+                        "state": "welded",
+                        "result": result,
+                        "stored": stored,
+                        "qty": qty,
+                        "inspectedQty": qty,
+                        "parentQa": parent_qa,
+                        "parentScrap": parent_scrap,
+                        "qaRemark": qa_remark,
+                        "scrapRemark": scrap_remark,
+                        "minutes": minutes,
+                    })
+                    raise
+                _mark("posted", {
+                    "state": "posted",
+                    "result": result,
+                    "stored": stored,
+                    "qty": qty,
+                    "inspectedQty": qty,
+                    "parentQa": parent_qa,
+                    "parentScrap": parent_scrap,
+                    "minutes": minutes,
+                })
         save_consumes(int(activity["activity_id"]), stored)
         lot_id = int(result.get("lotId") or lot["lot_id"])
         ref = str(result.get("newLotNo") or lot.get("new_lot_no") or "")
         return {"result": result, "lotId": lot_id, "resultRef": ref, "lineType": STEP_LINE_TYPES[task]}
 
     inspected = int(body.get("inspectedQty") or 0)
-    cap = int(form["lot"]["availableQty"])
-    if inspected <= 0:
-        raise ValueError("Enter the quantity")
-    if inspected > cap:
-        raise ValueError(f"Only {cap} can be processed from this bin")
-    if task == TASK_LW_CLEANING:
-        parent_qa = 0
-        parent_scrap = 0
-    elif parent_qa + parent_scrap > inspected:
-        raise ValueError("QA + Scrap cannot exceed Inspected")
-    if parent_scrap > 0 and not scrap_remark:
-        raise ValueError("Scrap remark is required when scrap > 0")
-    if parent_qa > 0 and not qa_remark:
-        raise ValueError("QA remark is required when QA > 0")
-    result = lw.inspect_assembly(
-        draft_line_id=draft_id,
-        work_date=work_date,
-        lines=[{
-            "targetLotId": int(lot["lot_id"]),
-            "sourceLotNo": lot.get("new_lot_no") or "",
-            "noOfComp": cap,
-            "availableQty": cap,
-            "inspectedQty": inspected,
-            "qaQty": parent_qa,
-            "scrapQty": parent_scrap,
-            "qaRemark": qa_remark if parent_qa > 0 else None,
-            "scrapRemark": scrap_remark if parent_scrap > 0 else None,
-        }],
-        time_taken_minutes=minutes,
-        processed_by=user_id,
-        ot_flag=ot_flag,
-    )
+    if resume and resume.get("state") == "posted":
+        result = resume.get("result") or {}
+        inspected = int(resume.get("inspectedQty") or inspected)
+    else:
+        cap = int(form["lot"]["availableQty"])
+        if inspected <= 0:
+            raise ValueError("Enter the quantity")
+        if inspected > cap:
+            raise ValueError(f"Only {cap} can be processed from this bin")
+        if task == TASK_LW_CLEANING:
+            parent_qa = 0
+            parent_scrap = 0
+        elif parent_qa + parent_scrap > inspected:
+            raise ValueError("QA + Scrap cannot exceed Inspected")
+        if parent_scrap > 0 and not scrap_remark:
+            raise ValueError("Scrap remark is required when scrap > 0")
+        if parent_qa > 0 and not qa_remark:
+            raise ValueError("QA remark is required when QA > 0")
+        _mark("posting", {"inspectedQty": inspected})
+        result = lw.inspect_assembly(
+            draft_line_id=draft_id,
+            work_date=work_date,
+            lines=[{
+                "targetLotId": int(lot["lot_id"]),
+                "sourceLotNo": lot.get("new_lot_no") or "",
+                "noOfComp": cap,
+                "availableQty": cap,
+                "inspectedQty": inspected,
+                "qaQty": parent_qa,
+                "scrapQty": parent_scrap,
+                "qaRemark": qa_remark if parent_qa > 0 else None,
+                "scrapRemark": scrap_remark if parent_scrap > 0 else None,
+            }],
+            time_taken_minutes=minutes,
+            processed_by=user_id,
+            ot_flag=ot_flag,
+        )
+        _mark("posted", {"state": "posted", "result": result, "inspectedQty": inspected, "minutes": minutes})
     save_consumes(int(activity["activity_id"]), [{
         "scanCode": scan, "lotId": int(lot["lot_id"]),
         "partNo": lot.get("part_number") or "", "consumedQty": inspected,
@@ -779,6 +917,20 @@ def finish_step(
         "resultRef": str(lot.get("new_lot_no") or ""),
         "lineType": STEP_LINE_TYPES[task],
     }
+
+
+def _weld(task, draft_id, work_date, lot, qty, minutes, consumptions, ops_csv, user_id, ot_flag):
+    if task == TASK_SUB_ASSEMBLY:
+        return lw.weld_sub_assembly(draft_id, work_date, qty, minutes, consumptions, ops_csv, user_id, ot_flag)
+    if task == TASK_LASER_WELDING:
+        return lw.weld_assembly(draft_id, work_date, qty, minutes, consumptions, ops_csv, user_id, ot_flag)
+    if task == TASK_SA_REWORK:
+        return lw.weld_rework_sub_assembly(
+            draft_id, work_date, int(lot["lot_id"]), qty, minutes, consumptions, ops_csv, user_id, ot_flag,
+        )
+    return lw.weld_rework_assembly(
+        draft_id, work_date, int(lot["lot_id"]), qty, minutes, consumptions, ops_csv, user_id, ot_flag,
+    )
 
 
 def lot_bin_qty(kind: str, lot: Dict[str, Any]) -> int:
@@ -804,29 +956,33 @@ def lot_bin_qty(kind: str, lot: Dict[str, Any]) -> int:
         )
         return int(lot.get("cleaning_pending") or 0) + int((cleaned or {}).get("n") or 0)
     if kind == BIN_REWORK:
-        used = fetch_one(
+        # Rework consume lines store child qty. The bin holds parent pieces sent by QA Disposition.
+        sent = fetch_one(
             """
-            SELECT COALESCE(SUM(inspected_qty), 0) AS n
+            SELECT COALESCE(SUM(rework_qty), 0) AS n
             FROM laser_welding_line
-            WHERE lot_id = %s AND line_type IN (%s, %s)
+            WHERE lot_id = %s AND line_type = %s
             """,
-            (lot_id, lw.LINE_SUB_ASSEMBLY_REWORK, lw.LINE_WELDING_REWORK),
+            (lot_id, lw.LINE_QA_DISPOSITION),
         )
-        # Rework lines store consumed child qty, not the parent rework qty. Prefer pending + later inspect.
         pending = int(lot.get("rework_pending") or 0)
-        if pending:
-            return pending
-        return int((used or {}).get("n") or 0) or pending
+        return max(pending, int((sent or {}).get("n") or 0))
     return 0
 
 
 def bins_after_finish(task: str, lot_id: int, line: Optional[Dict[str, Any]], tag_id: Optional[int],
-                      make_bin) -> List[Dict[str, Any]]:
+                      make_bin, produced_qty: int = 0, leftover_qty: int = 0) -> List[Dict[str, Any]]:
+    """Bins this step filled. Quantities are what this step put in, not the lot's current remainder."""
     lot = _lot(lot_id)
     if not lot:
         return []
     part = str(lot.get("part_number") or "")
-    name = str(lot.get("product_name") or lot.get("bom_name") or "") or lw._part_inspection_display_name(part) or ""
+    bom_name = str(lot.get("bom_name") or "").strip()
+    product_name = str(lot.get("product_name") or "").strip()
+    if is_sa_lot(lot):
+        name = (product_name if product_name and product_name != part else "") or lw._part_inspection_display_name(part) or ""
+    else:
+        name = bom_name or (product_name if product_name and product_name != part else "") or lw._part_inspection_display_name(part) or ""
     common = dict(
         part=part, part_name=name, lot_no=str(lot.get("new_lot_no") or ""), lot_id=int(lot["lot_id"]),
         work_date=lot.get("work_date"), operator_names="", tag_id=tag_id,
@@ -836,27 +992,14 @@ def bins_after_finish(task: str, lot_id: int, line: Optional[Dict[str, Any]], ta
         common["operator_names"] = lw._fetch_operators_csv(line.get("operator_ids") or "")
         common["work_date"] = line.get("production_date") or common["work_date"]
     out: List[Dict[str, Any]] = []
+    qty = int(produced_qty or 0)
     if task in (TASK_SUB_ASSEMBLY, TASK_SA_REWORK):
-        qty = int(lot.get("inspection_pending") or 0)
         if qty > 0:
             out.append(make_bin(BIN_INSPECT, int(lot["lot_id"]), qty=qty, next_step="SA Inspection", **common))
     elif task in (TASK_LASER_WELDING, TASK_LW_REWORK):
-        qty = int(lot.get("cleaning_pending") or 0)
         if qty > 0:
             out.append(make_bin(BIN_CLEAN, int(lot["lot_id"]), qty=qty, next_step="LW Cleaning", **common))
-    if task in (TASK_SUB_ASSEMBLY, TASK_SA_REWORK, TASK_LASER_WELDING, TASK_LW_REWORK) and line:
-        qa_line = fetch_one(
-            """
-            SELECT line_id, qa_qty FROM laser_welding_line
-            WHERE lot_id = %s AND line_type = %s AND qa_qty > 0 AND line_id > %s
-            ORDER BY line_id DESC LIMIT 1
-            """,
-            (int(lot["lot_id"]), lw.LINE_ASSEMBLY_INSPECTION, int(line["line_id"])),
-        )
-        if qa_line and int(qa_line.get("qa_qty") or 0) > 0:
-            out.append(make_bin("qa", int(qa_line["line_id"]), qty=int(qa_line["qa_qty"]), next_step="QA Disposition", **common))
     elif task == TASK_LW_CLEANING:
-        qty = int(lot.get("inspection_pending") or 0)
         if qty > 0:
             out.append(make_bin(BIN_INSPECT, int(lot["lot_id"]), qty=qty, next_step="LW Inspection", **common))
     elif task in (TASK_SA_INSPECTION, TASK_LW_INSPECTION) and line:
@@ -867,7 +1010,7 @@ def bins_after_finish(task: str, lot_id: int, line: Optional[Dict[str, Any]], ta
             out.append(make_bin("ok", int(line["line_id"]), qty=ok, next_step=nxt, **common))
         if qa > 0:
             out.append(make_bin("qa", int(line["line_id"]), qty=qa, next_step="QA Disposition", **common))
-        left = int(lot.get("inspection_pending") or 0)
+        left = int(leftover_qty or 0)
         if left > 0:
             nxt = "SA Inspection" if task == TASK_SA_INSPECTION else "LW Inspection"
             out.append(make_bin(BIN_INSPECT, int(lot["lot_id"]), qty=left, next_step=nxt, **common))

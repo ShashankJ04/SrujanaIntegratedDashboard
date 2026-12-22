@@ -1297,9 +1297,10 @@
       title: `${b.kindLabel} bin`,
       sub: join([b.partNo, `${fmtNum(b.qty)} nos`]),
       img: `/api/lw-floor/bin-qr/${b.code}.png`,
-      code: b.path,
+      code: b.lotNo || "",
       printHref: print,
       pageHref: print,
+      trackHref: b.path,
     };
   }
 
@@ -1326,12 +1327,24 @@
     });
   }
 
+  function binProgress(b) {
+    const qty = num(b.qty);
+    if (!qty || b.kind === "pk") return "";
+    const left = Math.max(0, Math.min(qty, num(b.remaining)));
+    const pct = Math.min(100, Math.round(((qty - left) / qty) * 100));
+    return `
+        <div class="sf-bin-progress">
+          <p class="sf-bin-progress__nums"><b>${esc(fmtNum(left))}</b> of ${esc(fmtNum(qty))} left</p>
+          <span class="sf-lw-bar" role="progressbar" aria-label="Pieces taken out of this bin" aria-valuemin="0" aria-valuemax="${qty}" aria-valuenow="${qty - left}"><span style="width:${pct}%"></span></span>
+        </div>`;
+  }
+
   function renderLwBin(d) {
     const b = d.bin || {};
     const src = d.source;
     const chipKind = { waiting: "waiting", working: "pending", partial: "partial", empty: "done", packed: "posted" }[d.state] || "waiting";
-    // Only when /lw can run the next step: Packing for an OK bin, QA Disposition for a QA hold bin.
-    const workable = perms.lw && (b.kind === "qa" || (b.kind === "ok" && b.next === "Packing"))
+    // /lw can start the next floor step from any waiting bin that still has pieces.
+    const workable = perms.lw && b.kind !== "pk" && b.next && b.next !== "Finished goods"
       && num(b.remaining) > 0 && d.state !== "working";
     const tone = d.state === "empty" ? "ok" : d.state === "packed" ? "ok" : d.state === "working" ? "warn" : "warn";
     const stateLines = [
@@ -1341,10 +1354,26 @@
 
     const from = [];
     if (b.tagId) from.push(row({ href: `/return/${b.tagId}`, icon: KIND_META.qa.icon, title: `QA QR ${b.tagId}`, mono: true, sub: "QA tag the pieces came on" }));
-    if (src && String(src.scanCode || "").startsWith("/lwbin/")) {
-      from.push(row({ href: src.scanCode, icon: "package", title: "Bin it came from", sub: src.scanCode.replace("/lwbin/", "") }));
-    }
-    if (src) from.push(lwStepRow(src, { title: `Filled by ${src.taskLabel}` }));
+    const fills = (d.fills && d.fills.length) ? d.fills : [{ source: src, inputs: d.inputs || [] }];
+    fills.forEach((fill) => {
+      const fillSrc = fill.source;
+      const inputs = fill.inputs || [];
+      if (inputs.length) {
+        inputs.forEach((x) => {
+          from.push(row({
+            href: x.path,
+            icon: "package",
+            title: join([`${x.kindLabel} bin`, x.partNo]),
+            sub: join([x.partName, x.lotNo, "LW bin it was produced from"]),
+            val: x.consumedQty ? `${fmtNum(x.consumedQty)} used` : `${fmtNum(x.remaining)} of ${fmtNum(x.qty)} left`,
+            qr: lwBinQr(x),
+          }));
+        });
+      } else if (fillSrc && String(fillSrc.scanCode || "").startsWith("/lwbin/")) {
+        from.push(row({ href: fillSrc.scanCode, icon: "package", title: "Bin it came from", sub: join([fillSrc.taskLabel, b.lotNo]) }));
+      }
+      if (fillSrc) from.push(lwStepRow(fillSrc, { title: `Filled by ${fillSrc.taskLabel}` }));
+    });
     if (b.lotNo) from.push(row({ href: `/lot/${encodeURIComponent(b.lotNo)}`, icon: KIND_META.lot.icon, title: b.lotNo, mono: true, sub: "Lot" }));
 
     const later = [];
@@ -1357,7 +1386,7 @@
     paint(`
       ${identity({
         kicker: "LW bin QR",
-        code: b.code || CODE,
+        code: b.lotNo || `${b.kindLabel || "LW"} bin`,
         chip: sf.statusChip(chipKind, d.stateLabel),
         part: b.partNo,
         name: b.partName,
@@ -1371,6 +1400,7 @@
           <p><b>${esc(fmtNum(b.kind === "pk" ? b.qty : b.remaining))}</b><span>${b.kind === "pk" ? "nos" : "nos left"}</span></p>
           <p><b>${esc(fmtNum(b.qty))}</b><span>nos filled</span></p>
         </div>
+        ${binProgress(b)}
         <p class="sf-qty__sub">${esc(join([b.process, fmtDate(b.workDate), b.operators]))}</p>
       </section>
       <section class="sf-where sf-where--qa" id="sec-state" aria-label="Bin state">
